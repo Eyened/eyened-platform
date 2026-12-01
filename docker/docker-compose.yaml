@@ -18,6 +18,7 @@ services:
       retries: 5
 
   server:
+    restart: unless-stopped
     build:
       context: ../
       dockerfile: ./docker/Dockerfile.server
@@ -45,11 +46,13 @@ services:
       - ${EYENED_STORAGE_ROOT}:${EYENED_STORAGE_ROOT}
 
   client:
+    restart: unless-stopped
     build:
       context: ../
       dockerfile: ./docker/Dockerfile.client
 
   fileserver:
+    restart: unless-stopped
     env_file: .env
     image: nginx:latest
     ports:
