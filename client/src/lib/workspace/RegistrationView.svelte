@@ -23,7 +23,10 @@ The registration view, in place of the hidden grid: Fixed and Moving side by sid
     // Both images are the same patient's eye, so the name leaves the patient out.
     const nameOf = (id: string | null) => {
         const title = id ? titleFor(id) : null;
-        return title ? [title.eye, title.rest].filter(Boolean).join(" · ") : "";
+        return title
+            ? [title.eye, title.rest].filter(Boolean).join(" · ") +
+                  (title.twin ? ` ${title.twin}` : "")
+            : "";
     };
 </script>
 
