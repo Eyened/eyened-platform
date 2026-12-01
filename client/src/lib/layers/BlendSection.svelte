@@ -1,6 +1,6 @@
 <!--
 @component
-Layers › Blend for the selected viewport: how this viewport draws its image with another. Pair modes use the eye's registration in use (Display › Registration); Series uses every registered image of the eye.
+Display › Blend for the selected viewport: how this viewport draws its image with another. Pair modes use the eye's registration in use (Display › Registration); Series uses every registered image of the eye.
 -->
 <script lang="ts">
     import { Button } from "$lib/components/ui/button/index.js";

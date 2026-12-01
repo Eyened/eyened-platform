@@ -66,7 +66,7 @@
     );
     viewerContext.renderControls =
         !clientConfig.layout.hide.includes("Rendering");
-    // `layout.hide: ["Registration"]` hides Pointsets and Blend, so P cannot place here.
+    // `layout.hide: ["Registration"]` hides Registration and Blend, so P cannot place here.
     const registrationHidden =
         clientConfig.layout.hide.includes("Registration");
     const workspace = getContext<Workspace>("workspace");
@@ -297,7 +297,7 @@
         const id = mainViewerContext.selection.pointsetId();
         return id === undefined ? null : (formAnnotations.get(id) ?? null);
     });
-    // The eye's registration in use shows here; while P is armed with a pointset selected, P shows and places that one.
+    // The selected pointset shows here, else the eye's registration in use; P edits the selected one while armed.
     // An armed form point field takes the clicks, so the registration stays read-only then.
     const pointTarget = $derived(
         pointBinding({
