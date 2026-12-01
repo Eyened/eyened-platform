@@ -55,7 +55,7 @@ export function defaultBlendStyle(
 ): BlendLayerStyle {
     return {
         renderMode: "Original",
-        windowLevel: { min: 0, max: 255 },
+        windowLevel: { min: 0, max: 1 },
         tint,
         colour,
         opacity: 1,

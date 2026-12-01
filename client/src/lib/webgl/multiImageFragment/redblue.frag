@@ -29,6 +29,6 @@ void main() {
     color_out.r = mix(color_primary.r, 0.5f * (color_secondary.g + color_secondary.b), u_blend);
     color_out.gb = vec2(mix(color_secondary.r, 0.5f * (color_primary.g + color_primary.b), 1.0f - u_blend));
 
-    color_out.rgb = (255.0f * color_out.rgb - u_window_level.x) / (u_window_level.y - u_window_level.x);
+    color_out.rgb = (color_out.rgb - u_window_level.x) / (u_window_level.y - u_window_level.x);
     color_out.a = 1.0f;
 }

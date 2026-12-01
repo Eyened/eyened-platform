@@ -54,13 +54,32 @@ describe("decodeDicomBuffer", () => {
         expect(decoded.volume[8]).toBe(8);
     });
 
-    it("truncates uncompressed 16-bit samples to the low byte", async () => {
+    it("keeps uncompressed 16-bit samples intact", async () => {
         const decoded = await decodeDicomBuffer(
             loadFixture("uncompressed_16bit.dcm"),
         );
+        expect(decoded.volume).toBeInstanceOf(Uint16Array);
         expect(decoded.volume.length).toBe(12);
-        expect(decoded.volume[0]).toBe(0x2c);
-        expect(decoded.volume[11]).toBe(0xff);
+        // 0x012C, not the low byte 0x2C. The old truncation is what made
+        // mid-gray 16-bit pixels look like static.
+        expect(decoded.volume[0]).toBe(0x012c);
+        expect(decoded.volume[11]).toBe(0x00ff);
+    });
+
+    it("rejects uncompressed pixels that are neither 8 nor 16 bit", async () => {
+        const bytes = new Uint8Array(loadFixture("uncompressed_16bit.dcm"));
+        // Explicit VR LE BitsAllocated (0028,0100) US = 16. Point it at 12.
+        const tag = [
+            0x28, 0x00, 0x00, 0x01, 0x55, 0x53, 0x02, 0x00, 0x10, 0x00,
+        ];
+        const at = bytes.findIndex((_, i) =>
+            tag.every((b, j) => bytes[i + j] === b),
+        );
+        expect(at).toBeGreaterThanOrEqual(0);
+        bytes[at + 8] = 12;
+        await expect(decodeDicomBuffer(bytes.buffer)).rejects.toThrow(
+            "Unsupported BitsAllocated 12",
+        );
     });
 
     it("decodes JPEG Baseline (.50)", async () => {

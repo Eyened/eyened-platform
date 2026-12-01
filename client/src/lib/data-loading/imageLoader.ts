@@ -246,7 +246,7 @@ export class ImageLoader {
         logId: string,
         progress?: ImageLoadProgress,
     ): Promise<{
-        volume: Uint8Array;
+        volume: Uint8Array | Uint16Array;
         dimensions: Dimensions;
         meta: Record<string, unknown>;
         photometricInterpretation?: string;
@@ -275,6 +275,25 @@ export class ImageLoader {
         const decoded = await this.decodeDicomVolume(url, img_id, progress);
         const { volume, dimensions, meta, photometricInterpretation } = decoded;
         const { width, height, depth } = dimensions;
+
+        if (volume instanceof Uint16Array) {
+            if (depth !== 1 || volume.length !== width * height) {
+                throw new Error(
+                    `Only a single 16-bit grayscale frame is supported ` +
+                        `(${width}x${height}x${depth}, ${volume.length} samples)`,
+                );
+            }
+            return [
+                Image2D.fromPixelData(
+                    instance,
+                    this.webgl,
+                    img_id,
+                    volume,
+                    dimensions,
+                    meta,
+                ),
+            ];
+        }
 
         if (volume.length === width * height * depth) {
             return this.returnLoadedVolume(

@@ -77,6 +77,18 @@ export abstract class AbstractImage {
      */
     supportsColorRenderModes = false;
 
+    /**
+     * Initial window in 0–1. Set for 16-bit images so the used sample
+     * range, not the whole 0–65535, fills the display.
+     */
+    displayWindow: { min: number; max: number } | undefined = undefined;
+
+    /**
+     * 65535 when the texture is R16UI. The grayscale shader divides by this.
+     * An RGBA image, including 8-bit gray stored as RGB, leaves it unset.
+     */
+    grayLevels: number | undefined = undefined;
+
     getAspectRatio() {
         const { width, height, width_mm, height_mm } = this.dimensions;
         if (width_mm <= 0 || height_mm <= 0) {

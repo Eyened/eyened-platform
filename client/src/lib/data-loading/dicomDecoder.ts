@@ -60,7 +60,8 @@ export type DecodeDicomOptions = {
 };
 
 export type DecodedDicom = {
-    volume: Uint8Array;
+    /** One sample per pixel. 16-bit uncompressed pixels stay `Uint16Array`. */
+    volume: Uint8Array | Uint16Array;
     dimensions: Dimensions;
     meta: Record<string, unknown>;
     photometricInterpretation?: string;
@@ -106,7 +107,7 @@ export async function decodeDicomBuffer(
                 `[dicomDecoder] ${logId}: uncompressed ${width}x${height}x${depth} ` +
                     `(transferSyntax=${transferSyntax}, bits=${bitsAllocated})`,
             );
-            const volume = uncompressedTo8Bit(
+            const volume = uncompressedSamples(
                 dataSet.byteArray.subarray(
                     pixelElement.dataOffset,
                     pixelElement.dataOffset + expected,
@@ -294,24 +295,29 @@ function bytesPerSample(bitsAllocated: number): number {
 }
 
 /**
- * Uncompressed pixels become one unsigned byte per sample. 16-bit values keep
- * the low byte, matching JPEG lossless (`Uint8Array.from` of the samples).
+ * Uncompressed pixels, one stored sample each. 8-bit stays a byte. 16-bit
+ * stays the full little-endian sample so the viewer can put it in an R16UI
+ * texture. Keeping only the low byte made mid-gray pixels look like static
+ * while 0 and 65535 still looked black and white.
  */
-function uncompressedTo8Bit(
+function uncompressedSamples(
     bytes: Uint8Array | dicomParser.ByteArray,
     bitsAllocated: number,
     sampleCount: number,
-): Uint8Array {
+): Uint8Array | Uint16Array {
     const raw = toUint8(bytes);
     if (bitsAllocated <= 8) {
         return raw.byteLength === sampleCount ? raw : raw.slice(0, sampleCount);
     }
-    const copy = new Uint8Array(sampleCount * 2);
-    copy.set(raw.subarray(0, copy.length));
-    const view = new DataView(copy.buffer);
-    const out = new Uint8Array(sampleCount);
+    if (bitsAllocated !== 16) {
+        throw new Error(
+            `Unsupported BitsAllocated ${bitsAllocated} for uncompressed pixels`,
+        );
+    }
+    const view = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
+    const out = new Uint16Array(sampleCount);
     for (let i = 0; i < sampleCount; i++) {
-        out[i] = view.getUint16(i * 2, true) & 0xff;
+        out[i] = view.getUint16(i * 2, true);
     }
     return out;
 }

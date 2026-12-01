@@ -131,6 +131,7 @@ export class BlendRenderer implements ImageRenderer {
 }
 
 function layerTexture(image: AbstractImage, renderMode: RenderMode) {
+    if (image.grayLevels) return (image as Image2D).colorTexture();
     const selectTexture = (image as Partial<Image2D>).selectTexture;
     return selectTexture
         ? selectTexture.call(image as Image2D, renderMode)
