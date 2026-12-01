@@ -398,7 +398,7 @@ describe("ToolOptionsBar when short", () => {
     beforeEach(() => mockWidth({ md: true, xlg: false }));
     afterEach(() => vi.restoreAllMocks());
 
-    /** The options in the bar's row not those in More. */
+    /** The options in the bar's row, not those in More. */
     function rowOptions(bar: Element) {
         return [...bar.querySelectorAll("[data-option]")].filter(
             (el) => !el.closest("[data-slot=overflow-menu]"),
