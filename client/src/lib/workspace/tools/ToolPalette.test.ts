@@ -129,7 +129,9 @@ describe("ToolPalette", () => {
         const flat = renderPalette(ws, ALL_TOOLS_FLAT);
         expect(
             screen.getByRole("button", { name: "Brush" }),
-        ).toHaveAccessibleDescription("Paints into or erases from the selected segmentation");
+        ).toHaveAccessibleDescription(
+            "Paints into or erases from the selected segmentation",
+        );
         expect(
             screen.getByRole("button", { name: "Magnifier" }),
         ).toHaveAccessibleDescription(
@@ -139,7 +141,9 @@ describe("ToolPalette", () => {
         renderPalette(ws, ALL_TOOLS_FLAT - 1);
         expect(
             screen.getByRole("button", { name: "Brush" }),
-        ).toHaveAccessibleDescription("Paints into or erases from the selected segmentation");
+        ).toHaveAccessibleDescription(
+            "Paints into or erases from the selected segmentation",
+        );
     });
 
     it("in Browse, ⋯ lists the left-out tools by job and shows the one armed from it", async () => {
