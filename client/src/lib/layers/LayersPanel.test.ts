@@ -17,7 +17,6 @@ import {
 import { Line } from "./distanceLines.svelte";
 import { workspaceWith } from "$lib/workspace/testUtils";
 import type { Workspace } from "$lib/workspace/workspace.svelte";
-import type { PhotoLocator } from "$lib/registration/photoLocators";
 import type { LayerPanel } from "./layerSections";
 import { LocalizerLines } from "./localizerLines.svelte";
 import { graderSegmentation, layersContexts, ME, reg } from "./testContexts";
