@@ -160,7 +160,7 @@ export class Image2D extends AbstractImage {
         image_id: string,
         pixelData: Uint16Array,
         dimensions: Dimensions,
-        meta: any,
+        meta: ImageMetadata,
     ) {
         const expected = dimensions.width * dimensions.height;
         if (pixelData.length !== expected) {
