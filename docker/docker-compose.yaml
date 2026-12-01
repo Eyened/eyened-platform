@@ -43,7 +43,10 @@ services:
       retries: 5
       start_period: 20s
     volumes:
-      - ${EYENED_STORAGE_ROOT}:${EYENED_STORAGE_ROOT}
+      # Storage (thumbnails, zarr segmentations, etc)
+      - ${HOST_STORAGE_ROOT}:${EYENED_STORAGE_ROOT}
+      # Images (read-only)
+      - ${HOST_IMAGES_ROOT}:/ohkrdb-images:ro
 
   client:
     restart: unless-stopped
@@ -66,5 +69,6 @@ services:
       # nginx configuration
       - ./nginx.conf:/etc/nginx/templates/default.conf.template:ro
       # Thumbnail directory served by nginx
-      - ${EYENED_STORAGE_ROOT}/thumbnails:/storage/thumbnails:ro
+      - ${HOST_STORAGE_ROOT}/thumbnails:/storage/thumbnails:ro
       # Add other read-only mounts for local datasets here
+      - ${HOST_IMAGES_ROOT}:/ohkrdb-images:ro
