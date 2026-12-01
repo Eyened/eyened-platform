@@ -110,7 +110,7 @@ describe("pointBinding", () => {
         });
     });
 
-    it("with P not armed, the viewport shows the registration in use, read-only; a colleague's selected pointset is read-only", () => {
+    it("with P not armed, the viewport shows the selected pointset read-only, else the one in use; a colleague's selected pointset is read-only", () => {
         expect(
             pointBinding({
                 ...base,
@@ -118,7 +118,7 @@ describe("pointBinding", () => {
                 selected: mine,
                 inUse: theirs,
             }),
-        ).toEqual({ id: 8, canEdit: false, reason: null });
+        ).toEqual({ id: 7, canEdit: false, reason: null });
         expect(
             pointBinding({ ...base, selected: theirs, inUse: null }),
         ).toEqual({ id: 8, canEdit: false, reason: null });

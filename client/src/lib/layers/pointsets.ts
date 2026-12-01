@@ -221,7 +221,7 @@ export interface PointTarget {
     reason: string | null;
 }
 
-/** P binds the selected pointset while armed; otherwise the viewport shows the eye's registration in use, read-only. */
+/** A viewport shows the selected pointset, else the eye's registration in use; P edits the selected one while armed. */
 export function pointBinding(input: {
     armed: boolean;
     hidden: boolean;
@@ -232,10 +232,13 @@ export function pointBinding(input: {
 }): PointTarget {
     if (input.hidden || !input.is2D)
         return { id: null, canEdit: false, reason: null };
-    const editing = input.armed ? input.selected : null;
+    const shown = input.selected ?? input.inUse;
     return {
-        id: (editing ?? input.inUse)?.id ?? null,
-        canEdit: editing !== null && input.canEdit(editing),
+        id: shown?.id ?? null,
+        canEdit:
+            input.armed &&
+            input.selected !== null &&
+            input.canEdit(input.selected),
         reason: input.selected ? null : "Select a pointset to add points",
     };
 }

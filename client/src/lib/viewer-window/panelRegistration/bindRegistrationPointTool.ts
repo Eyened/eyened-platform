@@ -64,7 +64,7 @@ export function bindRegistrationPointTool(args: {
     // A failed save shows on the pointset's pane; Retry or the next move saves the whole set again.
     const saver = formAnnotationSaver(annotationId, "registration", {
         to: "layers",
-        section: "pointsets",
+        section: "registration",
         imageId: args.viewerContext.image.image_id,
         item: { kind: "pointset", id: annotationId },
     });

@@ -2,7 +2,6 @@
 export type LayerSectionId =
     | "segmentations"
     | "etdrs"
-    | "pointsets"
     | "registration"
     | "blend"
     | "distance"
@@ -13,7 +12,6 @@ export type LayerSectionId =
 const HIDDEN_BY: Record<LayerSectionId, string | null> = {
     segmentations: "Segmentation",
     etdrs: "ETDRS",
-    pointsets: "Registration",
     registration: "Registration",
     blend: "Registration",
     distance: "Measure",
@@ -25,7 +23,6 @@ const HIDDEN_BY: Record<LayerSectionId, string | null> = {
 const ORDER: readonly LayerSectionId[] = [
     "segmentations",
     "etdrs",
-    "pointsets",
     "registration",
     "blend",
     "distance",
@@ -50,7 +47,6 @@ export function layerSections(input: LayerSectionsInput): LayerSectionId[] {
     const applies: Record<LayerSectionId, boolean> = {
         segmentations: true,
         etdrs: input.is2D && input.hasEtdrsSchema,
-        pointsets: input.is2D && input.hasRegistrationSchema,
         registration: input.is2D && input.hasRegistrationSchema,
         blend: input.is2D && input.hasRegistrationSchema,
         distance: true,

@@ -85,7 +85,7 @@ It owns the delete dialogs: a delete empties the selection and unmounts the body
         } else {
             const annotation = formAnnotations.get(s.id);
             if (!annotation) return;
-            captureFocus(s.kind === "grid" ? "etdrs" : "pointsets");
+            captureFocus(s.kind === "grid" ? "etdrs" : "registration");
             deleting =
                 s.kind === "grid"
                     ? { kind: "grid", grid: annotation }

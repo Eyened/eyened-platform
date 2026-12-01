@@ -1,48 +1,154 @@
 <!--
 @component
-Display › Registration · OD / OS: the registration every viewport of this eye uses for Blend and the points it shows. Selecting a pointset never changes it.
+Display › Registration · OD / OS for the selected viewport: this eye's registrations with points on this image, created on it, or in use.
+A row selects the registration P edits and the viewport shows; the one in use is set in its Selected pane.
 -->
 <script lang="ts">
-    import { Dropdown } from "$lib/components/ui/dropdown/index.js";
+    import { IconButton } from "$lib/components/ui/icon-button/index.js";
+    import { InlineNotification } from "$lib/components/ui/inline-notification/index.js";
+    import { Tag } from "$lib/components/ui/tag/index.js";
+    import { createFormAnnotation } from "$lib/data";
     import type { GlobalContext } from "$lib/data/globalContext.svelte";
+    import { formAnnotationSavers } from "$lib/saving/formAnnotationSavers";
+    import type { TaskContext } from "$lib/tasks/TaskContext.svelte";
+    import type { MainViewerContext } from "$lib/viewer/overlays/MainViewerContext.svelte";
     import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
+    import type { Workspace } from "$lib/workspace/workspace.svelte";
+    import Add from "carbon-icons-svelte/lib/Add.svelte";
     import { getContext } from "svelte";
+    import type { FormAnnotationGET } from "../../types/openapi_types";
+    import LayerRow from "./LayerRow.svelte";
     import LayerSection from "./LayerSection.svelte";
-    import { eyeKey, eyeRegistrationRows, eyeSuffix } from "./pointsets";
+    import {
+        eyeKey,
+        eyeRegistrationRows,
+        eyeSuffix,
+        loadedEyeImages,
+        registrationSchemaId,
+    } from "./pointsets";
 
     let { open, ontoggle }: { open: boolean; ontoggle: () => void } = $props();
 
-    const NONE = "none";
     const globalContext = getContext<GlobalContext>("globalContext");
+    const taskContext = getContext<TaskContext | undefined>("taskContext");
+    const workspace = getContext<Workspace>("workspace");
     const viewerContext = getContext<ViewerContext>("viewerContext");
     const { instance } = viewerContext.image;
-    const pointsets = viewerContext.viewerWindowContext.pointsets;
+    const { selection } = getContext<MainViewerContext>("mainViewerContext");
+    const win = viewerContext.viewerWindowContext;
+    const pointsets = win.pointsets;
     const eye = eyeKey(instance);
-    const title = `Registration${eyeSuffix(instance.laterality)}`;
+
     const inUseId = $derived(pointsets.currentId(eye));
     const rows = $derived(eyeRegistrationRows(instance, inUseId));
+
+    const loaded = $derived(loadedEyeImages(workspace.catalogue, win, eye));
+    // A registration pairs this image with another image of the eye.
+    const canCreate = $derived(
+        loaded.some((image) => image.id !== instance.id),
+    );
+
+    /** The points this registration has on this image. */
+    function pointsHere(row: FormAnnotationGET): number {
+        const list = (row.form_data as Record<string, unknown> | null)?.[
+            instance.id
+        ];
+        return Array.isArray(list) ? list.filter((p) => p != null).length : 0;
+    }
+
+    let createError = $state(false);
+    async function create() {
+        const schemaId = registrationSchemaId();
+        if (schemaId === undefined) return;
+        createError = false;
+        if (!open) ontoggle();
+        try {
+            const created = await createFormAnnotation({
+                form_schema_id: schemaId,
+                patient_id: instance.patient.id,
+                study_id: instance.study?.id ?? undefined,
+                image_id: instance.id,
+                laterality: instance.laterality ?? undefined,
+                sub_task_id: taskContext?.subTask?.id,
+                form_data: {},
+            });
+            // New selects what it makes and puts it in use.
+            selection.select({ kind: "pointset", id: created.id });
+            pointsets.setCurrent(eye, created.id);
+            workspace.arm("point");
+        } catch {
+            createError = true;
+        }
+    }
 </script>
 
-<LayerSection {title} {open} {ontoggle}>
-    <div class="px-4 py-2">
-        <Dropdown
-            labelText={title}
-            hideLabel
-            size="sm"
-            items={[
-                { id: NONE, text: "None" },
-                ...rows.map((r) => ({
-                    id: String(r.id),
-                    text: `Registration [${r.id}]`,
-                    hint:
-                        r.creator.id === globalContext.user.id
-                            ? "Mine"
-                            : r.creator.name,
-                })),
-            ]}
-            selectedId={inUseId === undefined ? NONE : String(inUseId)}
-            onselect={(id) =>
-                pointsets.setCurrent(eye, id === NONE ? undefined : Number(id))}
-        />
-    </div>
-</LayerSection>
+<div data-layer-section="registration">
+    <LayerSection
+        title="Registration{eyeSuffix(instance.laterality)}"
+        count={rows.length}
+        {open}
+        {ontoggle}
+        empty={canCreate
+            ? "Use + to place matching points on this image and another of this eye."
+            : "Open another image of this eye to add one."}
+    >
+        {#snippet action()}
+            {#if canCreate}
+                <IconButton
+                    size="icon-xs"
+                    variant="secondary"
+                    label="New registration"
+                    onclick={create}><Add /></IconButton
+                >
+            {/if}
+        {/snippet}
+        {#if createError}
+            <div class="py-2 ps-8 pe-4">
+                <InlineNotification
+                    title="Couldn't create a registration"
+                    subtitle="Try again."
+                    role="status"
+                />
+            </div>
+        {/if}
+        {#if rows.length > 0}
+            <ul>
+                {#each rows as row (row.id)}
+                    {@const current = selection.pointsetId() === row.id}
+                    {@const n = pointsHere(row)}
+                    <li>
+                        <LayerRow
+                            label="Registration [{row.id}]"
+                            name="Registration [{row.id}]"
+                            nameLabel={row.id === inUseId
+                                ? `Registration [${row.id}], in use`
+                                : undefined}
+                            selected={current}
+                            onselect={() =>
+                                selection.select(
+                                    current
+                                        ? null
+                                        : { kind: "pointset", id: row.id },
+                                )}
+                        >
+                            {#snippet tags()}
+                                {#if row.id === inUseId}<Tag>In use</Tag>{/if}
+                                <!-- A failed save marks the row until it saves; Retry sits in the pane. -->
+                                {#if formAnnotationSavers.get(row.id)?.state === "error"}<Tag
+                                        type="red">Couldn't save</Tag
+                                    >{/if}
+                            {/snippet}
+                            <p
+                                class="ps-(--row-indent) pe-2 pb-1 text-label-01 text-text-secondary"
+                            >
+                                {globalContext.canEdit(row)
+                                    ? `${n} point${n === 1 ? "" : "s"}`
+                                    : `${row.creator.name} · read-only`}
+                            </p>
+                        </LayerRow>
+                    </li>
+                {/each}
+            </ul>
+        {/if}
+    </LayerSection>
+</div>

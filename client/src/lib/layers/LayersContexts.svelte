@@ -10,7 +10,6 @@ Provides the selected viewport's viewer and segmentation contexts to the section
     import DistanceSection from "./DistanceSection.svelte";
     import EtdrsSection from "./EtdrsSection.svelte";
     import LocalizerSection from "./LocalizerSection.svelte";
-    import PointsetsSection from "./PointsetsSection.svelte";
     import RegistrationSection from "./RegistrationSection.svelte";
     import ProjectionSection from "./ProjectionSection.svelte";
     import PaneLayout from "./PaneLayout.svelte";
@@ -53,12 +52,6 @@ Provides the selected viewport's viewer and segmentation contexts to the section
             open={open.etdrs}
             ontoggle={() => ontoggle("etdrs")}
             scale={target.scale}
-        />
-    {/if}
-    {#if sections.includes("pointsets")}
-        <PointsetsSection
-            open={open.pointsets}
-            ontoggle={() => ontoggle("pointsets")}
         />
     {/if}
     {#if sections.includes("registration")}
