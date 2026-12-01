@@ -135,7 +135,7 @@ export const VIEW_POSITIONS: Readonly<Record<ViewRole, number>> = {
 export interface RegistrationView {
     id: number;
     fixed: string;
-    /** Null until a strip click loads one. */
+    /** Null until a strip or Images panel pick loads one. */
     moving: string | null;
     /** The one a strip click loads into and the options bar acts on. */
     target: "fixed" | "moving";

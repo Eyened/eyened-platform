@@ -33,6 +33,7 @@ One viewer of the registration view: a title line over the viewer. Fixed and Mov
 
     const workspace = getContext<Workspace>("workspace");
     // The viewer inside attaches its handle here and reads its role.
+    // A cell's role never changes while it is mounted.
     setContext("viewportPosition", () => VIEW_POSITIONS[role]);
     setContext(
         "registrationViewRole",

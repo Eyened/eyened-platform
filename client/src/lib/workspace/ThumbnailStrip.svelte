@@ -3,7 +3,7 @@
 The thumbnail strip: one live tile per catalogue image, in catalogue order, scrolling sideways.
 One tab stop for the tiles (plus that tile's Copy): ← → move between tiles, Home / End go to the ends, Enter or Space loads.
 Each tile's Copy public ID bar shows on hover or while focus is inside the tile; its button takes Tab only in the tile that holds the tab stop.
-A click only focuses a tile; a double-click or Enter loads into the selected viewport; drag loads onto any viewport. Tiles never write the shared pointer.
+A click only focuses a tile; a double-click or Enter loads into the selected viewport, or into the registration view's Fixed or Moving while it is open; drag loads onto any viewport. Tiles never write the shared pointer.
 -->
 <script lang="ts">
     import {
