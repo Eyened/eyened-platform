@@ -104,31 +104,11 @@ The tool options bar: the armed tool's icon and name, its target or why it can't
             case "zoom":
                 return ["zoom"];
             case "brush":
-                return [
-                    "paintErase",
-                    "size",
-                    "dilateErode",
-                    "questionable",
-                    "undo",
-                    "redo",
-                ];
+                return ["paintErase", "size", "dilateErode", "questionable"];
             case "polygon":
-                return [
-                    "paintErase",
-                    "dilateErode",
-                    "questionable",
-                    "undo",
-                    "redo",
-                ];
+                return ["paintErase", "dilateErode", "questionable"];
             case "enhance":
-                return [
-                    "size",
-                    "increaseDecrease",
-                    "hardness",
-                    "pressure",
-                    "undo",
-                    "redo",
-                ];
+                return ["size", "increaseDecrease", "hardness", "pressure"];
             case "distance":
                 return ["scale", "delete"];
             case "circle":
@@ -163,7 +143,6 @@ The tool options bar: the armed tool's icon and name, its target or why it can't
                     (id) => id !== "size" || layers?.viewerContext.image,
                 ),
     );
-    const isHistory = (id: OptionId) => id === "undo" || id === "redo";
 
     let bar: HTMLElement | undefined = $state();
 
@@ -312,25 +291,11 @@ The tool options bar: the armed tool's icon and name, its target or why it can't
                 class="shrink-0 text-support-warning"
             />{/if}{reason ?? ""}</span
     >
-    {#each shown.filter((id) => !isHistory(id)) as id (id)}
+    {#each shown as id (id)}
         <span data-option={id} class="flex shrink-0 items-center"
             ><ToolOption {id} {viewport} /></span
         >
     {/each}
-    <!-- Undo and Redo are one group, like Zoom's buttons. -->
-    {#if shown.some(isHistory)}
-        <div
-            role="group"
-            aria-label="History"
-            class="flex shrink-0 items-center"
-        >
-            {#each shown.filter(isHistory) as id (id)}
-                <span data-option={id} class="flex items-center"
-                    ><ToolOption {id} {viewport} /></span
-                >
-            {/each}
-        </div>
-    {/if}
     {#if folded.length}
         <OverflowMenu label="More" size="icon-xs">
             {#each folded as id (id)}

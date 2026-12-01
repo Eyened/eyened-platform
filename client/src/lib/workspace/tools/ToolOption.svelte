@@ -12,8 +12,6 @@ One options-bar control by id. The bar shows it in its row, or in ⋯ when the r
         | "questionable"
         | "hardness"
         | "pressure"
-        | "undo"
-        | "redo"
         | "scale"
         | "circleSize"
         | "etdrsSlot"
@@ -37,8 +35,6 @@ One options-bar control by id. The bar shows it in its row, or in ⋯ when the r
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
     import { Slider } from "$lib/components/ui/slider/index.js";
     import { ToggleGroup } from "$lib/components/ui/toggle-group/index.js";
-    import Redo from "carbon-icons-svelte/lib/Redo.svelte";
-    import Undo from "carbon-icons-svelte/lib/Undo.svelte";
     import ZoomIn from "carbon-icons-svelte/lib/ZoomIn.svelte";
     import ZoomOut from "carbon-icons-svelte/lib/ZoomOut.svelte";
     import { getContext } from "svelte";
@@ -68,12 +64,6 @@ One options-bar control by id. The bar shows it in its row, or in ⋯ when the r
     );
     const image = $derived(layers?.viewerContext.image);
     const size = $derived(image ? workspace.paint[sizeKey(image)] : null);
-    const index = $derived(layers?.viewerContext.index ?? 0);
-    const segmentation = $derived(
-        layers?.mainViewerContext.segmentationContext,
-    );
-    const canUndo = $derived(segmentation?.canUndo(index) ?? false);
-    const canRedo = $derived(segmentation?.canRedo(index) ?? false);
 
     // The bar's Delete: the selected distance line, Place ETDRS's slot point, or P's current point.
     const remove = $derived.by(() => {
@@ -209,23 +199,6 @@ One options-bar control by id. The bar shows it in its row, or in ⋯ when the r
             >{percent}%</span
         >
     </div>
-{:else if id === "undo" || id === "redo"}
-    {@const can = id === "undo" ? canUndo : canRedo}
-    <!-- aria-disabled, not disabled, so focus stays on the button when the history runs out. -->
-    <IconButton
-        size="icon-xs"
-        label={id === "undo" ? "Undo" : "Redo"}
-        shortcut={id === "undo" ? "⌘Z / Ctrl+Z" : "⇧⌘Z / Ctrl+Y"}
-        aria-disabled={!can}
-        onclick={() => {
-            if (!can || !segmentation) return;
-            if (id === "undo") segmentation.undo(index);
-            else segmentation.redo(index);
-            done();
-        }}
-    >
-        {#if id === "undo"}<Undo />{:else}<Redo />{/if}
-    </IconButton>
 {:else if id === "scale" && layers}
     <ScalePopover
         {layers}

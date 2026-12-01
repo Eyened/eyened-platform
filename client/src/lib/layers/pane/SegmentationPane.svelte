@@ -35,6 +35,8 @@ The Selected pane for a segmentation: Undo, Redo, Duplicate and Import in the he
     import type { SegmentationItem } from "$lib/webgl/segmentationItem.svelte";
     import { DropdownMenu } from "bits-ui";
     import Copy from "carbon-icons-svelte/lib/Copy.svelte";
+    import Redo from "carbon-icons-svelte/lib/Redo.svelte";
+    import Undo from "carbon-icons-svelte/lib/Undo.svelte";
     import { getContext, type Snippet } from "svelte";
     import type { SegmentationGET } from "../../../types/openapi_types";
     import PaneHeader from "./PaneHeader.svelte";
@@ -66,6 +68,15 @@ The Selected pane for a segmentation: Undo, Redo, Duplicate and Import in the he
     const isMulti = $derived(rep === "MultiLabel" || rep === "MultiClass");
     const isEditable = $derived(globalContext.canEdit(segmentation));
     const sliceState = $derived(item.getSegmentationState(viewerContext.index));
+    // The selected viewport's slice: one history per segmentation and slice, whatever tool drew.
+    const index = $derived(viewerContext.index);
+    const canUndo = $derived(segmentationContext.canUndo(index));
+    const canRedo = $derived(segmentationContext.canRedo(index));
+    const on = $derived(image.is3D ? ` on B-scan ${index + 1}` : "");
+    // After a mouse click the keys go back to the image; keyboard users stay on the button.
+    function done() {
+        viewerContext.returnFocus();
+    }
     // The worst of all its B-scans and its threshold, not only the shown B-scan; Retry sends them all.
     const savers = $derived(segmentationSavers(item));
     const saveState = $derived(worstState(savers));
@@ -138,6 +149,35 @@ The Selected pane for a segmentation: Undo, Redo, Duplicate and Import in the he
         {/if}
     {/snippet}
     {#snippet actions()}
+        {#if isEditable}
+            <!-- aria-disabled, not disabled, so focus stays on the button when the history runs out. -->
+            <IconButton
+                size="icon-xs"
+                label="Undo{on}"
+                shortcut="⌘Z / Ctrl+Z"
+                aria-disabled={!canUndo}
+                onclick={() => {
+                    if (!canUndo) return;
+                    segmentationContext.undo(index);
+                    done();
+                }}><Undo /></IconButton
+            >
+            <IconButton
+                size="icon-xs"
+                label="Redo{on}"
+                shortcut="⇧⌘Z / Ctrl+Y"
+                aria-disabled={!canRedo}
+                onclick={() => {
+                    if (!canRedo) return;
+                    segmentationContext.redo(index);
+                    done();
+                }}><Redo /></IconButton
+            >
+            <span
+                aria-hidden="true"
+                class="mx-1 h-4 w-px shrink-0 bg-border-subtle-01"
+            ></span>
+        {/if}
         <!-- Only once the B-scan state exists: before it, a copy would upload empty planes. -->
         {#if sliceState}
             {#if isMulti && !image.is3D}
