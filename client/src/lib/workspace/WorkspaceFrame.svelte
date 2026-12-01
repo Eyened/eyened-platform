@@ -205,6 +205,17 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
               : "Empty";
         return `Viewport ${position + 1} · ${what}`;
     });
+    // While the registration view is open, the layers panels show its targeted viewer.
+    const viewSubtitle = $derived.by(() => {
+        const view = workspace.registrationView;
+        if (!view) return null;
+        const imageId = view[view.target];
+        const title = imageId ? titleFor(imageId) : null;
+        const what = title
+            ? titleText({ ...title, demographics: "" })
+            : "Empty";
+        return `${view.target === "fixed" ? "Fixed" : "Moving"} · ${what}`;
+    });
     let opener: HTMLElement | null = null;
     /** Where focus was before a docked left panel opened; right-panel icons don't change it. */
     let leftOpener: HTMLElement | null = null;
@@ -270,6 +281,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
 
     /** Stay and the header's "couldn't save" bring the grader to the item: selected in a viewport showing its image, on its pane's Retry. */
     async function revealItem(target: Extract<RevealTarget, { to: "layers" }>) {
+        workspace.closeRegistrationView();
         const position = workspace.slots.findIndex(
             (slot) => slot.imageId === target.imageId,
         );
@@ -775,7 +787,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
                         <LayersPanel
                             panel={id}
                             title={LAYER_NAMES[id]}
-                            subtitle={layersSubtitle}
+                            subtitle={viewSubtitle ?? layersSubtitle}
                             shown={rightShown}
                             titleId="{uid}-{id}-title"
                         />

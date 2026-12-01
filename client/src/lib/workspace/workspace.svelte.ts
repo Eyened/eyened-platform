@@ -121,6 +121,27 @@ export interface ViewportHandle {
     readonly titleSuffix?: TitleSuffix | null;
 }
 
+/** Which viewer of the registration view a viewport is. */
+export type ViewRole = "fixed" | "moving" | "blend";
+
+/** The registration view's viewers attach below the grid's positions, which start at 0. */
+export const VIEW_POSITIONS: Readonly<Record<ViewRole, number>> = {
+    fixed: -1,
+    moving: -2,
+    blend: -3,
+};
+
+/** One registration's Fixed and Moving above their Blend, shown in place of the grid. Never in the URL. */
+export interface RegistrationView {
+    id: number;
+    fixed: string;
+    /** Null until a strip click loads one. */
+    moving: string | null;
+    /** The one a strip click loads into and the options bar acts on. */
+    target: "fixed" | "moving";
+    mode: "overlay" | "checker" | "flicker";
+}
+
 /** The state of one viewer window: the catalogue, the slots and how they page. Positions are 0-based. */
 export class Workspace {
     /** Open images, sorted by `arrange`. */
@@ -195,9 +216,18 @@ export class Workspace {
         return `Images ${first}–${last} of ${n}`;
     });
 
+    /** The open registration view; null shows the grid. */
+    registrationView: RegistrationView | null = $state.raw(null);
+
     private readonly viewports = new SvelteMap<number, ViewportHandle>();
-    /** The selected viewport's handle; null while it is empty. */
-    selectedViewport = $derived(this.viewports.get(this.selected) ?? null);
+    /** The selected viewport's handle, or the registration view's targeted viewer; null while it is empty. */
+    selectedViewport = $derived(
+        this.viewports.get(
+            this.registrationView
+                ? VIEW_POSITIONS[this.registrationView.target]
+                : this.selected,
+        ) ?? null,
+    );
 
     private nextId = 1;
     /** True once the grader (or the URL) named a layout; only then is it carried to the next set. */
@@ -415,6 +445,45 @@ export class Workspace {
             this.armedTool = null;
             this.resetDrawToggles();
         } else this.arm(id);
+    }
+
+    /** Opens the registration view and arms P; the grid stays mounted underneath, as with maximise. An empty Moving takes the first strip pick. */
+    openRegistrationView(
+        id: number,
+        fixed: string,
+        moving: string | null,
+    ): void {
+        this.registrationView = {
+            id,
+            fixed,
+            moving,
+            target: moving === null ? "moving" : "fixed",
+            mode: "overlay",
+        };
+        this.arm("point");
+    }
+
+    /** ‹ back, Page Down or a reveal: the grid shows again and the armed tool stays. */
+    closeRegistrationView(): void {
+        this.registrationView = null;
+    }
+
+    setViewTarget(target: RegistrationView["target"]): void {
+        const view = this.registrationView;
+        if (view && view.target !== target)
+            this.registrationView = { ...view, target };
+    }
+
+    setViewMode(mode: RegistrationView["mode"]): void {
+        const view = this.registrationView;
+        if (view) this.registrationView = { ...view, mode };
+    }
+
+    /** A strip pick: into the view's targeted Fixed or Moving while it is open, else into the selected viewport. */
+    loadSelected(imageId: string): void {
+        const view = this.registrationView;
+        if (view) this.registrationView = { ...view, [view.target]: imageId };
+        else this.load(this.selected, imageId);
     }
 
     /** Changes the Magnifier's settings and stores them; never touches the armed tool. */

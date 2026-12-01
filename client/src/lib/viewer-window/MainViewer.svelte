@@ -43,6 +43,7 @@
     import { OCTLinesOverlay } from "$lib/viewer/overlays/OCTLinesOverlays";
     import type {
         LayersTarget,
+        ViewRole,
         Workspace,
     } from "$lib/workspace/workspace.svelte";
     interface Props {
@@ -70,6 +71,12 @@
     const registrationHidden =
         clientConfig.layout.hide.includes("Registration");
     const workspace = getContext<Workspace>("workspace");
+    // In the registration view: which of its viewers this is; undefined in the grid.
+    const viewRole = getContext<ViewRole | undefined>("registrationViewRole");
+    // The view's Blend takes no tool.
+    const armedTool = $derived(
+        viewRole === "blend" ? null : workspace.armedTool,
+    );
 
     const mainViewerContext = new MainViewerContext(
         viewerContext.instance.id,
@@ -96,9 +103,25 @@
         () => workspace.catalogue,
         gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) as number,
         registrationHidden,
+        viewRole === "blend" ? () => workspace.registrationView?.id : undefined,
     );
     $effect(() => blend.apply(viewerContext));
     onDestroy(() => blend.dispose(viewerContext));
+    // The view's Blend follows the panel's mode and the view's Moving.
+    const viewMode = $derived(
+        viewRole === "blend" ? workspace.registrationView?.mode : undefined,
+    );
+    const viewMoving = $derived(
+        viewRole === "blend" ? workspace.registrationView?.moving : undefined,
+    );
+    $effect(() => {
+        const mode = viewMode;
+        if (mode) untrack(() => blend.setMode(mode));
+    });
+    $effect(() => {
+        const id = viewMoving;
+        if (id) untrack(() => blend.setWith(id));
+    });
     // One fraction for the viewer, so the rings, the circle and the scale agree.
     const grids = new GridLayers(
         viewerContext,
@@ -165,7 +188,7 @@
             new MeasureTool(
                 distance,
                 () => scale,
-                () => workspace.armedTool === "distance",
+                () => armedTool === "distance",
                 mainViewerContext.selection,
             ),
         ),
@@ -173,7 +196,7 @@
 
     // The ETDRS circle follows the shared pointer in every viewport, each sized with its own image's scale.
     $effect(() => {
-        if (workspace.armedTool !== "circle") return;
+        if (armedTool !== "circle") return;
         return untrack(() =>
             viewerContext.addOverlay(
                 new EtdrsCircleOverlay(
@@ -284,7 +307,7 @@
 
     // The armed view tool acts in every viewport; strip tiles never take it.
     $effect(() => {
-        const tool = createViewTool(workspace.armedTool);
+        const tool = createViewTool(armedTool);
         if (!tool) return;
         const remove = viewerContext.addOverlay(tool);
         return () => {
@@ -294,14 +317,17 @@
     });
 
     const selectedPointset = $derived.by(() => {
-        const id = mainViewerContext.selection.pointsetId();
+        // In the registration view P edits the view's registration.
+        const id = viewRole
+            ? workspace.registrationView?.id
+            : mainViewerContext.selection.pointsetId();
         return id === undefined ? null : (formAnnotations.get(id) ?? null);
     });
     // The selected pointset shows here, else the eye's registration in use; P edits the selected one while armed.
     // An armed form point field takes the clicks, so the registration stays read-only then.
     const pointTarget = $derived(
         pointBinding({
-            armed: workspace.armedTool === "point" && !pointArming.session,
+            armed: armedTool === "point" && !pointArming.session,
             hidden: registrationHidden,
             is2D: image.is2D,
             selected: selectedPointset,
@@ -323,7 +349,7 @@
             segmentation,
             color: color ? toHex(color) : null,
             activeIndices: segmentationContext.activeIndices,
-            toolId: workspace.armedTool,
+            toolId: armedTool,
             canEdit: (segmentation) => globalContext.canEdit(segmentation),
         });
     });
@@ -333,7 +359,7 @@
     );
     // The armed Draw tool acts in every viewport that can take it; the others show "can't edit".
     $effect(() => {
-        const id = workspace.armedTool;
+        const id = armedTool;
         const editable = drawEditable;
         if (!id || toolById(id).group !== "Draw") return;
         return untrack(() =>
@@ -384,7 +410,7 @@
     });
     // While P is armed, a viewport that cannot take points says so.
     $effect(() => {
-        if (workspace.armedTool !== "point" || pointEditable) return;
+        if (armedTool !== "point" || pointEditable) return;
         const remove = viewerContext.addOverlay(new NoEditCursor());
         return () => {
             remove();
@@ -412,7 +438,7 @@
     let etdrsTool = $state.raw<ReturnType<typeof bindEtdrsTool>>();
     // Place ETDRS acts in every viewport that can take it; the others show "can't edit".
     $effect(() => {
-        if (workspace.armedTool !== "etdrs") return;
+        if (armedTool !== "etdrs") return;
         const id = etdrsWritable;
         return untrack(() => {
             if (id === undefined) {
@@ -476,7 +502,7 @@
     // session.fieldValue — do not remount when it changes (only on session key).
     $effect(() => {
         const session = pointArming.session;
-        if (!session) return;
+        if (!session || viewRole === "blend") return;
         const sessionKey = session.key;
         const { analysis } = session;
         void sessionKey;

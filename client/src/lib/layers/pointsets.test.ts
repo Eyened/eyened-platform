@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { FormAnnotationGET } from "../../types/openapi_types";
-import { imageLines, pointBinding, registrationRows } from "./pointsets";
+import {
+    defaultMoving,
+    imageLines,
+    pointBinding,
+    registrationRows,
+} from "./pointsets";
 
 const pt = { x: 1, y: 2 };
 
@@ -137,5 +142,27 @@ describe("pointBinding", () => {
         expect(
             pointBinding({ ...base, is2D: false, selected: mine, inUse: mine }),
         ).toEqual(none);
+    });
+});
+
+describe("defaultMoving", () => {
+    // Fixed is inst-1 with four points; inst-2 pairs once, inst-3 four times, inst-4 never, inst-5 ties inst-3.
+    const data = {
+        "inst-1": [pt, pt, pt, pt],
+        "inst-2": [pt, null, null, null],
+        "inst-3": [pt, pt, pt, pt],
+        "inst-4": [],
+        "inst-5": [pt, pt, pt, pt],
+    };
+    const candidates = ["1", "2", "3", "4", "5"].map((n) => ({
+        imageId: `img-${n}`,
+        instanceId: `inst-${n}`,
+    }));
+
+    it("takes the image with the most pairs with Fixed, the first in strip order on a tie; none with a pair gives none", () => {
+        expect(defaultMoving(data, "inst-1", candidates)).toBe("img-3");
+        expect(
+            defaultMoving({ "inst-1": [pt] }, "inst-1", candidates),
+        ).toBeNull();
     });
 });

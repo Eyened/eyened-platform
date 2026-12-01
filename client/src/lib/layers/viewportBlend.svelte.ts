@@ -1,3 +1,4 @@
+import { formAnnotations } from "$lib/data";
 import { composeGlslPath } from "$lib/registration/composeGlslPath";
 import { glslPathBetween } from "$lib/registration/glslPathBetween";
 import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
@@ -74,14 +75,20 @@ export class ViewportBlend {
         readonly cap: number,
         /** `layout.hide` has Registration: no Overlay drop zone. */
         private readonly hidden: boolean,
+        /** The registration view's Blend: this registration, never the eye's one in use. */
+        private readonly pinned?: () => number | undefined,
     ) {}
 
     // Deriveds that read constructor parameters use `.by`: a plain `$derived(expr)` initializer runs before them (TS2729).
 
-    /** The eye's registration in use; pair modes blend with its images. */
-    registration = $derived.by(() =>
-        this.win.pointsets.current(eyeKey(this.image.instance)),
-    );
+    /** The eye's registration in use, or the pinned one; pair modes blend with its images. */
+    registration = $derived.by(() => {
+        if (this.pinned) {
+            const id = this.pinned();
+            return id === undefined ? null : (formAnnotations.get(id) ?? null);
+        }
+        return this.win.pointsets.current(eyeKey(this.image.instance));
+    });
 
     /** The registration's other loaded 2D images, in strip order. */
     candidates = $derived.by((): AbstractImage[] => {
@@ -97,12 +104,18 @@ export class ViewportBlend {
         });
     });
 
-    /** "With": the picked image while the registration has it, else its first. */
-    other = $derived(
-        this.candidates.find((image) => image.image_id === this.withId) ??
+    /** "With": the picked image while the registration has it, else its first; the view's Blend always its Moving. */
+    other = $derived.by(() => {
+        if (this.pinned)
+            return this.withId
+                ? (this.win.images.get(this.withId) ?? null)
+                : null;
+        return (
+            this.candidates.find((image) => image.image_id === this.withId) ??
             this.candidates[0] ??
-            null,
-    );
+            null
+        );
+    });
 
     /** The other image has the pairs an alignment needs. */
     aligned = $derived(

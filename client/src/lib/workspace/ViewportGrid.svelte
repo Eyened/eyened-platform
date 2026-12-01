@@ -3,11 +3,13 @@
 The viewport grid for the current preset and track sizes, its splitters, and its maximise mode:
 the same frame nodes restyled into one big viewport under a live strip, so no viewer is rebuilt.
 While the thumbnail strip is on, maximise hides the other viewports instead.
+While the registration view is open, its three viewers show instead and the grid's viewports stay mounted, hidden.
 -->
 <script lang="ts">
     import { getContext, setContext, type Snippet } from "svelte";
     import type { ViewportTitle } from "./imageMeta";
     import { STRIP_PX } from "./magnifier";
+    import RegistrationView from "./RegistrationView.svelte";
     import Splitter from "./Splitter.svelte";
     import ViewportFrame from "./ViewportFrame.svelte";
     import type { Workspace } from "./workspace.svelte";
@@ -48,6 +50,7 @@ While the thumbnail strip is on, maximise hides the other viewports instead.
 
     const preset = $derived(workspace.preset);
     const maximised = $derived(workspace.maximised);
+    const viewOpen = $derived(workspace.registrationView !== null);
     const segments = $derived(splitterSegments(preset));
 
     const sum = (sizes: readonly number[], from = 0, to = sizes.length) =>
@@ -59,12 +62,14 @@ While the thumbnail strip is on, maximise hides the other viewports instead.
     );
 
     function modeOf(position: number): "grid" | "big" | "tile" | "hidden" {
+        if (viewOpen) return "hidden";
         if (maximised === null) return "grid";
         if (position === maximised) return "big";
         return workspace.strip ? "hidden" : "tile";
     }
 
     function cellStyle(position: number): string {
+        if (viewOpen) return "display: none;";
         if (maximised === null) {
             const c = preset.cells[position];
             return `grid-column: ${c.col + 1} / span ${c.colSpan}; grid-row: ${c.row + 1};`;
@@ -187,8 +192,8 @@ While the thumbnail strip is on, maximise hides the other viewports instead.
     bind:clientWidth={width}
     bind:clientHeight={height}
     class="grid"
-    class:maximised={maximised !== null}
-    style={maximised === null ? template : ""}
+    class:maximised={maximised !== null || viewOpen}
+    style={maximised === null && !viewOpen ? template : ""}
 >
     {#each workspace.slots as slot, position (slot.id)}
         <ViewportFrame
@@ -202,7 +207,9 @@ While the thumbnail strip is on, maximise hides the other viewports instead.
             {onchooseimage}
         />
     {/each}
-    {#if maximised === null}
+    {#if viewOpen}
+        <RegistrationView {viewer} {titleFor} />
+    {:else if maximised === null}
         {#each segments as seg (`${seg.axis}${seg.line}:${seg.from}`)}
             {@const value = valuesOf(seg)}
             <Splitter

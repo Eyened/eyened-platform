@@ -92,7 +92,7 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
     async function onkeydown(e: KeyboardEvent, i: number) {
         if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
-            workspace.load(workspace.selected, workspace.catalogue[i]);
+            workspace.loadSelected(workspace.catalogue[i]);
             return;
         }
         const next = rovingIndex(e.key, i, workspace.catalogue.length, {
@@ -127,7 +127,7 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
                 e.currentTarget
                     .querySelector<HTMLElement>("[data-tile-index]")
                     ?.focus()}
-            ondblclick={() => workspace.load(workspace.selected, imageId)}
+            ondblclick={() => workspace.loadSelected(imageId)}
         >
             <button
                 type="button"
@@ -141,8 +141,7 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
                 onfocus={() => (focusId = imageId)}
                 onclick={(e) => {
                     // A click with no pointer (screen reader, voice control) loads, like Enter.
-                    if (e.detail === 0)
-                        workspace.load(workspace.selected, imageId);
+                    if (e.detail === 0) workspace.loadSelected(imageId);
                 }}
                 onkeydown={(e) => onkeydown(e, i)}
                 ondragstart={(e) => ondragstart(e, imageId)}

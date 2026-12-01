@@ -50,6 +50,25 @@ export function pairCount(formData: unknown, a: string, b: string): number {
     return pairs;
 }
 
+/** The registration view's Moving: the image with the most pairs with Fixed, the first in strip order on a tie; null when none has a pair. */
+export function defaultMoving(
+    formData: unknown,
+    fixed: string,
+    candidates: readonly { imageId: string; instanceId: string }[],
+): string | null {
+    let best: string | null = null;
+    let most = 0;
+    for (const c of candidates) {
+        if (c.instanceId === fixed) continue;
+        const n = pairCount(formData, fixed, c.instanceId);
+        if (n > most) {
+            best = c.imageId;
+            most = n;
+        }
+    }
+    return best;
+}
+
 export interface RowsWhere {
     schemaId: number;
     /** This image's public ID. */

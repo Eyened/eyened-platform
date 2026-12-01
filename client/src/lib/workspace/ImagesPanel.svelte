@@ -98,7 +98,7 @@ One tab stop: ↑ ↓ Home End move without loading; a click only focuses an opt
     const failed = new SvelteSet<string>();
 
     function load(imageId: string) {
-        workspace.load(workspace.selected, imageId);
+        workspace.loadSelected(imageId);
         onloaded();
     }
 
