@@ -1,6 +1,6 @@
 <!--
 @component
-The Layers tab's list above the Selected pane, with a splitter between them. The pane fits its content up to half the tab until the user sets a height, which is kept per browser and clamped to the tab.
+A panel's list above the Selected pane, with a splitter between them. The pane fits its content up to half the tab until the user sets a height, which is kept per browser and clamped to the tab.
 -->
 <script lang="ts">
     import Splitter from "$lib/workspace/Splitter.svelte";
@@ -17,9 +17,14 @@ The Layers tab's list above the Selected pane, with a splitter between them. The
         PANE_STEP_PX,
         paneHeight,
     } from "./paneHeight";
+    import type { LayerPanel } from "./layerSections";
     import SelectedPane from "./SelectedPane.svelte";
 
-    let { target, children }: { target: LayersTarget; children: Snippet } =
+    let {
+        target,
+        panel,
+        children,
+    }: { target: LayersTarget; panel: LayerPanel; children: Snippet } =
         $props();
     const uid = $props.id();
     let saved: number | null = $state(readPaneHeight());
@@ -83,6 +88,6 @@ The Layers tab's list above the Selected pane, with a splitter between them. The
         style={set === null ? "max-height: 50%;" : `height: ${set}px;`}
         bind:offsetHeight={shown}
     >
-        <SelectedPane {target} />
+        <SelectedPane {target} {panel} />
     </div>
 </div>

@@ -2,14 +2,24 @@
 @component
 The viewer's region grid: header, left icon column and panel, tool options bar, canvas, pager and right column.
 Below md there are no icon columns: a menu button opens the left column's content and a header button the right column's, both over the canvas.
-The right column shows one panel at a time, Layers or Grading (Forms without a task); the route picks the first.
+The right column shows one panel at a time: Segmentations, Overlays, Display, or Grading (Forms without a task); the route picks the first.
 -->
 <script lang="ts">
     import { Button } from "$lib/components/ui/button/index.js";
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
     import { InlineNotification } from "$lib/components/ui/inline-notification/index.js";
     import * as Tabs from "$lib/components/ui/tabs/index.js";
+    import {
+        CLIENT_DEFAULTS,
+        mergeClientConfig,
+    } from "$lib/config/clientDefaults";
     import LayersPanel from "$lib/layers/LayersPanel.svelte";
+    import {
+        layerSections,
+        panelOf,
+        type LayerPanel,
+    } from "$lib/layers/layerSections";
+    import type { TaskContext } from "$lib/tasks/TaskContext.svelte";
     import Close from "carbon-icons-svelte/lib/Close.svelte";
     import Document from "carbon-icons-svelte/lib/Document.svelte";
     import Help from "carbon-icons-svelte/lib/Help.svelte";
@@ -17,8 +27,10 @@ The right column shows one panel at a time, Layers or Grading (Forms without a t
     import Information from "carbon-icons-svelte/lib/Information.svelte";
     import Launch from "carbon-icons-svelte/lib/Launch.svelte";
     import Layers from "carbon-icons-svelte/lib/Layers.svelte";
+    import Overlay from "carbon-icons-svelte/lib/Overlay.svelte";
     import Menu from "carbon-icons-svelte/lib/Menu.svelte";
     import RightPanelOpen from "carbon-icons-svelte/lib/RightPanelOpen.svelte";
+    import SettingsAdjust from "carbon-icons-svelte/lib/SettingsAdjust.svelte";
     import { getContext, onMount, tick, untrack, type Snippet } from "svelte";
     import SaveStateSlot from "$lib/saving/SaveStateSlot.svelte";
     import { MediaQuery } from "svelte/reactivity";
@@ -105,9 +117,11 @@ The right column shows one panel at a time, Layers or Grading (Forms without a t
     let rightChoice: boolean | undefined = $state(readRightOpen());
     // The user's choice beats the below-xlg default.
     const rightOpen = $derived(rightChoice ?? xlg.current);
-    type RightPanel = "layers" | "forms";
-    // The grade route opens on Grading, /view on Layers; never stored.
-    let panel: RightPanel = $state(untrack(() => (task ? "forms" : "layers")));
+    type RightPanel = LayerPanel | "forms";
+    // The grade route opens on Grading, /view on Segmentations; never stored.
+    let panel: RightPanel = $state(
+        untrack(() => (task ? "forms" : "segmentations")),
+    );
 
     // Narrow state: one overlay at a time, never stored.
     let overlay: "menu" | "right" | null = $state(null);
@@ -207,17 +221,44 @@ The right column shows one panel at a time, Layers or Grading (Forms without a t
         { id: "info", label: "Info", Icon: Information },
         { id: "help", label: "Help", Icon: Help },
     ] as const;
-    const RIGHT_PANELS = [
-        { id: "layers", Icon: Layers },
-        { id: "forms", Icon: Document },
-    ] as const;
+    const taskContext = getContext<TaskContext | undefined>("taskContext");
+    // A panel the task's layout.hide leaves empty on every image gets no rail button.
+    const taskPanels = new Set(
+        layerSections({
+            is2D: true,
+            hasEtdrsSchema: true,
+            hasRegistrationSchema: true,
+            projection: true,
+            localizer: true,
+            hide: mergeClientConfig(
+                CLIENT_DEFAULTS,
+                taskContext?.task.task_definition.config,
+            ).layout.hide,
+        }).map(panelOf),
+    );
+    const RIGHT_PANELS = (
+        [
+            { id: "segmentations", Icon: Layers },
+            { id: "overlays", Icon: Overlay },
+            { id: "display", Icon: SettingsAdjust },
+            { id: "forms", Icon: Document },
+        ] as const
+    ).filter((item) => item.id === "forms" || taskPanels.has(item.id));
+    const LAYER_PANELS: readonly LayerPanel[] = [
+        "segmentations",
+        "overlays",
+        "display",
+    ];
+    const LAYER_NAMES: Record<LayerPanel, string> = {
+        segmentations: "Segmentations",
+        overlays: "Overlays",
+        display: "Display",
+    };
     const panelName = (id: RightPanel) =>
-        id === "layers" ? "Layers" : formsName;
-    /** A right panel's focus target: Layers with two tabs hides its heading, so its selected tab. */
+        id === "forms" ? formsName : LAYER_NAMES[id];
+    /** A right panel's focus target: its heading. */
     const rightTitle = (id: RightPanel) =>
-        document.querySelector<HTMLElement>(
-            `#${uid}-${id} [role="tab"][aria-selected="true"]`,
-        ) ?? document.getElementById(`${uid}-${id}-title`);
+        document.getElementById(`${uid}-${id}-title`);
     /** IconButton's tooltip trigger replaces any id, so buttons are found by what they control. */
     const byControls = (id: string) =>
         document.querySelector<HTMLElement>(`[aria-controls="${id}"]`);
@@ -250,19 +291,18 @@ The right column shows one panel at a time, Layers or Grading (Forms without a t
             );
         }
         workspace.setLayerSection(target.section, true);
-        workspace.layersTab = "layers";
-        panel = "layers";
+        panel = panelOf(target.section);
         if (narrow) overlay = "right";
         else setRight(true);
         await tick();
         // The pane's Retry; while the save still runs there is none, so the selected row's name.
-        // With no viewport on the image nothing is selected, so the Layers panel's selected tab or heading.
+        // With no viewport on the image nothing is selected, so the panel's heading.
         (
             document.querySelector<HTMLElement>("[data-save-retry]") ??
             document.querySelector<HTMLElement>(
                 "[data-layers-list] [data-layer-row].selected button",
             ) ??
-            rightTitle("layers")
+            rightTitle(panelOf(target.section))
         )?.focus();
     }
     /** Comments, and the status in the narrow footer, live in Grading: show it first. */
@@ -724,17 +764,24 @@ The right column shows one panel at a time, Layers or Grading (Forms without a t
                     {@render panelSwitch("top")}
                 </div>
             {/if}
-            <section
-                id="{uid}-layers"
-                aria-labelledby="{uid}-layers-title"
-                hidden={panel !== "layers"}
-            >
-                <LayersPanel
-                    subtitle={layersSubtitle}
-                    shown={rightShown && panel === "layers"}
-                    titleId="{uid}-layers-title"
-                />
-            </section>
+            {#each LAYER_PANELS as id (id)}
+                <section
+                    id="{uid}-{id}"
+                    aria-labelledby="{uid}-{id}-title"
+                    hidden={panel !== id}
+                >
+                    <!-- Only the shown panel is mounted, so focus after Delete finds its own list. -->
+                    {#if panel === id}
+                        <LayersPanel
+                            panel={id}
+                            title={LAYER_NAMES[id]}
+                            subtitle={layersSubtitle}
+                            shown={rightShown}
+                            titleId="{uid}-{id}-title"
+                        />
+                    {/if}
+                </section>
+            {/each}
             <section
                 id="{uid}-forms"
                 aria-labelledby="{uid}-forms-title"
@@ -896,14 +943,14 @@ The right column shows one panel at a time, Layers or Grading (Forms without a t
         display: flex;
         flex-direction: column;
     }
-    /* The shown panel fills the column; Layers shares its height between list and pane, and below 21rem the column scrolls (WCAG 1.4.10). */
+    /* The shown panel fills the column; a layers panel shares its height between list and pane, and below 21rem the column scrolls (WCAG 1.4.10). */
     .right-panels > section:not([hidden]) {
         display: flex;
         flex: 1;
         flex-direction: column;
         min-height: 0;
     }
-    .right-panels > section[id$="-layers"]:not([hidden]) {
+    .right-panels > section:not([id$="-forms"]):not([hidden]) {
         min-height: 21rem;
     }
     .footer {

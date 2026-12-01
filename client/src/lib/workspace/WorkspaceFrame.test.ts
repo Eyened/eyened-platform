@@ -118,10 +118,9 @@ describe("WorkspaceFrame", () => {
         expect(
             screen.getByRole("region", { name: "Images" }),
         ).toBeInTheDocument();
-        expect(screen.getByRole("button", { name: "Layers" })).toHaveAttribute(
-            "aria-pressed",
-            "false",
-        );
+        expect(
+            screen.getByRole("button", { name: "Segmentations" }),
+        ).toHaveAttribute("aria-pressed", "false");
         await expectNoAxeViolations(container);
     });
 
@@ -139,20 +138,20 @@ describe("WorkspaceFrame", () => {
         mockWidth({ md: true, xlg: false });
         renderFrame(workspaceWith(3));
         await fireEvent.click(screen.getByRole("button", { name: "Info" }));
-        await fireEvent.click(screen.getByRole("button", { name: "Layers" }));
-        expect(screen.getByRole("button", { name: "Layers" })).toHaveAttribute(
-            "aria-pressed",
-            "true",
+        await fireEvent.click(
+            screen.getByRole("button", { name: "Segmentations" }),
         );
+        expect(
+            screen.getByRole("button", { name: "Segmentations" }),
+        ).toHaveAttribute("aria-pressed", "true");
         cleanup();
         renderFrame(workspaceWith(3));
         expect(
             screen.getByRole("region", { name: "Info" }),
         ).toBeInTheDocument();
-        expect(screen.getByRole("button", { name: "Layers" })).toHaveAttribute(
-            "aria-pressed",
-            "true",
-        );
+        expect(
+            screen.getByRole("button", { name: "Segmentations" }),
+        ).toHaveAttribute("aria-pressed", "true");
     });
 
     it("below md starts with the right column closed even when stored open, and has no icon columns", () => {
@@ -162,8 +161,12 @@ describe("WorkspaceFrame", () => {
         expect(
             screen.queryByRole("navigation", { name: "Tools and panels" }),
         ).toBeNull();
-        expect(screen.queryByRole("button", { name: "Layers" })).toBeNull();
-        expect(screen.queryByRole("region", { name: "Layers" })).toBeNull();
+        expect(
+            screen.queryByRole("button", { name: "Segmentations" }),
+        ).toBeNull();
+        expect(
+            screen.queryByRole("region", { name: "Segmentations" }),
+        ).toBeNull();
         expect(screen.getByRole("main")).not.toHaveAttribute("inert");
     });
 
@@ -187,11 +190,11 @@ describe("WorkspaceFrame", () => {
         expect(button).toHaveAccessibleName("Hide Layers and Grading");
         const panels = screen.getByRole("group", { name: "Panels" });
         const toLayers = within(panels).getByRole("button", {
-            name: "Layers",
+            name: "Segmentations",
         });
         await fireEvent.click(toLayers);
         expect(
-            screen.getByRole("region", { name: "Layers" }),
+            screen.getByRole("region", { name: "Segmentations" }),
         ).toBeInTheDocument();
         expect(screen.queryByRole("region", { name: "Grading" })).toBeNull();
         await fireEvent.keyDown(toLayers, { key: "Escape" });
@@ -322,17 +325,19 @@ describe("WorkspaceFrame", () => {
         );
         await waitFor(() =>
             expect(
-                screen.getByRole("heading", { name: "Layers" }),
+                screen.getByRole("heading", { name: "Segmentations" }),
             ).toHaveFocus(),
         );
         width.resize({ md: true, xlg: false });
         await waitFor(() =>
             expect(
-                screen.getByRole("button", { name: "Layers" }),
+                screen.getByRole("button", { name: "Segmentations" }),
             ).toHaveFocus(),
         );
         expect(screen.getByRole("main")).not.toHaveAttribute("inert");
-        expect(screen.queryByRole("region", { name: "Layers" })).toBeNull();
+        expect(
+            screen.queryByRole("region", { name: "Segmentations" }),
+        ).toBeNull();
 
         await fireEvent.click(screen.getByRole("button", { name: "Info" }));
         await waitFor(() =>
@@ -435,7 +440,9 @@ describe("WorkspaceFrame", () => {
         const heading = await screen.findByRole("heading", { name: "Help" });
         await waitFor(() => expect(heading).toHaveFocus());
         // A right panel's icon pressed meanwhile is not where Esc returns.
-        await fireEvent.click(screen.getByRole("button", { name: "Layers" }));
+        await fireEvent.click(
+            screen.getByRole("button", { name: "Segmentations" }),
+        );
         const box = screen.getByRole("searchbox", { name: "Search keys" });
         box.focus();
         await fireEvent.input(box, { target: { value: "space" } });
@@ -457,11 +464,11 @@ describe("Right panels", () => {
     it("/view opens on Layers; Forms swaps it in; the shown panel's icon folds the column", async () => {
         mockWidth({ md: true, xlg: true });
         renderFrame(workspaceWith(3));
-        const layers = screen.getByRole("button", { name: "Layers" });
+        const layers = screen.getByRole("button", { name: "Segmentations" });
         const forms = screen.getByRole("button", { name: "Forms" });
         expect(layers).toHaveAttribute("aria-pressed", "true");
         expect(
-            screen.getByRole("region", { name: "Layers" }),
+            screen.getByRole("region", { name: "Segmentations" }),
         ).toBeInTheDocument();
         expect(screen.queryByRole("region", { name: "Forms" })).toBeNull();
 
@@ -471,7 +478,9 @@ describe("Right panels", () => {
         expect(
             screen.getByRole("region", { name: "Forms" }),
         ).toBeInTheDocument();
-        expect(screen.queryByRole("region", { name: "Layers" })).toBeNull();
+        expect(
+            screen.queryByRole("region", { name: "Segmentations" }),
+        ).toBeNull();
 
         await fireEvent.click(forms);
         expect(forms).toHaveAttribute("aria-pressed", "false");
@@ -489,7 +498,9 @@ describe("Right panels", () => {
         expect(
             screen.getByRole("region", { name: "Grading" }),
         ).toBeInTheDocument();
-        expect(screen.queryByRole("region", { name: "Layers" })).toBeNull();
+        expect(
+            screen.queryByRole("region", { name: "Segmentations" }),
+        ).toBeNull();
     });
 
     it("at md the panel's edge resizes it: ← / → by 16 px, Home / End to 288 / 480, Enter back to 288; the width is kept", async () => {
@@ -606,13 +617,45 @@ describe("Header strip toggle and Layout", () => {
     });
 });
 
+describe("right rail", () => {
+    it("gives no rail button to a panel the task's layout.hide leaves empty", () => {
+        mockWidth({ md: true, xlg: true });
+        const context = workspaceContext(workspaceWith(1));
+        context.set("taskContext", {
+            task: {
+                task_definition: {
+                    config: { layout: { hide: ["ETDRS", "Measure"] } },
+                },
+            },
+        });
+        render(WorkspaceFrame, {
+            props: {
+                viewer,
+                tile,
+                titleFor,
+                instanceFor: (id: string) => instance(id),
+                onaddimages: vi.fn(),
+                emptyMessage: null,
+                task: null,
+            },
+            context,
+        });
+        expect(screen.queryByRole("button", { name: "Overlays" })).toBeNull();
+        expect(
+            screen.getByRole("button", { name: "Display" }),
+        ).toBeInTheDocument();
+    });
+});
+
 describe("Layers", () => {
     it("names the selected viewport under the heading", async () => {
         mockWidth({ md: true, xlg: true });
         const ws = workspaceWith(2, { layout: "1x2" });
         renderFrame(ws);
         // Info repeats the line in its hidden section.
-        const layers = within(screen.getByRole("region", { name: "Layers" }));
+        const layers = within(
+            screen.getByRole("region", { name: "Segmentations" }),
+        );
         expect(
             layers.getByText("Viewport 1 · P-000417 OD · CF F1 · img01"),
         ).toBeInTheDocument();

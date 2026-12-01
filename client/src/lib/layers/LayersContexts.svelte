@@ -5,7 +5,7 @@ Provides the selected viewport's viewer and segmentation contexts to the section
 <script lang="ts">
     import type { LayersTarget } from "$lib/workspace/workspace.svelte";
     import { setContext, untrack } from "svelte";
-    import type { LayerSectionId } from "./layerSections";
+    import type { LayerPanel, LayerSectionId } from "./layerSections";
     import BlendSection from "./BlendSection.svelte";
     import DistanceSection from "./DistanceSection.svelte";
     import EtdrsSection from "./EtdrsSection.svelte";
@@ -22,15 +22,15 @@ Provides the selected viewport's viewer and segmentation contexts to the section
         shown,
         open,
         ontoggle,
-        withPane = false,
+        pane = null,
     }: {
         target: LayersTarget;
         sections: LayerSectionId[];
         shown: boolean;
         open: Record<LayerSectionId, boolean>;
         ontoggle: (id: LayerSectionId) => void;
-        /** The Layers tab: the list sits above the Selected pane. */
-        withPane?: boolean;
+        /** The panel whose Selected pane sits under the list; null for none. */
+        pane?: LayerPanel | null;
     } = $props();
 
     // The panel keys this component on the target, so the first value is the only one.
@@ -98,8 +98,8 @@ Provides the selected viewport's viewer and segmentation contexts to the section
     {/if}
 {/snippet}
 
-{#if withPane}
-    <PaneLayout {target}>{@render list()}</PaneLayout>
+{#if pane}
+    <PaneLayout {target} panel={pane}>{@render list()}</PaneLayout>
 {:else}
     {@render list()}
 {/if}

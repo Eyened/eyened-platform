@@ -63,12 +63,12 @@ export function layerSections(input: LayerSectionsInput): LayerSectionId[] {
     });
 }
 
-/** The Layers panel tab a section sits in: objects in Layers, view settings in Display. */
-export function tabOf(id: LayerSectionId): "layers" | "display" {
-    return id === "registration" ||
-        id === "blend" ||
-        id === "projection" ||
-        id === "localizer"
-        ? "display"
-        : "layers";
+/** The right-rail panels that hold layer sections. */
+export type LayerPanel = "segmentations" | "overlays" | "display";
+
+/** The panel a section sits in: segmentations, objects drawn over the image, or view settings. */
+export function panelOf(id: LayerSectionId): LayerPanel {
+    if (id === "segmentations") return "segmentations";
+    if (id === "etdrs" || id === "distance") return "overlays";
+    return "display";
 }
