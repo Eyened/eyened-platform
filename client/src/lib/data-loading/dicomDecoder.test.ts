@@ -54,13 +54,16 @@ describe("decodeDicomBuffer", () => {
         expect(decoded.volume[8]).toBe(8);
     });
 
-    it("truncates uncompressed 16-bit samples to the low byte", async () => {
+    it("keeps uncompressed 16-bit samples intact", async () => {
         const decoded = await decodeDicomBuffer(
             loadFixture("uncompressed_16bit.dcm"),
         );
+        expect(decoded.volume).toBeInstanceOf(Uint16Array);
         expect(decoded.volume.length).toBe(12);
-        expect(decoded.volume[0]).toBe(0x2c);
-        expect(decoded.volume[11]).toBe(0xff);
+        // 0x012C, not the low byte 0x2C. The old truncation is what made
+        // mid-gray 16-bit pixels look like static.
+        expect(decoded.volume[0]).toBe(0x012c);
+        expect(decoded.volume[11]).toBe(0x00ff);
     });
 
     it("decodes JPEG Baseline (.50)", async () => {

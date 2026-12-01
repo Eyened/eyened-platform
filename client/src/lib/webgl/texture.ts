@@ -221,7 +221,7 @@ const TEXTURE_FORMATS: Record<
         type: WebGL2RenderingContext.UNSIGNED_BYTE,
         internalFormat: WebGL2RenderingContext.R8UI,
     },
-    // Used for segmentation maps (16 bit)
+    // Used for segmentation maps and 16-bit grayscale images.
     R16UI: {
         ...INT_FORMAT,
         type: WebGL2RenderingContext.UNSIGNED_SHORT,
@@ -336,6 +336,8 @@ export class TextureData {
             const gl = this.gl;
             const { format, type } = this.textureFormat;
             gl.bindTexture(gl.TEXTURE_2D, this._getTexture());
+            // R16 rows are width*2 bytes and are not always 4-byte aligned.
+            gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
             gl.texSubImage2D(
                 gl.TEXTURE_2D,
                 0,

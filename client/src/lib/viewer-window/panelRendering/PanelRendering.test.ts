@@ -5,7 +5,7 @@ import PanelRendering from "./PanelRendering.svelte";
 function viewerContext(supportsColorRenderModes: boolean, renderMode: string) {
     return {
         renderMode,
-        windowLevel: { min: 0, max: 255 },
+        windowLevel: { min: 0, max: 1 },
         image: { supportsColorRenderModes, orientation: "unknown" },
     };
 }

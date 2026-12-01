@@ -4,7 +4,7 @@
     import Brightness from "../icons/Brightness.svelte";
 
     interface Props {
-        /** 0–255 */
+        /** 0–1 */
         windowLevel: WindowLevel;
         iconSize?: string;
         /** Stretch to the container instead of a fixed 10em slider. */
@@ -16,27 +16,15 @@
         iconSize = "2em",
         fill = false,
     }: Props = $props();
-
-    const w = {
-        get start() {
-            return windowLevel.min / 255;
-        },
-        set start(value) {
-            windowLevel.min = value * 255;
-        },
-        get end() {
-            return windowLevel.max / 255;
-        },
-        set end(value) {
-            windowLevel.max = value * 255;
-        },
-    };
 </script>
 
 <div class="container" class:fill>
     <Brightness size={iconSize} />
     <div class="slider">
-        <DoubleRangeSlider bind:start={w.start} bind:end={w.end} />
+        <DoubleRangeSlider
+            bind:start={windowLevel.min}
+            bind:end={windowLevel.max}
+        />
     </div>
 </div>
 
