@@ -20,7 +20,7 @@ import type { Workspace } from "$lib/workspace/workspace.svelte";
 import type { PhotoLocator } from "$lib/registration/photoLocators";
 import type { LayerPanel } from "./layerSections";
 import { LocalizerLines } from "./localizerLines.svelte";
-import { graderSegmentation, layersContexts, ME } from "./testContexts";
+import { graderSegmentation, layersContexts, ME, reg } from "./testContexts";
 
 vi.mock(
     "$lib/viewer-window/panelSegmentation/NewSegmentationRegion.svelte",
@@ -40,6 +40,9 @@ afterEach(() => {
     segmentations.clear();
     formAnnotations.clear();
     formSchemasByName.delete(BUILTIN_VIEWER_FORM_SCHEMA_NAMES.ETDRS_GRID);
+    formSchemasByName.delete(
+        BUILTIN_VIEWER_FORM_SCHEMA_NAMES.POINTSET_REGISTRATION,
+    );
     localStorage.clear();
 });
 
@@ -83,6 +86,7 @@ function renderPanel(
     const ctx = layersContexts();
     const context = new Map(ctx.context);
     context.set("workspace", ws);
+    context.set("viewerWindowContext", ctx.win);
     context.set("taskContext", {
         task: { task_definition: { config: { layout: { hide } } } },
     });
@@ -315,5 +319,32 @@ describe("LayersPanel", () => {
         expect(
             screen.getByText("Select a layer to see its options."),
         ).toBeInTheDocument();
+    });
+
+    it("› opens the registration view; ‹ back leaves it, keeps the armed tool and focuses the row's ›", async () => {
+        const schema = BUILTIN_VIEWER_FORM_SCHEMA_NAMES.POINTSET_REGISTRATION;
+        formSchemasByName.set(schema, { id: 4, name: schema } as never);
+        reg(20, ME, { "inst-a": [{ x: 1, y: 2 }] });
+        const ws = workspaceWith(1);
+        attach(ws, 0, "inst-a");
+        // Registration starts closed, and a closed section renders no rows.
+        ws.setLayerSection("registration", true);
+        renderPanel(ws, [], "display");
+        await fireEvent.click(
+            screen.getByRole("button", { name: "Open Registration [20]" }),
+        );
+        expect(ws.registrationView?.id).toBe(20);
+        expect(ws.armedTool).toBe("point");
+        ws.arm("brush");
+        await fireEvent.click(
+            await screen.findByRole("button", { name: "Back to the grid" }),
+        );
+        expect(ws.registrationView).toBeNull();
+        expect(ws.armedTool).toBe("brush");
+        await waitFor(() =>
+            expect(document.activeElement).toBe(
+                screen.getByRole("button", { name: "Open Registration [20]" }),
+            ),
+        );
     });
 });

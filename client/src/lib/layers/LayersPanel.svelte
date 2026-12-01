@@ -1,6 +1,7 @@
 <!--
 @component
 One right-rail panel of layers (Segmentations, Overlays or Display): its heading, the selected viewport's name, then the panel's sections that apply to its image. A panel with rows to select has the Selected pane under them.
+While the registration view is open, Display shows its controls instead.
 -->
 <script lang="ts">
     import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
@@ -13,6 +14,7 @@ One right-rail panel of layers (Segmentations, Overlays or Display): its heading
     import type { Workspace } from "$lib/workspace/workspace.svelte";
     import { getContext } from "svelte";
     import LayersContexts from "./LayersContexts.svelte";
+    import RegistrationViewPanel from "./RegistrationViewPanel.svelte";
     import {
         layerSections,
         panelOf,
@@ -81,30 +83,34 @@ One right-rail panel of layers (Segmentations, Overlays or Display): its heading
     }
 </script>
 
-<h2
-    id={titleId}
-    tabindex="-1"
-    class="px-4 pt-3 pb-2 text-heading-compact-01 text-text-primary"
->
-    {title}
-</h2>
-<p class="px-4 pb-2 text-helper-text-01 text-text-secondary">
-    {subtitle}
-</p>
-{#if noLayers}
-    <p class="px-4 text-body-compact-01 text-text-secondary">No layers</p>
-{/if}
-{#if target && sections.length > 0}
-    <div class="flex min-h-0 flex-1 flex-col">
-        {#key target}
-            <LayersContexts
-                {target}
-                {sections}
-                {shown}
-                open={workspace.layerSections}
-                ontoggle={toggle}
-                pane={hasRows ? panel : null}
-            />
-        {/key}
-    </div>
+{#if panel === "display" && workspace.registrationView}
+    <RegistrationViewPanel {titleId} />
+{:else}
+    <h2
+        id={titleId}
+        tabindex="-1"
+        class="px-4 pt-3 pb-2 text-heading-compact-01 text-text-primary"
+    >
+        {title}
+    </h2>
+    <p class="px-4 pb-2 text-helper-text-01 text-text-secondary">
+        {subtitle}
+    </p>
+    {#if noLayers}
+        <p class="px-4 text-body-compact-01 text-text-secondary">No layers</p>
+    {/if}
+    {#if target && sections.length > 0}
+        <div class="flex min-h-0 flex-1 flex-col">
+            {#key target}
+                <LayersContexts
+                    {target}
+                    {sections}
+                    {shown}
+                    open={workspace.layerSections}
+                    ontoggle={toggle}
+                    pane={hasRows ? panel : null}
+                />
+            {/key}
+        </div>
+    {/if}
 {/if}

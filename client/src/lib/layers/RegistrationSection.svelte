@@ -1,13 +1,13 @@
 <!--
 @component
 Display › Registration · OD / OS for the selected viewport: this eye's registrations with points on this image, created on it, or in use.
-A row selects the registration P edits and the viewport shows; the one in use is set in its Selected pane.
+A row selects the registration P edits and the viewport shows; the one in use is set in its Selected pane. › opens the registration view.
 -->
 <script lang="ts">
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
     import { InlineNotification } from "$lib/components/ui/inline-notification/index.js";
     import { Tag } from "$lib/components/ui/tag/index.js";
-    import { createFormAnnotation } from "$lib/data";
+    import { createFormAnnotation, formAnnotations } from "$lib/data";
     import type { GlobalContext } from "$lib/data/globalContext.svelte";
     import { formAnnotationSavers } from "$lib/saving/formAnnotationSavers";
     import type { TaskContext } from "$lib/tasks/TaskContext.svelte";
@@ -15,11 +15,13 @@ A row selects the registration P edits and the viewport shows; the one in use is
     import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
     import type { Workspace } from "$lib/workspace/workspace.svelte";
     import Add from "carbon-icons-svelte/lib/Add.svelte";
-    import { getContext } from "svelte";
+    import ChevronRight from "carbon-icons-svelte/lib/ChevronRight.svelte";
+    import { getContext, tick } from "svelte";
     import type { FormAnnotationGET } from "../../types/openapi_types";
     import LayerRow from "./LayerRow.svelte";
     import LayerSection from "./LayerSection.svelte";
     import {
+        defaultMoving,
         eyeKey,
         eyeRegistrationRows,
         eyeSuffix,
@@ -80,6 +82,29 @@ A row selects the registration P edits and the viewport shows; the one in use is
             createError = true;
         }
     }
+
+    /** Opens the registration view: Fixed is this viewport's image, Moving the one with the most pairs with it. */
+    async function openView(id: number) {
+        const candidates = workspace.catalogue.flatMap((imageId) => {
+            const image = win.images.get(imageId);
+            return image?.is2D
+                ? [{ imageId, instanceId: image.instance.id }]
+                : [];
+        });
+        workspace.openRegistrationView(
+            id,
+            viewerContext.image.image_id,
+            defaultMoving(
+                formAnnotations.get(id)?.form_data,
+                instance.id,
+                candidates,
+            ),
+        );
+        await tick();
+        document
+            .querySelector<HTMLElement>("[data-registration-back]")
+            ?.focus();
+    }
 </script>
 
 <div data-layer-section="registration">
@@ -137,6 +162,17 @@ A row selects the registration P edits and the viewport shows; the one in use is
                                 {#if formAnnotationSavers.get(row.id)?.state === "error"}<Tag
                                         type="red">Couldn't save</Tag
                                     >{/if}
+                            {/snippet}
+                            {#snippet icons()}
+                                <!-- Shows at rest, with the eye the other exception to icons on hover. -->
+                                <IconButton
+                                    size="icon-xs"
+                                    label="Open Registration [{row.id}]"
+                                    data-sticky="true"
+                                    data-open-registration={row.id}
+                                    onclick={() => openView(row.id)}
+                                    ><ChevronRight /></IconButton
+                                >
                             {/snippet}
                             <p
                                 class="ps-(--row-indent) pe-2 pb-1 text-label-01 text-text-secondary"
