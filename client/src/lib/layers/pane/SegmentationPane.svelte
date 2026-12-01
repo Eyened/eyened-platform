@@ -1,6 +1,6 @@
 <!--
 @component
-The Selected pane for a segmentation: Duplicate and Import in the header; color, Threshold, Mask with reference, classes and Area open; Tags, Reference image and Connected components folded.
+The Selected pane for a segmentation: Undo, Redo, Duplicate and Import in the header; color, Threshold, Mask with reference, Connected components, classes and Area open; Tags and Reference image folded.
 -->
 <script lang="ts">
     import * as Accordion from "$lib/components/ui/accordion/index.js";
@@ -255,6 +255,9 @@ The Selected pane for a segmentation: Duplicate and Import in the header; color,
                     </div>
                 </Field.Field>
             {/if}
+            {#if rep === "Binary" || rep === "DualBitMask"}
+                <CCPanel segmentationItem={item} />
+            {/if}
         </section>
     {/if}
     {#if isMulti}
@@ -307,16 +310,6 @@ The Selected pane for a segmentation: Duplicate and Import in the header; color,
                         segmentationItem={item}
                     />
                 </Accordion.Content>
-            </Accordion.Item>
-        {/if}
-        {#if rep === "Binary" || rep === "DualBitMask"}
-            <Accordion.Item value="components">
-                <Accordion.Trigger level={4}
-                    >Connected components</Accordion.Trigger
-                >
-                <Accordion.Content
-                    ><CCPanel segmentationItem={item} /></Accordion.Content
-                >
             </Accordion.Item>
         {/if}
     </Accordion.Root>

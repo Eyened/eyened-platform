@@ -131,8 +131,9 @@ A viewport's bottom bar: render mode, W/L and, on B-scans, stretch. It shows the
                 Math.round(viewerContext.windowLevel.min),
                 Math.round(viewerContext.windowLevel.max),
             ]}
-            onchange={([min, max]) =>
-                (viewerContext.windowLevel = { min, max })}
+            onchange={([min, max]) => {
+                viewerContext.windowLevel = { min, max };
+            }}
         />
     </div>
 {/snippet}

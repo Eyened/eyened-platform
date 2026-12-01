@@ -180,6 +180,9 @@ class FormWindow {
         doc.title = view.kind === "form" ? formLabel(view.form) : "Form window";
         // A fresh host, so a gone page's delegated listeners are not on the element this page mounts into.
         const host = doc.createElement("div");
+        // Hands the window height down, so the form body scrolls.
+        host.style.cssText =
+            "display:flex;flex-direction:column;flex:1;min-height:0";
         // Made with the opener's document: bits-ui checks portal targets with the opener's Element.
         // ASSUMPTION: Chrome keeps a moved node's opener prototype, so this still passes that check in the popup.
         const portalTo = document.createElement("div");

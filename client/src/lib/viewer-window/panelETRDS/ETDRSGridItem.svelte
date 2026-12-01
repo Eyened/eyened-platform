@@ -68,7 +68,7 @@ One ETDRS grid on this image in Layers: the creator's name (sets or unsets the c
         <IconButton
             size="icon-xs"
             label={shown ? "Hide" : "Show"}
-            data-sticky={!shown}
+            data-sticky="true"
             onclick={ontoggleshown}
         >
             {#if shown}<View />{:else}<ViewOff />{/if}

@@ -42,7 +42,7 @@ A grid on a registered image, read-only in Layers: the creator's name with the i
         <IconButton
             size="icon-xs"
             label={shown ? "Hide" : "Show"}
-            data-sticky={!shown}
+            data-sticky="true"
             onclick={ontoggleshown}
         >
             {#if shown}<View />{:else}<ViewOff />{/if}
