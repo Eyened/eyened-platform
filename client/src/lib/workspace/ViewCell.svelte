@@ -71,7 +71,8 @@ One viewer of the registration view: a title line over the viewer. Fixed and Mov
     {onkeydown}
 >
     <p class="title px-2 text-body-compact-01 text-text-primary">
-        {title}{#if note}<span class="text-text-secondary"> · {note}</span>{/if}
+        {title}{#if note}<span class="text-text-secondary">{` · ${note}`}</span
+            >{/if}
     </p>
     <div class="body">
         {#if imageId}
@@ -85,14 +86,14 @@ One viewer of the registration view: a title line over the viewer. Fixed and Mov
 </div>
 
 <style>
-    /* The targeted and focus rings copy ViewportFrame's: pseudo-elements above the viewer's layers. */
+    /* The targeted and focus rings copy ViewportFrame's: pseudo-elements above the viewer's layers.
+       No background: the image draws on the shared canvas behind the cell. */
     .cell {
         position: relative;
         display: flex;
         flex-direction: column;
         min-width: 0;
         min-height: 0;
-        background: var(--color-background);
         box-shadow: 0 0 0 1px var(--color-border-subtle-01);
     }
     .cell::after {
@@ -116,6 +117,7 @@ One viewer of the registration view: a title line over the viewer. Fixed and Mov
     }
     .title {
         flex: none;
+        background: var(--color-layer-01);
         padding-block: 0.25rem;
         overflow-wrap: anywhere;
     }

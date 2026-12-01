@@ -115,7 +115,7 @@ describe("pointBinding", () => {
         });
     });
 
-    it("with P not armed, the viewport shows the selected pointset read-only, else the one in use; a colleague's selected pointset is read-only", () => {
+    it("with P not armed, the viewport shows the selected pointset read-only, else the one in use; a colleague's selected pointset is read-only and says so", () => {
         expect(
             pointBinding({
                 ...base,
@@ -126,7 +126,11 @@ describe("pointBinding", () => {
         ).toEqual({ id: 7, canEdit: false, reason: null });
         expect(
             pointBinding({ ...base, selected: theirs, inUse: null }),
-        ).toEqual({ id: 8, canEdit: false, reason: null });
+        ).toEqual({
+            id: 8,
+            canEdit: false,
+            reason: "Another grader's pointset can't be edited.",
+        });
     });
 
     it("hidden by the task or on a 3D image, nothing shows and nothing is asked", () => {
