@@ -9,14 +9,13 @@ const shape = (query: string) =>
     ]);
 
 describe("searchHelp", () => {
-    it('"space" finds the six key rows that press or hold Space', () => {
-        expect(searchHelp("space").count).toBe(6);
+    it('"space" finds the five key rows that press or hold Space', () => {
+        expect(searchHelp("space").count).toBe(5);
         expect(shape("space")).toEqual([
             [
                 "Draw",
                 [
                     ["Brush", ["Hold Space"]],
-                    ["Eraser", ["Hold Space"]],
                     ["Enhance", ["Hold Space"]],
                 ],
                 [],
@@ -27,7 +26,7 @@ describe("searchHelp", () => {
     });
 
     it("ignores case, and a tool with no key rows still counts its own key", () => {
-        expect(searchHelp("SPACE").count).toBe(6);
+        expect(searchHelp("SPACE").count).toBe(5);
         expect(searchHelp("reset view").count).toBe(1);
     });
 });

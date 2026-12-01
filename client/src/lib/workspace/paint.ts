@@ -1,4 +1,4 @@
-/** Brush, Eraser and Enhance settings stored per browser; sizes are in image pixels. */
+/** Brush and Enhance settings stored per browser; sizes are in image pixels. */
 export interface PaintPrefs {
     size2D: number;
     sizeBscan: number;

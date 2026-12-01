@@ -7,17 +7,14 @@ import {
     type DrawToolDeps,
 } from "./segmentation";
 
-/** Brush and Eraser: the same tool with a fixed mode. */
+/** Brush: paints, or with Erase on, erases; the mode is read when a stroke starts. */
 export class BrushTool extends SegmentationTool {
     offscreenCtx: CanvasRenderingContext2D;
     offscreenCanvas: HTMLCanvasElement;
 
     alpha: number = 0.5;
 
-    constructor(
-        deps: DrawToolDeps,
-        private readonly fixedMode: DrawingMode,
-    ) {
+    constructor(deps: DrawToolDeps) {
         super(deps);
         // Create an offscreen canvas for drawing the ellipses
         this.offscreenCanvas = document.createElement("canvas");
@@ -25,7 +22,7 @@ export class BrushTool extends SegmentationTool {
     }
 
     protected nextMode(): DrawingMode {
-        return this.fixedMode;
+        return this.view.remove ? "erase" : "paint";
     }
 
     startDraw(viewerContext: ViewerContext) {

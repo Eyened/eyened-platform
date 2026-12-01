@@ -35,7 +35,7 @@ Mount it keyed on the source viewport, with that viewport's view; each mount add
             if (!from.hideOverlays) overlay.repaint(v, target);
         },
     });
-    const BRUSHES = ["brush", "eraser", "enhance"];
+    const BRUSHES = ["brush", "enhance"];
     onDestroy(
         view.addOverlay(unlessHidden(untrack(() => source.mainViewerContext))),
     );
@@ -48,10 +48,7 @@ Mount it keyed on the source viewport, with that viewport's view; each mount add
                               radius: workspace.paint[
                                   sizeKey(source.viewerContext.image)
                               ],
-                              dashed:
-                                  workspace.armedTool === "eraser" ||
-                                  (workspace.armedTool === "enhance" &&
-                                      workspace.remove),
+                              dashed: workspace.remove,
                           }
                         : null,
                 ),

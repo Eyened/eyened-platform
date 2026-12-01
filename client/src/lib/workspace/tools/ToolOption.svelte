@@ -6,7 +6,7 @@ One options-bar control by id. The bar shows it in its row, or in ⋯ when the r
     export type OptionId =
         | "zoom"
         | "size"
-        | "fillErase"
+        | "paintErase"
         | "increaseDecrease"
         | "dilateErode"
         | "questionable"
@@ -141,9 +141,9 @@ One options-bar control by id. The bar shows it in its row, or in ⋯ when the r
             >{size.toFixed(1)}</span
         >
     </div>
-{:else if id === "fillErase" || id === "increaseDecrease"}
+{:else if id === "paintErase" || id === "increaseDecrease"}
     {@const [add, cut] =
-        id === "fillErase" ? ["Fill", "Erase"] : ["Increase", "Decrease"]}
+        id === "paintErase" ? ["Paint", "Erase"] : ["Increase", "Decrease"]}
     <ToggleGroup
         label="{add} or {cut.toLowerCase()}"
         value={workspace.remove ? "remove" : "add"}

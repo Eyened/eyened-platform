@@ -69,7 +69,7 @@ export interface WorkspaceOptions {
     stripTracking?: boolean;
     /** The Magnifier's stored settings; the defaults when missing. */
     magnifier?: MagnifierPrefs;
-    /** Brush, Eraser and Enhance settings; the defaults when missing. */
+    /** Brush and Enhance settings; the defaults when missing. */
     paint?: PaintPrefs;
     /** The palette's mode; All tools when missing. */
     toolMode?: ToolMode;
@@ -133,9 +133,9 @@ export class Workspace {
     magnifier: MagnifierPrefs = $state.raw({ ...MAGNIFIER_DEFAULTS });
     /** The viewport the pointer was last over; the Magnifier shows it. */
     magnifierSource: MagnifierSource | null = $state.raw(null);
-    /** Brush, Eraser and Enhance settings, stored per browser. */
+    /** Brush and Enhance settings, stored per browser. */
     paint: PaintPrefs = $state.raw({ ...PAINT_DEFAULTS });
-    /** X for Polygon and Enhance: Erase and Decrease instead of Fill and Increase. This session only. */
+    /** X for every Draw tool: Erase and Decrease instead of Paint and Increase. This session only. */
     remove = $state(false);
     /** Questionable and Dilate / Erode: off again when the target changes or a tool outside Draw is armed. */
     questionable = $state(false);

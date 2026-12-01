@@ -15,7 +15,7 @@ export class SetBrushRadiusTool implements Overlay {
     constructor(
         private readonly viewerContext: ViewerContext,
         private readonly view: PaintView,
-        /** True draws the outline dashed: Eraser, Enhance Decrease. */
+        /** True draws the outline dashed: Erase or Decrease. */
         private readonly dashed: () => boolean,
     ) {}
 

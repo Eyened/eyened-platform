@@ -442,13 +442,13 @@ describe("ToolOptionsBar when short", () => {
         return render(ToolOptionsBar, { context: workspaceContext(ws) });
     }
 
-    it("folds Redo, then Undo, then settings from the right into More, Size last", async () => {
+    it("folds Redo, then Undo, then settings from the right into More, Paint | Erase last", async () => {
         const { container } = renderBrush(350);
         await vi.waitFor(() =>
             expect(inRow(container)).toEqual([
+                "paintErase",
                 "size",
                 "dilateErode",
-                "questionable",
             ]),
         );
         const menu = container.querySelector<HTMLElement>(
@@ -462,7 +462,7 @@ describe("ToolOptionsBar when short", () => {
         vi.restoreAllMocks();
         const narrow = renderBrush(150);
         await vi.waitFor(() =>
-            expect(inRow(narrow.container)).toEqual(["size"]),
+            expect(inRow(narrow.container)).toEqual(["paintErase"]),
         );
     });
 

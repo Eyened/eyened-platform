@@ -104,11 +104,17 @@ The tool options bar: the armed tool's icon and name, its target or why it can't
             case "zoom":
                 return ["zoom"];
             case "brush":
-            case "eraser":
-                return ["size", "dilateErode", "questionable", "undo", "redo"];
+                return [
+                    "paintErase",
+                    "size",
+                    "dilateErode",
+                    "questionable",
+                    "undo",
+                    "redo",
+                ];
             case "polygon":
                 return [
-                    "fillErase",
+                    "paintErase",
                     "dilateErode",
                     "questionable",
                     "undo",

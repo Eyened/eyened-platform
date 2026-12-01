@@ -36,7 +36,7 @@ export function bindDrawTool(input: {
             ? new PolygonTool(deps)
             : toolId === "enhance"
               ? new EnhanceTool(deps)
-              : new BrushTool(deps, toolId === "eraser" ? "erase" : "paint");
+              : new BrushTool(deps);
     const removers = [viewerContext.addOverlay(tool)];
     if (toolId !== "polygon")
         removers.push(
@@ -44,9 +44,7 @@ export function bindDrawTool(input: {
                 new SetBrushRadiusTool(
                     viewerContext,
                     workspace,
-                    () =>
-                        toolId === "eraser" ||
-                        (toolId === "enhance" && workspace.remove),
+                    () => workspace.remove,
                 ),
             ),
         );

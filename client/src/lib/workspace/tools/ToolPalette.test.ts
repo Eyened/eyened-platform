@@ -11,8 +11,8 @@ import { Workspace } from "../workspace.svelte";
 import { hiddenTools } from "./registry";
 import ToolPalette from "./ToolPalette.svelte";
 
-// All tools: 12 slots and 3 gaps between the 4 jobs, plus the Magnifier slot and its gap.
-const ALL_TOOLS_FLAT = 13 * 40 + 4 * 12;
+// All tools: 11 slots and 3 gaps between the 4 jobs, plus the Magnifier slot and its gap.
+const ALL_TOOLS_FLAT = 12 * 40 + 4 * 12;
 
 function renderPalette(ws: Workspace, available: number) {
     return render(ToolPalette, {
@@ -43,12 +43,12 @@ describe("ToolPalette", () => {
             screen.getByRole("toolbar", { name: "Tools" }),
         ).toBeInTheDocument();
         expect(
-            screen.getByRole("button", { name: "Eraser" }),
+            screen.getByRole("button", { name: "Polygon" }),
         ).toBeInTheDocument();
         flat.unmount();
 
         renderPalette(ws, ALL_TOOLS_FLAT - 1);
-        expect(screen.queryByRole("button", { name: "Eraser" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Polygon" })).toBeNull();
         expect(
             screen.getByRole("button", { name: "Reset view" }),
         ).toBeInTheDocument();
@@ -57,10 +57,10 @@ describe("ToolPalette", () => {
         await fireEvent.click(
             screen.getByRole("button", { name: "Draw tools" }),
         );
-        await fireEvent.click(screen.getByRole("button", { name: "Eraser" }));
-        expect(ws.armedTool).toBe("eraser");
+        await fireEvent.click(screen.getByRole("button", { name: "Polygon" }));
+        expect(ws.armedTool).toBe("polygon");
         expect(
-            screen.getByRole("button", { name: "Eraser" }),
+            screen.getByRole("button", { name: "Polygon" }),
         ).toBeInTheDocument();
     });
 
@@ -129,7 +129,7 @@ describe("ToolPalette", () => {
         const flat = renderPalette(ws, ALL_TOOLS_FLAT);
         expect(
             screen.getByRole("button", { name: "Brush" }),
-        ).toHaveAccessibleDescription("Paints into the selected segmentation");
+        ).toHaveAccessibleDescription("Paints into or erases from the selected segmentation");
         expect(
             screen.getByRole("button", { name: "Magnifier" }),
         ).toHaveAccessibleDescription(
@@ -139,7 +139,7 @@ describe("ToolPalette", () => {
         renderPalette(ws, ALL_TOOLS_FLAT - 1);
         expect(
             screen.getByRole("button", { name: "Brush" }),
-        ).toHaveAccessibleDescription("Paints into the selected segmentation");
+        ).toHaveAccessibleDescription("Paints into or erases from the selected segmentation");
     });
 
     it("in Browse, ⋯ lists the left-out tools by job and shows the one armed from it", async () => {

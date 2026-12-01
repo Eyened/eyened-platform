@@ -21,14 +21,16 @@ const HIDE_OVERLAYS = "h";
 const LOCALIZER = "o";
 const MAGNIFIER = "m";
 const SWAP = "x";
-const SIZED = ["brush", "eraser", "enhance"];
+const SIZED = ["brush", "enhance"];
 
-/** X: Brush and Eraser are two tools; Polygon and Enhance switch between adding and removing. */
+/** X: every Draw tool switches between adding and removing; the tool stays armed. */
 function swap(view: WorkspaceView | undefined): void {
     if (!view) return;
-    if (view.armedTool === "brush") view.arm("eraser");
-    else if (view.armedTool === "eraser") view.arm("brush");
-    else if (view.armedTool === "polygon" || view.armedTool === "enhance")
+    if (
+        view.armedTool === "brush" ||
+        view.armedTool === "polygon" ||
+        view.armedTool === "enhance"
+    )
         view.remove = !view.remove;
 }
 
