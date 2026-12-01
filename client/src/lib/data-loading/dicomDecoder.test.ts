@@ -66,6 +66,22 @@ describe("decodeDicomBuffer", () => {
         expect(decoded.volume[11]).toBe(0x00ff);
     });
 
+    it("rejects uncompressed pixels that are neither 8 nor 16 bit", async () => {
+        const bytes = new Uint8Array(loadFixture("uncompressed_16bit.dcm"));
+        // Explicit VR LE BitsAllocated (0028,0100) US = 16. Point it at 12.
+        const tag = [
+            0x28, 0x00, 0x00, 0x01, 0x55, 0x53, 0x02, 0x00, 0x10, 0x00,
+        ];
+        const at = bytes.findIndex((_, i) =>
+            tag.every((b, j) => bytes[i + j] === b),
+        );
+        expect(at).toBeGreaterThanOrEqual(0);
+        bytes[at + 8] = 12;
+        await expect(decodeDicomBuffer(bytes.buffer)).rejects.toThrow(
+            "Unsupported BitsAllocated 12",
+        );
+    });
+
     it("decodes JPEG Baseline (.50)", async () => {
         const decoded = await decodeDicomBuffer(
             loadFixture("jpeg_baseline_2frames.dcm"),
