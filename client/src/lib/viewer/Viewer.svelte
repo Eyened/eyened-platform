@@ -43,8 +43,14 @@
             );
             const from = viewerContext.viewerSize;
             viewerContext.viewingRect = viewingRect;
-            viewerContext.canvas2D.width = width;
-            viewerContext.canvas2D.height = height;
+            // The 2D canvas has a pixel per device pixel, so thin lines stay sharp on a high-density screen.
+            // A DPR change without a resize (another screen) applies on the next resize.
+            const dpr = window.devicePixelRatio || 1;
+            viewerContext.dpr = dpr;
+            viewerContext.canvas2D.width = Math.round(width * dpr);
+            viewerContext.canvas2D.height = Math.round(height * dpr);
+            viewerContext.canvas2D.style.width = `${width}px`;
+            viewerContext.canvas2D.style.height = `${height}px`;
             viewerContext.viewerSize = { width, height };
             if (atFit) viewerContext.initTransform();
             else

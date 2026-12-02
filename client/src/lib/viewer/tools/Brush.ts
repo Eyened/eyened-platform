@@ -27,7 +27,7 @@ export class BrushTool extends SegmentationTool {
 
     startDraw(viewerContext: ViewerContext) {
         super.startDraw(viewerContext);
-        const { width, height } = viewerContext.canvas2D;
+        const { width, height } = viewerContext.viewerSize;
         this.offscreenCanvas.width = width;
         this.offscreenCanvas.height = height;
         this.offscreenCtx.clearRect(0, 0, width, height);

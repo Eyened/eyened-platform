@@ -116,6 +116,9 @@ export class ViewerContext {
     /** Set by Viewer.svelte: the viewer's box and the box its drawing is clipped to, read on every repaint. */
     measure: (() => { box: DOMRect; clip: DOMRect | null }) | null = null;
 
+    /** The device pixel ratio the 2D canvas was sized for; overlays draw in CSS pixels under it. */
+    dpr = 1;
+
     imageTransform: Matrix = $state(Matrix.identity);
     transform: Matrix = $state(Matrix.identity);
 
@@ -510,12 +513,15 @@ export class ViewerContext {
         this.image.webgl.clear(scissor ?? renderBounds);
         this.imageRenderer.renderImage(this, renderTarget);
 
+        // Clear the whole canvas in device pixels, then let overlays draw in CSS pixels.
+        this.context2D.setTransform(1, 0, 0, 1, 0, 0);
         this.context2D.clearRect(
             0,
             0,
             this.canvas2D.width,
             this.canvas2D.height,
         );
+        this.context2D.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
         this.cursorClaimPriority = CursorPriority.Default;
         this.cursorStyle = "default";

@@ -6,7 +6,7 @@ import { cased } from "./casing";
 /** Copies this viewer's part of the shared WebGL canvas under its 2D drawing, so the panel covers what lies below it. */
 export class MagnifierCopy implements Overlay {
     repaint(viewerContext: ViewerContext, renderTarget: RenderTarget) {
-        const { context2D, canvas2D } = viewerContext;
+        const { context2D, viewerSize } = viewerContext;
         const gl = viewerContext.image.webgl.gl.canvas as HTMLCanvasElement;
         const { left, bottom, width, height } = renderTarget;
         context2D.save();
@@ -19,8 +19,8 @@ export class MagnifierCopy implements Overlay {
             height,
             0,
             0,
-            canvas2D.width,
-            canvas2D.height,
+            viewerSize.width,
+            viewerSize.height,
         );
         context2D.restore();
     }
