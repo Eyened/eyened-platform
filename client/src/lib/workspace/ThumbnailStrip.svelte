@@ -3,7 +3,7 @@
 The thumbnail strip: one live tile per catalogue image, in catalogue order, scrolling sideways.
 One tab stop for the tiles (plus that tile's Copy): ← → move between tiles, Home / End go to the ends, Enter or Space loads.
 Each tile's Copy public ID bar shows on hover or while focus is inside the tile; its button takes Tab only in the tile that holds the tab stop.
-A click only focuses a tile; a double-click or Enter loads into the selected viewport; drag loads onto any viewport. Tiles never write the shared pointer.
+A click only focuses a tile; a double-click or Enter loads into the selected viewport, or into the registration view's Fixed or Moving while it is open; drag loads onto any viewport. Tiles never write the shared pointer.
 -->
 <script lang="ts">
     import {
@@ -26,9 +26,12 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
     let {
         tile,
         titleFor,
+        failed = () => false,
     }: {
         tile: Snippet<[string]>;
         titleFor: (imageId: string) => ViewportTitle | null;
+        /** Whether the image couldn't load; its tile's name says so. */
+        failed?: (imageId: string) => boolean;
     } = $props();
 
     const workspace = getContext<Workspace>("workspace");
@@ -92,7 +95,7 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
     async function onkeydown(e: KeyboardEvent, i: number) {
         if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
-            workspace.load(workspace.selected, workspace.catalogue[i]);
+            workspace.loadSelected(workspace.catalogue[i]);
             return;
         }
         const next = rovingIndex(e.key, i, workspace.catalogue.length, {
@@ -127,7 +130,7 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
                 e.currentTarget
                     .querySelector<HTMLElement>("[data-tile-index]")
                     ?.focus()}
-            ondblclick={() => workspace.load(workspace.selected, imageId)}
+            ondblclick={() => workspace.loadSelected(imageId)}
         >
             <button
                 type="button"
@@ -141,8 +144,7 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
                 onfocus={() => (focusId = imageId)}
                 onclick={(e) => {
                     // A click with no pointer (screen reader, voice control) loads, like Enter.
-                    if (e.detail === 0)
-                        workspace.load(workspace.selected, imageId);
+                    if (e.detail === 0) workspace.loadSelected(imageId);
                 }}
                 onkeydown={(e) => onkeydown(e, i)}
                 ondragstart={(e) => ondragstart(e, imageId)}
@@ -160,6 +162,9 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
                 >
                 {#if title?.twin}
                     <span class="twin">{title.twin}</span>
+                {/if}
+                {#if failed(imageId)}
+                    <span class="sr-only"> (couldn't load)</span>
                 {/if}
                 {#if title?.demographicsText}
                     <span id="{uid}-demographics-{i}" hidden

@@ -47,7 +47,7 @@ const fake2d = new Proxy(
     },
 );
 
-type DrawId = "brush" | "eraser" | "polygon" | "enhance";
+type DrawId = "brush" | "polygon" | "enhance";
 
 function setup(toolId: DrawId, editable = true, kind: ImageKind = "colour") {
     const workspace = new Workspace();
@@ -151,17 +151,18 @@ describe("bindDrawTool", () => {
         );
     });
 
-    it("Eraser erases with the left button; the right button writes nothing", () => {
-        const { viewerContext, draw } = setup("eraser");
+    it("Brush reads Paint / Erase at each stroke's start: stroke, X, stroke erases; the right button writes nothing", () => {
+        const { workspace, viewerContext, draw } = setup("brush");
         send(viewerContext, "pointerdown", { button: 2 });
         send(viewerContext, "pointerup", { button: 2 });
         expect(draw).not.toHaveBeenCalled();
         stroke(viewerContext);
-        expect(draw).toHaveBeenCalledWith(
-            expect.anything(),
+        workspace.remove = true;
+        stroke(viewerContext);
+        expect(draw.mock.calls.map((call) => call[1])).toEqual([
+            "paint",
             "erase",
-            viewerContext.index,
-        );
+        ]);
     });
 
     it("Esc drops a stroke and keeps the view; losing focus writes the stroke", () => {

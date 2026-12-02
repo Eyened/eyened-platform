@@ -3,7 +3,6 @@
 import AreaCustom from "carbon-icons-svelte/lib/AreaCustom.svelte";
 import CenterCircle from "carbon-icons-svelte/lib/CenterCircle.svelte";
 import CircleDash from "carbon-icons-svelte/lib/CircleDash.svelte";
-import Erase from "carbon-icons-svelte/lib/Erase.svelte";
 import Location from "carbon-icons-svelte/lib/Location.svelte";
 import MagicWand from "carbon-icons-svelte/lib/MagicWand.svelte";
 import Move from "carbon-icons-svelte/lib/Move.svelte";
@@ -28,7 +27,6 @@ export type ToolId =
     | "distance"
     | "circle"
     | "brush"
-    | "eraser"
     | "polygon"
     | "enhance"
     | "point"
@@ -129,24 +127,10 @@ export const TOOLS: readonly ToolDef[] = [
         group: "Draw",
         kind: "modal",
         icon: PaintBrush,
-        does: "Paints into the selected segmentation",
+        does: "Paints into or erases from the selected segmentation",
         keys: [
-            { keys: "Hold Space", action: "Paint" },
-            { keys: "X", action: "Switch to Eraser" },
-            { keys: "I", action: "Pick the feature under the pointer" },
-        ],
-    },
-    {
-        id: "eraser",
-        name: "Eraser",
-        key: "E",
-        group: "Draw",
-        kind: "modal",
-        icon: Erase,
-        does: "Removes paint from the selected segmentation",
-        keys: [
-            { keys: "Hold Space", action: "Erase" },
-            { keys: "X", action: "Switch to Brush" },
+            { keys: "Hold Space", action: "Paint or erase" },
+            { keys: "X", action: "Paint / Erase" },
             { keys: "I", action: "Pick the feature under the pointer" },
         ],
     },
@@ -157,16 +141,17 @@ export const TOOLS: readonly ToolDef[] = [
         group: "Draw",
         kind: "modal",
         icon: AreaCustom,
-        does: "Fills or erases an outlined area",
+        does: "Paints or erases an outlined area",
         keys: [
-            { keys: "Drag round an area", action: "Fill or erase it" },
+            { keys: "Drag round an area", action: "Paint or erase it" },
+            { keys: "X", action: "Paint / Erase" },
             { keys: "Esc", action: "Cancel" },
         ],
     },
     {
         id: "enhance",
         name: "Enhance",
-        key: null,
+        key: "E",
         group: "Draw",
         kind: "modal",
         icon: MagicWand,
@@ -268,7 +253,6 @@ const HIDDEN_BY: Partial<Record<ToolId, string>> = {
     // ASSUMPTION: the circle is a Measure tool, so a task hiding Measure hides it too.
     circle: "Measure",
     brush: "Segmentation",
-    eraser: "Segmentation",
     polygon: "Segmentation",
     enhance: "Segmentation",
     etdrs: "ETDRS",

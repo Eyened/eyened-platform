@@ -49,6 +49,7 @@ loads registrations, renders MainViewer per viewport and StripViewer per strip t
         TaskNavigation,
     } from "$lib/tasks/taskUtils.svelte";
     import { octPart, viewportTitle } from "$lib/workspace/imageMeta";
+    import ImagePlaceholder from "./ImagePlaceholder.svelte";
     import WorkspaceFrame from "$lib/workspace/WorkspaceFrame.svelte";
     import type { TaskHeader } from "$lib/workspace/WorkspaceHeader.svelte";
     import type { Workspace } from "$lib/workspace/workspace.svelte";
@@ -72,6 +73,7 @@ loads registrations, renders MainViewer per viewport and StripViewer per strip t
     import RegistrationItemLoader from "./RegistrationItemLoader.svelte";
     import StripViewer from "./StripViewer.svelte";
     import type { ViewerWindowContext } from "./viewerWindowContext.svelte";
+    import { instanceIdFromImageId } from "./viewerViewState";
     import type { SubTaskState } from "../../types/openapi_types";
 
     interface Props {
@@ -262,9 +264,11 @@ loads registrations, renders MainViewer per viewport and StripViewer per strip t
             return;
         }
         if (!workspace.loaded) return;
-        // The selected viewport's viewer must be up, so the form's point fields get it.
+        // The selected viewport's viewer must be up, so the form's point fields get it; a failed image never comes.
+        const selectedId = workspace.slots[workspace.selected]?.imageId;
         if (
-            workspace.slots[workspace.selected]?.imageId &&
+            selectedId &&
+            !viewerWindowContext.failed.has(selectedId) &&
             !workspace.handleAt(workspace.selected)?.layers
         )
             return;
@@ -272,10 +276,11 @@ loads registrations, renders MainViewer per viewport and StripViewer per strip t
         untrack(() =>
             adoptFormWindow(win, {
                 workspace,
-                images: openImages(
-                    workspace.catalogue,
-                    viewerWindowContext.images,
-                ),
+                // From metadata: a form about an image still loading gets its target.
+                images: workspace.catalogue.flatMap((imageId) => {
+                    const instance = instanceFor(imageId);
+                    return instance ? [{ imageId, instance }] : [];
+                }),
                 userId: globalContext.user.id,
                 subTaskId: taskContext?.subTask.id,
                 canEdit: (form) => globalContext.canEdit(form),
@@ -302,12 +307,12 @@ loads registrations, renders MainViewer per viewport and StripViewer per strip t
     }
 
     function titleFor(imageId: string) {
-        const image = viewerWindowContext.images.get(imageId);
-        return image
+        const instance = instanceFor(imageId);
+        return instance
             ? {
-                  ...viewportTitle(image.instance, {
+                  ...viewportTitle(instance, {
                       oct: octPart(imageId, (id) =>
-                          viewerWindowContext.images.has(id),
+                          workspace.catalogue.includes(id),
                       ),
                   }),
                   twin: viewerWindowContext.twins.get(imageId) ?? "",
@@ -316,7 +321,7 @@ loads registrations, renders MainViewer per viewport and StripViewer per strip t
     }
 
     function instanceFor(imageId: string) {
-        return viewerWindowContext.images.get(imageId)?.instance ?? null;
+        return instances.get(instanceIdFromImageId(imageId)) ?? null;
     }
 </script>
 
@@ -351,6 +356,7 @@ loads registrations, renders MainViewer per viewport and StripViewer per strip t
 
 <WorkspaceFrame
     {titleFor}
+    failed={(id) => viewerWindowContext.failed.has(id)}
     {instanceFor}
     {task}
     startOnGrading={handoff?.reopenPanel === "forms"}
@@ -363,12 +369,16 @@ loads registrations, renders MainViewer per viewport and StripViewer per strip t
         {@const image = viewerWindowContext.images.get(imageId)}
         {#if image}
             <MainViewer {image} />
+        {:else}
+            <ImagePlaceholder {imageId} />
         {/if}
     {/snippet}
     {#snippet tile(imageId: string)}
         {@const image = viewerWindowContext.images.get(imageId)}
         {#if image}
             <StripViewer {image} />
+        {:else}
+            <ImagePlaceholder {imageId} tile />
         {/if}
     {/snippet}
     {#snippet forms()}

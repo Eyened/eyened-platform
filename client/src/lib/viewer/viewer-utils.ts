@@ -128,3 +128,7 @@ export interface ViewerEventListener {
 export interface Overlay extends ViewerEventListener {
     repaint: (viewerContext: ViewerContext, renderTarget: RenderTarget) => void;
 }
+
+/** An open popover, dropdown list or ⋯ list; a press while one is open only closes it. */
+export const OPEN_FLOATING =
+    '[data-slot="popover-content"], [data-slot="tag-popover"], [data-slot="select-content"], [data-slot="overflow-menu"]:not([hidden])';

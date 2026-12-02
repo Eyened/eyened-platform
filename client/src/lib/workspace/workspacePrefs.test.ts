@@ -72,7 +72,6 @@ describe("Layers sections", () => {
         expect(readLayerSections()).toEqual({
             segmentations: true,
             etdrs: false,
-            pointsets: false,
             registration: false,
             blend: false,
             distance: false,
@@ -82,7 +81,6 @@ describe("Layers sections", () => {
         writeLayerSections({
             segmentations: false,
             etdrs: true,
-            pointsets: false,
             registration: false,
             blend: false,
             distance: true,
@@ -92,7 +90,6 @@ describe("Layers sections", () => {
         expect(readLayerSections()).toEqual({
             segmentations: false,
             etdrs: true,
-            pointsets: false,
             registration: false,
             blend: false,
             distance: true,

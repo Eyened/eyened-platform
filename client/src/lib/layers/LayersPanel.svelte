@@ -1,6 +1,7 @@
 <!--
 @component
-The Layers panel: its heading, Layers and Display tabs, the selected viewport's name, then the sections of the shown tab that apply to its image.
+One right-rail panel of layers (Segmentations, Overlays or Display): its heading, the selected viewport's name, then the panel's sections that apply to its image. A panel with rows to select has the Selected pane under them.
+While the registration view is open, Display shows its controls instead.
 -->
 <script lang="ts">
     import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
@@ -13,14 +14,23 @@ The Layers panel: its heading, Layers and Display tabs, the selected viewport's 
     import type { Workspace } from "$lib/workspace/workspace.svelte";
     import { getContext } from "svelte";
     import LayersContexts from "./LayersContexts.svelte";
-    import * as Tabs from "$lib/components/ui/tabs/index.js";
-    import { layerSections, tabOf, type LayerSectionId } from "./layerSections";
+    import RegistrationViewPanel from "./RegistrationViewPanel.svelte";
+    import {
+        layerSections,
+        panelOf,
+        type LayerPanel,
+        type LayerSectionId,
+    } from "./layerSections";
 
     let {
+        panel,
+        title,
         subtitle,
         shown,
         titleId,
     }: {
+        panel: LayerPanel;
+        title: string;
         /** "Viewport n · title". */
         subtitle: string;
         /** True while the panel is on screen. */
@@ -50,25 +60,22 @@ The Layers panel: its heading, Layers and Display tabs, the selected viewport's 
                       BUILTIN_VIEWER_FORM_SCHEMA_NAMES.POINTSET_REGISTRATION,
                   ),
                   hide,
-              })
+              }).filter((id) => panelOf(id) === panel)
             : [],
     );
 
-    // Nothing to show only when the slot is empty or the task hides every section, not while its image loads.
+    // Nothing to show only when the slot is empty or no section applies here, not while its image loads.
     const noLayers = $derived(
         target
             ? sections.length === 0
             : workspace.loaded && !workspace.slots[workspace.selected]?.imageId,
     );
-
-    type Tab = Workspace["layersTab"];
-    const bySection = $derived({
-        layers: sections.filter((id) => tabOf(id) === "layers"),
-        display: sections.filter((id) => tabOf(id) === "display"),
-    });
-    // A task or an image with no view settings leaves only the Layers tab.
-    const hasDisplay = $derived(bySection.display.length > 0);
-    const current = $derived<Tab>(hasDisplay ? workspace.layersTab : "layers");
+    // View settings have no rows to select, so they need no pane.
+    const hasRows = $derived(
+        sections.some(
+            (id) => id !== "blend" && id !== "projection" && id !== "localizer",
+        ),
+    );
 
     // Kept on the workspace, not per viewport, so a section stays open when the selection moves.
     function toggle(id: LayerSectionId) {
@@ -76,52 +83,34 @@ The Layers panel: its heading, Layers and Display tabs, the selected viewport's 
     }
 </script>
 
-{#snippet body(id: Tab)}
-    {#if target && bySection[id].length > 0}
-        {#key target}
-            <LayersContexts
-                {target}
-                sections={bySection[id]}
-                {shown}
-                open={workspace.layerSections}
-                ontoggle={toggle}
-                withPane={id === "layers"}
-            />
-        {/key}
-    {/if}
-{/snippet}
-
-<!-- With two tabs the tab list is the title, so the heading is for screen readers only. -->
-<h2
-    id={titleId}
-    tabindex="-1"
-    class={hasDisplay
-        ? "sr-only"
-        : "px-4 pt-3 pb-2 text-heading-compact-01 text-text-primary"}
->
-    Layers
-</h2>
-<Tabs.Root
-    bind:value={() => current, (v) => (workspace.layersTab = v as Tab)}
-    class="flex min-h-0 flex-1 flex-col"
->
-    {#if hasDisplay}
-        <Tabs.List aria-label="Layers panel" class="px-4">
-            <Tabs.Trigger value="layers">Layers</Tabs.Trigger>
-            <Tabs.Trigger value="display">Display</Tabs.Trigger>
-        </Tabs.List>
-    {/if}
-    <p class="px-4 pt-2 pb-2 text-helper-text-01 text-text-secondary">
+{#if panel === "display" && workspace.registrationView}
+    <RegistrationViewPanel {titleId} />
+{:else}
+    <h2
+        id={titleId}
+        tabindex="-1"
+        class="px-4 pt-3 pb-2 text-heading-compact-01 text-text-primary"
+    >
+        {title}
+    </h2>
+    <p class="px-4 pb-2 text-helper-text-01 text-text-secondary">
         {subtitle}
     </p>
     {#if noLayers}
         <p class="px-4 text-body-compact-01 text-text-secondary">No layers</p>
     {/if}
-    <!-- The {#if} unmounts the hidden tab's sections, so the pipette follows the shown tab. -->
-    <Tabs.Content value="layers" class="flex min-h-0 flex-1 flex-col">
-        {#if current === "layers"}{@render body("layers")}{/if}
-    </Tabs.Content>
-    <Tabs.Content value="display">
-        {#if current === "display"}{@render body("display")}{/if}
-    </Tabs.Content>
-</Tabs.Root>
+    {#if target && sections.length > 0}
+        <div class="flex min-h-0 flex-1 flex-col">
+            {#key target}
+                <LayersContexts
+                    {target}
+                    {sections}
+                    {shown}
+                    open={workspace.layerSections}
+                    ontoggle={toggle}
+                    pane={hasRows ? panel : null}
+                />
+            {/key}
+        </div>
+    {/if}
+{/if}

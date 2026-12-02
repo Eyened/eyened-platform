@@ -56,6 +56,7 @@
                     variant={variant === "primary" ? "default" : variant}
                     {size}
                     aria-label={label}
+                    data-keep-focus={closeOnClick ? undefined : ""}
                     aria-describedby={description
                         ? `${uid}-description`
                         : (props["aria-describedby"] as string | undefined)}

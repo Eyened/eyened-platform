@@ -21,10 +21,23 @@ It owns the delete dialogs: a delete empties the selection and unmounts the body
     import RegistrationDeleteModal from "./RegistrationDeleteModal.svelte";
     import SegmentationDeleteModal from "./SegmentationDeleteModal.svelte";
 
-    let { target }: { target: LayersTarget } = $props();
+    import type { LayerPanel } from "./layerSections";
+
+    let { target, panel }: { target: LayersTarget; panel: LayerPanel } =
+        $props();
+    // Each panel's pane shows only what its rows select.
+    const KIND_PANEL = {
+        segmentation: "segmentations",
+        grid: "overlays",
+        line: "overlays",
+        pointset: "display",
+    } as const;
     const uid = $props.id();
     const globalContext = getContext<GlobalContext>("globalContext");
-    const selected = $derived(target.selection.value);
+    const selected = $derived.by(() => {
+        const s = target.selection.value;
+        return s && KIND_PANEL[s.kind] === panel ? s : null;
+    });
     // Delete shows where today's row shows its Delete icon.
     const canDelete = $derived.by(() => {
         const s = selected;
@@ -72,7 +85,7 @@ It owns the delete dialogs: a delete empties the selection and unmounts the body
         } else {
             const annotation = formAnnotations.get(s.id);
             if (!annotation) return;
-            captureFocus(s.kind === "grid" ? "etdrs" : "pointsets");
+            captureFocus(s.kind === "grid" ? "etdrs" : "registration");
             deleting =
                 s.kind === "grid"
                     ? { kind: "grid", grid: annotation }

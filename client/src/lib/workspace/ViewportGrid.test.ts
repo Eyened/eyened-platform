@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import {
+    fireEvent,
+    render,
+    screen,
+    waitFor,
+    within,
+} from "@testing-library/svelte";
 import { createRawSnippet } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { formWindow } from "$lib/forms/formWindow.svelte";
@@ -179,6 +185,19 @@ describe("ViewportGrid", () => {
         expect(
             screen.getByRole("group", { name: /^Viewport 1:/ }),
         ).toHaveAttribute("data-mode", "big");
+    });
+
+    it("Page Down leaves the registration view; Esc does not", async () => {
+        const ws = workspaceWith(2);
+        ws.openRegistrationView(20, "img01", "img02");
+        renderGrid(ws);
+        const fixed = within(
+            screen.getByRole("group", { name: /^Fixed/ }),
+        ).getByTestId("viewer-img01");
+        await fireEvent.keyDown(fixed, { key: "Escape" });
+        expect(ws.registrationView).not.toBeNull();
+        await fireEvent.keyDown(fixed, { key: "PageDown" });
+        expect(ws.registrationView).toBeNull();
     });
 
     describe("drag and drop", () => {

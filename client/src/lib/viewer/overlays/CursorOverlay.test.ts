@@ -20,6 +20,7 @@ function strokes(viewer: ViewerContext, index: number): number {
         save: vi.fn(),
         restore: vi.fn(),
         setLineDash: vi.fn(),
+        getTransform: () => ({ a: 1 }),
         lineWidth: 0,
         strokeStyle: "",
     };

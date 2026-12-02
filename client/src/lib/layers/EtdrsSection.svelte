@@ -132,7 +132,7 @@ The section places nothing: a row sets the current grid; New also arms Place ETD
                                 <IconButton
                                     size="icon-xs"
                                     label={aiShown ? "Hide" : "Show"}
-                                    data-sticky={!aiShown}
+                                    data-sticky="true"
                                     onclick={() =>
                                         grids.setShown(AI_GRID, !aiShown)}
                                 >

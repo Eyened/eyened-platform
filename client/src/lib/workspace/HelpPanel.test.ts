@@ -31,7 +31,7 @@ describe("HelpPanel", () => {
 
         const box = screen.getByRole("searchbox", { name: "Search keys" });
         await fireEvent.input(box, { target: { value: "space" } });
-        expect(screen.getByText("6 results")).toBeInTheDocument();
+        expect(screen.getByText("5 results")).toBeInTheDocument();
         expect(expanded()).toEqual(["Draw", "Place", "Keyboard cursor"]);
 
         await fireEvent.keyDown(box, { key: "Escape" });

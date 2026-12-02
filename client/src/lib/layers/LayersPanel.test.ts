@@ -17,9 +17,9 @@ import {
 import { Line } from "./distanceLines.svelte";
 import { workspaceWith } from "$lib/workspace/testUtils";
 import type { Workspace } from "$lib/workspace/workspace.svelte";
-import type { PhotoLocator } from "$lib/registration/photoLocators";
+import type { LayerPanel } from "./layerSections";
 import { LocalizerLines } from "./localizerLines.svelte";
-import { graderSegmentation, layersContexts, ME } from "./testContexts";
+import { graderSegmentation, layersContexts, ME, reg } from "./testContexts";
 
 vi.mock(
     "$lib/viewer-window/panelSegmentation/NewSegmentationRegion.svelte",
@@ -39,6 +39,9 @@ afterEach(() => {
     segmentations.clear();
     formAnnotations.clear();
     formSchemasByName.delete(BUILTIN_VIEWER_FORM_SCHEMA_NAMES.ETDRS_GRID);
+    formSchemasByName.delete(
+        BUILTIN_VIEWER_FORM_SCHEMA_NAMES.POINTSET_REGISTRATION,
+    );
     localStorage.clear();
 });
 
@@ -74,15 +77,22 @@ function attach(
     return ctx;
 }
 
-function renderPanel(ws: Workspace, hide: string[] = []) {
+function renderPanel(
+    ws: Workspace,
+    hide: string[] = [],
+    panel: LayerPanel = "segmentations",
+) {
     const ctx = layersContexts();
     const context = new Map(ctx.context);
     context.set("workspace", ws);
+    context.set("viewerWindowContext", ctx.win);
     context.set("taskContext", {
         task: { task_definition: { config: { layout: { hide } } } },
     });
     return render(LayersPanel, {
         props: {
+            panel,
+            title: "Segmentations",
             subtitle: "Viewport 1 · test",
             shown: true,
             titleId: "layers-title",
@@ -155,7 +165,7 @@ describe("LayersPanel", () => {
         const a = attach(ws, 0, "inst-a");
         attach(ws, 1, "inst-b");
         a.distance.add(new Line({ x: 0, y: 0 }, { x: 3, y: 4 }, 0));
-        renderPanel(ws);
+        renderPanel(ws, [], "overlays");
         await fireEvent.click(
             screen.getByRole("button", { name: "ETDRS grids 1" }),
         );
@@ -177,33 +187,6 @@ describe("LayersPanel", () => {
         expect(
             screen.getByRole("button", { name: "Line 1" }),
         ).toBeInTheDocument();
-    });
-
-    it("Layers holds the object types and Display the view settings; no Display tab when nothing goes there", async () => {
-        const ws = workspaceWith(2);
-        attach(ws, 0, "inst-a");
-        attach(ws, 1, "inst-b", {
-            localizer: new LocalizerLines(() => [
-                { octImageId: "oct-1" } as PhotoLocator,
-            ]),
-        });
-        renderPanel(ws);
-
-        ws.select(1);
-        const display = await screen.findByRole("tab", { name: "Display" });
-        expect(
-            screen.getByRole("button", { name: /^Distance lines/ }),
-        ).toBeInTheDocument();
-        expect(
-            screen.queryByRole("button", { name: "Localizer lines" }),
-        ).toBeNull();
-        await fireEvent.click(display);
-        expect(
-            await screen.findByRole("button", { name: "Localizer lines" }),
-        ).toBeInTheDocument();
-        expect(
-            screen.queryByRole("button", { name: /^Distance lines/ }),
-        ).toBeNull();
     });
 
     it("the pane says what to do with nothing selected; a row click names the item in the pane's region", async () => {
@@ -247,7 +230,7 @@ describe("LayersPanel", () => {
         } as never);
         const ws = workspaceWith(1);
         attach(ws, 0, "inst-a");
-        renderPanel(ws);
+        renderPanel(ws, [], "overlays");
         await fireEvent.click(
             screen.getByRole("button", { name: "ETDRS grids 1" }),
         );
@@ -279,7 +262,7 @@ describe("LayersPanel", () => {
             } as never);
         const ws = workspaceWith(1);
         attach(ws, 0, "inst-a");
-        renderPanel(ws);
+        renderPanel(ws, [], "overlays");
         await fireEvent.click(
             screen.getByRole("button", { name: "ETDRS grids 2" }),
         );
@@ -335,5 +318,32 @@ describe("LayersPanel", () => {
         expect(
             screen.getByText("Select a layer to see its options."),
         ).toBeInTheDocument();
+    });
+
+    it("› opens the registration view; ‹ back leaves it, keeps the armed tool and focuses the row's ›", async () => {
+        const schema = BUILTIN_VIEWER_FORM_SCHEMA_NAMES.POINTSET_REGISTRATION;
+        formSchemasByName.set(schema, { id: 4, name: schema } as never);
+        reg(20, ME, { "inst-a": [{ x: 1, y: 2 }] });
+        const ws = workspaceWith(1);
+        attach(ws, 0, "inst-a");
+        // Registration starts closed, and a closed section renders no rows.
+        ws.setLayerSection("registration", true);
+        renderPanel(ws, [], "display");
+        await fireEvent.click(
+            screen.getByRole("button", { name: "Open Registration [20]" }),
+        );
+        expect(ws.registrationView?.id).toBe(20);
+        expect(ws.armedTool).toBe("point");
+        ws.arm("brush");
+        await fireEvent.click(
+            await screen.findByRole("button", { name: "Back to the grid" }),
+        );
+        expect(ws.registrationView).toBeNull();
+        expect(ws.armedTool).toBe("brush");
+        await waitFor(() =>
+            expect(document.activeElement).toBe(
+                screen.getByRole("button", { name: "Open Registration [20]" }),
+            ),
+        );
     });
 });

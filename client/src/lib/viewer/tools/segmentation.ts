@@ -217,16 +217,18 @@ export abstract class SegmentationTool implements Overlay {
 /** A dark casing under overlay lines keeps them at 3:1 against light and dark retina. */
 const CASING = "rgba(0, 0, 0, 0.75)";
 
-/** Strokes `path` 1 px in `color` over a 3 px dark casing. */
+/** Strokes `path` 1 px in `color` over a casing 1 device px wider on each side. */
 export function casedStroke(
     ctx: CanvasRenderingContext2D,
     path: Path2D,
     color: string,
     dash: number[] = [],
 ): void {
+    // repaint scales the context by the device pixel ratio.
+    const dpr = ctx.getTransform().a;
     ctx.save();
     ctx.setLineDash(dash);
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 1 + 2 / dpr;
     ctx.strokeStyle = CASING;
     ctx.stroke(path);
     ctx.lineWidth = 1;

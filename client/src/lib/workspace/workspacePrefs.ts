@@ -211,7 +211,6 @@ export function readLayerSections(): Record<LayerSectionId, boolean> {
     const open = {
         segmentations: true,
         etdrs: false,
-        pointsets: false,
         registration: false,
         blend: false,
         distance: false,
@@ -225,7 +224,6 @@ export function readLayerSections(): Record<LayerSectionId, boolean> {
         for (const id of [
             "segmentations",
             "etdrs",
-            "pointsets",
             "registration",
             "blend",
             "distance",

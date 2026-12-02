@@ -5,6 +5,7 @@
         ViewerWheelData,
     } from "./viewer-utils";
     import type { ViewerContext } from "./viewerContext.svelte";
+    import { OPEN_FLOATING } from "./viewer-utils";
     import { getContext, onDestroy, onMount } from "svelte";
     import { ViewerWindowContext } from "$lib/viewer-window/viewerWindowContext.svelte";
     import { keepViewOnResize, sameTransform } from "./viewportGeometry";
@@ -43,8 +44,14 @@
             );
             const from = viewerContext.viewerSize;
             viewerContext.viewingRect = viewingRect;
-            viewerContext.canvas2D.width = width;
-            viewerContext.canvas2D.height = height;
+            // The 2D canvas has a pixel per device pixel, so thin lines stay sharp on a high-density screen.
+            // A DPR change without a resize (another screen) applies on the next resize.
+            const dpr = window.devicePixelRatio || 1;
+            viewerContext.dpr = dpr;
+            viewerContext.canvas2D.width = Math.round(width * dpr);
+            viewerContext.canvas2D.height = Math.round(height * dpr);
+            viewerContext.canvas2D.style.width = `${width}px`;
+            viewerContext.canvas2D.style.height = `${height}px`;
             viewerContext.viewerSize = { width, height };
             if (atFit) viewerContext.initTransform();
             else
@@ -74,6 +81,19 @@
         // Svelte's reactivity); it must be attached imperatively.
         // eslint-disable-next-line svelte/no-dom-manipulating -- canvas2D is owned by ViewerContext, not Svelte-managed
         viewerElement.appendChild(viewerContext.canvas2D);
+        // A page step onto a loading image focused its placeholder; the viewer takes that focus when the image arrives.
+        if (
+            tabbable &&
+            viewerWindowContext.focusOnArrival === viewerContext.image.image_id
+        ) {
+            viewerWindowContext.focusOnArrival = null;
+            const active = document.activeElement;
+            if (
+                active === document.body ||
+                active?.matches("[data-image-placeholder]")
+            )
+                viewerElement.focus();
+        }
     });
 
     // event handling
@@ -113,9 +133,6 @@
         };
     });
 
-    // A press that closes an open popover, dropdown list or ⋯ list only closes it.
-    const OPEN_FLOATING =
-        '[data-slot="popover-content"], [data-slot="tag-popover"], [data-slot="select-content"], [data-slot="overflow-menu"]:not([hidden])';
     let dismissing = false;
 
     let pointerDown = false;

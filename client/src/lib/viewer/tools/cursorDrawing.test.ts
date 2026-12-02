@@ -5,8 +5,8 @@ import { SetBrushRadiusTool } from "./setBrushRadius";
 
 type Stroke = { width: number; color: string; dash: number[]; path: unknown };
 
-/** A 2D context that records the line style in force at every stroke. */
-function recordingCtx() {
+/** A 2D context that records the line style in force at every stroke; `dpr` is the scale repaint sets. */
+function recordingCtx(dpr = 1) {
     const strokes: Stroke[] = [];
     let dash: number[] = [];
     const saved: number[][] = [];
@@ -20,6 +20,7 @@ function recordingCtx() {
         },
         setLineDash: (d: number[]) => (dash = d),
         fill: () => {},
+        getTransform: () => ({ a: dpr }),
         stroke(path: unknown) {
             strokes.push({
                 width: ctx.lineWidth,
@@ -57,8 +58,8 @@ describe("cased cursor drawing", () => {
     });
     afterEach(() => vi.unstubAllGlobals());
 
-    function brush(dashed: boolean) {
-        const { ctx, strokes } = recordingCtx();
+    function brush(dashed: boolean, dpr = 1) {
+        const { ctx, strokes } = recordingCtx(dpr);
         const viewerContext = fakeViewer(ctx);
         const tool = new SetBrushRadiusTool(
             viewerContext,
@@ -78,6 +79,11 @@ describe("cased cursor drawing", () => {
             [1, true],
         ]);
         expect(strokes[0].color).toMatch(/^rgba\(0, 0, 0/);
+    });
+
+    it("at 200 % the casing is 1 device px wider on each side of the line: 2 CSS px under 1", () => {
+        const { strokes } = brush(false, 2);
+        expect(strokes.map((s) => s.width)).toEqual([2, 1, 2, 1]);
     });
 
     it("dashes the outline while removing, never the cross", () => {

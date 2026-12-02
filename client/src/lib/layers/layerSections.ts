@@ -2,7 +2,6 @@
 export type LayerSectionId =
     | "segmentations"
     | "etdrs"
-    | "pointsets"
     | "registration"
     | "blend"
     | "distance"
@@ -13,7 +12,6 @@ export type LayerSectionId =
 const HIDDEN_BY: Record<LayerSectionId, string | null> = {
     segmentations: "Segmentation",
     etdrs: "ETDRS",
-    pointsets: "Registration",
     registration: "Registration",
     blend: "Registration",
     distance: "Measure",
@@ -25,7 +23,6 @@ const HIDDEN_BY: Record<LayerSectionId, string | null> = {
 const ORDER: readonly LayerSectionId[] = [
     "segmentations",
     "etdrs",
-    "pointsets",
     "registration",
     "blend",
     "distance",
@@ -50,7 +47,6 @@ export function layerSections(input: LayerSectionsInput): LayerSectionId[] {
     const applies: Record<LayerSectionId, boolean> = {
         segmentations: true,
         etdrs: input.is2D && input.hasEtdrsSchema,
-        pointsets: input.is2D && input.hasRegistrationSchema,
         registration: input.is2D && input.hasRegistrationSchema,
         blend: input.is2D && input.hasRegistrationSchema,
         distance: true,
@@ -63,12 +59,12 @@ export function layerSections(input: LayerSectionsInput): LayerSectionId[] {
     });
 }
 
-/** The Layers panel tab a section sits in: objects in Layers, view settings in Display. */
-export function tabOf(id: LayerSectionId): "layers" | "display" {
-    return id === "registration" ||
-        id === "blend" ||
-        id === "projection" ||
-        id === "localizer"
-        ? "display"
-        : "layers";
+/** The right-rail panels that hold layer sections. */
+export type LayerPanel = "segmentations" | "overlays" | "display";
+
+/** The panel a section sits in: segmentations, objects drawn over the image, or view settings. */
+export function panelOf(id: LayerSectionId): LayerPanel {
+    if (id === "segmentations") return "segmentations";
+    if (id === "etdrs" || id === "distance") return "overlays";
+    return "display";
 }

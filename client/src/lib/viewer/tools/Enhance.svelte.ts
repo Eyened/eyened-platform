@@ -1,19 +1,10 @@
 import { ProbabilityMask } from "$lib/webgl/mask.svelte";
 import type { ViewerContext } from "../viewerContext.svelte";
 import { BrushTool } from "./Brush";
-import type { DrawingMode, DrawToolDeps } from "./segmentation";
 
 /** Raises a probability segmentation under the brush while held, or lowers it with X. */
 export class EnhanceTool extends BrushTool {
     private drawInterval: ReturnType<typeof setInterval> | undefined;
-
-    constructor(deps: DrawToolDeps) {
-        super(deps, "paint");
-    }
-
-    protected nextMode(): DrawingMode {
-        return this.view.remove ? "erase" : "paint";
-    }
 
     startDraw(viewerContext: ViewerContext) {
         const state =

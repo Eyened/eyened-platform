@@ -118,7 +118,7 @@ One segmentation row in Layers: color, the name (selects it) and the type letter
         <IconButton
             size="icon-xs"
             label={visible ? "Hide" : "Show"}
-            data-sticky={!visible}
+            data-sticky="true"
             onclick={() =>
                 segmentationContext.toggleShowSegmentation(segmentation)}
             oncontextmenu={showOnly}

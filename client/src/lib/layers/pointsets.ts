@@ -50,6 +50,25 @@ export function pairCount(formData: unknown, a: string, b: string): number {
     return pairs;
 }
 
+/** The registration view's Moving: the image with the most pairs with Fixed, the first in strip order on a tie; null when none has a pair. */
+export function defaultMoving(
+    formData: unknown,
+    fixed: string,
+    candidates: readonly { imageId: string; instanceId: string }[],
+): string | null {
+    let best: string | null = null;
+    let most = 0;
+    for (const c of candidates) {
+        if (c.instanceId === fixed) continue;
+        const n = pairCount(formData, fixed, c.instanceId);
+        if (n > most) {
+            best = c.imageId;
+            most = n;
+        }
+    }
+    return best;
+}
+
 export interface RowsWhere {
     schemaId: number;
     /** This image's public ID. */
@@ -221,7 +240,7 @@ export interface PointTarget {
     reason: string | null;
 }
 
-/** P binds the selected pointset while armed; otherwise the viewport shows the eye's registration in use, read-only. */
+/** A viewport shows the selected pointset, else the eye's registration in use; P edits the selected one while armed. */
 export function pointBinding(input: {
     armed: boolean;
     hidden: boolean;
@@ -232,11 +251,18 @@ export function pointBinding(input: {
 }): PointTarget {
     if (input.hidden || !input.is2D)
         return { id: null, canEdit: false, reason: null };
-    const editing = input.armed ? input.selected : null;
+    const shown = input.selected ?? input.inUse;
     return {
-        id: (editing ?? input.inUse)?.id ?? null,
-        canEdit: editing !== null && input.canEdit(editing),
-        reason: input.selected ? null : "Select a pointset to add points",
+        id: shown?.id ?? null,
+        canEdit:
+            input.armed &&
+            input.selected !== null &&
+            input.canEdit(input.selected),
+        reason: !input.selected
+            ? "Select a pointset to add points"
+            : input.canEdit(input.selected)
+              ? null
+              : "Another grader's pointset can't be edited.",
     };
 }
 

@@ -234,24 +234,15 @@ describe("ToolOptionsBar", () => {
         );
     });
 
-    it("names the selected viewport's target; Undo at an empty history keeps focus", async () => {
+    it("names the selected viewport's target", async () => {
         const ws = workspaceWith(1);
-        const segmentation = drawViewport(ws, EDITABLE);
+        drawViewport(ws, EDITABLE);
         ws.arm("brush");
         const { container } = render(ToolOptionsBar, {
             context: workspaceContext(ws),
         });
         expect(screen.getByText("AMD grading")).toBeInTheDocument();
         expect(screen.getByText("Drusen")).toBeInTheDocument();
-        const undo = screen.getByRole("button", { name: "Undo" });
-        expect(screen.getByRole("group", { name: "History" })).toContainElement(
-            undo,
-        );
-        expect(undo).toHaveAttribute("aria-disabled", "true");
-        undo.focus();
-        await fireEvent.click(undo);
-        expect(undo).toHaveFocus();
-        expect(segmentation.undo).not.toHaveBeenCalled();
         await expectNoAxeViolations(container);
     });
 
@@ -268,7 +259,7 @@ describe("ToolOptionsBar", () => {
         expect(screen.getByRole("status")).toHaveTextContent(
             "This model segmentation can't be edited. Duplicate it to edit.",
         );
-        expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+        expect(screen.queryByText("Paint")).toBeNull();
     });
 
     it("Distance and the ETDRS circle name the scale and its source; without one, Distance measures in px and the circle says why, keeping the scale button", () => {
@@ -407,7 +398,7 @@ describe("ToolOptionsBar when short", () => {
     beforeEach(() => mockWidth({ md: true, xlg: false }));
     afterEach(() => vi.restoreAllMocks());
 
-    /** The options in the bar's row (History's included), not those in More. */
+    /** The options in the bar's row, not those in More. */
     function rowOptions(bar: Element) {
         return [...bar.querySelectorAll("[data-option]")].filter(
             (el) => !el.closest("[data-slot=overflow-menu]"),
@@ -442,27 +433,20 @@ describe("ToolOptionsBar when short", () => {
         return render(ToolOptionsBar, { context: workspaceContext(ws) });
     }
 
-    it("folds Redo, then Undo, then settings from the right into More, Size last", async () => {
+    it("folds settings from the right into More, Paint | Erase last", async () => {
         const { container } = renderBrush(350);
         await vi.waitFor(() =>
             expect(inRow(container)).toEqual([
+                "paintErase",
                 "size",
                 "dilateErode",
-                "questionable",
             ]),
         );
-        const menu = container.querySelector<HTMLElement>(
-            "[data-slot=overflow-menu]",
-        )!;
-        for (const name of ["Undo", "Redo"])
-            expect(
-                within(menu).getByRole("button", { name, hidden: true }),
-            ).toBeInTheDocument();
         cleanup();
         vi.restoreAllMocks();
         const narrow = renderBrush(150);
         await vi.waitFor(() =>
-            expect(inRow(narrow.container)).toEqual(["size"]),
+            expect(inRow(narrow.container)).toEqual(["paintErase"]),
         );
     });
 

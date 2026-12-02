@@ -69,7 +69,7 @@ export interface WorkspaceOptions {
     stripTracking?: boolean;
     /** The Magnifier's stored settings; the defaults when missing. */
     magnifier?: MagnifierPrefs;
-    /** Brush, Eraser and Enhance settings; the defaults when missing. */
+    /** Brush and Enhance settings; the defaults when missing. */
     paint?: PaintPrefs;
     /** The palette's mode; All tools when missing. */
     toolMode?: ToolMode;
@@ -121,6 +121,27 @@ export interface ViewportHandle {
     readonly titleSuffix?: TitleSuffix | null;
 }
 
+/** Which viewer of the registration view a viewport is. */
+export type ViewRole = "fixed" | "moving" | "blend";
+
+/** The registration view's viewers attach below the grid's positions, which start at 0. */
+export const VIEW_POSITIONS: Readonly<Record<ViewRole, number>> = {
+    fixed: -1,
+    moving: -2,
+    blend: -3,
+};
+
+/** One registration's Fixed and Moving above their Blend, shown in place of the grid. Never in the URL. */
+export interface RegistrationView {
+    id: number;
+    fixed: string;
+    /** Null until a strip or Images panel pick loads one. */
+    moving: string | null;
+    /** The one a strip click loads into and the options bar acts on. */
+    target: "fixed" | "moving";
+    mode: "overlay" | "checker" | "flicker";
+}
+
 /** The state of one viewer window: the catalogue, the slots and how they page. Positions are 0-based. */
 export class Workspace {
     /** Open images, sorted by `arrange`. */
@@ -133,9 +154,9 @@ export class Workspace {
     magnifier: MagnifierPrefs = $state.raw({ ...MAGNIFIER_DEFAULTS });
     /** The viewport the pointer was last over; the Magnifier shows it. */
     magnifierSource: MagnifierSource | null = $state.raw(null);
-    /** Brush, Eraser and Enhance settings, stored per browser. */
+    /** Brush and Enhance settings, stored per browser. */
     paint: PaintPrefs = $state.raw({ ...PAINT_DEFAULTS });
-    /** X for Polygon and Enhance: Erase and Decrease instead of Fill and Increase. This session only. */
+    /** X for every Draw tool: Erase and Decrease instead of Paint and Increase. This session only. */
     remove = $state(false);
     /** Questionable and Dilate / Erode: off again when the target changes or a tool outside Draw is armed. */
     questionable = $state(false);
@@ -155,8 +176,6 @@ export class Workspace {
         $state.raw(readLayerSections());
     /** Area on Segmentations rows and in the Selected pane; stored per browser. */
     layerArea = $state(readLayerArea());
-    /** The Layers panel's tab; a reveal switches it to Layers. This session only. */
-    layersTab: "layers" | "display" = $state("layers");
     arrange: ArrangeOrder = $state("opened");
     preset: Preset = $state.raw(getPreset(DEFAULT_PRESET_ID)!);
     page = $state(1);
@@ -197,9 +216,18 @@ export class Workspace {
         return `Images ${first}–${last} of ${n}`;
     });
 
+    /** The open registration view; null shows the grid. */
+    registrationView: RegistrationView | null = $state.raw(null);
+
     private readonly viewports = new SvelteMap<number, ViewportHandle>();
-    /** The selected viewport's handle; null while it is empty. */
-    selectedViewport = $derived(this.viewports.get(this.selected) ?? null);
+    /** The selected viewport's handle, or the registration view's targeted viewer; null while it is empty. */
+    selectedViewport = $derived(
+        this.viewports.get(
+            this.registrationView
+                ? VIEW_POSITIONS[this.registrationView.target]
+                : this.selected,
+        ) ?? null,
+    );
 
     private nextId = 1;
     /** True once the grader (or the URL) named a layout; only then is it carried to the next set. */
@@ -331,8 +359,17 @@ export class Workspace {
 
     /** A changed instance set: slots showing an image that left become empty. */
     prune(instanceIds: readonly string[]): void {
-        const keep = (imageId: string) =>
-            instanceIds.includes(instanceIdFromImageId(imageId));
+        this.drop((imageId) =>
+            instanceIds.includes(instanceIdFromImageId(imageId)),
+        );
+    }
+
+    /** An image that turned out not to exist, such as an en face the loader didn't make: out of the catalogue, its slots emptied. */
+    removeImage(imageId: string): void {
+        this.drop((id) => id !== imageId);
+    }
+
+    private drop(keep: (imageId: string) => boolean): void {
         this.opened = this.opened.filter((e) => keep(e.imageId));
         this.entries = this.entries.filter((e) => keep(e.imageId));
         const { slots, emptied } = pruneSlots(this.slots, keep);
@@ -417,6 +454,45 @@ export class Workspace {
             this.armedTool = null;
             this.resetDrawToggles();
         } else this.arm(id);
+    }
+
+    /** Opens the registration view and arms P; the grid stays mounted underneath, as with maximise. An empty Moving takes the first strip pick. */
+    openRegistrationView(
+        id: number,
+        fixed: string,
+        moving: string | null,
+    ): void {
+        this.registrationView = {
+            id,
+            fixed,
+            moving,
+            target: moving === null ? "moving" : "fixed",
+            mode: "overlay",
+        };
+        this.arm("point");
+    }
+
+    /** ‹ back, Page Down or a reveal: the grid shows again and the armed tool stays. */
+    closeRegistrationView(): void {
+        this.registrationView = null;
+    }
+
+    setViewTarget(target: RegistrationView["target"]): void {
+        const view = this.registrationView;
+        if (view && view.target !== target)
+            this.registrationView = { ...view, target };
+    }
+
+    setViewMode(mode: RegistrationView["mode"]): void {
+        const view = this.registrationView;
+        if (view) this.registrationView = { ...view, mode };
+    }
+
+    /** A strip pick: into the view's targeted Fixed or Moving while it is open, else into the selected viewport. */
+    loadSelected(imageId: string): void {
+        const view = this.registrationView;
+        if (view) this.registrationView = { ...view, [view.target]: imageId };
+        else this.load(this.selected, imageId);
     }
 
     /** Changes the Magnifier's settings and stores them; never touches the armed tool. */

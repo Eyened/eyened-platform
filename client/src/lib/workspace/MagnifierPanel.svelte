@@ -59,7 +59,9 @@ It moves only when the grader drags its gripper or clicks it for the next corner
         if (!source) return "";
         const t = titleFor(source.viewerContext.image.image_id);
         return [
-            source.position === null ? "" : `Viewport ${source.position + 1}`,
+            source.position === null || source.position < 0
+                ? ""
+                : `Viewport ${source.position + 1}`,
             t ? titleText({ ...t, demographics: "" }) : "",
         ]
             .filter(Boolean)

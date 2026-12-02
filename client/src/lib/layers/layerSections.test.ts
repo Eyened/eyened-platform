@@ -11,11 +11,10 @@ const flat = {
 };
 
 describe("layerSections", () => {
-    it("gives a 2D image every section in panel order; a volume or a missing schema drops ETDRS grids and Pointsets", () => {
+    it("gives a 2D image every section in panel order; a volume or a missing schema drops ETDRS grids and Registration", () => {
         expect(layerSections(flat)).toEqual([
             "segmentations",
             "etdrs",
-            "pointsets",
             "registration",
             "blend",
             "distance",
@@ -39,14 +38,13 @@ describe("layerSections", () => {
         ).toEqual(["etdrs", "distance"]);
         expect(
             layerSections({ ...flat, hide: ["ETDRS", "Measure", "Form"] }),
-        ).toEqual(["segmentations", "pointsets", "registration", "blend"]);
+        ).toEqual(["segmentations", "registration", "blend"]);
     });
 
     it("adds En-face projection after Distance lines; layout.hide Segmentation hides it too", () => {
         expect(layerSections({ ...flat, projection: true })).toEqual([
             "segmentations",
             "etdrs",
-            "pointsets",
             "registration",
             "blend",
             "distance",
@@ -58,7 +56,7 @@ describe("layerSections", () => {
                 projection: true,
                 hide: ["Segmentation"],
             }),
-        ).toEqual(["etdrs", "pointsets", "registration", "blend", "distance"]);
+        ).toEqual(["etdrs", "registration", "blend", "distance"]);
     });
 
     it("adds Localizer lines last, which no layout.hide name hides", () => {
@@ -71,7 +69,7 @@ describe("layerSections", () => {
         ).toEqual(["localizer"]);
     });
 
-    it("puts Blend after Pointsets on 2D images with the registration schema, and hides both with Registration", () => {
+    it("puts Blend after Registration on 2D images with the registration schema, and hides both with Registration", () => {
         const input = {
             is2D: true,
             hasEtdrsSchema: false,
@@ -82,7 +80,6 @@ describe("layerSections", () => {
         };
         expect(layerSections(input)).toEqual([
             "segmentations",
-            "pointsets",
             "registration",
             "blend",
             "distance",

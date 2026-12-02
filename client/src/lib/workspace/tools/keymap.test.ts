@@ -274,20 +274,20 @@ describe("Keymap", () => {
         expect(workspace.armedTool).toBe("zoom");
     });
 
-    it("X swaps Brush and Eraser, Fill and Erase, Increase and Decrease; during a stroke X, a tool letter, ] and ⌘Z do nothing", () => {
+    it("X switches Paint and Erase for Brush and Polygon, Increase and Decrease for Enhance; during a stroke X, a tool letter, ] and ⌘Z do nothing", () => {
         const workspace = new Workspace();
         const viewer = viewerOf("colour", { workspace });
         workspace.arm("brush");
         press(viewer, { key: "x" });
-        expect(workspace.armedTool).toBe("eraser");
-        press(viewer, { key: "X" });
         expect(workspace.armedTool).toBe("brush");
-        workspace.arm("polygon");
-        press(viewer, { key: "x" });
         expect(workspace.remove).toBe(true);
+        workspace.arm("polygon");
+        press(viewer, { key: "X" });
+        expect(workspace.remove).toBe(false);
         workspace.arm("enhance");
         press(viewer, { key: "x" });
-        expect(workspace.remove).toBe(false);
+        expect(workspace.remove).toBe(true);
+        workspace.remove = false;
 
         workspace.arm("brush");
         const segmentation = attachSelected(workspace, viewer, true);
@@ -295,6 +295,7 @@ describe("Keymap", () => {
         press(viewer, { key: "z" });
         press(viewer, { key: "]" });
         press(viewer, { key: "z", metaKey: true });
+        expect(workspace.remove).toBe(false);
         expect(workspace.armedTool).toBe("brush");
         expect(workspace.paint.size2D).toBe(4);
         expect(segmentation.undo).not.toHaveBeenCalled();
