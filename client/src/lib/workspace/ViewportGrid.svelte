@@ -273,6 +273,11 @@ While the registration view is open, its three viewers show instead and the grid
 <div class="sr-only" aria-live="polite">{workspace.announcement}</div>
 
 <style>
+    /* While no viewer (or a loading image's placeholder) has focus, keys reach no viewport: the selected frame turns grey. */
+    .grid:not(:has(:global(.viewer:focus, [data-image-placeholder]:focus)))
+        :global(.frame.selected:not(.drop-target))::after {
+        box-shadow: inset 0 0 0 2px var(--color-border-strong-02);
+    }
     .grid {
         position: relative;
         display: grid;

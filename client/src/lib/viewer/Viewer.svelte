@@ -5,6 +5,7 @@
         ViewerWheelData,
     } from "./viewer-utils";
     import type { ViewerContext } from "./viewerContext.svelte";
+    import { OPEN_FLOATING } from "./viewer-utils";
     import { getContext, onDestroy, onMount } from "svelte";
     import { ViewerWindowContext } from "$lib/viewer-window/viewerWindowContext.svelte";
     import { keepViewOnResize, sameTransform } from "./viewportGeometry";
@@ -119,9 +120,6 @@
         };
     });
 
-    // A press that closes an open popover, dropdown list or ⋯ list only closes it.
-    const OPEN_FLOATING =
-        '[data-slot="popover-content"], [data-slot="tag-popover"], [data-slot="select-content"], [data-slot="overflow-menu"]:not([hidden])';
     let dismissing = false;
 
     let pointerDown = false;

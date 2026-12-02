@@ -617,6 +617,74 @@ describe("Header strip toggle and Layout", () => {
     });
 });
 
+describe("Focus after a mouse click", () => {
+    // A stand-in for Viewer.svelte's focusable `.viewer`.
+    const focusable = createRawSnippet((imageId: () => string) => ({
+        render: () =>
+            `<div class="viewer" tabindex="0" data-testid="viewer-${imageId()}"></div>`,
+    }));
+    const selectedViewer = () =>
+        document.querySelector<HTMLElement>('[aria-current="true"] .viewer');
+    const nextFrame = () => new Promise((r) => requestAnimationFrame(r));
+
+    it("a mouse click on a plain button gives keys back to the selected viewport; a key press keeps focus on it", async () => {
+        mockWidth({ md: true, xlg: true });
+        renderFrame(workspaceWith(3), null, { viewer: focusable });
+        const toggle = screen.getByRole("button", { name: "Thumbnail strip" });
+        toggle.focus();
+        await fireEvent.click(toggle, { detail: 0 });
+        await nextFrame();
+        expect(toggle).toHaveFocus();
+
+        await fireEvent.click(toggle, { detail: 1 });
+        await nextFrame();
+        expect(selectedViewer()).toHaveFocus();
+
+        // Safari and Firefox on macOS don't focus a clicked button; focus stays on <body>.
+        selectedViewer()!.blur();
+        await fireEvent.click(toggle, { detail: 1 });
+        await nextFrame();
+        expect(selectedViewer()).toHaveFocus();
+    });
+
+    it("a mouse-opened ⋯ list or tool list stays open; a strip tile title and a Copy button keep focus", async () => {
+        Object.assign(navigator, {
+            clipboard: { writeText: vi.fn(() => Promise.resolve()) },
+        });
+        mockWidth({ md: true, xlg: true });
+        renderFrame(workspaceWith(3), null, { viewer: focusable });
+        for (const opener of [
+            screen.getAllByRole("button", { name: "More" })[0],
+            screen.getByRole("button", { name: "View tools" }),
+        ]) {
+            opener.focus();
+            await fireEvent.click(opener, { detail: 1 });
+            await nextFrame();
+            expect(opener).toHaveAttribute("aria-expanded", "true");
+            expect(selectedViewer()).not.toHaveFocus();
+        }
+        for (const button of [
+            document.querySelector<HTMLElement>("[data-tile-index]")!,
+            screen.getAllByRole("button", { name: "Copy public ID" })[0],
+        ]) {
+            button.focus();
+            await fireEvent.click(button, { detail: 1 });
+            await nextFrame();
+            expect(button).toHaveFocus();
+        }
+    });
+
+    it("a button that moves focus itself keeps it there", async () => {
+        mockWidth({ md: true, xlg: true });
+        renderFrame(workspaceWith(3), null, { viewer: focusable });
+        const help = screen.getByRole("button", { name: "Help" });
+        help.focus();
+        await fireEvent.click(help, { detail: 1 });
+        await nextFrame();
+        expect(screen.getByRole("heading", { name: "Help" })).toHaveFocus();
+    });
+});
+
 describe("right rail", () => {
     it("gives no rail button to a panel the task's layout.hide leaves empty", () => {
         mockWidth({ md: true, xlg: true });

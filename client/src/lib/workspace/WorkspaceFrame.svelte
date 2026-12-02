@@ -38,6 +38,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         saveTracker,
         type RevealTarget,
     } from "$lib/saving/saveTracker.svelte";
+    import { OPEN_FLOATING } from "$lib/viewer/viewer-utils";
     import { titleText, type ViewportTitle } from "./imageMeta";
     import type { ImageGET } from "../../types/openapi_types";
     import HelpPanel from "./HelpPanel.svelte";
@@ -384,6 +385,30 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         opener?.focus();
     }
 
+    // A mouse click on a plain button hands the keys back to the selected viewport.
+    function onclick(e: MouseEvent) {
+        const button = (e.target as Element).closest("button");
+        if (!button || e.detail === 0) return;
+        // Menus, tool lists and popovers close when they lose focus; a strip tile and a Copy button keep it.
+        if (
+            button.matches(
+                "[aria-haspopup], [aria-expanded], [data-tile-index], [data-keep-focus]",
+            )
+        )
+            return;
+        if (document.querySelector(OPEN_FLOATING)) return;
+        if (workspace.registrationView) return;
+        const frame = e.currentTarget as HTMLElement;
+        requestAnimationFrame(() => {
+            // Safari and Firefox on macOS don't focus a clicked button, so focus is on <body>.
+            const active = document.activeElement;
+            if (active !== button && active !== document.body) return;
+            frame
+                .querySelector<HTMLElement>('[aria-current="true"] .viewer')
+                ?.focus();
+        });
+    }
+
     function onkeydown(e: KeyboardEvent) {
         if (e.key !== "Escape") return;
         if (overlayOpen) {
@@ -590,6 +615,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
           : `${RAIL_PX}px`};"
     bind:clientWidth={frameWidth}
     {onkeydown}
+    {onclick}
 >
     <WorkspaceHeader
         {task}
