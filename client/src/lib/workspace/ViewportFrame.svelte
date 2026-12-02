@@ -10,6 +10,8 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
     import { formWindow } from "$lib/forms/formWindow.svelte";
     import Close from "carbon-icons-svelte/lib/Close.svelte";
     import Document from "carbon-icons-svelte/lib/Document.svelte";
+    import ImageIcon from "carbon-icons-svelte/lib/Image.svelte";
+    import OverlayIcon from "carbon-icons-svelte/lib/Overlay.svelte";
     import Maximize from "carbon-icons-svelte/lib/Maximize.svelte";
     import Minimize from "carbon-icons-svelte/lib/Minimize.svelte";
     import { getContext, setContext, tick, type Snippet } from "svelte";
@@ -210,7 +212,12 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
                     class:active={zone === "show"}
                     ondragover={() => (zone = "show")}
                 >
-                    Show here
+                    <span
+                        class="chip {zone === 'show'
+                            ? 'text-heading-compact-01'
+                            : 'text-body-compact-01'}"
+                        ><ImageIcon /><span>Show here</span></span
+                    >
                 </div>
                 <!-- svelte-ignore a11y_no_static_element_interactions -->
                 <div
@@ -218,7 +225,12 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
                     class:active={zone === "overlay"}
                     ondragover={() => (zone = "overlay")}
                 >
-                    Overlay
+                    <span
+                        class="chip {zone === 'overlay'
+                            ? 'text-heading-compact-01'
+                            : 'text-body-compact-01'}"
+                        ><OverlayIcon /><span>Overlay</span></span
+                    >
                 </div>
             </div>
         {/if}
@@ -458,24 +470,65 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
         overflow: hidden;
     }
     /* While a registered tile is dragged over: drop left to show it here, right to overlay it. */
+    /* Carbon's file-uploader drop container per half: at rest a dashed border-strong, on drag-over no fill and a focus outline. Above the Magnifier (z-index 5). */
     .zones {
         position: absolute;
         inset: 0;
-        z-index: 2;
+        z-index: 6;
         display: grid;
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
         pointer-events: auto;
     }
     .zone {
         display: flex;
+        min-width: 0;
         align-items: center;
         justify-content: center;
+        padding: 0.5rem;
+        container-type: inline-size;
         background: var(--color-overlay);
-        color: var(--color-text-primary);
-        border: 2px dashed var(--color-border-subtle-01);
+        outline: 1px dashed var(--color-border-strong-01);
+        outline-offset: -1px;
     }
     .zone.active {
-        border: 2px solid var(--color-focus);
+        background: none;
+        outline: 2px solid var(--color-focus);
+        outline-offset: -2px;
+        /* ASSUMPTION: ours, not on Carbon's drop container; keeps the white outline visible on a bright image. */
+        box-shadow: inset 0 0 0 3px var(--color-focus-inset);
+    }
+    .chip {
+        display: inline-flex;
+        max-width: 100%;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.5rem 0.75rem;
+        background: var(--color-layer-01);
+        color: var(--color-text-secondary);
+    }
+    .zone.active .chip {
+        color: var(--color-text-primary);
+    }
+    .chip > :global(svg) {
+        flex: none;
+    }
+    .chip > span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    /* A narrow half: icon above the label, which wraps at spaces. */
+    @container (max-width: 8rem) {
+        .chip {
+            flex-direction: column;
+            gap: 0.25rem;
+            padding: 0.5rem;
+        }
+        .chip > span {
+            white-space: normal;
+            overflow-wrap: break-word;
+            text-align: center;
+        }
     }
     .body > :global(*) {
         min-width: 0;
