@@ -217,9 +217,13 @@ export class ViewerWindowContext {
         return entries;
     }
 
-    // ASSUMPTION: the loader makes an en face exactly when a volume has more B-scans than this.
+    // ASSUMPTION: the loader makes an en face for an axial OCT volume with more B-scans than this. A square IR stack tagged OCT may still guess wrong, and then its viewport empties.
     private reservesEnface(instance: ImageGET): boolean {
-        return instance.nr_of_frames > this.imageLoader.minBscansForEnface;
+        return (
+            instance.modality === "OCT" &&
+            (instance.resolution_axial ?? 0) > 0 &&
+            instance.nr_of_frames > this.imageLoader.minBscansForEnface
+        );
     }
 
     /** Loads one instance. A failed load keeps its entries; an en face that didn't come is taken out, and one that came unasked is added. */

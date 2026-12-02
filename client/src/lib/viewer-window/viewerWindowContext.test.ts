@@ -21,7 +21,11 @@ vi.mock("$lib/registration/photoLocators", async (original) => ({
     loadPhotoLocators: () => [{ enfaceImageId: "ir-1", octImageId: "oct-1" }],
 }));
 
-const instance = (id: string, nr_of_frames = 1) =>
+const instance = (
+    id: string,
+    nr_of_frames = 1,
+    extra: Record<string, unknown> = {},
+) =>
     ({
         id,
         segmentations: [],
@@ -30,7 +34,9 @@ const instance = (id: string, nr_of_frames = 1) =>
         modality: "OCT",
         laterality: "R",
         device: {},
+        resolution_axial: 1,
         nr_of_frames,
+        ...extra,
     }) as unknown as ImageGET;
 
 /** Loads the test settles by hand, by instance id. */
@@ -121,6 +127,15 @@ describe("opening instances", () => {
         await settle();
         expect(workspace.catalogue).toEqual(["oct_proj", "oct"]);
         expect(workspace.slots[0].imageId).toBe("oct_proj");
+        ctx.destroy();
+    });
+
+    it("doesn't reserve an en face for a multi-frame image that isn't an axial OCT", async () => {
+        instances.set("vol", instance("vol", 128, { modality: "CF" }));
+        loads();
+        const { ctx, workspace } = open(["vol"]);
+        await settle();
+        expect(workspace.catalogue).toEqual(["vol"]);
         ctx.destroy();
     });
 
