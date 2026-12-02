@@ -71,6 +71,13 @@ describe("Workspace edits", () => {
         expect(ids(ws)).toEqual([null, "img02"]);
     });
 
+    it("removing one image empties only its viewport; the others stay where they are", () => {
+        const ws = workspaceWith(3, { layout: "3x1" });
+        ws.removeImage("img02");
+        expect(ws.catalogue).toEqual(["img01", "img03"]);
+        expect(ids(ws)).toEqual(["img01", null, "img03"]);
+    });
+
     it("writes a recorded slice index into v= for a shown image", () => {
         const writeUrl = vi.fn();
         const ws = workspaceWith(2, {}, writeUrl);

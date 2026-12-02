@@ -359,8 +359,17 @@ export class Workspace {
 
     /** A changed instance set: slots showing an image that left become empty. */
     prune(instanceIds: readonly string[]): void {
-        const keep = (imageId: string) =>
-            instanceIds.includes(instanceIdFromImageId(imageId));
+        this.drop((imageId) =>
+            instanceIds.includes(instanceIdFromImageId(imageId)),
+        );
+    }
+
+    /** An image that turned out not to exist, such as an en face the loader didn't make: out of the catalogue, its slots emptied. */
+    removeImage(imageId: string): void {
+        this.drop((id) => id !== imageId);
+    }
+
+    private drop(keep: (imageId: string) => boolean): void {
         this.opened = this.opened.filter((e) => keep(e.imageId));
         this.entries = this.entries.filter((e) => keep(e.imageId));
         const { slots, emptied } = pruneSlots(this.slots, keep);
