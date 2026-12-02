@@ -1,12 +1,13 @@
 <script lang="ts">
     import { resolve } from "$app/paths";
     import Launch from "carbon-icons-svelte/lib/Launch.svelte";
-    import type { ImageGET } from "../../types/openapi_types";
-    import { eyeName, type Laterality } from "./images";
+    import { eyeName, type EyeSeries, type Laterality } from "./images";
     import InstanceComponent from "./InstanceComponent.svelte";
 
-    let { laterality, images }: { laterality: Laterality; images: ImageGET[] } =
+    let { laterality, series }: { laterality: Laterality; series: EyeSeries[] } =
         $props();
+
+    const images = $derived(series.flatMap((s) => s.images));
 
     const name = $derived(eyeName(laterality));
     const linkText = $derived(
@@ -26,8 +27,21 @@
     <h3 class="text-heading-compact-01">{name}</h3>
     {#if images.length > 0}
         <div class="flex flex-wrap gap-2">
-            {#each images as instance (instance.id)}
-                <InstanceComponent {instance} />
+            {#each series as { seriesId, images: shown } (seriesId)}
+                {#if shown.length > 1}
+                    <!-- A series of 2+ images, such as an OCT and its IR, in a mid-grey box; it adds no Tab stop. -->
+                    <div
+                        role="group"
+                        aria-label="Series, {shown.length} images"
+                        class="flex flex-wrap gap-1 border border-border-strong-02 p-1 in-dialog:border-border-strong-03"
+                    >
+                        {#each shown as instance (instance.id)}
+                            <InstanceComponent {instance} />
+                        {/each}
+                    </div>
+                {:else}
+                    <InstanceComponent instance={shown[0]} />
+                {/if}
             {/each}
         </div>
         <!-- Carbon standalone Link with Launch (opens another tab); a link, not a button (D8). -->

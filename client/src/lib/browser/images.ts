@@ -43,13 +43,26 @@ export function eyeName(laterality: Laterality): string {
     return "Laterality unknown";
 }
 
-/** A study's images of one eye, in series order; null is the unknown-laterality eye. */
-export function eyeImages(study: StudyGET, laterality: Laterality): ImageGET[] {
+export interface EyeSeries {
+    seriesId: number;
+    images: ImageGET[];
+}
+
+/** A study's images of one eye, by series in series order; a series with no image of this eye is left out. null is the unknown-laterality eye. */
+export function eyeSeries(
+    study: StudyGET,
+    laterality: Laterality,
+): EyeSeries[] {
     return (study.series ?? [])
-        .flatMap((series) => series.instance_ids ?? [])
-        .map((id) => instances.get(id))
-        .filter(
-            (i): i is ImageGET =>
-                i !== undefined && (i.laterality ?? null) === laterality,
-        );
+        .map((series) => ({
+            seriesId: series.id,
+            images: (series.instance_ids ?? [])
+                .map((id) => instances.get(id))
+                .filter(
+                    (i): i is ImageGET =>
+                        i !== undefined &&
+                        (i.laterality ?? null) === laterality,
+                ),
+        }))
+        .filter((series) => series.images.length > 0);
 }
