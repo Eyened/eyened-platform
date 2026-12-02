@@ -1,6 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LoadedImages } from "$lib/data-loading/imageLoader";
 import { instances } from "$lib/data/stores.svelte";
+import { NO_URL } from "$lib/workspace/testUtils";
+import { Workspace } from "$lib/workspace/workspace.svelte";
+import type { WorkspaceUrlState } from "$lib/workspace/workspaceUrl";
 import type { ImageGET } from "../../types/openapi_types";
 import { ViewerWindowContext } from "./viewerWindowContext.svelte";
 
@@ -8,6 +11,7 @@ import { ViewerWindowContext } from "./viewerWindowContext.svelte";
 vi.mock("$lib/data-loading/imageLoader", () => ({
     ImageLoader: class {
         load = async () => [];
+        minBscansForEnface = 5;
     },
 }));
 
@@ -17,7 +21,7 @@ vi.mock("$lib/registration/photoLocators", async (original) => ({
     loadPhotoLocators: () => [{ enfaceImageId: "ir-1", octImageId: "oct-1" }],
 }));
 
-const instance = (id: string) =>
+const instance = (id: string, nr_of_frames = 1) =>
     ({
         id,
         segmentations: [],
@@ -26,35 +30,130 @@ const instance = (id: string) =>
         modality: "OCT",
         laterality: "R",
         device: {},
+        nr_of_frames,
     }) as unknown as ImageGET;
 
-describe("setInstanceIDs", () => {
-    it("keeps the images that loaded when another load fails", async () => {
-        const addImages = vi.fn();
-        const ctx = new ViewerWindowContext(
-            { canvas: {}, clear: vi.fn() } as never,
-            {} as never,
-            undefined,
-            [],
-            { prune: vi.fn(), hydrate: vi.fn(), addImages } as never,
-            {} as never,
-        );
+/** Loads the test settles by hand, by instance id. */
+function loads() {
+    const pending = new Map<
+        string,
+        { resolve: (images: LoadedImages) => void; reject: (e: Error) => void }
+    >();
+    vi.spyOn(ViewerWindowContext.prototype, "loadImage").mockImplementation(
+        (inst) =>
+            new Promise((resolve, reject) =>
+                pending.set(inst.id, { resolve, reject }),
+            ),
+    );
+    return pending;
+}
+
+/** What the loader gives for an instance: its image and, when it made one, the en face before it. */
+const loaded = (id: string, enface: boolean) =>
+    (enface
+        ? [{ image_id: `${id}_proj` }, { image_id: id }]
+        : [{ image_id: id }]) as unknown as LoadedImages;
+
+function open(ids: string[], url: Partial<WorkspaceUrlState> = {}) {
+    const writeUrl = vi.fn();
+    const workspace = new Workspace({ writeUrl });
+    const ctx = new ViewerWindowContext(
+        { canvas: {}, clear: vi.fn() } as never,
+        {} as never,
+        undefined,
+        ids,
+        workspace,
+        { ...NO_URL, ...url },
+    );
+    return { ctx, workspace, writeUrl };
+}
+
+const settle = () => new Promise((r) => setTimeout(r));
+
+afterEach(() => {
+    vi.restoreAllMocks();
+    instances.clear();
+});
+
+describe("opening instances", () => {
+    it("lays out the viewports from metadata before any image loads", async () => {
         instances.set("i1", instance("i1"));
         instances.set("i2", instance("i2"));
-        vi.spyOn(ctx, "loadImage").mockImplementation(async (inst) => {
-            if (inst.id === "i1") throw new Error("decode failed");
-            return [
-                { image_id: "img-2", instance: inst },
-            ] as unknown as LoadedImages;
-        });
-        const error = vi.spyOn(console, "error").mockImplementation(() => {});
-
-        const entries = await ctx.setInstanceIDs(["i1", "i2"]);
+        loads();
+        const { ctx, workspace } = open(["i1", "i2"]);
+        await settle();
+        expect(workspace.loaded).toBe(true);
+        expect(workspace.catalogue).toEqual(["i1", "i2"]);
         ctx.destroy();
+    });
 
-        expect(addImages).toHaveBeenCalledWith(entries);
-        expect(entries.map((e) => e.imageId)).toEqual(["img-2"]);
-        expect(error).toHaveBeenCalledWith("Loading instance i1 failed");
+    it("added instances join the catalogue before they load", async () => {
+        instances.set("i1", instance("i1"));
+        instances.set("i2", instance("i2"));
+        loads();
+        const { ctx, workspace } = open(["i1"]);
+        await settle();
+        void ctx.setInstanceIDs(["i1", "i2"]);
+        await settle();
+        expect(workspace.catalogue).toEqual(["i1", "i2"]);
+        ctx.destroy();
+    });
+
+    it("keeps a failed image's entry and marks it; the other images still load", async () => {
+        instances.set("i1", instance("i1"));
+        instances.set("i2", instance("i2"));
+        const pending = loads();
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const { ctx, workspace } = open(["i1", "i2"]);
+        await settle();
+        pending.get("i1")!.reject(new Error("decode failed"));
+        pending.get("i2")!.resolve(loaded("i2", false));
+        await settle();
+        expect(workspace.catalogue).toEqual(["i1", "i2"]);
+        expect([...ctx.failed]).toEqual(["i1"]);
+        ctx.destroy();
+    });
+
+    it("reserves an OCT's en face before its volume, so v= shows it while it loads", async () => {
+        instances.set("oct", instance("oct", 128));
+        loads();
+        const { ctx, workspace } = open(["oct"], { v: [{ id: "oct_proj" }] });
+        await settle();
+        expect(workspace.catalogue).toEqual(["oct_proj", "oct"]);
+        expect(workspace.slots[0].imageId).toBe("oct_proj");
+        ctx.destroy();
+    });
+
+    it("an en face that doesn't come empties only its own viewport and stays out when images are added; one that comes unasked is added", async () => {
+        instances.set("oct", instance("oct", 128));
+        instances.set("vol", instance("vol"));
+        const pending = loads();
+        const { ctx, workspace } = open(["oct", "vol"], {
+            v: [{ id: "oct_proj" }, { id: "vol" }],
+        });
+        await settle();
+        pending.get("oct")!.resolve(loaded("oct", false));
+        pending.get("vol")!.resolve(loaded("vol", true));
+        await settle();
+        expect(workspace.slots.map((s) => s.imageId)).toEqual([null, "vol"]);
+        expect(workspace.catalogue).toEqual(["oct", "vol", "vol_proj"]);
+
+        void ctx.setInstanceIDs(["oct", "vol"]);
+        await settle();
+        expect(workspace.catalogue).toEqual(["oct", "vol", "vol_proj"]);
+        ctx.destroy();
+    });
+
+    it("a load that settles after the page closed writes nothing", async () => {
+        instances.set("oct", instance("oct", 128));
+        const pending = loads();
+        const { ctx, writeUrl } = open(["oct"], { v: [{ id: "oct_proj" }] });
+        await settle();
+        ctx.destroy();
+        writeUrl.mockClear();
+        pending.get("oct")!.resolve(loaded("oct", false));
+        await settle();
+        expect(writeUrl).not.toHaveBeenCalled();
     });
 });
 

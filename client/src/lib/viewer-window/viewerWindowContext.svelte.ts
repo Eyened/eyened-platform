@@ -21,9 +21,10 @@ import { catalogueEntry, twinNumbers } from "$lib/workspace/imageMeta";
 import type { Workspace } from "$lib/workspace/workspace.svelte";
 import type { CatalogueEntry } from "$lib/workspace/workspaceRules";
 import type { WorkspaceUrlState } from "$lib/workspace/workspaceUrl";
-import { SvelteMap } from "svelte/reactivity";
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import type { ImageGET } from "../../types/openapi_types";
 import { EnfaceProjectionManager } from "./enfaceProjectionManager.svelte";
+import { instanceIdFromImageId } from "./viewerViewState";
 
 /** What a ViewerContext reads from the workspace: the remembered slice, Lock, strip tracking, the armed tool, the selected viewport, the Magnifier and the paint settings. */
 export type WorkspaceView = Pick<
@@ -62,6 +63,10 @@ export class ViewerWindowContext {
     public readonly topViewers = new SvelteMap<AbstractImage, ViewerContext>();
     /** Loaded images by image id. */
     public readonly images = new SvelteMap<string, AbstractImage>();
+    /** Image ids whose load failed; their entries stay in the catalogue. */
+    public readonly failed = new SvelteSet<string>();
+    /** The image whose loading placeholder had focus; its viewer takes focus when it arrives. */
+    focusOnArrival: string | null = null;
     public readonly enfaceProjectionManagers = new SvelteMap<
         string,
         EnfaceProjectionManager
@@ -77,7 +82,7 @@ export class ViewerWindowContext {
     public readonly twins = $derived.by(() =>
         twinNumbers(
             this.workspace.catalogue,
-            (id) => this.images.get(id)?.instance,
+            (id) => instances.get(instanceIdFromImageId(id)),
         ),
     );
 
@@ -106,19 +111,10 @@ export class ViewerWindowContext {
         };
         loop();
 
-        void this.setInstanceIDs(instanceIDs)
-            .then((entries) => this.hydrate(entries))
-            .catch((error) => {
-                console.error(
-                    "[workspace] initial load failed; opening what loaded",
-                    error,
-                );
-                this.hydrate(
-                    [...this.images.values()].map((image) =>
-                        catalogueEntry(image.image_id, image.instance),
-                    ),
-                );
-            });
+        void this.setInstanceIDs(instanceIDs).catch((error) => {
+            console.error("[workspace] opening the images failed", error);
+            if (!this.hydrated) this.hydrate([]);
+        });
     }
 
     addViewer(viewer: ViewerContext) {
@@ -176,6 +172,7 @@ export class ViewerWindowContext {
             // Data is automatically ingested into global stores by fetchInstance
         }
 
+        const before = this.instanceIds;
         this.instanceIds = ids;
 
         // Fetch all form annotations for the involved patient(s)
@@ -200,29 +197,48 @@ export class ViewerWindowContext {
             );
         }
 
-        // Load images for all instances
-        const loadIds: string[] = [];
-        const loadPromises: Promise<LoadedImages>[] = [];
-        for (const id of ids) {
-            const instance = instances.get(id);
-            if (instance) {
-                loadIds.push(id);
-                loadPromises.push(this.loadImage(instance));
-            } else console.warn(`Instance with id ${id} not found after fetch`);
-        }
+        // The catalogue comes from metadata; each image then loads on its own.
         const entries: CatalogueEntry[] = [];
-        const results = await Promise.allSettled(loadPromises);
-        results.forEach((result, i) => {
-            if (result.status === "rejected") {
-                console.error(`Loading instance ${loadIds[i]} failed`);
-                return;
+        const toLoad: ImageGET[] = [];
+        for (const id of ids) {
+            if (before.includes(id)) continue;
+            const instance = instances.get(id);
+            if (!instance) {
+                console.warn(`Instance with id ${id} not found after fetch`);
+                continue;
             }
-            for (const image of result.value) {
-                entries.push(catalogueEntry(image.image_id, image.instance));
-            }
-        });
+            if (this.reservesEnface(instance))
+                entries.push(catalogueEntry(`${id}_proj`, instance));
+            entries.push(catalogueEntry(id, instance));
+            toLoad.push(instance);
+        }
         if (this.hydrated) this.workspace.addImages(entries);
+        else this.hydrate(entries);
+        for (const instance of toLoad) void this.show(instance);
         return entries;
+    }
+
+    // ASSUMPTION: the loader makes an en face exactly when a volume has more B-scans than this.
+    private reservesEnface(instance: ImageGET): boolean {
+        return instance.nr_of_frames > this.imageLoader.minBscansForEnface;
+    }
+
+    /** Loads one instance. A failed load keeps its entries; an en face that didn't come is taken out, and one that came unasked is added. */
+    private async show(instance: ImageGET): Promise<void> {
+        const enface = `${instance.id}_proj`;
+        const reserved = this.reservesEnface(instance);
+        try {
+            const loaded = await this.loadImage(instance);
+            if (this.destroyed) return;
+            const made = loaded.some((image) => image.image_id === enface);
+            if (reserved && !made) this.workspace.removeImage(enface);
+            if (!reserved && made)
+                this.workspace.addImages([catalogueEntry(enface, instance)]);
+        } catch {
+            console.error(`Loading instance ${instance.id} failed`);
+            this.failed.add(instance.id);
+            if (reserved) this.failed.add(enface);
+        }
     }
 
     destroy() {
