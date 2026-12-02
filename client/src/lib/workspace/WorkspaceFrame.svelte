@@ -407,7 +407,9 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
             const active = document.activeElement;
             if (active !== button && active !== document.body) return;
             frame
-                .querySelector<HTMLElement>('[aria-current="true"] .viewer')
+                .querySelector<HTMLElement>(
+                    '[aria-current="true"] :is(.viewer, [data-image-placeholder])',
+                )
                 ?.focus();
         });
     }

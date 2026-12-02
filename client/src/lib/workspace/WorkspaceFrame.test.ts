@@ -647,6 +647,24 @@ describe("Focus after a mouse click", () => {
         expect(selectedViewer()).toHaveFocus();
     });
 
+    it("a mouse click gives keys back to a loading selected viewport", async () => {
+        const placeholder = createRawSnippet((imageId: () => string) => ({
+            render: () =>
+                `<div data-image-placeholder tabindex="-1" data-testid="placeholder-${imageId()}"></div>`,
+        }));
+        mockWidth({ md: true, xlg: true });
+        renderFrame(workspaceWith(3), null, { viewer: placeholder });
+        const toggle = screen.getByRole("button", { name: "Thumbnail strip" });
+        toggle.focus();
+        await fireEvent.click(toggle, { detail: 1 });
+        await nextFrame();
+        expect(
+            document.querySelector(
+                '[aria-current="true"] [data-image-placeholder]',
+            ),
+        ).toHaveFocus();
+    });
+
     it("a mouse-opened ⋯ list or tool list stays open; a strip tile title and a Copy button keep focus", async () => {
         Object.assign(navigator, {
             clipboard: { writeText: vi.fn(() => Promise.resolve()) },
