@@ -122,7 +122,11 @@ describe("StudyBlock", () => {
 
     it("boxes a series of two or more images of an eye as a group; a single image stands alone", () => {
         instances.clear();
-        for (const i of [image("oct", "R"), image("ir", "R"), image("cfi", "R")])
+        for (const i of [
+            image("oct", "R"),
+            image("ir", "R"),
+            image("cfi", "R"),
+        ])
             instances.set(i.id, i);
         const twoSeries = {
             ...study,

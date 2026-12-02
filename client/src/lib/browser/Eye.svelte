@@ -4,8 +4,10 @@
     import { eyeName, type EyeSeries, type Laterality } from "./images";
     import InstanceComponent from "./InstanceComponent.svelte";
 
-    let { laterality, series }: { laterality: Laterality; series: EyeSeries[] } =
-        $props();
+    let {
+        laterality,
+        series,
+    }: { laterality: Laterality; series: EyeSeries[] } = $props();
 
     const images = $derived(series.flatMap((s) => s.images));
 

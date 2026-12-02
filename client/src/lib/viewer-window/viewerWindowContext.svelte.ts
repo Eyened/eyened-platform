@@ -80,9 +80,8 @@ export class ViewerWindowContext {
     public readonly blendStyles = new BlendStyles();
     /** "#2", "#3"… by image id for same-titled images of another instance, in strip order; the strip, the viewports and Layers all read this one map. */
     public readonly twins = $derived.by(() =>
-        twinNumbers(
-            this.workspace.catalogue,
-            (id) => instances.get(instanceIdFromImageId(id)),
+        twinNumbers(this.workspace.catalogue, (id) =>
+            instances.get(instanceIdFromImageId(id)),
         ),
     );
 
@@ -111,8 +110,8 @@ export class ViewerWindowContext {
         };
         loop();
 
-        void this.setInstanceIDs(instanceIDs).catch((error) => {
-            console.error("[workspace] opening the images failed", error);
+        void this.setInstanceIDs(instanceIDs).catch(() => {
+            console.error("[workspace] opening the images failed");
             if (!this.hydrated) this.hydrate([]);
         });
     }
