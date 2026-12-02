@@ -26,9 +26,12 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
     let {
         tile,
         titleFor,
+        failed = () => false,
     }: {
         tile: Snippet<[string]>;
         titleFor: (imageId: string) => ViewportTitle | null;
+        /** Whether the image couldn't load; its tile's name says so. */
+        failed?: (imageId: string) => boolean;
     } = $props();
 
     const workspace = getContext<Workspace>("workspace");
@@ -159,6 +162,9 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
                 >
                 {#if title?.twin}
                     <span class="twin">{title.twin}</span>
+                {/if}
+                {#if failed(imageId)}
+                    <span class="sr-only"> (couldn't load)</span>
                 {/if}
                 {#if title?.demographicsText}
                     <span id="{uid}-demographics-{i}" hidden

@@ -81,6 +81,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         emptyMessage = null,
         forms,
         startOnGrading = false,
+        failed = () => false,
     }: {
         viewer: Snippet<[string]>;
         tile: Snippet<[string]>;
@@ -94,6 +95,8 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         forms?: Snippet;
         /** Below md, open on Grading with focus on the footer's button (the last set left from there). */
         startOnGrading?: boolean;
+        /** Whether the image couldn't load; its tile's name says so. */
+        failed?: (imageId: string) => boolean;
     } = $props();
 
     const workspace = getContext<Workspace>("workspace");
@@ -770,7 +773,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
                 {/if}
             </div>
             {#if workspace.strip}
-                <ThumbnailStrip {tile} {titleFor} />
+                <ThumbnailStrip {tile} {titleFor} {failed} />
             {/if}
             <ViewportGrid {viewer} {titleFor} onchooseimage={chooseImage} />
             <MagnifierPanel

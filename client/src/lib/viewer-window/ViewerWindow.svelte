@@ -49,6 +49,7 @@ loads registrations, renders MainViewer per viewport and StripViewer per strip t
         TaskNavigation,
     } from "$lib/tasks/taskUtils.svelte";
     import { octPart, viewportTitle } from "$lib/workspace/imageMeta";
+    import ImagePlaceholder from "./ImagePlaceholder.svelte";
     import WorkspaceFrame from "$lib/workspace/WorkspaceFrame.svelte";
     import type { TaskHeader } from "$lib/workspace/WorkspaceHeader.svelte";
     import type { Workspace } from "$lib/workspace/workspace.svelte";
@@ -355,6 +356,7 @@ loads registrations, renders MainViewer per viewport and StripViewer per strip t
 
 <WorkspaceFrame
     {titleFor}
+    failed={(id) => viewerWindowContext.failed.has(id)}
     {instanceFor}
     {task}
     startOnGrading={handoff?.reopenPanel === "forms"}
@@ -367,12 +369,16 @@ loads registrations, renders MainViewer per viewport and StripViewer per strip t
         {@const image = viewerWindowContext.images.get(imageId)}
         {#if image}
             <MainViewer {image} />
+        {:else}
+            <ImagePlaceholder {imageId} />
         {/if}
     {/snippet}
     {#snippet tile(imageId: string)}
         {@const image = viewerWindowContext.images.get(imageId)}
         {#if image}
             <StripViewer {image} />
+        {:else}
+            <ImagePlaceholder {imageId} tile />
         {/if}
     {/snippet}
     {#snippet forms()}

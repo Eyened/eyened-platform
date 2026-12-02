@@ -81,6 +81,19 @@
         // Svelte's reactivity); it must be attached imperatively.
         // eslint-disable-next-line svelte/no-dom-manipulating -- canvas2D is owned by ViewerContext, not Svelte-managed
         viewerElement.appendChild(viewerContext.canvas2D);
+        // A page step onto a loading image focused its placeholder; the viewer takes that focus when the image arrives.
+        if (
+            tabbable &&
+            viewerWindowContext.focusOnArrival === viewerContext.image.image_id
+        ) {
+            viewerWindowContext.focusOnArrival = null;
+            const active = document.activeElement;
+            if (
+                active === document.body ||
+                active?.matches("[data-image-placeholder]")
+            )
+                viewerElement.focus();
+        }
     });
 
     // event handling

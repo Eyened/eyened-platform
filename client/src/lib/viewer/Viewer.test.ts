@@ -20,6 +20,48 @@ beforeAll(() => {
 });
 
 describe("Viewer", () => {
+    it("takes the focus its loading placeholder had when the image arrives; a strip tile doesn't", () => {
+        const viewerWindowContext = {
+            addViewer: () => () => {},
+            focusOnArrival: "img-colour" as string | null,
+        };
+        const context = () =>
+            new Map<string, unknown>([
+                ["viewerContext", viewerOf("colour")],
+                ["viewerWindowContext", viewerWindowContext],
+            ]);
+        (document.activeElement as HTMLElement | null)?.blur();
+
+        const tile = render(Viewer, {
+            props: { tabbable: false },
+            context: context(),
+        });
+        expect(tile.container.querySelector(".viewer")).not.toHaveFocus();
+        expect(viewerWindowContext.focusOnArrival).toBe("img-colour");
+
+        const main = render(Viewer, { context: context() });
+        expect(main.container.querySelector(".viewer")).toHaveFocus();
+        expect(viewerWindowContext.focusOnArrival).toBeNull();
+    });
+
+    it("leaves focus where the grader moved it while the image loaded", () => {
+        const button = document.body.appendChild(
+            document.createElement("button"),
+        );
+        button.focus();
+        render(Viewer, {
+            context: new Map<string, unknown>([
+                ["viewerContext", viewerOf("colour")],
+                [
+                    "viewerWindowContext",
+                    { addViewer: () => () => {}, focusOnArrival: "img-colour" },
+                ],
+            ]),
+        });
+        expect(button).toHaveFocus();
+        button.remove();
+    });
+
     it.each(["popover-content", "tag-popover"])(
         "gives a press that closes an open %s to no tool",
         async (slot) => {
