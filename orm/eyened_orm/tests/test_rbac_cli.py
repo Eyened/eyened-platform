@@ -377,6 +377,25 @@ def test_init_admin_writes_no_audit_row_when_nothing_changed(session, stub_datab
     assert _init_admin_audit(session) == []
 
 
+def test_init_admin_accepts_a_blank_password_at_the_prompt(session, stub_database):
+    """The help text says blank leaves the password unchanged; the prompt must
+    accept blank instead of asking again."""
+    ensure_admin(session, "root", "s3cret")
+    session.commit()
+
+    result = CliRunner().invoke(
+        init_admin,
+        ["--username", "root"],
+        input="\n\n",
+        env={"EYENED_API_ADMIN_PASSWORD": None},
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "root: unchanged" in result.output
+    root = session.scalars(select(Creator).where(Creator.CreatorName == "root")).one()
+    assert verify_password("s3cret", root.PasswordHash)
+
+
 def test_set_admin_round_trip_persists_and_reports_each_outcome(
     session, stub_database, alice
 ):
