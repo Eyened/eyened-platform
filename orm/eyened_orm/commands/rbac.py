@@ -41,6 +41,9 @@ from .shared import get_database
     type=str,
     envvar="EYENED_API_ADMIN_PASSWORD",
     prompt=True,
+    # Without a default, Click re-prompts on blank input.
+    default="",
+    show_default=False,
     hide_input=True,
     confirmation_prompt=True,
     help=(
