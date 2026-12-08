@@ -255,6 +255,18 @@ database.
 - Viewer: the header shows who holds the set ("Yours", "Unclaimed" or "Held by ‹name›") with Claim or Give back; on someone else's set a notice says so, and when you may not change a set its status menu is gone and its comments are read-only. "Mark ready and next" and "Go to next set" skip sets someone else holds and sets already Ready; ◀ ▶ still step by one. From 672 to 1055 px wide the header hides the product name and shows Task overview and Layout as icons.
 - Viewer: forms use Carbon controls. Up to five options are radio buttons, more a Dropdown; yes/no questions have Yes and No; "pick several" questions are checkboxes or a filterable multi-select; sections fold; repeating groups and lists add and delete entries. Required questions say "(required)". A question's error shows once you leave it, and after "Go back" in "n forms aren't complete" the form lists every missing answer with a link. Answers are checked against the whole schema (ranges, patterns, item counts), so a few forms graded before may now show as not complete. The Collapse checkbox is gone; × clears an answer. Point fields list their points as rows under each image.
 
+## v2026.09.1
+
+Fixes the upgrade from v2026.08.0 on MySQL servers with `lower_case_table_names=1`
+and on databases with older foreign key names. Also fixes deleting tasks on those servers.
+Also keeps `alembic check` clean under SQLAlchemy 2.1. `eyened_orm` now requires SQLAlchemy 2.1.
+`eorm init-admin` now accepts a blank password at the prompt, which leaves an existing
+account's password unchanged.
+
+If your v2026.09.0 upgrade failed, restore the backup from step 3 and follow
+[Upgrading to v2026.09.0](/eyened-platform/guides/upgrading_to_v2026_09_0/) again.
+Sites already on v2026.09.0 need no database steps; deploy v2026.09.1 as a normal update.
+
 ## v2026.09.0
 
 Per-project access control is now enforced, tasks declare the projects they span, and the
