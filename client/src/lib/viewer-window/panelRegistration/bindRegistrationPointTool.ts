@@ -1,4 +1,5 @@
-import { formAnnotations, setFormAnnotationValue } from "$lib/data";
+import { formAnnotations } from "$lib/data";
+import { formAnnotationSaver } from "$lib/saving/formAnnotationSavers";
 import {
     analyzePointSchema,
     getPointsForImage,
@@ -50,11 +51,25 @@ export function bindRegistrationPointTool(args: {
     schema: JSONSchema;
     canEdit: boolean;
     pointMarker: { style: PointMarkerStyle; radius: number; color: string };
-}): () => void {
+}): {
+    tool: PointTool | undefined;
+    dispose: () => void;
+    sync: (formData: unknown) => void;
+} {
     const analysis = registrationAnalysis(args.schema);
-    if (!analysis) return () => {};
+    if (!analysis)
+        return { tool: undefined, dispose: () => {}, sync: () => {} };
     const publicId = args.viewerContext.image.instance.id;
     const annotationId = args.annotationId;
+    // A failed save shows on the pointset's pane; Retry or the next move saves the whole set again.
+    const saver = formAnnotationSaver(annotationId, "registration", {
+        to: "layers",
+        section: "registration",
+        imageId: args.viewerContext.image.image_id,
+        item: { kind: "pointset", id: annotationId },
+    });
+    // This tool's own last write, so its echo from the store is not taken back in mid-drag.
+    let lastWritten: unknown;
     const write = (
         points: ReturnType<typeof getPointsForImage>,
         persist: boolean,
@@ -67,8 +82,9 @@ export function bindRegistrationPointTool(args: {
             points,
             analysis,
         );
+        lastWritten = next;
         formAnnotations.set(annotationId, { ...existing, form_data: next });
-        if (persist) setFormAnnotationValue(annotationId, next);
+        if (persist) saver.edit(next);
     };
     const tool = new PointTool({
         canEdit: args.canEdit,
@@ -86,8 +102,16 @@ export function bindRegistrationPointTool(args: {
     const existing = formAnnotations.get(annotationId)?.form_data;
     tool.points = getPointsForImage(existing, publicId, analysis);
     const removeOverlay = args.viewerContext.addOverlay(tool);
-    return () => {
-        tool.destroy();
-        removeOverlay();
+    return {
+        tool,
+        dispose: () => {
+            tool.destroy();
+            removeOverlay();
+        },
+        // Another viewport's edit of this image, so this tool's next edit starts from it.
+        sync: (formData) => {
+            if (formData === lastWritten) return;
+            tool.points = getPointsForImage(formData, publicId, analysis);
+        },
     };
 }

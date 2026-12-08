@@ -119,4 +119,25 @@ describe("StudyBlock", () => {
                 .getAttribute("href"),
         ).toBe("/view?instances=a,c");
     });
+
+    it("boxes a series of two or more images of an eye as a group; a single image stands alone", () => {
+        instances.clear();
+        for (const i of [
+            image("oct", "R"),
+            image("ir", "R"),
+            image("cfi", "R"),
+        ])
+            instances.set(i.id, i);
+        const twoSeries = {
+            ...study,
+            series: [
+                { id: 1, instance_ids: ["oct", "ir"] },
+                { id: 2, instance_ids: ["cfi"] },
+            ],
+        } as unknown as StudyGET;
+        render(StudyBlock, { props: { study: twoSeries }, context });
+        expect(screen.getAllByRole("group", { name: /^Series/ })).toHaveLength(
+            1,
+        );
+    });
 });

@@ -1,24 +1,51 @@
 <script lang="ts">
+    import {
+        CLIENT_DEFAULTS,
+        mergeClientConfig,
+    } from "$lib/config/clientDefaults";
+    import { scaleOf } from "$lib/layers/imageScale";
+    import { toHex } from "$lib/utils";
     import type { GlobalContext } from "$lib/data/globalContext.svelte";
     import type { TaskContext } from "$lib/tasks/TaskContext.svelte";
-    import type { ViewerEvent } from "$lib/viewer/viewer-utils";
+    import SliceScrollbar from "$lib/viewer/SliceScrollbar.svelte";
+    import ViewControls from "$lib/viewer/ViewControls.svelte";
     import Viewer from "$lib/viewer/Viewer.svelte";
     import { ViewerContext } from "$lib/viewer/viewerContext.svelte";
     import type { AbstractImage } from "$lib/webgl/abstractImage";
-    import { getContext, onDestroy, onMount, setContext } from "svelte";
-    import MainIcon from "./icons/MainIcon.svelte";
-    import PanelHeader from "./PanelHeader.svelte";
+    import { instances } from "$lib/data/stores.svelte";
+    import { resolveEnfaceOverlaySources } from "$lib/registration/resolveEnfaceOverlaySources";
+    import { EtdrsCircleOverlay } from "$lib/viewer/overlays/EtdrsCircleOverlay";
+    import { EnfaceProjectionOverlay } from "$lib/viewer/overlays/EnfaceProjectionOverlay";
+    import { instanceIdFromImageId } from "./viewerViewState";
+    import { getContext, onDestroy, setContext, untrack } from "svelte";
+    import { InlineNotification } from "$lib/components/ui/inline-notification/index.js";
     import { ViewerWindowContext } from "./viewerWindowContext.svelte";
 
-    import { formSchemas } from "$lib/data/stores.svelte";
-    import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
+    import { magnifierFeed } from "$lib/workspace/magnifier";
     import { MainViewerContext } from "$lib/viewer/overlays/MainViewerContext.svelte";
-    import { Close } from "./icons/icons";
     import { FeaturePipetteOverlay } from "./panelSegmentation/FeaturePipetteOverlay";
-    import { resolvePanels } from "./resolvePanels";
-    import { CLIENT_DEFAULTS, mergeClientConfig } from "./taskConfigLayout";
     import { pointArming } from "$lib/forms/pointArming.svelte";
     import { PointTool } from "$lib/viewer/tools/PointTool.svelte";
+    import { MeasureTool } from "$lib/viewer/tools/Measure.svelte";
+    import { createViewTool, NoEditCursor } from "$lib/viewer/tools/viewTools";
+    import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
+    import { formAnnotations, formSchemasByName } from "$lib/data";
+    import type { JSONSchema } from "$lib/forms/schemaType";
+    import { eyeKey, pointBinding } from "$lib/layers/pointsets";
+    import { drawBinding } from "$lib/layers/drawBinding";
+    import { bindRegistrationPointTool } from "./panelRegistration/bindRegistrationPointTool";
+    import { bindEtdrsTool } from "./panelETRDS/bindEtdrsTool";
+    import { bindDrawTool } from "./panelSegmentation/bindDrawTool";
+    import { toolById } from "$lib/workspace/tools/registry";
+    import { gridBinding, GridLayers } from "$lib/layers/gridLayers.svelte";
+    import { ViewportBlend } from "$lib/layers/viewportBlend.svelte";
+    import { LocalizerLines } from "$lib/layers/localizerLines.svelte";
+    import { OCTLinesOverlay } from "$lib/viewer/overlays/OCTLinesOverlays";
+    import type {
+        LayersTarget,
+        ViewRole,
+        Workspace,
+    } from "$lib/workspace/workspace.svelte";
     interface Props {
         image: AbstractImage;
     }
@@ -26,14 +53,30 @@
     let { image }: Props = $props();
 
     const globalContext = getContext<GlobalContext>("globalContext");
-    const taskContext = getContext<TaskContext>("taskContext");
     const viewerWindowContext = getContext<ViewerWindowContext>(
         "viewerWindowContext",
     );
-    const closePanel = getContext<() => void>("closePanel");
 
     const viewerContext = new ViewerContext(image, viewerWindowContext);
     setContext("viewerContext", viewerContext);
+
+    const taskContext = getContext<TaskContext | undefined>("taskContext");
+    const clientConfig = mergeClientConfig(
+        CLIENT_DEFAULTS,
+        taskContext?.task.task_definition.config,
+    );
+    viewerContext.renderControls =
+        !clientConfig.layout.hide.includes("Rendering");
+    // `layout.hide: ["Registration"]` hides Registration and Blend, so P cannot place here.
+    const registrationHidden =
+        clientConfig.layout.hide.includes("Registration");
+    const workspace = getContext<Workspace>("workspace");
+    // In the registration view: which of its viewers this is; undefined in the grid.
+    const viewRole = getContext<ViewRole | undefined>("registrationViewRole");
+    // The view's Blend takes no tool.
+    const armedTool = $derived(
+        viewRole === "blend" ? null : workspace.armedTool,
+    );
 
     const mainViewerContext = new MainViewerContext(
         viewerContext.instance.id,
@@ -43,12 +86,156 @@
     );
     setContext("mainViewerContext", mainViewerContext);
     onDestroy(viewerContext.addOverlay(mainViewerContext));
+    // This viewport's localizer lines: the B-scan positions of loaded OCTs on this 2D image.
+    // The live array, as the strip passed it: a later OCT's positions are pushed into it.
+    const localizer = new LocalizerLines(() => {
+        // That push notifies nothing, so read the tracked list of loaded sets to see it.
+        void viewerWindowContext.photoLocatorSets.length;
+        return image.is2D
+            ? (viewerWindowContext.photoLocators.get(image.image_id) ?? [])
+            : [];
+    });
+    const gl = image.webgl.gl;
+    // This viewport's blend: a swap keeps it; another image or a page turn remounts the viewer and resets it.
+    const blend = new ViewportBlend(
+        image,
+        viewerWindowContext,
+        () => workspace.catalogue,
+        gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) as number,
+        registrationHidden,
+        viewRole === "blend" ? () => workspace.registrationView?.id : undefined,
+    );
+    $effect(() => blend.apply(viewerContext));
+    onDestroy(() => blend.dispose(viewerContext));
+    // The view's Blend follows the panel's mode and the view's Moving.
+    const viewMode = $derived(
+        viewRole === "blend" ? workspace.registrationView?.mode : undefined,
+    );
+    const viewMoving = $derived(
+        viewRole === "blend" ? workspace.registrationView?.moving : undefined,
+    );
+    $effect(() => {
+        const mode = viewMode;
+        if (mode) untrack(() => blend.setMode(mode));
+    });
+    $effect(() => {
+        const id = viewMoving;
+        if (id) untrack(() => blend.setWith(id));
+    });
+    // One fraction for the viewer, so the rings, the circle and the scale agree.
+    const grids = new GridLayers(
+        viewerContext,
+        viewerWindowContext.registration,
+        {
+            get radiusFraction() {
+                return workspace.etdrsFraction;
+            },
+        },
+        mainViewerContext.selection,
+    );
+    // Layers' state for this viewport lives here, because Layers remounts its sections when the selection moves.
+    const distance = workspace.distanceLinesFor(image.image_id);
+    const layers: LayersTarget = {
+        viewerContext,
+        mainViewerContext,
+        selection: mainViewerContext.selection,
+        grids,
+        distance,
+        localizer,
+        get scale() {
+            return scale;
+        },
+        get projectionSources() {
+            return projectionSources;
+        },
+        get pointTarget() {
+            return pointTarget;
+        },
+        get drawTarget() {
+            return drawTarget;
+        },
+        get etdrsTarget() {
+            return etdrsTarget;
+        },
+        get etdrsTool() {
+            return etdrsTool?.tool;
+        },
+        get pointTool() {
+            return pointTool?.tool;
+        },
+        get formPointTool() {
+            return formPointTool;
+        },
+        blend,
+    };
 
+    // One scale per image, shared by Distance and the ETDRS circle.
+    const scale = $derived.by(() => {
+        // Grid points map through registration, which notifies only through its revision.
+        void viewerWindowContext.registration.revision;
+        return scaleOf({
+            stored: image.resolution,
+            grids: grids.scaleGrids(),
+            shown: grids.shownKeys(),
+            pick: workspace.scalePicks.get(image.image_id),
+            fraction: workspace.etdrsFraction,
+        });
+    });
+
+    // Distance lines always show; the tool draws, moves and deletes them only while Distance is armed.
+    onDestroy(
+        viewerContext.addOverlay(
+            new MeasureTool(
+                distance,
+                () => scale,
+                () => armedTool === "distance",
+                mainViewerContext.selection,
+            ),
+        ),
+    );
+
+    // The ETDRS circle follows the shared pointer in every viewport, each sized with its own image's scale.
+    $effect(() => {
+        if (armedTool !== "circle") return;
+        return untrack(() =>
+            viewerContext.addOverlay(
+                new EtdrsCircleOverlay(
+                    viewerWindowContext.registration,
+                    () => workspace.circleSize,
+                    () => scale,
+                ),
+            ),
+        );
+    });
+
+    // While mounted, this viewport is a source for its OCT's projection; the newest one wins.
+    const position = getContext<(() => number) | undefined>("viewportPosition");
+
+    onDestroy(
+        viewerContext.addOverlay(
+            magnifierFeed(
+                workspace,
+                mainViewerContext,
+                () => position?.() ?? null,
+            ),
+        ),
+    );
+    // The Magnifier never paints from a viewer that is gone.
+    onDestroy(() => {
+        if (workspace.magnifierSource?.viewerContext === viewerContext)
+            workspace.magnifierSource = null;
+    });
     if (image.is3D) {
         const enfaceManager = viewerWindowContext.enfaceProjectionManagers.get(
             image.instance.id,
         );
-        enfaceManager?.registerMainViewerContext(mainViewerContext);
+        if (enfaceManager)
+            onDestroy(
+                enfaceManager.register({
+                    mainViewerContext,
+                    position: () => position?.() ?? 0,
+                }),
+            );
     }
 
     onDestroy(
@@ -57,76 +244,265 @@
         ),
     );
 
-    const { activePanels } = viewerContext;
-    // activePanels.add("Segmentation");
-
-    const topViewer = viewerWindowContext.topViewers.get(image)!;
-
-    const followCursor = {
-        pointermove(e: ViewerEvent<PointerEvent>) {
-            const { viewerContext } = e;
-            const { x, y } = e.cursor;
-            const { viewerSize } = viewerContext;
-            const p = viewerContext.viewerToImageCoordinates({ x, y });
-            const scaleH = viewerSize.height / image.height;
-            const scaleW = viewerSize.width / image.width;
-            const baseFactor = Math.min(scaleH, scaleW);
-            const factor = image.is3D
-                ? 0.4
-                : image.image_id.endsWith("_proj")
-                  ? 0.5
-                  : 5;
-            topViewer.focusPoint(p.x, p.y, factor * baseFactor);
-        },
-        pointerleave() {
-            topViewer.initTransform();
-        },
-    };
-
-    onDestroy(viewerContext.addOverlay(followCursor));
-    onDestroy(() => {
-        topViewer.initTransform();
+    // The OCT projections this image shows: its own `_proj`, or linked by registration; in strip order.
+    // resolveEnfaceOverlaySources reads registration.revision, so this re-runs when registrations import.
+    const projectionSources = $derived.by(() => {
+        if (!image.is2D) return [];
+        const sources = resolveEnfaceOverlaySources({
+            imageId: image.image_id,
+            imageWidth: image.width,
+            imageHeight: image.height,
+            registration: viewerWindowContext.registration,
+            managers: viewerWindowContext.enfaceProjectionManagers,
+            getImageSize: (id) => {
+                for (const [img] of viewerWindowContext.topViewers) {
+                    if (img.image_id === id) return [img.width, img.height];
+                }
+                if (id.endsWith("_proj")) {
+                    const mgr =
+                        viewerWindowContext.enfaceProjectionManagers.get(
+                            id.slice(0, -"_proj".length),
+                        );
+                    if (mgr) return [mgr.octImage.width, mgr.octImage.depth];
+                }
+                const meta = instances.get(id);
+                return meta ? [meta.columns, meta.rows] : undefined;
+            },
+            projMode: viewerContext.enfaceProjectionMode,
+            linkedModes: viewerContext.enfaceProjectionModesByOct,
+        });
+        const order = (oct: string) =>
+            workspace.catalogue.findIndex(
+                (id) => instanceIdFromImageId(id) === oct,
+            );
+        return sources.sort(
+            (a, b) => order(a.octPublicId) - order(b.octPublicId),
+        );
     });
 
-    let minimize = $state(viewerWindowContext.mainPanels.length > 1);
+    // Paints each projection that is on, from its OCT's newest viewport.
+    $effect(() => {
+        const sources = projectionSources.flatMap((source) => {
+            const from = source.manager.mainViewerContext;
+            return source.mode !== "off" && from
+                ? [{ ...source, mainViewerContext: from }]
+                : [];
+        });
+        if (!sources.length) return;
+        const overlay = new EnfaceProjectionOverlay(sources, image.webgl);
+        const remove = viewerContext.addOverlay(overlay);
+        return () => {
+            remove();
+            overlay.destroy();
+        };
+    });
 
-    const etdrsSchema = formSchemas.find(
-        (schema) => schema.name === BUILTIN_VIEWER_FORM_SCHEMA_NAMES.ETDRS_GRID,
-    )!;
-    if (!etdrsSchema) {
-        console.warn("ETDRS schema not found");
-    }
-    const registrationSchema = formSchemas.find(
-        (schema) =>
-            schema.name ===
-            BUILTIN_VIEWER_FORM_SCHEMA_NAMES.POINTSET_REGISTRATION,
-    )!;
+    $effect(() => {
+        const locators = localizer.locators();
+        if (!locators.length) return;
+        return viewerContext.addOverlay(
+            new OCTLinesOverlay(locators, () => localizer.mode),
+        );
+    });
 
-    const taskConfig = mergeClientConfig(
-        CLIENT_DEFAULTS,
-        taskContext?.task.task_definition.config,
-    );
+    // The armed view tool acts in every viewport; strip tiles never take it.
+    $effect(() => {
+        const tool = createViewTool(armedTool);
+        if (!tool) return;
+        const remove = viewerContext.addOverlay(tool);
+        return () => {
+            remove();
+            viewerContext.resetCursor();
+        };
+    });
 
-    const { panels, expandedPanelNames } = resolvePanels(
-        {
+    const selectedPointset = $derived.by(() => {
+        // In the registration view P edits the view's registration.
+        const id = viewRole
+            ? workspace.registrationView?.id
+            : mainViewerContext.selection.pointsetId();
+        return id === undefined ? null : (formAnnotations.get(id) ?? null);
+    });
+    // The selected pointset shows here, else the eye's registration in use; P edits the selected one while armed.
+    // An armed form point field takes the clicks, so the registration stays read-only then.
+    const pointTarget = $derived(
+        pointBinding({
+            armed: armedTool === "point" && !pointArming.session,
+            hidden: registrationHidden,
             is2D: image.is2D,
-            etdrsSchema,
-            registrationSchema,
-        },
-        taskConfig,
+            selected: selectedPointset,
+            inUse: viewerWindowContext.pointsets.current(
+                eyeKey(image.instance),
+            ),
+            canEdit: (annotation) => globalContext.canEdit(annotation),
+        }),
     );
-
-    onMount(() => {
-        for (const name of expandedPanelNames) {
-            activePanels.add(name);
-        }
+    const { segmentationContext } = mainViewerContext;
+    // Built whatever tool is armed, so the options bar names the target as soon as a Draw tool is picked.
+    const drawTarget = $derived.by(() => {
+        const segmentation =
+            segmentationContext.segmentationItem?.segmentation ?? null;
+        const color = segmentation
+            ? mainViewerContext.assignedFeatureColor(segmentation)
+            : undefined;
+        return drawBinding({
+            segmentation,
+            color: color ? toHex(color) : null,
+            activeIndices: segmentationContext.activeIndices,
+            toolId: armedTool,
+            canEdit: (segmentation) => globalContext.canEdit(segmentation),
+        });
+    });
+    // A primitive, so a new class or a new editable target never rebuilds the tool mid-stroke.
+    const drawEditable = $derived(
+        drawTarget.reason === null && !segmentationContext.regionToolActive,
+    );
+    // The armed Draw tool acts in every viewport that can take it; the others show "can't edit".
+    $effect(() => {
+        const id = armedTool;
+        const editable = drawEditable;
+        if (!id || toolById(id).group !== "Draw") return;
+        return untrack(() =>
+            bindDrawTool({
+                toolId: id,
+                editable,
+                viewerContext,
+                segmentationContext,
+                workspace,
+                report: (message) => (segmentationContext.drawFailed = message),
+            }),
+        );
+    });
+    // Primitives: a drag rewrites the registration, which must not remount the tool mid-drag.
+    const pointId = $derived(pointTarget.id ?? undefined);
+    const pointEditable = $derived(pointTarget.canEdit);
+    let pointTool = $state.raw<ReturnType<typeof bindRegistrationPointTool>>();
+    $effect(() => {
+        const id = pointId;
+        const canEdit = pointEditable;
+        const schema = formSchemasByName.get(
+            BUILTIN_VIEWER_FORM_SCHEMA_NAMES.POINTSET_REGISTRATION,
+        )?.schema;
+        if (id === undefined || !schema) return;
+        const binding = untrack(() =>
+            bindRegistrationPointTool({
+                viewerContext,
+                annotationId: id,
+                schema: schema as JSONSchema,
+                canEdit,
+                pointMarker: clientConfig.point_marker,
+            }),
+        );
+        pointTool = binding;
+        return () => {
+            binding.dispose();
+            if (pointTool === binding) pointTool = undefined;
+        };
+    });
+    // Another viewport's edit of this registration reaches this viewport's tool.
+    $effect(() => {
+        const formData =
+            pointId === undefined
+                ? undefined
+                : formAnnotations.get(pointId)?.form_data;
+        const binding = pointTool;
+        if (binding) untrack(() => binding.sync(formData));
+    });
+    // While P is armed, a viewport that cannot take points says so.
+    $effect(() => {
+        if (armedTool !== "point" || pointEditable) return;
+        const remove = viewerContext.addOverlay(new NoEditCursor());
+        return () => {
+            remove();
+            viewerContext.resetCursor();
+        };
     });
 
+    // Built whatever tool is armed, so the options bar names the grid as soon as G is picked.
+    const etdrsTarget = $derived(
+        gridBinding({
+            grid:
+                grids.currentId === undefined
+                    ? undefined
+                    : formAnnotations.get(grids.currentId),
+            instanceId: image.instance.id,
+            is3D: image.is3D,
+            userId: globalContext.user.id,
+            canEdit: (grid) => globalContext.canEdit(grid),
+        }),
+    );
+    // A primitive, so a save of the grid never rebuilds the tool mid-drag.
+    const etdrsWritable = $derived(
+        etdrsTarget.reason === null ? grids.currentId : undefined,
+    );
+    let etdrsTool = $state.raw<ReturnType<typeof bindEtdrsTool>>();
+    // Place ETDRS acts in every viewport that can take it; the others show "can't edit".
+    $effect(() => {
+        if (armedTool !== "etdrs") return;
+        const id = etdrsWritable;
+        return untrack(() => {
+            if (id === undefined) {
+                const remove = viewerContext.addOverlay(new NoEditCursor());
+                return () => {
+                    remove();
+                    viewerContext.resetCursor();
+                };
+            }
+            const binding = bindEtdrsTool({
+                viewerContext,
+                gridId: id,
+                keepSize: () => workspace.keepGridSize,
+            });
+            etdrsTool = binding;
+            return () => {
+                binding.dispose();
+                if (etdrsTool === binding) etdrsTool = undefined;
+            };
+        });
+    });
+    // The bar's Fovea | Disc edge reaches this viewport's tool.
+    $effect(() => {
+        const slot = workspace.etdrsSlot;
+        if (etdrsTool) etdrsTool.tool.placementIndex = slot;
+    });
+    // Another viewport's edit of the grid reaches this viewport's tool.
+    $effect(() => {
+        const formData =
+            etdrsWritable === undefined
+                ? undefined
+                : formAnnotations.get(etdrsWritable)?.form_data;
+        const binding = etdrsTool;
+        if (binding) untrack(() => binding.sync(formData));
+    });
+
+    // Reset view and the options bar act on the selected viewport through this handle.
+    $effect(() => {
+        if (!position) return;
+        return workspace.attachViewport(position(), {
+            get zoomPercent() {
+                return Math.round(viewerContext.transform.scale * 100);
+            },
+            zoomBy(factor: number) {
+                const { width, height } = viewerContext.viewerSize;
+                viewerContext.zoom(width / 2, height / 2, factor);
+            },
+            reset: () => {
+                viewerContext.initTransform();
+                distance.clear();
+            },
+            layers,
+            get titleSuffix() {
+                return blend.titleSuffix;
+            },
+        });
+    });
+
+    let formPointTool = $state.raw<PointTool>();
     // Form PointField: mount PointTool while a session is armed. Live SoT is
     // session.fieldValue — do not remount when it changes (only on session key).
     $effect(() => {
         const session = pointArming.session;
-        if (!session) return;
+        if (!session || viewRole === "blend") return;
         const sessionKey = session.key;
         const { analysis } = session;
         void sessionKey;
@@ -153,6 +529,7 @@
         });
 
         const remove = viewerContext.addOverlay(tool);
+        formPointTool = tool;
 
         // Keep tool.points in sync with session (PointField edits, other viewers).
         const stopSync = $effect.root(() => {
@@ -162,55 +539,48 @@
         });
 
         return () => {
+            if (formPointTool === tool) formPointTool = undefined;
             stopSync();
             tool.destroy();
             remove();
         };
     });
+    let section: HTMLElement | undefined = $state();
+    // Closing the notice unmounts its button; focus goes back to this viewport's image.
+    function closeDrawFailed() {
+        segmentationContext.drawFailed = null;
+        section?.querySelector<HTMLElement>(".viewer")?.focus();
+    }
 </script>
 
 <div class="main">
-    <section id="viewer" class="viewer-section">
+    <!-- ASSUMPTION: the sidebar is removed, not hidden, so the panel header component can be deleted (plan decision 12). -->
+    <section
+        class="viewer-section"
+        bind:this={section}
+        class:has-bar={viewerContext.renderControls}
+    >
         <Viewer />
+        {#if blend.viewportLine}
+            <p class="viewport-line text-helper-text-01">
+                {blend.viewportLine}
+            </p>
+        {/if}
+        {#if segmentationContext.drawFailed}
+            <!-- A failed stroke shows where it happened, whichever panel is open. -->
+            <div class="draw-failed" class:below-line={!!blend.viewportLine}>
+                <InlineNotification
+                    title={segmentationContext.drawFailed}
+                    subtitle="Try again."
+                    onclose={closeDrawFailed}
+                />
+            </div>
+        {/if}
+        {#if image.is3D && image.depth > 1}
+            <SliceScrollbar />
+        {/if}
+        <ViewControls />
     </section>
-    <aside id="right" class="sidebar">
-        <header id="close" class:vertical={minimize}>
-            <button
-                type="button"
-                class="image-id-toggle"
-                onclick={() => (minimize = !minimize)}
-                aria-label="Toggle minimize"
-            >
-                <span class="image-id" class:minimize>
-                    &#9660; <code class="image-id-text">[{image.image_id}]</code
-                    >
-                </span>
-            </button>
-
-            <MainIcon onclick={closePanel} tooltip="Close" Icon={Close} />
-
-            {#if minimize}
-                <MainIcon onclick={() => (minimize = false)} tooltip="Restore">
-                    {#snippet iconSnippet()}
-                        <span class="dots" aria-hidden="true">&#8942;</span>
-                    {/snippet}
-                </MainIcon>
-            {/if}
-        </header>
-
-        <nav id="panels" class="panels" class:minimize>
-            {#each panels as { name, component: Component, Icon, Help, props = { } }}
-                <PanelHeader text={name} panelName={name} {Icon} {Help} />
-                <section
-                    class="panel {activePanels.has(name)
-                        ? 'expanded'
-                        : 'collapsed'}"
-                >
-                    <Component {...props} active={activePanels.has(name)} />
-                </section>
-            {/each}
-        </nav>
-    </aside>
 </div>
 
 <style>
@@ -223,108 +593,35 @@
     }
 
     .viewer-section {
+        position: relative;
         display: flex;
         flex: 1;
+        min-width: 0;
     }
-
-    .sidebar {
-        display: flex;
-        flex-direction: column;
-        flex: 0;
-        background-color: black;
-        border-right: 1px solid rgba(255, 255, 255, 0.4);
+    /* The bar sits below the image, so it never covers part of the retina. */
+    .viewer-section.has-bar {
+        padding-bottom: 2rem;
     }
-
-    /* Header/Close section */
-    header#close {
-        display: flex;
-        flex: 0;
-        height: auto;
-        user-select: none; /* Prevent selection of UI controls */
+    /* Says why the blend shows only this image; never takes the pointer. */
+    .viewport-line {
+        position: absolute;
+        top: 0.5rem;
+        left: 0.5rem;
+        z-index: 1;
+        pointer-events: none;
+        padding: 0.25rem 0.5rem;
+        background: var(--color-background);
+        color: var(--color-text-primary);
     }
-
-    header#close.vertical {
-        flex-direction: column;
+    /* Covers the top of the image until closed or until a stroke works. */
+    .draw-failed {
+        position: absolute;
+        top: 0.5rem;
+        inset-inline: 0.5rem;
+        z-index: 2;
     }
-
-    button.image-id-toggle {
-        display: flex;
-        flex: 1;
-        cursor: pointer;
-        margin: auto;
-        padding: 0;
-        border: none;
-        background: transparent;
-        color: inherit;
-        font: inherit;
-        user-select: none; /* Button itself shouldn't be selectable */
-    }
-
-    .image-id {
-        display: flex;
-        flex: 1;
-        font-size: 0.8em;
-        align-items: center;
-        justify-content: center;
-    }
-
-    .image-id.minimize {
-        display: none;
-    }
-
-    /* Allow selection of the image ID text itself */
-    code.image-id-text {
-        user-select: text;
-        font-family: inherit;
-        font-size: inherit;
-        background: transparent;
-        padding: 0;
-        border: none;
-    }
-
-    /* Panels navigation */
-    nav.panels {
-        display: flex;
-        flex-direction: column;
-        flex: 1;
-        overflow-y: auto;
-        overflow-x: hidden;
-        padding-bottom: 4em;
-    }
-
-    nav.panels.minimize {
-        display: none;
-    }
-
-    /* Panel sections */
-    section.panel {
-        display: flex;
-        flex: 0;
-        height: auto;
-    }
-
-    section.panel.collapsed {
-        height: 0;
-        overflow: hidden;
-    }
-
-    section.panel.expanded {
-        background-color: rgba(255, 255, 255, 0.1);
-        height: auto;
-    }
-
-    /* Icon dots */
-    span.dots {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 0.2em;
-        width: 1.5em;
-        height: 1.5em;
-        margin: auto;
-        border: 1px solid rgba(255, 255, 255, 0.5);
-        border-radius: 50%;
-        font-weight: bold;
-        user-select: none; /* Icon shouldn't be selectable */
+    /* Below the blend line (0.5rem + its 24 px), so it hides neither. */
+    .draw-failed.below-line {
+        top: 2.5rem;
     }
 </style>
