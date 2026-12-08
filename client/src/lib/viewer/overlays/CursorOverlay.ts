@@ -1,6 +1,7 @@
 import type { Overlay } from "../viewer-utils";
 import type { ViewerContext } from "../viewerContext.svelte";
 import type { RenderTarget } from "$lib/webgl/types";
+import { casedStroke } from "../tools/segmentation";
 
 export class CursorOverlay implements Overlay {
     lineWidth = 1;
@@ -14,14 +15,32 @@ export class CursorOverlay implements Overlay {
     constructor() {}
 
     repaint(viewerContext: ViewerContext, _renderTarget: RenderTarget) {
-        if (viewerContext.active) {
-            return; // do not show if cursor is over this image
+        // The keyboard cursor's cross shows with every tool, so it never vanishes when a tool can't draw its outline.
+        if (viewerContext.keyboardCursor.on)
+            keyboardCross(
+                viewerContext.context2D,
+                viewerContext.keyboardCursor.position,
+            );
+        // Under the pointer the pointer is the crosshair, unless Cross-hair is armed and a click set it.
+        if (
+            viewerContext.active &&
+            viewerContext.viewerWindowContext.viewState?.armedTool !==
+                "crosshair"
+        ) {
+            return;
         }
 
         const { image, context2D, registration } = viewerContext;
         // const position = registration.pointer[image.image_id];
         const position = registration.getPosition(image.image_id);
         if (!position) return;
+        // A still tile shows no crosshair; a locked B-scan shows none while the crosshair is on another slice.
+        if (
+            !viewerContext.followsCrosshair() &&
+            (viewerContext.isStripTile ||
+                position.index !== viewerContext.index)
+        )
+            return;
 
         context2D.lineWidth = this.lineWidth;
         context2D.strokeStyle = this.strokeStyle;
@@ -73,4 +92,22 @@ export class CursorOverlay implements Overlay {
             context2D.stroke();
         }
     }
+}
+
+/** A cross with an open centre, cased like the brush cursor, so it shows on bright and dark images. */
+function keyboardCross(
+    ctx: CanvasRenderingContext2D,
+    p: { x: number; y: number },
+) {
+    const cross = new Path2D();
+    for (const [dx, dy] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+    ]) {
+        cross.moveTo(p.x + dx * 3, p.y + dy * 3);
+        cross.lineTo(p.x + dx * 10, p.y + dy * 10);
+    }
+    casedStroke(ctx, cross, "white");
 }

@@ -1,16 +1,22 @@
+<!--
+@component
+New on the Segmentations header: a popover with the Feature combo box, where focus starts, then Advanced… and Region box….
+-->
 <script lang="ts">
-    import { Button } from "$lib/components/ui/button";
-    import type { GlobalContext } from "$lib/data/globalContext.svelte";
+    import { Button } from "$lib/components/ui/button/index.js";
+    import { IconButton } from "$lib/components/ui/icon-button/index.js";
+    import { ComboBox } from "$lib/components/ui/combo-box/index.js";
+    import * as Popover from "$lib/components/ui/popover/index.js";
     import { features } from "$lib/data";
-    import { MainViewerContext } from "$lib/viewer/overlays/MainViewerContext.svelte";
-    import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
+    import type { GlobalContext } from "$lib/data/globalContext.svelte";
     import type { TaskContext } from "$lib/tasks/TaskContext.svelte";
+    import type { MainViewerContext } from "$lib/viewer/overlays/MainViewerContext.svelte";
+    import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
+    import Add from "carbon-icons-svelte/lib/Add.svelte";
     import { getContext } from "svelte";
-    import type { FeatureGET } from "../../../types/openapi_types";
-    import FeatureSelect from "./FeatureSelect.svelte";
-    import CreateSegmentationDialog from "./CreateSegmentationDialog.svelte";
     import { createQuestionableSegmentation } from "./createSegmentationHelpers";
-    import NewSegmentationRegion from "./NewSegmentationRegion.svelte";
+
+    let open = $state(false);
 
     const globalContext = getContext<GlobalContext>("globalContext");
     const viewerContext = getContext<ViewerContext>("viewerContext");
@@ -19,65 +25,100 @@
         getContext<MainViewerContext>("mainViewerContext");
     const segmentationContext = mainViewerContext.segmentationContext;
     const { image, axis } = viewerContext;
+    let content: HTMLElement | null = $state(null);
 
-    async function createQuestionable(feature: FeatureGET) {
-        await createQuestionableSegmentation(
-            globalContext,
-            segmentationContext,
-            image,
-            axis,
-            feature,
-            taskContext?.subTask?.id,
-        );
+    let text = $state("");
+    const items = $derived.by(() => {
+        const q = text.trim().toLowerCase();
+        return features
+            .filter((f) => f.name.toLowerCase().includes(q))
+            .map((f) => ({ id: String(f.id), text: f.name }));
+    });
+
+    // While it saves, the header shows "Creating…" in New's place; the section moves focus back to New after.
+    async function createQuestionable(id: string) {
+        const feature = features.get(Number(id));
+        if (!feature) return;
+        open = false;
+        segmentationContext.failed = null;
+        segmentationContext.busy = "Creating…";
+        try {
+            await createQuestionableSegmentation(
+                globalContext,
+                segmentationContext,
+                image,
+                axis,
+                feature,
+                taskContext?.subTask?.id,
+            );
+        } catch {
+            segmentationContext.failed = "Couldn't create the segmentation";
+        } finally {
+            segmentationContext.busy = null;
+        }
     }
 
     function openAdvanced() {
-        globalContext.dialogue = {
-            component: CreateSegmentationDialog,
-            props: {
-                image,
-                axis,
-                segmentationContext,
-                subtaskId: taskContext?.subTask?.id,
-                initialMode: "full",
-            },
-        };
+        open = false;
+        segmentationContext.createDialog = {};
+    }
+
+    function startRegionBox() {
+        open = false;
+        segmentationContext.regionToolActive = true;
+    }
+
+    // Typing a feature name is the next step, so focus starts in the combo box.
+    function onOpenAutoFocus(e: Event) {
+        const input = content?.querySelector<HTMLInputElement>("input");
+        if (!input) return;
+        e.preventDefault();
+        input.focus();
+    }
+
+    let trigger: HTMLElement | null = $state(null);
+    // Safari doesn't focus a clicked button, so bits-ui would return focus to the body; send it to New.
+    function onCloseAutoFocus(e: Event) {
+        e.preventDefault();
+        trigger?.focus();
     }
 </script>
 
-<div class="new">
-    <p class="label">Search feature to create</p>
-    <FeatureSelect
-        values={features.map((f) => f)}
-        onselect={createQuestionable}
-    />
-    <Button
-        variant="outline"
-        size="sm"
-        class="advanced-btn"
-        onclick={openAdvanced}
+<Popover.Root bind:open>
+    <Popover.Trigger bind:ref={trigger}>
+        {#snippet child({ props })}
+            <IconButton
+                {...props}
+                size="icon-xs"
+                variant="secondary"
+                label="New segmentation"><Add /></IconButton
+            >
+        {/snippet}
+    </Popover.Trigger>
+    <Popover.Content
+        bind:ref={content}
+        align="end"
+        {onOpenAutoFocus}
+        {onCloseAutoFocus}
+        class="flex flex-col gap-2"
     >
-        Advanced…
-    </Button>
-</div>
-
-<!-- Region tool + dialog when box is drawn (no panel chrome). -->
-<NewSegmentationRegion />
-
-<style>
-    .new {
-        display: flex;
-        flex-direction: column;
-        gap: 0.5rem;
-        padding-top: 0.5rem;
-        border-top: 1px solid rgba(255, 255, 255, 0.15);
-    }
-    .label {
-        margin: 0;
-        font-size: 0.8em;
-        opacity: 0.75;
-    }
-    .advanced-btn {
-        align-self: flex-start;
-    }
-</style>
+        <ComboBox
+            titleText="Feature"
+            {items}
+            bind:value={text}
+            onselect={createQuestionable}
+        />
+        <Button
+            variant="ghost"
+            size="sm"
+            class="justify-start"
+            onclick={openAdvanced}>Advanced…</Button
+        >
+        <Button
+            variant="ghost"
+            size="sm"
+            class="justify-start"
+            onclick={startRegionBox}>Region box…</Button
+        >
+    </Popover.Content>
+</Popover.Root>

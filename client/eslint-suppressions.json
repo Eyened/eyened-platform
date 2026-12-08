@@ -44,7 +44,7 @@
   },
   "src/lib/data/globalContext.svelte.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 5
+      "count": 3
     },
     "svelte/prefer-svelte-reactivity": {
       "count": 4
@@ -53,24 +53,6 @@
   "src/lib/data/helpers.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 64
-    }
-  },
-  "src/lib/forms/SchemaForm.svelte": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 5
-    },
-    "svelte/require-each-key": {
-      "count": 3
-    }
-  },
-  "src/lib/forms/schemaType.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 9
-    }
-  },
-  "src/lib/forms/schemaValidator.svelte.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 16
     }
   },
   "src/lib/forms/utils.ts": {
@@ -95,7 +77,7 @@
   },
   "src/lib/newWindow.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 1
+      "count": 2
     }
   },
   "src/lib/openapi/enums.ts": {
@@ -128,26 +110,6 @@
       "count": 1
     }
   },
-  "src/lib/viewer-window/BrowserOverlay.svelte": {
-    "svelte/prefer-svelte-reactivity": {
-      "count": 1
-    }
-  },
-  "src/lib/viewer-window/HelpOverlay.svelte": {
-    "svelte/require-each-key": {
-      "count": 2
-    }
-  },
-  "src/lib/viewer-window/ImageWindow.svelte": {
-    "svelte/require-each-key": {
-      "count": 1
-    }
-  },
-  "src/lib/viewer-window/MainViewer.svelte": {
-    "svelte/require-each-key": {
-      "count": 1
-    }
-  },
   "src/lib/viewer-window/MapSelect.svelte": {
     "@typescript-eslint/no-explicit-any": {
       "count": 4
@@ -166,88 +128,9 @@
       "count": 1
     }
   },
-  "src/lib/viewer-window/TopRowImages.svelte": {
-    "svelte/require-each-key": {
-      "count": 1
-    }
-  },
-  "src/lib/viewer-window/panelETRDS/ETDRSGridItem.svelte": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
-  "src/lib/viewer-window/panelForm/FormItemContent.svelte": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/lib/viewer-window/panelForm/PanelForm.svelte": {
-    "svelte/require-each-key": {
-      "count": 1
-    }
-  },
-  "src/lib/viewer-window/panelHelp/SegmentationPanelHelp.svelte": {
-    "svelte/require-each-key": {
-      "count": 1
-    }
-  },
-  "src/lib/viewer-window/panelInfo/panelInfo.svelte": {
-    "svelte/require-each-key": {
-      "count": 1
-    }
-  },
-  "src/lib/viewer-window/panelMeasure/CreatorAreas.svelte": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "svelte/require-each-key": {
-      "count": 1
-    }
-  },
-  "src/lib/viewer-window/panelMeasure/PanelMeasure.svelte": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 4
-    },
-    "svelte/require-each-key": {
-      "count": 1
-    }
-  },
-  "src/lib/viewer-window/panelSegmentation/CreateSegmentationDialog.svelte": {
-    "svelte/require-each-key": {
-      "count": 1
-    }
-  },
-  "src/lib/viewer-window/panelSegmentation/FeatureSelect.svelte": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/lib/viewer-window/panelSegmentation/ImportSegmentationSelector.svelte": {
-    "svelte/require-each-key": {
-      "count": 1
-    }
-  },
-  "src/lib/viewer-window/panelSegmentation/MultiFeatureSelector.svelte": {
-    "svelte/require-each-key": {
-      "count": 1
-    }
-  },
-  "src/lib/viewer-window/panelSegmentation/PanelSegmentation.svelte": {
-    "svelte/require-each-key": {
-      "count": 2
-    }
-  },
-  "src/lib/viewer-window/panelSegmentation/ReferenceAnnotationSelector.svelte": {
-    "svelte/require-each-key": {
-      "count": 1
-    }
-  },
   "src/lib/viewer-window/viewerWindowContext.svelte.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    },
     "svelte/prefer-svelte-reactivity": {
-      "count": 4
+      "count": 5
     }
   },
   "src/lib/viewer/overlays/MainViewerContext.svelte.ts": {
@@ -311,11 +194,6 @@
   "src/lib/webgl/segmentationItem.svelte.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
-    }
-  },
-  "src/lib/webgl/segmentationState.svelte.ts": {
-    "svelte/prefer-svelte-reactivity": {
-      "count": 2
     }
   },
   "src/lib/webgl/texture.ts": {

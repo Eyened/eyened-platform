@@ -1,0 +1,625 @@
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
+import { pointArming } from "$lib/forms/pointArming.svelte";
+import type { DrawTarget } from "$lib/layers/drawBinding";
+import type { GridLayers, GridTarget } from "$lib/layers/gridLayers.svelte";
+import type { LayerSelection } from "$lib/layers/layerSelection.svelte";
+import type { Scale, ScalePick } from "$lib/layers/imageScale";
+import type { PointTarget } from "$lib/layers/pointsets";
+import type { EnfaceOverlaySourceResolved } from "$lib/registration/resolveEnfaceOverlaySources";
+import {
+    CIRCLE_SIZES,
+    type CircleSize,
+} from "$lib/viewer/overlays/etdrsCircles";
+import type { MainViewerContext } from "$lib/viewer/overlays/MainViewerContext.svelte";
+import { DistanceLines } from "$lib/layers/distanceLines.svelte";
+import type { PointTool } from "$lib/viewer/tools/PointTool.svelte";
+import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
+import { instanceIdFromImageId } from "$lib/viewer-window/viewerViewState";
+import {
+    DEFAULT_PRESET_ID,
+    getPreset,
+    smallestRowFor,
+    type Preset,
+} from "./presets";
+import {
+    changePreset,
+    fillPage,
+    frameSetNeighbour,
+    pageCount as countPages,
+    pruneSlots,
+    sortCatalogue,
+    swapSlots,
+    type ArrangeOrder,
+    type Axis,
+    type CatalogueEntry,
+    type Slot,
+} from "./workspaceRules";
+import type { ViewportBlend } from "$lib/layers/viewportBlend.svelte";
+import type { LocalizerLines } from "$lib/layers/localizerLines.svelte";
+import type { TitleSuffix } from "./imageMeta";
+import type { WorkspaceUrlState } from "./workspaceUrl";
+import {
+    MAGNIFIER_DEFAULTS,
+    type MagnifierPrefs,
+    type MagnifierSource,
+} from "./magnifier";
+import { clampSize, PAINT_DEFAULTS, sizeKey, type PaintPrefs } from "./paint";
+import type { LayerSectionId } from "$lib/layers/layerSections";
+import {
+    readLayerArea,
+    readLayerSections,
+    writeLayerArea,
+    writeLayerSections,
+    writeMagnifier,
+    writePaint,
+} from "./workspacePrefs";
+import {
+    toolById,
+    type ToolGroup,
+    type ToolId,
+    type ToolMode,
+} from "./tools/registry";
+
+export interface WorkspaceOptions {
+    /** Receives the URL state after every change; the loader passes workspaceUrl's writer. */
+    writeUrl?: (state: WorkspaceUrlState) => void;
+    /** Whether the thumbnail strip starts on; on when missing. */
+    strip?: boolean;
+    /** Whether strip tiles start following the crosshair; on when missing. */
+    stripTracking?: boolean;
+    /** The Magnifier's stored settings; the defaults when missing. */
+    magnifier?: MagnifierPrefs;
+    /** Brush and Enhance settings; the defaults when missing. */
+    paint?: PaintPrefs;
+    /** The palette's mode; All tools when missing. */
+    toolMode?: ToolMode;
+    /** Tools the task's `layout.hide` takes away; none when missing. */
+    hiddenTools?: readonly ToolId[];
+}
+
+/** What Layers acts on: one viewport's viewer, its segmentation state and its layer state. */
+export interface LayersTarget {
+    readonly viewerContext: ViewerContext;
+    readonly mainViewerContext: MainViewerContext;
+    /** This viewport's selection: what the Selected pane shows and tools edit. */
+    readonly selection: LayerSelection;
+    /** ETDRS grids state, kept while Layers remounts its sections. */
+    readonly grids: GridLayers;
+    /** The image's scale for Distance and the ETDRS circle; null when nothing gives one. */
+    readonly scale: Scale | null;
+    /** This viewport's image's distance lines, shared with every viewport showing it. */
+    readonly distance: DistanceLines;
+    /** The OCT projections this viewport's image shows, in strip order, with this viewport's modes. */
+    readonly projectionSources: EnfaceOverlaySourceResolved[];
+    /** This viewport's localizer lines: the mode and the B-scan positions it draws. */
+    readonly localizer: LocalizerLines;
+    /** The registration this viewport shows and P binds, and why P can't place. */
+    readonly pointTarget: PointTarget;
+    /** The current segmentation a Draw tool writes into here, or why it can't. */
+    readonly drawTarget: DrawTarget;
+    /** The grid Place ETDRS writes here, or why it can't. */
+    readonly etdrsTarget: GridTarget;
+    /** Place ETDRS's tool, while it is armed and can write here. */
+    readonly etdrsTool: PointTool | undefined;
+    /** P's tool for the eye's current registration, when there is one. */
+    readonly pointTool: PointTool | undefined;
+    /** The armed form point field's tool in this viewport. */
+    readonly formPointTool?: PointTool;
+    /** This viewport's blend, kept while it is mounted. */
+    readonly blend: ViewportBlend;
+}
+
+/** What the palette and the options bar need from one viewport. */
+export interface ViewportHandle {
+    /** Screen pixels per image pixel, in percent. */
+    readonly zoomPercent: number;
+    zoomBy(factor: number): void;
+    reset(): void;
+    /** The viewport's layers; Layers lists them while it is selected. */
+    readonly layers?: LayersTarget;
+    /** Added to the viewport title, e.g. while blending. */
+    readonly titleSuffix?: TitleSuffix | null;
+}
+
+/** Which viewer of the registration view a viewport is. */
+export type ViewRole = "fixed" | "moving" | "blend";
+
+/** The registration view's viewers attach below the grid's positions, which start at 0. */
+export const VIEW_POSITIONS: Readonly<Record<ViewRole, number>> = {
+    fixed: -1,
+    moving: -2,
+    blend: -3,
+};
+
+/** One registration's Fixed and Moving above their Blend, shown in place of the grid. Never in the URL. */
+export interface RegistrationView {
+    id: number;
+    fixed: string;
+    /** Null until a strip or Images panel pick loads one. */
+    moving: string | null;
+    /** The one a strip click loads into and the options bar acts on. */
+    target: "fixed" | "moving";
+    mode: "overlay" | "checker" | "flicker";
+}
+
+/** The state of one viewer window: the catalogue, the slots and how they page. Positions are 0-based. */
+export class Workspace {
+    /** Open images, sorted by `arrange`. */
+    entries: CatalogueEntry[] = $state.raw([]);
+    /** Whether the thumbnail strip shows above the grid. */
+    strip = $state(true);
+    /** Whether strip tiles follow the crosshair: tile cursor and OCT tile slice. */
+    stripTracking = $state(true);
+    /** The Magnifier's settings, stored per browser. */
+    magnifier: MagnifierPrefs = $state.raw({ ...MAGNIFIER_DEFAULTS });
+    /** The viewport the pointer was last over; the Magnifier shows it. */
+    magnifierSource: MagnifierSource | null = $state.raw(null);
+    /** Brush and Enhance settings, stored per browser. */
+    paint: PaintPrefs = $state.raw({ ...PAINT_DEFAULTS });
+    /** X for every Draw tool: Erase and Decrease instead of Paint and Increase. This session only. */
+    remove = $state(false);
+    /** Questionable and Dilate / Erode: off again when the target changes or a tool outside Draw is armed. */
+    questionable = $state(false);
+    dilateErode = $state(false);
+    /** One ETDRS fraction for the viewer: fovea to disc edge × fraction = 3 mm. This session only. */
+    etdrsFraction = $state(0.85);
+    /** The scale source the grader picked, per image; this session only. */
+    readonly scalePicks = new SvelteMap<string, ScalePick>();
+    /** The ETDRS circle's size; this session only. */
+    circleSize: CircleSize = $state("C1");
+    /** Place ETDRS's slot, 0 Fovea and 1 Disc edge; only the grader changes it. This session only. */
+    etdrsSlot: 0 | 1 = $state(0);
+    /** Place ETDRS: a moved fovea takes the disc edge along. This session only. */
+    keepGridSize = $state(false);
+    /** The open Layers sections; stored per browser. */
+    layerSections: Record<LayerSectionId, boolean> =
+        $state.raw(readLayerSections());
+    /** Area on Segmentations rows and in the Selected pane; stored per browser. */
+    layerArea = $state(readLayerArea());
+    arrange: ArrangeOrder = $state("opened");
+    preset: Preset = $state.raw(getPreset(DEFAULT_PRESET_ID)!);
+    page = $state(1);
+    slots: Slot[] = $state.raw([{ id: 0, imageId: null }]);
+    colSizes: number[] = $state.raw([1]);
+    rowSizes: number[] = $state.raw([1]);
+    selected = $state(0);
+    maximised: number | null = $state(null);
+    /** False until `hydrate` has run; viewports say "Loading images…" until then. */
+    loaded = $state(false);
+    /** Text for the polite live region. */
+    announcement = $state("");
+    /** The armed palette tool; null is No tool. */
+    armedTool: ToolId | null = $state(null);
+    /** Each job's last picked tool, shown by its slot when the rail is short. */
+    lastPick: Record<ToolGroup, ToolId> = $state({
+        View: "zoom",
+        Measure: "distance",
+        Draw: "brush",
+        Place: "point",
+    });
+    toolMode: ToolMode = $state("all");
+    /** Tools this task hides; they never arm. */
+    readonly hiddenTools: readonly ToolId[];
+    /** The image a strip tile drag carries, from dragstart to dragend; during dragover the browser shows only its type. */
+    draggedImageId: string | null = $state(null);
+    /** The images a Grading row or group under the pointer or focus is about; viewports and tiles outline them. */
+    highlightedImages: readonly string[] = $state.raw([]);
+
+    catalogue = $derived(this.entries.map((e) => e.imageId));
+    pageCount = $derived(countPages(this.catalogue.length, this.slots.length));
+    /** More images than the slots show. */
+    showPager = $derived(this.catalogue.length > this.slots.length);
+    pagerText = $derived.by(() => {
+        const n = this.catalogue.length;
+        const first = Math.min((this.page - 1) * this.slots.length + 1, n);
+        const last = Math.min(this.page * this.slots.length, n);
+        return `Images ${first}–${last} of ${n}`;
+    });
+
+    /** The open registration view; null shows the grid. */
+    registrationView: RegistrationView | null = $state.raw(null);
+
+    private readonly viewports = new SvelteMap<number, ViewportHandle>();
+    /** The selected viewport's handle, or the registration view's targeted viewer; null while it is empty. */
+    selectedViewport = $derived(
+        this.viewports.get(
+            this.registrationView
+                ? VIEW_POSITIONS[this.registrationView.target]
+                : this.selected,
+        ) ?? null,
+    );
+
+    private nextId = 1;
+    /** True once the grader (or the URL) named a layout; only then is it carried to the next set. */
+    private layoutChosen = false;
+    private sliceIndex: Record<string, number> = {};
+    /** Images whose B-scan the grader locked; kept until reload, like the remembered slice. */
+    private readonly lockedIds = new SvelteSet<string>();
+    /** Distance lines per image, kept while the image moves between viewports; this session only. */
+    private readonly distanceLines = new SvelteMap<string, DistanceLines>();
+    /** Open images in the order they were opened; every Arrange sort starts from it. */
+    // ASSUMPTION: sorts start from the opened list, so ties keep the opened order (plan decision 17).
+    private opened: CatalogueEntry[] = [];
+    private readonly writeUrl: ((state: WorkspaceUrlState) => void) | undefined;
+
+    constructor(options: WorkspaceOptions = {}) {
+        this.writeUrl = options.writeUrl;
+        this.strip = options.strip ?? true;
+        this.stripTracking = options.stripTracking ?? true;
+        this.magnifier = options.magnifier ?? { ...MAGNIFIER_DEFAULTS };
+        this.paint = options.paint ?? { ...PAINT_DEFAULTS };
+        this.toolMode = options.toolMode ?? "all";
+        this.hiddenTools = options.hiddenTools ?? [];
+    }
+
+    /** The first state once the catalogue has loaded: v= wins, then a named layout, then one viewport with the first image. */
+    hydrate(entries: readonly CatalogueEntry[], url: WorkspaceUrlState): void {
+        this.arrange = url.arrange;
+        this.opened = [...entries];
+        this.entries = sortCatalogue(this.opened, url.arrange);
+        const v = url.v.map((e) =>
+            e && this.catalogue.includes(e.id) ? e : null,
+        );
+        for (const e of v) {
+            if (e?.index !== undefined) this.sliceIndex[e.id] = e.index;
+        }
+        const named = url.layout ? getPreset(url.layout) : undefined;
+        this.layoutChosen = named !== undefined;
+        if (v.some((e) => e !== null)) {
+            this.reset(named ?? smallestRowFor(v.length).presets[0]);
+            this.slots = this.slots.map((slot, i) => ({
+                id: slot.id,
+                imageId: v[i]?.id ?? null,
+            }));
+            this.page = Math.min(url.page, this.pageCount);
+        } else if (named) {
+            this.reset(named);
+            this.applyPreset(named);
+            this.fill(Math.min(url.page, this.pageCount));
+        } else {
+            this.reset(getPreset(DEFAULT_PRESET_ID)!);
+            this.fill(1);
+        }
+        this.persist();
+        this.loaded = true;
+    }
+
+    setPreset(id: string): void {
+        const preset = getPreset(id);
+        if (!preset) return;
+        this.layoutChosen = true;
+        this.applyPreset(preset);
+        this.announcePage();
+        this.persist();
+    }
+
+    turnPage(page: number): void {
+        const next = Math.min(Math.max(page, 1), this.pageCount);
+        if (next === this.page) return;
+        this.fill(next);
+        this.announcePage();
+        this.persist();
+    }
+
+    load(position: number, imageId: string): void {
+        this.setSlot(position, imageId);
+    }
+
+    close(position: number): void {
+        this.setSlot(position, null);
+    }
+
+    swap(a: number, b: number): void {
+        if (a === b || !this.slots[a] || !this.slots[b]) return;
+        this.slots = swapSlots(this.slots, a, b);
+        this.announcement = `Viewports ${a + 1} and ${b + 1} swapped`;
+        this.persist();
+    }
+
+    setArrange(order: ArrangeOrder): void {
+        this.arrange = order;
+        this.entries = sortCatalogue(this.opened, order);
+        this.fill(1);
+        this.announcePage();
+        this.persist();
+    }
+
+    select(position: number): void {
+        this.selected = position;
+    }
+
+    toggleMaximise(position: number): void {
+        this.maximised = this.maximised === position ? null : position;
+    }
+
+    setMaximised(position: number): void {
+        this.maximised = position;
+    }
+
+    /** The last set's selected and maximised viewports, by position; the first one when this set has fewer. */
+    restoreViewports(selected: number, maximised: number | null): void {
+        const fit = (position: number) =>
+            position < this.slots.length ? position : 0;
+        this.selected = fit(selected);
+        this.maximised = maximised === null ? null : fit(maximised);
+    }
+
+    setTracks(axis: Axis, sizes: number[]): void {
+        if (axis === "col") this.colSizes = sizes;
+        else this.rowSizes = sizes;
+    }
+
+    /** Previous / Next FrameSet for the selected viewport. */
+    stepFrameSet(delta: 1 | -1): void {
+        const imageId = this.slots[this.selected]?.imageId;
+        if (!imageId) return;
+        const next = frameSetNeighbour(this.entries, imageId, delta);
+        if (next) this.load(this.selected, next);
+    }
+
+    /** A changed instance set: slots showing an image that left become empty. */
+    prune(instanceIds: readonly string[]): void {
+        this.drop((imageId) =>
+            instanceIds.includes(instanceIdFromImageId(imageId)),
+        );
+    }
+
+    /** An image that turned out not to exist, such as an en face the loader didn't make: out of the catalogue, its slots emptied. */
+    removeImage(imageId: string): void {
+        this.drop((id) => id !== imageId);
+    }
+
+    private drop(keep: (imageId: string) => boolean): void {
+        this.opened = this.opened.filter((e) => keep(e.imageId));
+        this.entries = this.entries.filter((e) => keep(e.imageId));
+        const { slots, emptied } = pruneSlots(this.slots, keep);
+        if (emptied === 0) return;
+        this.slots = slots;
+        this.announcement = `${emptied} ${emptied === 1 ? "viewport" : "viewports"} emptied`;
+        this.persist();
+    }
+
+    /** Appended to the opened order and sorted into the catalogue; the current page refills only on the next page turn. */
+    addImages(entries: readonly CatalogueEntry[]): void {
+        const fresh = entries.filter(
+            (e) => !this.catalogue.includes(e.imageId),
+        );
+        if (!fresh.length) return;
+        this.opened = [...this.opened, ...fresh];
+        this.entries = sortCatalogue(this.opened, this.arrange);
+    }
+
+    peekIndex(imageId: string, depth: number): number | undefined {
+        const index = this.sliceIndex[imageId];
+        return index !== undefined && depth > 1 && index < depth
+            ? index
+            : undefined;
+    }
+
+    recordIndex(imageId: string, index: number, depth: number): void {
+        if (
+            depth <= 1 ||
+            !Number.isInteger(index) ||
+            index < 0 ||
+            index >= depth
+        )
+            return;
+        if (this.sliceIndex[imageId] === index) return;
+        this.sliceIndex[imageId] = index;
+        if (this.slots.some((slot) => slot.imageId === imageId)) this.persist();
+    }
+
+    isLocked(imageId: string): boolean {
+        return this.lockedIds.has(imageId);
+    }
+
+    setLocked(imageId: string, on: boolean): void {
+        if (on) this.lockedIds.add(imageId);
+        else this.lockedIds.delete(imageId);
+    }
+
+    /** An image's distance lines, made the first time they are asked for. */
+    distanceLinesFor(imageId: string): DistanceLines {
+        let lines = this.distanceLines.get(imageId);
+        if (!lines) {
+            lines = new DistanceLines();
+            this.distanceLines.set(imageId, lines);
+        }
+        return lines;
+    }
+
+    /** A key or a menu pick: arms a modal tool; Reset view, the one action, resets the selected viewport. */
+    arm(id: ToolId): void {
+        // One gate for the palette, ⋯, the keys and Layers' buttons.
+        if (this.hiddenTools.includes(id)) return;
+        const tool = toolById(id);
+        if (tool.kind === "action") {
+            this.selectedViewport?.reset();
+            return;
+        }
+        // One point tool at a time: P and G drop an armed form point field.
+        if (id === "point" || id === "etdrs") pointArming.disarm();
+        if (tool.group !== "Draw") this.resetDrawToggles();
+        this.armedTool = id;
+        this.lastPick = { ...this.lastPick, [tool.group]: id };
+    }
+
+    highlight(ids: readonly string[]): void {
+        this.highlightedImages = ids;
+    }
+
+    /** A palette click: the armed tool again returns to No tool. */
+    toggleTool(id: ToolId): void {
+        if (this.armedTool === id) {
+            this.armedTool = null;
+            this.resetDrawToggles();
+        } else this.arm(id);
+    }
+
+    /** Opens the registration view and arms P; the grid stays mounted underneath, as with maximise. An empty Moving takes the first strip pick. */
+    openRegistrationView(
+        id: number,
+        fixed: string,
+        moving: string | null,
+    ): void {
+        this.registrationView = {
+            id,
+            fixed,
+            moving,
+            target: moving === null ? "moving" : "fixed",
+            mode: "overlay",
+        };
+        this.arm("point");
+    }
+
+    /** ‹ back, Page Down or a reveal: the grid shows again and the armed tool stays. */
+    closeRegistrationView(): void {
+        this.registrationView = null;
+    }
+
+    setViewTarget(target: RegistrationView["target"]): void {
+        const view = this.registrationView;
+        if (view && view.target !== target)
+            this.registrationView = { ...view, target };
+    }
+
+    setViewMode(mode: RegistrationView["mode"]): void {
+        const view = this.registrationView;
+        if (view) this.registrationView = { ...view, mode };
+    }
+
+    /** A strip pick: into the view's targeted Fixed or Moving while it is open, else into the selected viewport. */
+    loadSelected(imageId: string): void {
+        const view = this.registrationView;
+        if (view) this.registrationView = { ...view, [view.target]: imageId };
+        else this.load(this.selected, imageId);
+    }
+
+    /** Changes the Magnifier's settings and stores them; never touches the armed tool. */
+    setMagnifier(change: Partial<MagnifierPrefs>): void {
+        this.magnifier = { ...this.magnifier, ...change };
+        writeMagnifier(this.magnifier);
+    }
+
+    /** Changes the paint settings and stores them. */
+    setPaint(change: Partial<PaintPrefs>): void {
+        this.paint = { ...this.paint, ...change };
+        writePaint(this.paint);
+    }
+
+    /** Sets the brush size for this image's kind, within the size limits, and stores it. */
+    setSize(image: { is2D: boolean }, size: number): void {
+        this.setPaint({ [sizeKey(image)]: clampSize(size) });
+    }
+
+    /** `[` `]` with the ETDRS circle: the next size, stopping at C0 and O2. */
+    stepCircle(delta: 1 | -1): void {
+        const i = CIRCLE_SIZES.indexOf(this.circleSize) + delta;
+        if (i >= 0 && i < CIRCLE_SIZES.length)
+            this.circleSize = CIRCLE_SIZES[i];
+    }
+
+    resetDrawToggles(): void {
+        this.questionable = false;
+        this.dilateErode = false;
+    }
+
+    setLayerSection(id: LayerSectionId, open: boolean): void {
+        if (this.layerSections[id] === open) return;
+        this.layerSections = { ...this.layerSections, [id]: open };
+        writeLayerSections(this.layerSections);
+    }
+
+    setLayerArea(on: boolean): void {
+        this.layerArea = on;
+        writeLayerArea(on);
+    }
+
+    /** A viewport's viewer registers its handle; the returned function removes it. */
+    attachViewport(position: number, handle: ViewportHandle): () => void {
+        this.viewports.set(position, handle);
+        return () => {
+            if (this.viewports.get(position) === handle)
+                this.viewports.delete(position);
+        };
+    }
+
+    /** The handle of the viewport at a position; null while it is empty. */
+    handleAt(position: number): ViewportHandle | null {
+        return this.viewports.get(position) ?? null;
+    }
+
+    urlState(): WorkspaceUrlState {
+        return {
+            v: this.slots.map((slot) => {
+                if (slot.imageId === null) return null;
+                const index = this.sliceIndex[slot.imageId];
+                return index === undefined
+                    ? { id: slot.imageId }
+                    : { id: slot.imageId, index };
+            }),
+            layout: this.layoutChosen ? this.preset.id : null,
+            page: this.page,
+            arrange: this.arrange,
+        };
+    }
+
+    private reset(preset: Preset): void {
+        this.preset = preset;
+        this.slots = preset.cells.map(() => ({
+            id: this.nextId++,
+            imageId: null,
+        }));
+        this.colSizes = [...preset.cols];
+        this.rowSizes = [...preset.rows];
+        this.page = 1;
+        this.selected = 0;
+        this.maximised = null;
+    }
+
+    private applyPreset(preset: Preset): void {
+        const change = changePreset({
+            slots: this.slots,
+            selected: this.selected,
+            catalogue: this.catalogue,
+            preset,
+            newId: () => this.nextId++,
+        });
+        this.preset = preset;
+        this.slots = change.slots;
+        this.page = change.page;
+        this.selected = change.selected;
+        this.colSizes = [...preset.cols];
+        this.rowSizes = [...preset.rows];
+        // ASSUMPTION: a preset change ends maximise (plan decision 8).
+        this.maximised = null;
+    }
+
+    private fill(page: number): void {
+        this.page = page;
+        this.slots = fillPage(this.slots, this.catalogue, page);
+    }
+
+    private setSlot(position: number, imageId: string | null): void {
+        this.slots = this.slots.map((slot, i) =>
+            i === position ? { id: slot.id, imageId } : slot,
+        );
+        this.persist();
+    }
+
+    private announcePage(): void {
+        const n = this.catalogue.length;
+        const u = this.slots.length;
+        if (n === 0) {
+            this.announcement = "Page 1 of 1";
+            return;
+        }
+        const first = (this.page - 1) * u + 1;
+        const last = Math.min(this.page * u, n);
+        this.announcement = `Page ${this.page} of ${this.pageCount}, images ${first}–${last}`;
+    }
+
+    private persist(): void {
+        this.writeUrl?.(this.urlState());
+    }
+}
