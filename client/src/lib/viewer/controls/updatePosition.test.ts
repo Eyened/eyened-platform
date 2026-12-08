@@ -72,10 +72,19 @@ describe("UpdatePosition", () => {
         expect(setPosition).not.toHaveBeenCalled();
     });
 
-    it("updates the linked cursor on top-row hover while Shift is held", () => {
+    it("never updates the linked cursor from a strip tile, even with Shift held", () => {
         const { event, setPosition } = makeEvent({
             shift: true,
             isTopViewer: true,
+        });
+        control.pointermove(event);
+        expect(setPosition).not.toHaveBeenCalled();
+    });
+
+    it("updates the linked cursor while dragging or drawing in the main viewer", () => {
+        const { event, setPosition } = makeEvent({
+            shift: false,
+            buttons: 1,
         });
         control.pointermove(event);
         expect(setPosition).toHaveBeenCalledWith("img-1", {
@@ -83,24 +92,5 @@ describe("UpdatePosition", () => {
             y: 4,
             index: 7,
         });
-    });
-
-    it("does not update the linked cursor while dragging a top-row viewer", () => {
-        const { event, setPosition } = makeEvent({
-            shift: true,
-            buttons: 1,
-            isTopViewer: true,
-        });
-        control.pointermove(event);
-        expect(setPosition).not.toHaveBeenCalled();
-    });
-
-    it("does not update the linked cursor while dragging the main viewer", () => {
-        const { event, setPosition } = makeEvent({
-            shift: true,
-            buttons: 1,
-        });
-        control.pointermove(event);
-        expect(setPosition).not.toHaveBeenCalled();
     });
 });
