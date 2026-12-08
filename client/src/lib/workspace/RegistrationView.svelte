@@ -1,0 +1,68 @@
+<!--
+@component
+The registration view, in place of the hidden grid: Fixed and Moving side by side above their Blend.
+-->
+<script lang="ts">
+    import { getContext, type Snippet } from "svelte";
+    import type { ViewportTitle } from "./imageMeta";
+    import ViewCell from "./ViewCell.svelte";
+    import type { Workspace } from "./workspace.svelte";
+    import { GRID_GAP } from "./workspaceRules";
+
+    let {
+        viewer,
+        titleFor,
+    }: {
+        viewer: Snippet<[string]>;
+        titleFor: (imageId: string) => ViewportTitle | null;
+    } = $props();
+
+    const workspace = getContext<Workspace>("workspace");
+    // ViewportGrid mounts this only while the view is open.
+    const view = $derived(workspace.registrationView!);
+    // Both images are the same patient's eye, so the name leaves the patient out.
+    const nameOf = (id: string | null) => {
+        const title = id ? titleFor(id) : null;
+        return title
+            ? [title.eye, title.rest].filter(Boolean).join(" · ") +
+                  (title.twin ? ` ${title.twin}` : "")
+            : "";
+    };
+</script>
+
+<div class="view" style="gap: {GRID_GAP}px;">
+    <ViewCell
+        role="fixed"
+        imageId={view.fixed}
+        title="Fixed · {nameOf(view.fixed)}"
+        {viewer}
+    />
+    <ViewCell
+        role="moving"
+        imageId={view.moving}
+        title={view.moving ? `Moving · ${nameOf(view.moving)}` : "Moving"}
+        {viewer}
+    />
+    <ViewCell
+        role="blend"
+        imageId={view.fixed}
+        title="Blend · {nameOf(view.fixed)}{view.moving
+            ? ` + ${nameOf(view.moving)}`
+            : ''}"
+        note="takes no tool; place points in Fixed or Moving"
+        {viewer}
+    />
+</div>
+
+<style>
+    .view {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        grid-template-rows: 1fr 1fr;
+    }
+    .view > :global(:last-child) {
+        grid-column: 1 / span 2;
+    }
+</style>
