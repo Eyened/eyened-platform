@@ -1,5 +1,11 @@
+import { LayerSelection } from "$lib/layers/layerSelection.svelte";
 import { toggleInSet, type Color } from "$lib/utils";
-import { getImageUiPref, setImageUiPref } from "$lib/viewer/imageUiPrefs";
+import {
+    getImageUiPref,
+    readOpacity,
+    setImageUiPref,
+    writeOpacity,
+} from "$lib/viewer/imageUiPrefs";
 import {
     getSegmentationKey,
     SegmentationContext,
@@ -26,12 +32,12 @@ export class MainViewerContext implements Overlay {
         new SvelteSet<SegmentationItem>();
     /** Segmentation keys for which reference-masking is turned off (default: on). */
     public readonly skipMasking = new SvelteSet<string>();
-    public active = $state(false);
     public renderOutline = $state(false);
     public alpha = $state(1.0);
     public highlightedFeatureIndex = $state<number | undefined>(undefined);
     public highlightedSegmentationItem: SegmentationItem | undefined =
         $state(undefined);
+    public readonly selection = new LayerSelection();
     public readonly segmentationContext: SegmentationContext;
 
     constructor(
@@ -45,10 +51,12 @@ export class MainViewerContext implements Overlay {
             axis,
             viewerWindowContext,
             image,
+            this.selection,
         );
         for (const key of this.loadSkipMaskingKeys()) {
             this.skipMasking.add(key);
         }
+        this.alpha = readOpacity(instanceId);
     }
 
     isMaskingApplied(segmentation: Segmentation): boolean {
@@ -61,6 +69,11 @@ export class MainViewerContext implements Overlay {
             getSegmentationKey(segmentation.segmentation),
         );
         setImageUiPref(this.instanceId, "skipMasking", [...this.skipMasking]);
+    }
+
+    /** Saves this image's opacity; the slider calls it when a drag ends. */
+    saveOpacity(): void {
+        writeOpacity(this.instanceId, this.alpha);
     }
 
     private loadSkipMaskingKeys(): string[] {
@@ -79,6 +92,11 @@ export class MainViewerContext implements Overlay {
 
     setFeatureColor(segmentation: Segmentation, color: Color) {
         this.featureColors.set(getSegmentationKey(segmentation), color);
+    }
+
+    /** The colour this segmentation already has, without giving it one, so it can be read in a derived. */
+    assignedFeatureColor(segmentation: Segmentation): Color | undefined {
+        return this.featureColors.get(getSegmentationKey(segmentation));
     }
 
     private _colorIndex = 0;
@@ -175,9 +193,6 @@ export class MainViewerContext implements Overlay {
     }
 
     repaint(viewerContext: ViewerContext, renderTarget: RenderTarget) {
-        if (!this.active) {
-            return;
-        }
         const { index, hideOverlays } = viewerContext;
         if (hideOverlays) {
             return;

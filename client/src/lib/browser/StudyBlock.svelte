@@ -10,7 +10,7 @@
     import AdditionalDataSources from "./AdditionalDataSources.svelte";
     import type { BrowserContext } from "./browserContext.svelte";
     import Eye from "./Eye.svelte";
-    import { eyeImages } from "./images";
+    import { eyeSeries } from "./images";
     import StudyBlockForms from "./StudyBlockForms.svelte";
 
     let { study }: { study: StudyGET } = $props();
@@ -57,9 +57,9 @@
             .join(" · "),
     );
 
-    const right = $derived(eyeImages(study, "R"));
-    const left = $derived(eyeImages(study, "L"));
-    const unknown = $derived(eyeImages(study, null));
+    const right = $derived(eyeSeries(study, "R"));
+    const left = $derived(eyeSeries(study, "L"));
+    const unknown = $derived(eyeSeries(study, null));
 
     const { additional_data_sources } = extensions.browser.study;
     const dataSourceContext = $derived({
@@ -127,10 +127,10 @@
         class="mt-4 border-t border-border-subtle-01 pt-4 in-dialog:border-border-subtle-02"
     >
         <div class="flex max-md:flex-col">
-            <Eye laterality="R" images={right} />
-            <Eye laterality="L" images={left} />
+            <Eye laterality="R" series={right} />
+            <Eye laterality="L" series={left} />
             {#if unknown.length > 0}
-                <Eye laterality={null} images={unknown} />
+                <Eye laterality={null} series={unknown} />
             {/if}
         </div>
         <StudyBlockForms {study} />
