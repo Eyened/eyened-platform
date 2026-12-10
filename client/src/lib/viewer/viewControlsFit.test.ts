@@ -51,6 +51,17 @@ describe("nonDefaultLabel", () => {
         ).toBe("CLAHE · W/L 0–200 · 4×");
     });
 
+    it("gives W/L in the image's own levels", () => {
+        expect(
+            nonDefaultLabel({
+                ...defaults,
+                stretch: undefined,
+                windowLevel: { min: 1000 / 65535, max: 4000 / 65535 },
+                levels: 65535,
+            }),
+        ).toBe("W/L 1000–4000");
+    });
+
     it("ignores stretch on types without it", () => {
         expect(
             nonDefaultLabel({

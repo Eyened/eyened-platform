@@ -166,6 +166,21 @@ describe("ViewControls", () => {
         expect(viewerContext.windowLevel).toEqual({ min: 1 / 255, max: 1 });
     });
 
+    it("steps W/L by one level of a 16-bit image and keeps the other end", async () => {
+        const { viewerContext } = await renderBar("grey", 1000, (v) => {
+            v.image.grayLevels = 65535;
+            v.windowLevel = { min: 1000 / 65535, max: 4000 / 65535 };
+        });
+        await fireEvent.keyDown(
+            screen.getByRole("slider", { name: "Window low" }),
+            { key: "ArrowRight" },
+        );
+        expect(viewerContext.windowLevel).toEqual({
+            min: 1001 / 65535,
+            max: 4000 / 65535,
+        });
+    });
+
     it("returns focus to the image after a mouse drag on W/L, not after a key", async () => {
         const { viewerContext } = await renderBar("grey", 1000);
         const image = document.createElement("div");
