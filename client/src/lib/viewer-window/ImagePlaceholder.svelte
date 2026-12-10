@@ -18,6 +18,11 @@ Stands in for an image that is loading or couldn't load, in a viewport or in a s
         "viewerWindowContext",
     );
     const failed = $derived(viewerWindowContext.failed.has(imageId));
+    // An en face image loads with its OCT instance.
+    const message = $derived(
+        viewerWindowContext.imageLoads.get(imageId.replace(/_proj$/, ""))
+            ?.message ?? "Loading…",
+    );
 </script>
 
 {#if tile}
@@ -58,7 +63,7 @@ Stands in for an image that is loading or couldn't load, in a viewport or in a s
         {:else}
             <InlineLoading
                 status="active"
-                description="Loading…"
+                description={message}
                 live={false}
                 class="w-auto"
             />
