@@ -45,7 +45,7 @@ function image(id: string, colour = true): AbstractImage {
 function style(overrides: Partial<BlendLayerStyle> = {}): BlendLayerStyle {
     return {
         renderMode: "Original",
-        windowLevel: { min: 0, max: 255 },
+        windowLevel: { min: 0, max: 1 },
         tint: 0,
         colour: "#ffffff",
         opacity: 1,
@@ -93,7 +93,7 @@ describe("BlendRenderer", () => {
                 u_weight1: 0.25,
                 u_tint1: 1,
                 u_colour1: [1, 0, 0],
-                u_wl0: [0, 255],
+                u_wl0: [0, 1],
                 u_channel0: -2,
                 u_size_anchor: [8, 4],
                 u_composite: 0,
@@ -162,7 +162,7 @@ describe("BlendRenderer", () => {
             expect.objectContaining({
                 u_invert0: 0,
                 u_invert1: 1,
-                u_window_level: [0, 255],
+                u_window_level: [0, 1],
             }),
         );
     });

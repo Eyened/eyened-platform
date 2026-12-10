@@ -95,7 +95,7 @@ export class ViewerContext {
     /** OCTA B-scan display; ignored when ``image.hasFlow`` is false. */
     angioDisplayMode: AngioDisplayMode = $state("structural");
     lockScroll: boolean = $state(false);
-    windowLevel: WindowLevel = $state({ min: 0, max: 255 });
+    windowLevel: WindowLevel = $state({ min: 0, max: 1 });
     /** The image's starting W/L and stretch; the folded view bar names only what differs from them. */
     readonly defaultWindowLevel: WindowLevel;
     readonly defaultStretch: number;
@@ -187,7 +187,7 @@ export class ViewerContext {
         this.canvas2D = document.createElement("canvas");
         this.context2D = this.canvas2D.getContext("2d")!;
 
-        this.windowLevel = { min: 0, max: 255 };
+        this.windowLevel = image.displayWindow ?? { min: 0, max: 1 };
         if (image.is3D) {
             this.index = Math.round(image.depth / 2);
             if (
@@ -195,7 +195,7 @@ export class ViewerContext {
                 image.instance.device.model == "3D OCT-1000 MARK II" ||
                 image.instance.device.model == "3D OCT-2000 FA Plus"
             ) {
-                this.windowLevel = { min: 30, max: 225 };
+                this.windowLevel = { min: 30 / 255, max: 225 / 255 };
             }
             // B-scan exaggeration only for axial OCT volumes (not enface stacks)
             if (

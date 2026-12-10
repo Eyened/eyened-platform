@@ -98,7 +98,7 @@ export class BlendRenderer implements ImageRenderer {
         const anchor = layers[0]!.image;
         const uniforms = getBaseUniforms(viewerContext);
         // Each layer applies its own W/L; the viewport's reaches layer 0 through its style, so the result is not stretched again.
-        uniforms.u_window_level = [0, 255];
+        uniforms.u_window_level = [0, 1];
         uniforms.u_size_anchor = [anchor.width, anchor.height];
         uniforms.u_composite =
             this.composite === "checkerboard"
@@ -136,6 +136,7 @@ export class BlendRenderer implements ImageRenderer {
 }
 
 function layerTexture(image: AbstractImage, renderMode: RenderMode) {
+    if (image.grayLevels) return (image as Image2D).colorTexture();
     const selectTexture = (image as Partial<Image2D>).selectTexture;
     return selectTexture
         ? selectTexture.call(image as Image2D, renderMode)

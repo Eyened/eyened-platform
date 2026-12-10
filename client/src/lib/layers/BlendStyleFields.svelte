@@ -35,6 +35,8 @@ One image's blend look, in the Blend section or a Series Style popover. Each fie
     } = $props();
 
     const uid = $props.id();
+    // W/L is stored as 0–1; the slider steps through the image's own sample values.
+    const levels = $derived(image.grayLevels ?? 255);
     const style = $derived(styles.get(image.image_id, role));
     const set = (change: Partial<BlendLayerStyle>) =>
         styles.set(image.image_id, role, change);
@@ -95,18 +97,21 @@ One image's blend look, in the Blend section or a Series Style popover. Each fie
             <Slider
                 class="flex-1"
                 min={0}
-                max={255}
+                max={levels}
                 labels={["Window low", "Window high"]}
                 valueTexts={[
-                    String(Math.round(style.windowLevel.min)),
-                    String(Math.round(style.windowLevel.max)),
+                    String(Math.round(style.windowLevel.min * levels)),
+                    String(Math.round(style.windowLevel.max * levels)),
                 ]}
                 tooltip
                 values={[
-                    Math.round(style.windowLevel.min),
-                    Math.round(style.windowLevel.max),
+                    Math.round(style.windowLevel.min * levels),
+                    Math.round(style.windowLevel.max * levels),
                 ]}
-                onchange={([min, max]) => set({ windowLevel: { min, max } })}
+                onchange={([min, max]) =>
+                    set({
+                        windowLevel: { min: min / levels, max: max / levels },
+                    })}
             />
         </div>
     {/if}

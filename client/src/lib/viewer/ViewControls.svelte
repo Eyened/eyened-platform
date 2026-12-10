@@ -37,6 +37,8 @@ A viewport's bottom bar: render mode, W/L and, on B-scans, stretch. It shows the
     const hasStretch = image.orientation === "axial";
     const colour = image.supportsColorRenderModes;
     const kind = hasStretch ? "bscan" : colour ? "colour" : "grey";
+    // W/L is stored as 0–1; the slider steps through the image's own sample values.
+    const levels = image.grayLevels ?? 255;
 
     const modes = getAvailableRenderModes(colour);
     const items = modes.map((mode) => ({
@@ -67,6 +69,7 @@ A viewport's bottom bar: render mode, W/L and, on B-scans, stretch. It shows the
             defaultWindowLevel: viewerContext.defaultWindowLevel,
             stretch: hasStretch ? viewerContext.stretch : undefined,
             defaultStretch: viewerContext.defaultStretch,
+            levels,
         }),
     );
 
@@ -125,14 +128,17 @@ A viewport's bottom bar: render mode, W/L and, on B-scans, stretch. It shows the
             class="mx-2 w-20"
             oncommit={() => viewerContext.returnFocus()}
             min={0}
-            max={255}
+            max={levels}
             labels={["Window low", "Window high"]}
             values={[
-                Math.round(viewerContext.windowLevel.min),
-                Math.round(viewerContext.windowLevel.max),
+                Math.round(viewerContext.windowLevel.min * levels),
+                Math.round(viewerContext.windowLevel.max * levels),
             ]}
             onchange={([min, max]) => {
-                viewerContext.windowLevel = { min, max };
+                viewerContext.windowLevel = {
+                    min: min / levels,
+                    max: max / levels,
+                };
             }}
         />
     </div>

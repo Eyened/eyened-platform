@@ -12,6 +12,7 @@ import {
     type RenderMode,
 } from "$lib/viewer/viewer-utils";
 import fs_renderImage2D from "./glsl/fs_render_image2D.frag";
+import fs_renderGray from "./glsl/fs_render_gray.frag";
 import fs_renderLuminance from "./glsl/fs_render_luminance.frag";
 import fs_renderImage3D from "./glsl/fs_render_image3D.frag";
 import fs_renderSliceArray from "./glsl/fs_render_slice_array.frag";
@@ -30,6 +31,7 @@ type ClaheVolume = {
 
 export class BaseImageRenderer implements ImageRenderer {
     private readonly shaderBase: TextureShaderProgram;
+    private readonly shaderGray: TextureShaderProgram;
     private readonly shaderLuminance: TextureShaderProgram;
     private readonly shader3D: TextureShaderProgram;
     private readonly shaderSliceArray: TextureShaderProgram;
@@ -37,6 +39,7 @@ export class BaseImageRenderer implements ImageRenderer {
     constructor(private readonly image: AbstractImage) {
         const { webgl } = image;
         this.shaderBase = new TextureShaderProgram(webgl, fs_renderImage2D);
+        this.shaderGray = new TextureShaderProgram(webgl, fs_renderGray);
         this.shaderLuminance = new TextureShaderProgram(
             webgl,
             fs_renderLuminance,
@@ -79,6 +82,14 @@ export class BaseImageRenderer implements ImageRenderer {
                 return;
             }
             this.shader3D.pass(renderTarget, uniforms);
+            return;
+        }
+
+        // 16-bit gray (R16UI) uses the grayscale shader; RGBA uses the color shader.
+        if (image.grayLevels) {
+            uniforms.u_image = image.texture;
+            uniforms.u_gray_levels = image.grayLevels;
+            this.shaderGray.pass(renderTarget, uniforms);
             return;
         }
 

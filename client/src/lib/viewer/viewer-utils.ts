@@ -49,6 +49,7 @@ export function isRenderModeAvailable(
 
 export type EnfaceProjectionMode = "off" | "binary" | "heatmap";
 
+/** Normalized window. 0 is black, 1 is the full sample of that image. */
 export type WindowLevel = { min: number; max: number };
 
 export type BuiltinPanelName =

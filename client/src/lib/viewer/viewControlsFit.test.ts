@@ -34,8 +34,8 @@ describe("stretch notches", () => {
 describe("nonDefaultLabel", () => {
     const defaults = {
         mode: "Original" as const,
-        windowLevel: { min: 30, max: 225 },
-        defaultWindowLevel: { min: 30, max: 225 },
+        windowLevel: { min: 30 / 255, max: 225 / 255 },
+        defaultWindowLevel: { min: 30 / 255, max: 225 / 255 },
         stretch: 2.7,
         defaultStretch: 2.7,
     };
@@ -45,10 +45,21 @@ describe("nonDefaultLabel", () => {
             nonDefaultLabel({
                 ...defaults,
                 mode: "CLAHE",
-                windowLevel: { min: 0, max: 200 },
+                windowLevel: { min: 0, max: 200 / 255 },
                 stretch: 4,
             }),
         ).toBe("CLAHE · W/L 0–200 · 4×");
+    });
+
+    it("gives W/L in the image's own levels", () => {
+        expect(
+            nonDefaultLabel({
+                ...defaults,
+                stretch: undefined,
+                windowLevel: { min: 1000 / 65535, max: 4000 / 65535 },
+                levels: 65535,
+            }),
+        ).toBe("W/L 1000–4000");
     });
 
     it("ignores stretch on types without it", () => {

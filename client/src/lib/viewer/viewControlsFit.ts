@@ -44,12 +44,17 @@ export function nonDefaultLabel(view: {
     defaultWindowLevel: WindowLevel;
     stretch?: number;
     defaultStretch?: number;
+    /** Top sample value of the image: 255, or 65535 for 16-bit. */
+    levels?: number;
 }): string {
     const { windowLevel: wl, defaultWindowLevel: start } = view;
+    const levels = view.levels ?? 255;
     const parts: string[] = [];
     if (view.mode !== "Original") parts.push(view.mode);
     if (wl.min !== start.min || wl.max !== start.max)
-        parts.push(`W/L ${wl.min}–${wl.max}`);
+        parts.push(
+            `W/L ${Math.round(wl.min * levels)}–${Math.round(wl.max * levels)}`,
+        );
     if (
         view.stretch !== undefined &&
         Math.abs(view.stretch - (view.defaultStretch ?? 0)) >= 0.001

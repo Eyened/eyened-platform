@@ -59,7 +59,7 @@ function render(image: object, angioDisplayMode: AngioDisplayMode) {
         index: 2,
         renderMode: "CLAHE",
         angioDisplayMode,
-        windowLevel: { min: 0, max: 255 },
+        windowLevel: { min: 0, max: 1 },
         webglTransform: { asUniform: [1] },
     } as unknown as ViewerContext;
     new BaseImageRenderer(image as never).renderImage(

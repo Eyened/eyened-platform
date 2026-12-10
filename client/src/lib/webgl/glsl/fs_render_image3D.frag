@@ -15,7 +15,7 @@ in vec2 v_uv;
 layout(location = 0) out vec4 color_out;
 
 float apply_window_level(float i) {
-    return (255.0f * i - u_window_level.x) / (u_window_level.y - u_window_level.x);
+    return (i - u_window_level.x) / (u_window_level.y - u_window_level.x);
 }
 
 void main() {

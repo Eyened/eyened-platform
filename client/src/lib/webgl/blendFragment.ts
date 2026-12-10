@@ -57,7 +57,7 @@ float blend_inside(vec2 uv) {
 }
 
 vec3 layer_colour(vec3 rgb, vec2 wl, int channel, float invert, float tint, vec3 colour) {
-    vec3 c = clamp((255.0 * rgb - wl.x) / max(wl.y - wl.x, 1e-3), 0.0, 1.0);
+    vec3 c = clamp((rgb - wl.x) / max(wl.y - wl.x, 1e-3), 0.0, 1.0);
     if (channel == -1) {
         c = vec3(dot(c, LUMA));
     } else if (channel >= 0) {
@@ -89,7 +89,7 @@ ${samples}
         rgb = total / max(vec3(1.0), covered);
     }
 
-    color_out.rgb = (255.0 * rgb - u_window_level.x) / (u_window_level.y - u_window_level.x);
+    color_out.rgb = (rgb - u_window_level.x) / (u_window_level.y - u_window_level.x);
     color_out.a = 1.0;
 }
 `;

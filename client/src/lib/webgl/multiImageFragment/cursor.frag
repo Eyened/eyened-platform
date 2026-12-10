@@ -40,7 +40,7 @@ void main() {
     color_out.rgb *= 1.0 - 0.2 * bell;
 
 
-    color_out.rgb = (255.0f * color_out.rgb - u_window_level.x) / (u_window_level.y - u_window_level.x);
+    color_out.rgb = (color_out.rgb - u_window_level.x) / (u_window_level.y - u_window_level.x);
 
     color_out.a = 1.0f;
 }

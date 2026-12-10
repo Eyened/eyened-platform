@@ -268,6 +268,9 @@ export class ImageLoader {
             img_id,
             progress,
         );
+        if (structural.volume instanceof Uint16Array) {
+            throw new Error("16-bit OCTA volumes are not supported");
+        }
         const { width, height, depth } = structural.dimensions;
         const expected = width * height * depth;
         if (structural.volume.length !== expected) {
@@ -333,6 +336,9 @@ export class ImageLoader {
             if (signal?.aborted || volumeImage.disposed) {
                 return;
             }
+            if (flow.volume instanceof Uint16Array) {
+                throw new Error("16-bit OCTA flow volumes are not supported");
+            }
             const { width: fw, height: fh, depth: fd } = flow.dimensions;
             const { width, height, depth } = structuralShape;
             if (fw !== width || fh !== height || fd !== depth) {
@@ -369,7 +375,7 @@ export class ImageLoader {
         progress?: ImageLoadProgress,
         signal?: AbortSignal,
     ): Promise<{
-        volume: Uint8Array;
+        volume: Uint8Array | Uint16Array;
         dimensions: Dimensions;
         meta: Record<string, unknown>;
         photometricInterpretation?: string;
@@ -399,6 +405,25 @@ export class ImageLoader {
         const decoded = await this.decodeDicomVolume(url, img_id, progress);
         const { volume, dimensions, meta, photometricInterpretation } = decoded;
         const { width, height, depth } = dimensions;
+
+        if (volume instanceof Uint16Array) {
+            if (depth !== 1 || volume.length !== width * height) {
+                throw new Error(
+                    `Only a single 16-bit grayscale frame is supported ` +
+                        `(${width}x${height}x${depth}, ${volume.length} samples)`,
+                );
+            }
+            return [
+                Image2D.fromPixelData(
+                    instance,
+                    this.webgl,
+                    img_id,
+                    volume,
+                    dimensions,
+                    meta,
+                ),
+            ];
+        }
 
         if (volume.length === width * height * depth) {
             return this.returnLoadedVolume(

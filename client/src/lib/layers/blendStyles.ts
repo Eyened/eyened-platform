@@ -25,7 +25,7 @@ export type BlendRole = "this" | "other" | "series";
 export function defaultBlendStyle(role: BlendRole): BlendLayerStyle {
     return {
         renderMode: "Original",
-        windowLevel: { min: 0, max: 255 },
+        windowLevel: { min: 0, max: 1 },
         tint: role === "series" ? 0 : 1,
         colour:
             role === "this"

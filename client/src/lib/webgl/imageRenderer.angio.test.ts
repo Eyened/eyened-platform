@@ -8,7 +8,7 @@ function context(hasFlow: boolean): ViewerContext {
         index: 3,
         renderMode: "Original",
         angioDisplayMode: "overlay",
-        windowLevel: { min: 0, max: 255 },
+        windowLevel: { min: 0, max: 1 },
         webglTransform: { asUniform: [1] },
         image: {
             hasFlow,
