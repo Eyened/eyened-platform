@@ -175,7 +175,11 @@ def test_changing_a_foreign_key_action_makes_the_check_fail(engine, alembic_conf
 
 
 def test_upgrade_reconciles_legacy_annotationdata_datemodified(engine, alembic_config):
-    """upgrade head gives the legacy-trail DateModified its declared default."""
+    """The DateModified migration gives the legacy-trail column its declared default.
+
+    Stops at 18200354d862, because later migrations add columns that already
+    exist here, then stamps head so the check can run.
+    """
     try:
         with engine.begin() as conn:
             conn.execute(text(
@@ -184,9 +188,10 @@ def test_upgrade_reconciles_legacy_annotationdata_datemodified(engine, alembic_c
         with engine.connect() as connection:
             alembic_config.attributes["connection"] = connection
             stamp(alembic_config, "2db0e63195db")
-            upgrade(alembic_config, "head")
+            upgrade(alembic_config, "18200354d862")
+            stamp(alembic_config, "head")
 
-        assert _check_passes(engine, alembic_config), "upgrade head left DateModified drift behind"
+        assert _check_passes(engine, alembic_config), "the upgrade left DateModified drift behind"
     finally:
         with engine.begin() as conn:
             conn.execute(text(
