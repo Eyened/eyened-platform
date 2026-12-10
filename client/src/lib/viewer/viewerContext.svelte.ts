@@ -20,6 +20,7 @@ import { KeyboardCursor } from "./keyboardCursor.svelte";
 import { boxToPaint, clipBox, sameBox } from "./viewportGeometry";
 import { lastInputWasKeyboard } from "./lastInput";
 import type { MeasureTool } from "./tools/Measure.svelte.js";
+import type { AngioDisplayMode } from "./angioDisplayMode";
 import type {
     EventName,
     EnfaceProjectionMode,
@@ -91,6 +92,8 @@ export class ViewerContext {
         // eslint-disable-next-line svelte/prefer-svelte-reactivity -- Replace the Map to notify $state consumers.
         new Map(),
     );
+    /** OCTA B-scan display; ignored when ``image.hasFlow`` is false. */
+    angioDisplayMode: AngioDisplayMode = $state("structural");
     lockScroll: boolean = $state(false);
     windowLevel: WindowLevel = $state({ min: 0, max: 255 });
     /** The image's starting W/L and stretch; the folded view bar names only what differs from them. */

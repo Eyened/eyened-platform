@@ -121,6 +121,7 @@ export interface TestWindow {
     images: SvelteMap<string, unknown>;
     registration: unknown;
     topViewers: Map<unknown, unknown>;
+    octaFlowReady: SvelteMap<string, boolean>;
     readonly twins: Map<string, string>;
 }
 
@@ -238,6 +239,7 @@ export function layersContexts(
         images: new SvelteMap<string, unknown>(),
         registration,
         topViewers: new Map(),
+        octaFlowReady: new SvelteMap<string, boolean>(),
         // As ViewerWindowContext: twin numbers over the window's images in strip order.
         get twins() {
             return twinNumbers(

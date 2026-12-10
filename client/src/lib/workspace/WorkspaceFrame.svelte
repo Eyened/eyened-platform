@@ -245,6 +245,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
             hasRegistrationSchema: true,
             projection: true,
             localizer: true,
+            angio: true,
             hide: mergeClientConfig(
                 CLIENT_DEFAULTS,
                 taskContext?.task.task_definition.config,
