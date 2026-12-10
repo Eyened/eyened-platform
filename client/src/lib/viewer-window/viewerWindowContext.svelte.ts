@@ -61,6 +61,8 @@ export class ViewerWindowContext {
     public instanceIds: string[] = $state([]);
 
     public readonly imageLoader: ImageLoader;
+    /** Instance ids whose angio_flow volume finished attaching after structural. */
+    public readonly octaFlowReady = new SvelteMap<string, boolean>();
     public readonly imageLoads = new SvelteMap<
         string,
         ImageLoad<LoadedImages>
@@ -272,6 +274,7 @@ export class ViewerWindowContext {
         this.viewers.clear();
         this.imagesIndex.clear();
         this.imageLoads.clear();
+        this.octaFlowReady.clear();
         this.bySOPInstanceUID.clear();
         this.photoLocators.clear();
         this.photoLocatorSets = [];
@@ -285,48 +288,63 @@ export class ViewerWindowContext {
     async loadImage(instance: ImageGET): Promise<LoadedImages> {
         // Start loading if not already in progress
         if (!this.imagesIndex.has(instance.id)) {
-            const load = new ImageLoad((progress) =>
-                this.imageLoader
-                    .load(instance, progress)
-                    .then((loadedImages) => {
-                        // Process images once loaded
-                        for (const image of loadedImages) {
-                            this.importPhotoLocators(image);
-                        }
+            const load = new ImageLoad(
+                (progress) =>
+                    this.imageLoader
+                        .load(instance, progress)
+                        .then((loadedImages) => {
+                            // Closed while loading: free the images, which also aborts the flow fetch.
+                            if (this.destroyed) {
+                                for (const image of loadedImages) {
+                                    image.dispose();
+                                }
+                                return loadedImages;
+                            }
 
-                        // Set up indices
-                        this.bySOPInstanceUID.set(
-                            instance.sop_instance_uid,
-                            loadedImages,
-                        );
+                            for (const image of loadedImages) {
+                                this.importPhotoLocators(image);
+                            }
 
-                        // Create viewer contexts
-                        for (const image of loadedImages) {
-                            const viewerContext = new ViewerContext(
-                                image,
-                                this,
+                            // Set up indices
+                            this.bySOPInstanceUID.set(
+                                instance.sop_instance_uid,
+                                loadedImages,
                             );
-                            // Strip tiles show the middle slice; only the main viewer scrolls.
-                            viewerContext.lockScroll = true;
-                            this.topViewers.set(image, viewerContext);
-                            this.images.set(image.image_id, image);
-                        }
 
-                        const projImage = loadedImages.find((img) =>
-                            img.image_id.endsWith("_proj"),
-                        );
-                        const octImage = loadedImages.find((img) => img.is3D);
-                        if (projImage?.is2D && octImage?.is3D) {
-                            this.enfaceProjectionManagers.set(
-                                instance.id,
-                                new EnfaceProjectionManager(
-                                    octImage as Image3D,
-                                ),
+                            // Create viewer contexts
+                            for (const image of loadedImages) {
+                                const viewerContext = new ViewerContext(
+                                    image,
+                                    this,
+                                );
+                                // Strip tiles show the middle slice; only the main viewer scrolls.
+                                viewerContext.lockScroll = true;
+                                this.topViewers.set(image, viewerContext);
+                                this.images.set(image.image_id, image);
+                            }
+
+                            const projImage = loadedImages.find((img) =>
+                                img.image_id.endsWith("_proj"),
                             );
-                        }
+                            const octImage = loadedImages.find(
+                                (img) => img.is3D,
+                            );
+                            if (projImage?.is2D && octImage?.is3D) {
+                                this.enfaceProjectionManagers.set(
+                                    instance.id,
+                                    new EnfaceProjectionManager(
+                                        octImage as Image3D,
+                                    ),
+                                );
+                            }
 
-                        return loadedImages;
-                    }),
+                            return loadedImages;
+                        }),
+                {
+                    onFlowReady: (imageId) => {
+                        this.octaFlowReady.set(imageId, true);
+                    },
+                },
             );
 
             this.imageLoads.set(instance.id, load);

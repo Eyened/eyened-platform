@@ -190,3 +190,29 @@ describe("importPhotoLocators", () => {
         expect(lines).toHaveLength(1);
     });
 });
+
+describe("closing while an image loads", () => {
+    it("disposes the images that arrive after close and shows none of them", async () => {
+        const ctx = new ViewerWindowContext(
+            { canvas: {}, clear: vi.fn() } as never,
+            { addImage: vi.fn() } as never,
+            undefined,
+            [],
+            { prune: vi.fn(), hydrate: vi.fn(), addImages: vi.fn() } as never,
+            {} as never,
+        );
+        let arrive: (images: LoadedImages) => void = () => {};
+        vi.spyOn(ctx.imageLoader, "load").mockReturnValue(
+            new Promise((resolve) => (arrive = resolve)),
+        );
+        const image = { image_id: "oct", is3D: true, dispose: vi.fn() };
+
+        const load = ctx.loadImage(instance("oct", 49)).catch(() => {});
+        ctx.destroy();
+        arrive([image] as unknown as LoadedImages);
+        await load;
+
+        expect(image.dispose).toHaveBeenCalledOnce();
+        expect(ctx.topViewers.size).toBe(0);
+    });
+});

@@ -216,6 +216,7 @@ export function readLayerSections(): Record<LayerSectionId, boolean> {
         distance: false,
         projection: false,
         localizer: false,
+        angio: false,
     };
     try {
         const raw = localStorage.getItem(LAYER_SECTIONS_KEY);
@@ -229,6 +230,7 @@ export function readLayerSections(): Record<LayerSectionId, boolean> {
             "distance",
             "projection",
             "localizer",
+            "angio",
         ] as const)
             open[id] = stored.includes(id);
         return open;

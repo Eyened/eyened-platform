@@ -6,7 +6,8 @@ export type LayerSectionId =
     | "blend"
     | "distance"
     | "projection"
-    | "localizer";
+    | "localizer"
+    | "angio";
 
 /** The old panel name a task's `layout.hide` uses for each section. */
 const HIDDEN_BY: Record<LayerSectionId, string | null> = {
@@ -18,6 +19,7 @@ const HIDDEN_BY: Record<LayerSectionId, string | null> = {
     // The projection shows segmentation content, so blinding segmentations hides it too.
     projection: "Segmentation",
     localizer: null, // No old panel had it, so no layout.hide name hides it.
+    angio: "Rendering", // It sat in the old Rendering panel.
 };
 
 const ORDER: readonly LayerSectionId[] = [
@@ -28,6 +30,7 @@ const ORDER: readonly LayerSectionId[] = [
     "distance",
     "projection",
     "localizer",
+    "angio",
 ];
 
 export interface LayerSectionsInput {
@@ -38,6 +41,8 @@ export interface LayerSectionsInput {
     projection: boolean;
     /** The image is a loaded OCT's localizer. */
     localizer: boolean;
+    /** The image is an OCT volume whose angio flow has attached. */
+    angio: boolean;
     /** The task's `layout.hide`. */
     hide: readonly string[];
 }
@@ -52,6 +57,7 @@ export function layerSections(input: LayerSectionsInput): LayerSectionId[] {
         distance: true,
         projection: input.projection,
         localizer: input.localizer,
+        angio: input.angio,
     };
     return ORDER.filter((id) => {
         const hiddenBy = HIDDEN_BY[id];

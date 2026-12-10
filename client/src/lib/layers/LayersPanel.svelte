@@ -11,7 +11,10 @@ While the registration view is open, Display shows its controls instead.
     } from "$lib/config/clientDefaults";
     import { formSchemasByName } from "$lib/data";
     import type { TaskContext } from "$lib/tasks/TaskContext.svelte";
-    import type { Workspace } from "$lib/workspace/workspace.svelte";
+    import type {
+        LayersTarget,
+        Workspace,
+    } from "$lib/workspace/workspace.svelte";
     import { getContext } from "svelte";
     import LayersContexts from "./LayersContexts.svelte";
     import RegistrationViewPanel from "./RegistrationViewPanel.svelte";
@@ -47,6 +50,18 @@ While the registration view is open, Display shows its controls instead.
     ).layout.hide;
 
     const target = $derived(workspace.selectedViewport?.layers ?? null);
+
+    // The flow attaches after the B-scans show; octaFlowReady makes that change visible here.
+    function hasAngioFlow({ viewerContext }: LayersTarget): boolean {
+        const image = viewerContext.image;
+        return (
+            image.is3D &&
+            (image.hasFlow ||
+                viewerContext.viewerWindowContext.octaFlowReady.get(
+                    image.instance.id,
+                ) === true)
+        );
+    }
     const sections = $derived(
         target
             ? layerSections({
@@ -56,6 +71,7 @@ While the registration view is open, Display shows its controls instead.
                   ),
                   projection: target.projectionSources.length > 0,
                   localizer: target.localizer.locators().length > 0,
+                  angio: hasAngioFlow(target),
                   hasRegistrationSchema: formSchemasByName.has(
                       BUILTIN_VIEWER_FORM_SCHEMA_NAMES.POINTSET_REGISTRATION,
                   ),
@@ -73,7 +89,11 @@ While the registration view is open, Display shows its controls instead.
     // View settings have no rows to select, so they need no pane.
     const hasRows = $derived(
         sections.some(
-            (id) => id !== "blend" && id !== "projection" && id !== "localizer",
+            (id) =>
+                id !== "blend" &&
+                id !== "projection" &&
+                id !== "localizer" &&
+                id !== "angio",
         ),
     );
 

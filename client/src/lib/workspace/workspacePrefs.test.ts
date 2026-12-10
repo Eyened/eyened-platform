@@ -77,6 +77,7 @@ describe("Layers sections", () => {
             distance: false,
             projection: false,
             localizer: false,
+            angio: false,
         });
         writeLayerSections({
             segmentations: false,
@@ -86,6 +87,7 @@ describe("Layers sections", () => {
             distance: true,
             projection: true,
             localizer: true,
+            angio: true,
         });
         expect(readLayerSections()).toEqual({
             segmentations: false,
@@ -95,6 +97,7 @@ describe("Layers sections", () => {
             distance: true,
             projection: true,
             localizer: true,
+            angio: true,
         });
         localStorage.setItem("eyened:viewer:layerSections", "{");
         expect(readLayerSections().segmentations).toBe(true);

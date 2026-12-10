@@ -50,8 +50,9 @@ function attach(
     position: number,
     instanceId: string,
     extra: object = {},
+    over: Parameters<typeof layersContexts>[1] = {},
 ) {
-    const ctx = layersContexts(instanceId);
+    const ctx = layersContexts(instanceId, over);
     ws.attachViewport(position, {
         zoomPercent: 100,
         zoomBy: vi.fn(),
@@ -142,6 +143,22 @@ describe("LayersPanel", () => {
         expect(
             screen.queryByRole("button", { name: /Segmentations/ }),
         ).toBeNull();
+    });
+
+    it("Display shows Angio flow once an OCT volume's flow attaches, unless the task hides Rendering", async () => {
+        const ws = workspaceWith(1);
+        const ctx = attach(ws, 0, "oct-a", {}, { is3D: true });
+        const first = renderPanel(ws, [], "display");
+        expect(screen.getByText("No layers")).toBeInTheDocument();
+
+        ctx.win.octaFlowReady.set("oct-a", true);
+        expect(
+            await screen.findByRole("button", { name: /Angio flow/ }),
+        ).toBeInTheDocument();
+        first.unmount();
+
+        renderPanel(ws, ["Rendering"], "display");
+        expect(screen.getByText("No layers")).toBeInTheDocument();
     });
 
     it("does not say No layers while the slot's image is still loading", () => {

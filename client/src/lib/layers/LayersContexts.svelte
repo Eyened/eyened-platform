@@ -6,6 +6,7 @@ Provides the selected viewport's viewer and segmentation contexts to the section
     import type { LayersTarget } from "$lib/workspace/workspace.svelte";
     import { setContext, untrack } from "svelte";
     import type { LayerPanel, LayerSectionId } from "./layerSections";
+    import AngioSection from "./AngioSection.svelte";
     import BlendSection from "./BlendSection.svelte";
     import DistanceSection from "./DistanceSection.svelte";
     import EtdrsSection from "./EtdrsSection.svelte";
@@ -87,6 +88,13 @@ Provides the selected viewport's viewer and segmentation contexts to the section
             localizer={target.localizer}
             open={open.localizer}
             ontoggle={() => ontoggle("localizer")}
+        />
+    {/if}
+    {#if sections.includes("angio")}
+        <AngioSection
+            {viewerContext}
+            open={open.angio}
+            ontoggle={() => ontoggle("angio")}
         />
     {/if}
 {/snippet}

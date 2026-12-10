@@ -7,6 +7,7 @@ const flat = {
     hasRegistrationSchema: true,
     projection: false,
     localizer: false,
+    angio: false,
     hide: [],
 };
 
@@ -69,6 +70,21 @@ describe("layerSections", () => {
         ).toEqual(["localizer"]);
     });
 
+    it("adds Angio flow after Localizer lines on a volume; layout.hide Rendering hides it", () => {
+        const volume = { ...flat, is2D: false, localizer: true, angio: true };
+        expect(layerSections(volume)).toEqual([
+            "segmentations",
+            "distance",
+            "localizer",
+            "angio",
+        ]);
+        expect(layerSections({ ...volume, hide: ["Rendering"] })).toEqual([
+            "segmentations",
+            "distance",
+            "localizer",
+        ]);
+    });
+
     it("puts Blend after Registration on 2D images with the registration schema, and hides both with Registration", () => {
         const input = {
             is2D: true,
@@ -76,6 +92,7 @@ describe("layerSections", () => {
             hasRegistrationSchema: true,
             projection: false,
             localizer: false,
+            angio: false,
             hide: [] as string[],
         };
         expect(layerSections(input)).toEqual([
