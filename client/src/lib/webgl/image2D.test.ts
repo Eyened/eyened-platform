@@ -54,7 +54,7 @@ describe("Image2D 16-bit grayscale", () => {
     it("stores the samples as R16UI and windows them in 0–1", () => {
         const samples = new Uint16Array([0, 65535, 0, 65535]);
         const image = Image2D.fromPixelData(
-            { modality: "OP" } as ImageGET,
+            { modality: "OP" } as unknown as ImageGET,
             webgl(),
             "gray16",
             samples,
@@ -72,7 +72,7 @@ describe("Image2D 16-bit grayscale", () => {
     it("rejects a 16-bit buffer that is not one sample per pixel", () => {
         expect(() =>
             Image2D.fromPixelData(
-                { modality: "OP" } as ImageGET,
+                { modality: "OP" } as unknown as ImageGET,
                 webgl(),
                 "gray16",
                 new Uint16Array([1, 2, 3]),
@@ -84,7 +84,7 @@ describe("Image2D 16-bit grayscale", () => {
 
     it("builds one 8-bit RGBA copy for blend and reuses it", () => {
         const image = Image2D.fromPixelData(
-            { modality: "OP" } as ImageGET,
+            { modality: "OP" } as unknown as ImageGET,
             webgl(),
             "gray16",
             new Uint16Array([0, 65535, 32768, 1]),
@@ -100,7 +100,7 @@ describe("Image2D 16-bit grayscale", () => {
 describe("Image2D 8-bit grayscale", () => {
     it("repeats the single channel into RGBA", async () => {
         const image = Image2D.fromPixelData(
-            { modality: "OP" } as ImageGET,
+            { modality: "OP" } as unknown as ImageGET,
             webgl(),
             "gray8",
             new Uint8Array([10, 20, 30, 40]),

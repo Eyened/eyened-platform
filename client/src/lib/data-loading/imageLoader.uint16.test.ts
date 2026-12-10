@@ -43,7 +43,7 @@ describe("ImageLoader 16-bit DICOM", () => {
             meta: {},
         });
         const [image] = await images.loadDicom(
-            { modality: "OP" } as ImageGET,
+            { modality: "OP" } as unknown as ImageGET,
             "img",
             "img",
         );
@@ -58,7 +58,11 @@ describe("ImageLoader 16-bit DICOM", () => {
             meta: {},
         });
         await expect(
-            images.loadDicom({ modality: "OP" } as ImageGET, "img", "img"),
+            images.loadDicom(
+                { modality: "OP" } as unknown as ImageGET,
+                "img",
+                "img",
+            ),
         ).rejects.toThrow("Only a single 16-bit grayscale frame is supported");
     });
 });

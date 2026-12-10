@@ -262,6 +262,9 @@ export interface paths {
         /**
          * Get Public Image Data
          * @description Redirect to the stored image data for an instance (by PublicID).
+         *
+         *     Optional ``storage_id`` selects an ImageStorage row on this instance.
+         *     When omitted, the primary storage is used.
          */
         get: operations["get_public_image_data_images__image_id__data_get"];
         put?: never;
@@ -1359,6 +1362,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/users/{user_id}/email-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Link User Email
+         * @description Link an email address; the first SSO login with it lands in this account.
+         */
+        put: operations["link_user_email_admin_users__user_id__email_link_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1717,6 +1740,8 @@ export interface components {
             date_modified?: string | null;
             /** Date Preprocessed */
             date_preprocessed?: string | null;
+            /** Storages */
+            storages: components["schemas"]["ImageStorageGET"][];
             /** Id */
             id: string;
             project: components["schemas"]["ProjectMeta"];
@@ -1743,6 +1768,25 @@ export interface components {
             attrs: {
                 [key: string]: unknown;
             };
+        };
+        /**
+         * ImageStorageGET
+         * @description One on-disk (or object-store) file belonging to an ImageInstance.
+         */
+        ImageStorageGET: {
+            /** Id */
+            id: number;
+            /** Format */
+            format: string;
+            /** Is Primary */
+            is_primary: boolean;
+            /**
+             * Role
+             * @description Channel of this file, such as angio_flow
+             */
+            role?: string | null;
+            /** Sop Instance Uid */
+            sop_instance_uid?: string | null;
         };
         /**
          * ImportOptions
@@ -2030,6 +2074,11 @@ export interface components {
              */
             image_storage_is_primary?: boolean | null;
             /**
+             * Image Storage Role
+             * @description If set, maps to ImageStorage.Role
+             */
+            image_storage_role?: "angio_flow" | null;
+            /**
              * Image Storage Hash
              * @description SHA-256 digest (32 bytes); maps to ImageStorage.Hash
              */
@@ -2050,6 +2099,14 @@ export interface components {
          * @enum {string}
          */
         Laterality: "L" | "R";
+        /**
+         * LinkEmailRequest
+         * @description The email address the account's first SSO login will match.
+         */
+        LinkEmailRequest: {
+            /** Email */
+            email: string;
+        };
         /**
          * MemberGrantResponse
          * @description The membership after a grant; ``changed`` is False if the role was already held.
@@ -2573,6 +2630,10 @@ export interface components {
             /** Index */
             index?: number | null;
             next_task?: components["schemas"]["SubTaskGET"] | null;
+            /** Next Open Index */
+            next_open_index?: number | null;
+            /** Can Edit Status And Comments */
+            can_edit_status_and_comments?: boolean | null;
         };
         /** SubTaskPATCH */
         SubTaskPATCH: {
@@ -2605,6 +2666,10 @@ export interface components {
             /** Index */
             index?: number | null;
             next_task?: components["schemas"]["SubTaskGET"] | null;
+            /** Next Open Index */
+            next_open_index?: number | null;
+            /** Can Edit Status And Comments */
+            can_edit_status_and_comments?: boolean | null;
             /** Images */
             images: components["schemas"]["ImageGET"][];
         };
@@ -2788,6 +2853,11 @@ export interface components {
              * @default false
              */
             api_client: boolean;
+            /**
+             * Remember Me
+             * @default true
+             */
+            remember_me: boolean;
         };
         /** TokenResponse */
         TokenResponse: {
@@ -3368,6 +3438,7 @@ export interface operations {
             query?: {
                 index?: number | null;
                 meta?: boolean;
+                storage_id?: number | null;
             };
             header?: {
                 authorization?: string;
@@ -6198,6 +6269,46 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    link_user_email_admin_users__user_id__email_link_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string;
+            };
+            path: {
+                user_id: number;
+            };
+            cookie?: {
+                jwt_token?: string;
+                refresh_token?: string;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkEmailRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserResponse"];
+                };
             };
             /** @description Validation Error */
             422: {
