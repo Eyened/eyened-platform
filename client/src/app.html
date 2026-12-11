@@ -11,7 +11,7 @@
                 try {
                     choice = localStorage.getItem("eyened:theme");
                 } catch (e) {}
-                var viewer = /^\/(view|tasks\/[^/]+\/grade\/[^/]+)\/?$/.test(
+                var viewer = /^\/(view|tasks\/[^/]+\/(grade|set)\/[^/]+)\/?$/.test(
                     location.pathname,
                 );
                 var light =

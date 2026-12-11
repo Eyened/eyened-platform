@@ -6,7 +6,7 @@ export type Theme = "light" | "dark";
 const STORAGE_KEY = "eyened:theme";
 
 // The viewer and grading pages stay dark in every theme. The first-paint script in app.html uses the same pattern.
-const VIEWER_PATH = /^\/(view|tasks\/[^/]+\/grade\/[^/]+)\/?$/;
+const VIEWER_PATH = /^\/(view|tasks\/[^/]+\/(grade|set)\/[^/]+)\/?$/;
 
 export function readThemeChoice(): ThemeChoice {
     try {

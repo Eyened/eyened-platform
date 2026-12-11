@@ -17,6 +17,12 @@ const CASES = [
         path: "/tasks/3/grade/1",
         expected: "dark",
     },
+    {
+        stored: "light",
+        osLight: true,
+        path: "/tasks/3/set/1",
+        expected: "dark",
+    },
     { stored: "light", osLight: true, path: "/viewer", expected: "light" },
 ] as const;
 
