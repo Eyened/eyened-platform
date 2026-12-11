@@ -3,10 +3,17 @@
     import { InlineNotification } from "$lib/components/ui/inline-notification/index.js";
     import { Toaster } from "$lib/components/ui/sonner";
     import { GlobalContext } from "$lib/data/globalContext.svelte";
+    import { theme } from "$lib/theme.svelte";
     import { setContext, type Snippet } from "svelte";
     import "../app.css";
 
     let { children }: { children: Snippet } = $props();
+
+    // Keeps the first-paint theme in step with the choice, the OS and the page.
+    const pageTheme = $derived(theme.forPath(page.url.pathname));
+    $effect(() => {
+        document.documentElement.dataset.theme = pageTheme;
+    });
 
     const globalContext = new GlobalContext();
 
@@ -25,7 +32,7 @@
         />
     </div>
 {/await}
-<Toaster />
+<Toaster theme={pageTheme} />
 
 <style>
     :global(body) {
