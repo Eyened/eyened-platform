@@ -12,6 +12,6 @@ void main() {
     vec3 color_primary = texture(u_image, v_uv).rgb;    
     
     color_out.rgb = color_primary;
-    color_out.rgb = (255.0 * color_out.rgb - u_window_level.x) / (u_window_level.y - u_window_level.x);
+    color_out.rgb = (color_out.rgb - u_window_level.x) / (u_window_level.y - u_window_level.x);
     color_out.a = 1.0;
 }

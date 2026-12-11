@@ -14,13 +14,10 @@ import Undo from "./Undo.svelte";
 import Redo from "./Redo.svelte";
 import ImportSegmentation from "./ImportSegmentation.svelte";
 import ConnectedComponents from "./ConnectedComponents.svelte";
-import Form from "./Form.svelte";
-import Info from "./Info.svelte";
 import ETDRS from "./ETDRS.svelte";
 import Layers from "./Layers.svelte";
 import Rendering from "./Rendering.svelte";
 import Close from "./Close.svelte";
-import Registration from "./Registration.svelte";
 import Draw from "./Draw.svelte";
 import Lines from "./Lines.svelte";
 import Intersection from "./Intersection.svelte";
@@ -46,11 +43,8 @@ export {
     ConnectedComponents,
     Close,
     Rendering,
-    Registration,
     Layers,
     ETDRS,
-    Form,
-    Info,
     Lines,
     Intersection,
     RegionBox,

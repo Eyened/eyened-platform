@@ -27,15 +27,19 @@
     --color-layer-selected-inverse: #f4f4f4;
     --color-layer-active-01: #525252;
     --color-layer-accent-01: #393939;
+    --color-layer-accent-02: #525252;
     --color-field-01: #262626;
     --color-field-hover-01: #333333;
     --color-field-02: #393939;
     --color-field-hover-02: #474747;
+    --color-field-03: #525252;
+    --color-field-hover-03: #636363;
     --color-border-subtle-00: #393939;
     --color-border-subtle-01: #525252;
     --color-border-subtle-02: #6f6f6f;
     --color-border-strong-01: #6f6f6f;
     --color-border-strong-02: #8d8d8d;
+    --color-border-strong-03: #a8a8a8;
     --color-border-interactive: #4589ff;
     --color-border-inverse: #f4f4f4;
     --color-border-disabled: rgba(141, 141, 141, 0.5);
@@ -65,7 +69,14 @@
     --color-focus-inset: #161616;
     --color-support-error: #fa4d56;
     --color-support-success: #42be65;
+    /* @carbon/themes 11.83.0, g100 */
+    --color-toggle-off: #6f6f6f;
+    --color-icon-on-color: #ffffff;
     --color-support-warning: #f1c21b;
+    --color-support-error-inverse: #da1e28;
+    --color-support-success-inverse: #24a148;
+    --color-support-warning-inverse: #f1c21b;
+    --color-focus-inverse: #0f62fe;
     --color-notification-background-error: #262626;
     --color-notification-background-success: #262626;
     --color-notification-background-warning: #262626;
@@ -95,6 +106,13 @@
     --color-tag-background-gray: #525252;
     --color-tag-color-gray: #f4f4f4;
     --color-tag-hover-gray: #636363;
+    /* Carbon Tag specs: dark themes use step 70 for backgrounds and step 20 for text (red 70, red 20). */
+    --color-tag-background-red: #a2191f;
+    --color-tag-color-red: #ffd7d9;
+    --color-tag-background-blue: #0043ce;
+    --color-tag-color-blue: #d0e2ff;
+    --color-tag-background-green: #0e6027;
+    --color-tag-color-green: #a7f0ba;
 
     /* Type: @carbon/type 11.69.0, productive set */
     --font-*: initial;
@@ -239,15 +257,19 @@
     --color-layer-selected-inverse: #161616;
     --color-layer-active-01: #c6c6c6;
     --color-layer-accent-01: #e0e0e0;
+    --color-layer-accent-02: #e0e0e0;
     --color-field-01: #ffffff;
     --color-field-hover-01: #e8e8e8;
     --color-field-02: #f4f4f4;
     --color-field-hover-02: #e8e8e8;
+    --color-field-03: #ffffff;
+    --color-field-hover-03: #e8e8e8;
     --color-border-subtle-00: #c6c6c6;
     --color-border-subtle-01: #e0e0e0;
     --color-border-subtle-02: #c6c6c6;
     --color-border-strong-01: #8d8d8d;
     --color-border-strong-02: #8d8d8d;
+    --color-border-strong-03: #8d8d8d;
     --color-border-interactive: #0f62fe;
     --color-border-inverse: #161616;
     --color-border-disabled: #c6c6c6;
@@ -270,14 +292,19 @@
     --color-icon-primary: #161616;
     --color-icon-secondary: #525252;
     --color-icon-inverse: #ffffff;
+    --color-icon-on-color: #ffffff;
     --color-icon-disabled: rgba(22, 22, 22, 0.25);
     --color-interactive: #0f62fe;
     --color-background-brand: #0f62fe;
     --color-focus: #0f62fe;
     --color-focus-inset: #ffffff;
+    --color-focus-inverse: #ffffff;
     --color-support-error: #da1e28;
     --color-support-success: #24a148;
     --color-support-warning: #f1c21b;
+    --color-support-error-inverse: #fa4d56;
+    --color-support-success-inverse: #42be65;
+    --color-support-warning-inverse: #f1c21b;
     --color-notification-background-error: #fff1f1;
     --color-notification-background-success: #defbe6;
     --color-notification-background-warning: #fcf4d6;
@@ -295,6 +322,7 @@
     --color-button-danger-active: #750e13;
     --color-button-danger-secondary: #da1e28;
     --color-button-disabled: #c6c6c6;
+    --color-toggle-off: #8d8d8d;
     --color-status-gray: #6f6f6f;
     --color-status-blue: #0043ce;
     --color-status-green: #24a148;
@@ -305,10 +333,18 @@
     --color-tag-background-gray: #e0e0e0;
     --color-tag-color-gray: #161616;
     --color-tag-hover-gray: #d1d1d1;
+    --color-tag-background-red: #ffd7d9;
+    --color-tag-color-red: #a2191f;
+    --color-tag-background-blue: #d0e2ff;
+    --color-tag-color-blue: #0043ce;
+    --color-tag-background-green: #a7f0ba;
+    --color-tag-color-green: #0e6027;
 }
 
-/* Carbon Layer: inside a dialog, a ConditionBuilder popover, a tag popover or a filter popover, surfaces and fields use the 02 set. */
-@custom-variant in-dialog (&:where([data-slot="dialog-content"] *, [data-slot="condition-popover"] *, [data-slot="tag-popover"] *, [data-slot="filter-popover"] *));
+/* Carbon Layer: inside a dialog, a ConditionBuilder popover, a tag popover, a filter popover or the viewer options bar, surfaces and fields use the 02 set. */
+@custom-variant in-dialog (&:where([data-slot="dialog-content"] *, [data-slot="condition-popover"] *, [data-slot="tag-popover"] *, [data-slot="filter-popover"] *, [data-slot="tool-options"] *));
+/* Carbon Layer: on a layer-02 surface (the Layers Selected pane), fields use the 03 set. */
+@custom-variant in-layer-02 (&:where([data-slot="selected-pane"] *));
 /* Data table size: rows and cells follow the table's data-size. */
 @custom-variant table-xl (&:where([data-size="xl"] *));
 @custom-variant table-lg (&:where([data-size="lg"] *));
@@ -353,6 +389,18 @@
     }
 }
 
+/* The selected Layers row's look for an armed tool or an on toggle: the selected fill and a 3 px border-interactive bar at the start.
+   A background image, not a shadow, so Button's focus ring still shows. */
+@utility selected-look {
+    background-color: var(--color-layer-selected-01);
+    background-image: linear-gradient(
+        var(--color-border-interactive),
+        var(--color-border-interactive)
+    );
+    background-size: 3px 100%;
+    background-repeat: no-repeat;
+}
+
 /* Base styles. Unlayered, so an unconverted component's outline-none cannot hide the ring. */
 html {
     color-scheme: dark;
@@ -369,10 +417,11 @@ body {
     -moz-osx-font-smoothing: grayscale;
 }
 
-/* Focus ring for everything except buttons, which draw Carbon's button focus, checkboxes, and command lists (their highlighted option shows the focus). */
+/* Focus ring for everything except buttons, which draw Carbon's button focus, checkboxes and radios, and command lists (their highlighted option shows the focus). */
 :focus-visible:not(
         [data-slot="button"],
         [data-slot="checkbox"],
+        [data-slot="radio-button"],
         [data-slot="command"],
         [class*="shadow-button-focus"]
     ) {
@@ -380,8 +429,15 @@ body {
     outline-offset: -2px;
 }
 
-/* Carbon draws the checkbox ring outside the box; an outline-offset utility loses to the rule above. */
-[data-slot="checkbox"]:focus-visible {
+/* Carbon draws the checkbox and radio rings outside the control; an outline-offset utility loses to the rule above. */
+[data-slot="checkbox"]:focus-visible,
+[data-slot="radio-button"]:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 1px;
+}
+
+/* Carbon draws the toggle's focus ring around the track. */
+[data-slot="toggle"]:focus-visible {
     outline: 2px solid var(--color-focus);
     outline-offset: 1px;
 }

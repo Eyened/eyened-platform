@@ -49,6 +49,7 @@ export function isRenderModeAvailable(
 
 export type EnfaceProjectionMode = "off" | "binary" | "heatmap";
 
+/** Normalized window. 0 is black, 1 is the full sample of that image. */
 export type WindowLevel = { min: number; max: number };
 
 export type BuiltinPanelName =
@@ -77,7 +78,9 @@ export type EventName =
     | "wheel"
     | "keydown"
     | "keyup"
-    | "dblclick";
+    | "dblclick"
+    | "pointercancel"
+    | "blur";
 
 export type ViewerModifiers = {
     shift: boolean;
@@ -94,7 +97,12 @@ export type ViewerWheelData = {
 };
 
 export interface ViewerEvent<
-    T extends PointerEvent | KeyboardEvent | WheelEvent | MouseEvent,
+    T extends
+        | PointerEvent
+        | KeyboardEvent
+        | WheelEvent
+        | MouseEvent
+        | FocusEvent,
 > {
     event: T;
     viewerContext: ViewerContext;
@@ -114,8 +122,14 @@ export interface ViewerEventListener {
     keydown?: (arg0: ViewerEvent<KeyboardEvent>) => any;
     keyup?: (arg0: ViewerEvent<KeyboardEvent>) => any;
     dblclick?: (arg0: ViewerEvent<MouseEvent>) => any;
+    pointercancel?: (arg0: ViewerEvent<PointerEvent>) => void;
+    blur?: (arg0: ViewerEvent<FocusEvent>) => void;
 }
 
 export interface Overlay extends ViewerEventListener {
     repaint: (viewerContext: ViewerContext, renderTarget: RenderTarget) => void;
 }
+
+/** An open popover, dropdown list or ⋯ list; a press while one is open only closes it. */
+export const OPEN_FLOATING =
+    '[data-slot="popover-content"], [data-slot="tag-popover"], [data-slot="select-content"], [data-slot="overflow-menu"]:not([hidden])';

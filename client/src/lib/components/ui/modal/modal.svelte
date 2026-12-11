@@ -19,6 +19,10 @@
         successDescription: string;
         errorTitle: string;
         danger?: boolean;
+        /** Focus starts on the secondary button, as in a danger modal, where a double Enter must not confirm. */
+        focusSecondary?: boolean;
+        /** The primary stays disabled (aria-disabled), for example until a row is picked. */
+        primaryButtonDisabled?: boolean;
         size?: "xs" | "sm" | "lg";
         /** Carbon React hasScrollingContent: the body scrolls with a fade and is a focusable
          *  region; a server error sits above the footer, outside the scrolling body. */
@@ -39,6 +43,8 @@
         successDescription,
         errorTitle,
         danger = false,
+        focusSecondary = false,
+        primaryButtonDisabled = false,
         size = "sm",
         hasScrollingContent = false,
         onsubmit,
@@ -56,6 +62,9 @@
     let error = $state<string | null>(null);
     let primary = $state<HTMLElement | null>(null);
     let cancel = $state<HTMLElement | null>(null);
+    let form = $state<HTMLFormElement | null>(null);
+    // bits-ui reads the global document.activeElement, which is the wrong document in a popup window.
+    let opener: HTMLElement | null = null;
     const busy = $derived(status !== "inactive");
 
     // Every close path (Esc, the X, Cancel) comes through here, so none closes a busy modal.
@@ -78,7 +87,7 @@
         // Only this form's own primary button (or Enter in a field, whose submitter is the primary) saves.
         if (event.target !== event.currentTarget) return;
         if (event.submitter && event.submitter !== primary) return;
-        if (busy) return;
+        if (busy || primaryButtonDisabled) return;
         const pending = onsubmit();
         if (pending === false) return;
         // A focused field that becomes disabled drops focus out of the modal; park it first.
@@ -105,15 +114,34 @@
         class={cn("gap-0 p-0", modalSizeClasses[size])}
         interactOutsideBehavior="ignore"
         onOpenAutoFocus={(e) => {
-            // Carbon: a danger modal focuses Cancel; others their first field.
-            if (danger) {
+            const active = form?.ownerDocument.activeElement;
+            opener = active instanceof HTMLElement ? active : null;
+            // Carbon: a danger modal focuses Cancel; others the element marked data-modal-primary-focus, else their first field.
+            // focusSecondary (ours) focuses the secondary button, as a danger modal does.
+            const first =
+                danger || focusSecondary
+                    ? cancel
+                    : form?.querySelector<HTMLElement>(
+                          "[data-modal-primary-focus]",
+                      );
+            if (first) {
                 e.preventDefault();
-                cancel?.focus();
+                first.focus();
             }
         }}
-        {onCloseAutoFocus}
+        onCloseAutoFocus={(e) => {
+            onCloseAutoFocus?.(e);
+            if (e.defaultPrevented || !opener?.isConnected) return;
+            e.preventDefault();
+            opener.focus();
+        }}
     >
-        <form class="flex min-h-0 flex-1 flex-col" novalidate onsubmit={submit}>
+        <form
+            class="flex min-h-0 flex-1 flex-col"
+            novalidate
+            bind:this={form}
+            onsubmit={submit}
+        >
             <Dialog.Header class="mb-2 pt-4 pr-12 pl-4">
                 {#if modalLabel}
                     <p class="text-label-01 text-text-secondary">
@@ -170,7 +198,7 @@
                     variant={danger ? "destructive" : "default"}
                     class={footerButton}
                     bind:ref={primary}
-                    aria-disabled={busy || undefined}
+                    aria-disabled={busy || primaryButtonDisabled || undefined}
                 >
                     {#if status === "inactive"}
                         {primaryButtonText}

@@ -38,6 +38,6 @@ void main() {
 
     float d = smoothstep(-u_width, u_width, r);
     color_out.rgb = mix(color_secondary, color_primary, d);
-    color_out.rgb = (255.0f * color_out.rgb - u_window_level.x) / (u_window_level.y - u_window_level.x);
+    color_out.rgb = (color_out.rgb - u_window_level.x) / (u_window_level.y - u_window_level.x);
     color_out.a = 1.0f;
 }

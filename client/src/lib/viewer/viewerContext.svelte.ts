@@ -1,18 +1,26 @@
 import { Matrix } from "$lib/matrix";
 import type { Position2D } from "$lib/types";
 import type { AbstractImage } from "$lib/webgl/abstractImage";
-import { BaseImageRenderer } from "$lib/webgl/imageRenderer";
+import {
+    BaseImageRenderer,
+    type ImageRenderer,
+} from "$lib/webgl/imageRenderer";
 import type { Shaders } from "$lib/webgl/shaders";
+import type { RenderBounds } from "$lib/webgl/types";
 import { SvelteSet } from "svelte/reactivity";
 import type { ImageGET } from "../../types/openapi_types";
 import type { Registration } from "../registration/registration.svelte";
 import type { ViewerWindowContext } from "../viewer-window/viewerWindowContext.svelte";
-import { HotKeys } from "./controls/hotkeys";
+import { Keymap } from "$lib/workspace/tools/keymap";
 import { ScrollOCT } from "./controls/scrollOCT";
 import { UpdatePosition } from "./controls/updatePosition";
 import { ZoomPan } from "./controls/zoomPan";
 import { CursorOverlay } from "./overlays/CursorOverlay";
+import { KeyboardCursor } from "./keyboardCursor.svelte";
+import { boxToPaint, clipBox, sameBox } from "./viewportGeometry";
+import { lastInputWasKeyboard } from "./lastInput";
 import type { MeasureTool } from "./tools/Measure.svelte.js";
+import type { AngioDisplayMode } from "./angioDisplayMode";
 import type {
     EventName,
     EnfaceProjectionMode,
@@ -84,11 +92,20 @@ export class ViewerContext {
         // eslint-disable-next-line svelte/prefer-svelte-reactivity -- Replace the Map to notify $state consumers.
         new Map(),
     );
+    /** OCTA B-scan display; ignored when ``image.hasFlow`` is false. */
+    angioDisplayMode: AngioDisplayMode = $state("structural");
     lockScroll: boolean = $state(false);
-    windowLevel: WindowLevel = $state({ min: 0, max: 255 });
+    windowLevel: WindowLevel = $state({ min: 0, max: 1 });
+    /** The image's starting W/L and stretch; the folded view bar names only what differs from them. */
+    readonly defaultWindowLevel: WindowLevel;
+    readonly defaultStretch: number;
+    /** False under `layout.hide: ["Rendering"]`: no view bar and no render-mode keys. */
+    renderControls = true;
     cursorStyle: cursorStyle = $state("default");
     private cursorClaimPriority = 0;
     active: boolean = $state(false);
+    /** The viewport's keyboard cursor; the viewer drives it. */
+    readonly keyboardCursor = new KeyboardCursor();
     updatePosition: boolean = $state(true);
     axis: 0 | 1 | 2 = $state(0);
 
@@ -99,6 +116,11 @@ export class ViewerContext {
         height: 100,
     });
     viewingRect: DOMRect = $state(new DOMRect(0, 0, 0, 0));
+    /** Set by Viewer.svelte: the viewer's box and the box its drawing is clipped to, read on every repaint. */
+    measure: (() => { box: DOMRect; clip: DOMRect | null }) | null = null;
+
+    /** The device pixel ratio the 2D canvas was sized for; overlays draw in CSS pixels under it. */
+    dpr = 1;
 
     imageTransform: Matrix = $state(Matrix.identity);
     transform: Matrix = $state(Matrix.identity);
@@ -138,7 +160,7 @@ export class ViewerContext {
     canvas2D: HTMLCanvasElement;
     context2D: CanvasRenderingContext2D;
 
-    imageRenderer: BaseImageRenderer;
+    imageRenderer: ImageRenderer;
 
     registration: Registration;
 
@@ -155,6 +177,8 @@ export class ViewerContext {
         if (image.image_id.endsWith("proj")) {
             // TODO: cleaner implementation of this
             this.axis = 1;
+            // An OCT's own projection starts in Mask; projections onto linked images start Off.
+            this.enfaceProjectionMode = "binary";
         }
 
         this.shaders = image.webgl.shaders;
@@ -163,7 +187,7 @@ export class ViewerContext {
         this.canvas2D = document.createElement("canvas");
         this.context2D = this.canvas2D.getContext("2d")!;
 
-        this.windowLevel = { min: 0, max: 255 };
+        this.windowLevel = image.displayWindow ?? { min: 0, max: 1 };
         if (image.is3D) {
             this.index = Math.round(image.depth / 2);
             if (
@@ -171,7 +195,7 @@ export class ViewerContext {
                 image.instance.device.model == "3D OCT-1000 MARK II" ||
                 image.instance.device.model == "3D OCT-2000 FA Plus"
             ) {
-                this.windowLevel = { min: 30, max: 225 };
+                this.windowLevel = { min: 30 / 255, max: 225 / 255 };
             }
             // B-scan exaggeration only for axial OCT volumes (not enface stacks)
             if (
@@ -182,6 +206,8 @@ export class ViewerContext {
                 this.stretch = (8 * image.resolution.y) / image.resolution.x;
             }
         }
+        this.defaultWindowLevel = { ...this.windowLevel };
+        this.defaultStretch = this.stretch;
         this.transform = this.getInitTransform();
         this.imageTransform = image.transform;
 
@@ -191,7 +217,7 @@ export class ViewerContext {
         this.addOverlay(new UpdatePosition());
         this.addOverlay(new ZoomPan());
         this.addOverlay(new CursorOverlay());
-        this.addOverlay(new HotKeys());
+        this.addOverlay(new Keymap());
 
         if (image.is3D && image.depth > 1) {
             const pending = this.viewerWindowContext.viewState?.peekIndex(
@@ -232,14 +258,43 @@ export class ViewerContext {
         }
     }
 
-    cycleEnfaceProjectionModeForOct(octPublicId: string): void {
-        const modes: EnfaceProjectionMode[] = ["off", "binary", "heatmap"];
-        const current =
-            this.enfaceProjectionModesByOct.get(octPublicId) ?? "off";
-        const next = modes[(modes.indexOf(current) + 1) % modes.length];
+    /** True for a thumbnail strip tile. */
+    get isStripTile(): boolean {
+        return this.viewerWindowContext.topViewers.get(this.image) === this;
+    }
+
+    /** True while the grader's Lock holds this image's B-scan. */
+    get sliceLocked(): boolean {
+        return (
+            this.viewerWindowContext.viewState?.isLocked(this.image.image_id) ??
+            false
+        );
+    }
+
+    /** Strip tiles follow the crosshair while tracking is on; other viewers unless locked. */
+    followsCrosshair(): boolean {
+        if (this.isStripTile)
+            return this.viewerWindowContext.viewState?.stripTracking ?? true;
+        return !this.sliceLocked;
+    }
+
+    /** Takes the crosshair's slice unless this viewer keeps its own. */
+    syncIndex(): void {
+        if (!this.followsCrosshair()) return;
+        const p = this.viewerWindowContext.registration.getPosition(
+            this.image.image_id,
+        );
+        if (p) this.index = p.index;
+    }
+
+    /** Sets this viewport's projection mode for an OCT linked to its image. */
+    setEnfaceProjectionModeForOct(
+        octPublicId: string,
+        mode: EnfaceProjectionMode,
+    ): void {
         // eslint-disable-next-line svelte/prefer-svelte-reactivity -- Replace the Map to notify $state consumers.
         const map = new Map(this.enfaceProjectionModesByOct);
-        map.set(octPublicId, next);
+        map.set(octPublicId, mode);
         this.enfaceProjectionModesByOct = map;
     }
 
@@ -336,6 +391,15 @@ export class ViewerContext {
         this.transform = transform;
     }
 
+    /** Centre an image point at a multiple of another viewer's scale; both show this image with the same stretch. */
+    focusFrom(source: ViewerContext, x: number, y: number, factor: number) {
+        const { width: w, height: h } = this.viewerSize;
+        const centre = { x: w / 2, y: h / 2 };
+        this.transform = source.transform
+            .pan(source.imageToViewerCoordinates({ x, y }), centre)
+            .zoom(centre.x, centre.y, factor);
+    }
+
     get aspectRatio() {
         return this.imageViewerTransform.aspectRatio;
     }
@@ -365,6 +429,16 @@ export class ViewerContext {
         this.cursorClaimPriority = CursorPriority.Default;
         this.cursorStyle = "default";
         this.applyCursor("default");
+    }
+
+    /** After a mouse drag or pick, keys go back to the image. Keyboard users and open popovers keep their focus. */
+    returnFocus() {
+        if (
+            lastInputWasKeyboard() ||
+            document.activeElement?.closest("[role=dialog]")
+        )
+            return;
+        this.canvas2D.parentElement?.focus();
     }
 
     private applyCursor(style: cursorStyle) {
@@ -402,6 +476,30 @@ export class ViewerContext {
     }
 
     repaint() {
+        let scissor: RenderBounds | undefined;
+        if (this.measure) {
+            // A swap, a preset change or strip scrolling moves the box without resizing it.
+            // A new size waits for the ResizeObserver update, which runs after this frame.
+            const { box, clip } = this.measure();
+            if (box.width === 0 || box.height === 0) return;
+            const paintBox = boxToPaint(box, this.viewingRect, this.viewerSize);
+            if (!sameBox(paintBox, this.viewingRect))
+                this.viewingRect = paintBox;
+            if (clip) {
+                const visible = clipBox(paintBox, clip);
+                if (!visible) return;
+                scissor =
+                    this.image.getRenderBounds(
+                        new DOMRect(
+                            visible.left,
+                            visible.top,
+                            visible.width,
+                            visible.height,
+                        ),
+                    ) ?? undefined;
+                if (!scissor) return;
+            }
+        }
         if (!this.viewingRect) {
             return;
         }
@@ -409,24 +507,24 @@ export class ViewerContext {
         if (!renderBounds) {
             return;
         }
-        const p = this.viewerWindowContext.registration.getPosition(
-            this.image.image_id,
-        );
-        if (p) {
-            this.index = p.index;
-        }
-        // else keep this.index (mid-slice / restored pending / last setIndex)
+        // Without a crosshair, keep this.index (mid-slice, restored, or the last setIndex).
+        this.syncIndex();
 
-        const renderTarget = { ...renderBounds, framebuffer: null };
+        const renderTarget = { ...renderBounds, framebuffer: null, scissor };
 
+        // The image pass leaves pixels outside the image untouched, so a viewer drawn over another (the Magnifier) would show it there.
+        this.image.webgl.clear(scissor ?? renderBounds);
         this.imageRenderer.renderImage(this, renderTarget);
 
+        // Clear the whole canvas in device pixels, then let overlays draw in CSS pixels.
+        this.context2D.setTransform(1, 0, 0, 1, 0, 0);
         this.context2D.clearRect(
             0,
             0,
             this.canvas2D.width,
             this.canvas2D.height,
         );
+        this.context2D.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
         this.cursorClaimPriority = CursorPriority.Default;
         this.cursorStyle = "default";
