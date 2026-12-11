@@ -26,19 +26,9 @@ A module that fails to import stops the server from starting. The server log nam
 
 ## What the module returns
 
-The module loads the tables from another service. That service returns JSON: each key is a table title, and each value is the rows. A cell is a string, a number, or `null`.
-
-```json
-{ "Scores": [["DR", 2], ["DME", 0]] }
-```
-
-`fetch` requests that JSON and returns it. `None` means this study has nothing to show.
+`fetch` returns the tables. Each key is a table title, and each value is the rows. A cell is a string, a number, or `null`. `None` means this study has nothing to show. Where the rows come from is the module's concern.
 
 ```python
-import json
-from urllib.error import HTTPError
-from urllib.request import urlopen
-
 from server.study_extension import TablesContribution
 
 
@@ -49,27 +39,42 @@ class Grades:
         return ctx.project_name == "Project_name"
 
     def fetch(self, ctx):
-        url = f"https://example.com/patients/{ctx.patient_identifier}"
-        try:
-            with urlopen(url, timeout=5) as response:
-                payload = json.load(response)
-        except HTTPError as exc:
-            if exc.code == 404:
-                return None
-            raise
-        return TablesContribution(groups=payload)
+        return TablesContribution(
+            groups={
+                "Biometry": [
+                    ["Axial length (mm)", 23.4],
+                    ["Visual acuity", 0.8],
+                ],
+                "Scores": [
+                    ["DR", 2],
+                    ["DME", 0],
+                ],
+            }
+        )
 
 
 extensions = [Grades()]
 ```
 
+One key is one group. **Grades** is the section on the study. Inside it, **Biometry** and **Scores** are buttons. Opening a button shows that group's rows in a table titled with the group name. There is no header row: a label sits in the first cell.
+
+**Biometry**
+
+| | |
+| --- | --- |
+| Axial length (mm) | 23.4 |
+| Visual acuity | 0.8 |
+
+**Scores**
+
+| | |
+| --- | --- |
+| DR | 2 |
+| DME | 0 |
+
 `extensions` is a list of instances. The server refuses to start if a file exports the class, a string, or no `extensions` name, or if two modules share a name. A file whose name starts with `_` is skipped.
 
-`applies` chooses which studies list the panel. It runs while the study list is built. `fetch` runs when someone opens the panel and must finish within 10 seconds, so set the request timeout below that. The URL is called from the server. An exception from `applies` hides that source. An exception from `fetch`, or a return value that is not tables or an HTML fragment, is shown as "could not be loaded."
-
-If the service returns a different JSON shape, map it to the groups object in `fetch` before returning.
-
-Each table title is a button. There is no header row: put a label in the first cell when you want one.
+`applies` chooses which studies list the panel. It runs while the study list is built. `fetch` runs when someone opens the panel and must finish within 10 seconds. An exception from `applies` hides that source. An exception from `fetch`, or a return value that is not tables or an HTML fragment, is shown as "could not be loaded."
 
 `ctx` carries `project_name`, `project_id`, `patient_identifier`, `patient_id`, `patient_birth_date`, `patient_sex`, `study_id`, `study_date`, `study_round`, `study_description`, `actor_id`, `actor_username`, and `session` (the request's database session).
 
