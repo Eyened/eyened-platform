@@ -18,10 +18,7 @@ from ..db import get_db
 from ..study_extension import (
     Contribution,
     ExtensionContext,
-    HtmlContribution,
     StudyExtension,
-    TablesContribution,
-    UnsafePathSegment,
     extension_context,
     matching_extensions,
 )
@@ -312,10 +309,6 @@ class StudyService:
             except concurrent.futures.TimeoutError:
                 logger.warning("Data source %s timed out", name)
                 raise UpstreamError(f"Data source {name} unavailable") from None
-            except UnsafePathSegment:
-                raise NotFoundError(
-                    f"Data source {name} has no data for this study"
-                ) from None
             except Exception as exc:
                 logger.warning("Data source %s failed: %s", name, type(exc).__name__)
                 raise UpstreamError(f"Data source {name} unavailable") from None
@@ -324,8 +317,6 @@ class StudyService:
         if result is None:
             raise NotFoundError(f"Data source {name} has no data for this study")
         try:
-            if isinstance(result, (TablesContribution, HtmlContribution)):
-                return result
             return _contribution.validate_python(result)
         except ValidationError:
             logger.warning("Data source %s returned an invalid envelope", name)

@@ -15,3 +15,7 @@ The five triage states map to `status/*` labels, and `bug`/`enhancement` to `typ
 ### Domain docs
 
 Single-context: `GLOSSARY.md` at the root; ADRs live in the private `Eyened/designdocuments` repo under `decisions/`. See `docs/agents/domain.md`.
+
+### Public documentation
+
+Pages under `docs/src/` are published. Do not put gitignore notes, machine-local files, or real site names in them. See `docs/agents/public-docs.md`.

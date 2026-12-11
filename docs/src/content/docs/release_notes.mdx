@@ -148,12 +148,12 @@ database.
 
 **Study panels**
 
-- **Extra study tables come from server-side extensions.** The browser no longer
-  calls an outside service itself. A site mounts Python modules; each exports
-  `applies` and `fetch`. `GET /api/studies/{id}/data-sources` lists the ones
-  that apply, and `GET /api/studies/{id}/data-sources/{name}` runs `fetch`.
+- **Extra study tables come from a Python module on the server.** The browser no longer
+  calls an outside service itself. Each module exports `applies` and `fetch`. Matching
+  names are on the study. `GET /api/studies/{id}/data-sources/{name}` runs `fetch`,
+  which returns tables or an HTML fragment.
   No data is **404**. A failure or a timeout is **502**. See
-  [External data sources](/eyened-platform/deployment/production#external-data-sources).
+  [External data sources](/eyened-platform/deployment/external-data-sources).
 
 **Authentication**
 

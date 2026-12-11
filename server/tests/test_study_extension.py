@@ -8,10 +8,7 @@ import pytest
 from server.study_extension import (
     EXTENSIONS_DIR,
     ExtensionLoadError,
-    TablesContribution,
-    UnsafePathSegment,
     load_extensions,
-    path_segment,
 )
 
 VALID_MODULE = """\
@@ -111,13 +108,6 @@ def test_duplicate_names_fail_load(tmp_path: Path):
     _write(tmp_path, "b.py", VALID_MODULE)
     with pytest.raises(ExtensionLoadError, match="Registry"):
         load_extensions(tmp_path)
-
-
-def test_path_segment_encodes_one_segment_and_refuses_dot_segments():
-    assert path_segment("a/b c") == "a%2Fb%20c"
-    for bad in ("", ".", ".."):
-        with pytest.raises(UnsafePathSegment):
-            path_segment(bad)
 
 
 def test_a_broken_import_fails_load(tmp_path: Path):

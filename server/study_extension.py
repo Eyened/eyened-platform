@@ -14,7 +14,6 @@ from datetime import date
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal, Protocol, runtime_checkable
-from urllib.parse import quote
 
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
@@ -32,16 +31,12 @@ class ExtensionLoadError(Exception):
     """A drop-in module could not be loaded. Fail process startup."""
 
 
-class UnsafePathSegment(Exception):
-    """A value would be empty or a dot segment if placed in a URL path."""
-
-
 class TablesContribution(BaseModel):
     """Rows the viewer draws as buttons that open plain tables."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
     kind: Literal["tables"] = "tables"
-    groups: dict[str, list[list[str | int | float | None]]] = Field(min_length=0)
+    groups: dict[str, list[list[str | int | float | None]]]
 
 
 class HtmlContribution(BaseModel):
@@ -55,17 +50,6 @@ class HtmlContribution(BaseModel):
 Contribution = Annotated[
     TablesContribution | HtmlContribution, Field(discriminator="kind")
 ]
-
-
-def path_segment(value: str) -> str:
-    """One URL path segment. Empty, ``.`` and ``..`` are refused.
-
-    Other characters, including ``/``, are percent-encoded so they stay inside
-    that one segment.
-    """
-    if value in ("", ".", ".."):
-        raise UnsafePathSegment(value)
-    return quote(value, safe="")
 
 
 @dataclass(frozen=True)

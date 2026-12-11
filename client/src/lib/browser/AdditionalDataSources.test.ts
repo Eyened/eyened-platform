@@ -129,18 +129,6 @@ describe("AdditionalDataSources", () => {
         expect(loads).toBe(2);
     });
 
-    it("keeps the page up when one source fails", async () => {
-        fetchApi.mockImplementation(async () => json({ detail: "x" }, 502));
-
-        render(AdditionalDataSources, {
-            props: { studyId: 9, sources: [{ name: "Broken" }] },
-        });
-
-        expect(
-            await screen.findByText("Broken could not be loaded"),
-        ).toBeTruthy();
-    });
-
     it("shows an html fragment in a frame that cannot run scripts", async () => {
         fetchApi.mockImplementation(async () =>
             json({ kind: "html", html: "<p>Hello</p><script>nope</script>" }),

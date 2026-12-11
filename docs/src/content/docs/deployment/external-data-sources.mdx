@@ -1,139 +1,55 @@
 ---
 title: External data sources
-description: Show tables or an HTML fragment on a study from a Python module on the server
+description: Show extra tables on a study from a Python module
 ---
 
-A study in the studies browser, and each visit in the viewer's Info panel, can list extra tables. You provide those tables with a Python module. The module runs inside the server container, after the platform has checked that the signed-in user can see the study. The browser only talks to the platform.
+A study in the studies browser, and each visit in the viewer's Info panel, can show extra tables. A Python module on the server provides them, after the platform has checked that the signed-in user can see the study.
 
-Create the extensions directory before the first `up`. If `deploy/extensions` is missing, Docker creates it as root and the next edit fails with a permission error.
-
-## Add the compose layer
+## Add the module
 
 From `deploy/`:
 
 ```bash
-mkdir -p extensions
 cp compose.data-sources.example.yaml compose.data-sources.yaml
+mkdir -p extensions
 ```
 
-`compose.data-sources.yaml` and `extensions/` are gitignored. They stay on the machine.
+Append `:compose.data-sources.yaml` to `COMPOSE_FILE` in `.env`. Put the module in `extensions/`. The example compose file mounts that directory into the server, read-only.
 
-Append the layer to `COMPOSE_FILE` in `deploy/.env`. A development stack looks like this:
-
-```bash
-COMPOSE_FILE=compose.yaml:compose.dev.yaml:compose.data-sources.yaml
-```
-
-A production stack uses `compose.prod.yaml` in place of `compose.dev.yaml`. The layer mounts `deploy/extensions` at `/app/server/extensions` in the server container, read-only.
-
-## Write a module
-
-Save this as `deploy/extensions/registry.py`. It shows the patient identifier and the study date for every study the user can already open.
-
-```python
-from server.study_extension import TablesContribution
-
-
-class Registry:
-    name = "Registry"
-
-    def applies(self, ctx):
-        return True
-
-    def fetch(self, ctx):
-        return TablesContribution(
-            groups={
-                "Visit": [
-                    ["Patient", ctx.patient_identifier],
-                    ["Date", ctx.study_date.isoformat()],
-                ]
-            }
-        )
-
-
-extensions = [Registry()]
-```
-
-`extensions` is a list of instances. Exporting the class itself, a string, or no `extensions` name stops the server at startup. Names are unique across every `*.py` file in the directory. A file whose name starts with `_` is skipped.
-
-`applies` decides whether the panel is listed. `return ctx.project_name == "RS-I"` limits the panel to that project. An exception from `applies` hides that source.
-
-`applies` runs while the study list is built. Keep it cheap. `fetch` runs only when someone opens the panel, on its own thread, for at most 10 seconds, after the database transaction for the lookup has ended.
-
-`fetch` returns one of two shapes, or `None` when this study has nothing to show. `None` is "No data for this study." Anything else — a raised exception, a third shape, or a call that runs past 10 seconds — is "could not be loaded."
-
-For tables, each group name is a button. The value is the rows, and each row is a list of strings, numbers, or `None`. There is no header row: put a label in the first cell when you want one.
-
-For a layout the table cannot express, return HTML:
-
-```python
-from server.study_extension import HtmlContribution
-
-
-class Note:
-    name = "Note"
-
-    def applies(self, ctx):
-        return True
-
-    def fetch(self, ctx):
-        return HtmlContribution(html=f"<p>Study {ctx.study_id}</p>")
-
-
-extensions = [Note()]
-```
-
-The viewer puts that fragment in a frame with an empty `sandbox`. Scripts in the fragment do not run, and the fragment cannot read the viewer page. The fragment is at most 100,000 characters. A new kind besides `tables` and `html` needs a viewer change; the server rejects anything else.
-
-The platform does not log the patient identifier. Leave it out of your own log lines, including upstream URLs. `httpx` and `httpxyz` are kept at WARNING for that reason.
-
-`ctx` also carries `study_round`, `study_description`, `patient_id`, `patient_birth_date`, `patient_sex`, `project_id`, `actor_id`, `actor_username`, and `session` (the request's database session). The examples above do not need them.
-
-## Start it
-
-From `deploy/`:
-
-```bash
-docker compose up -d
-```
-
-The server loads modules once, at startup. After you add or edit one, restart it:
+Restart the server after adding or editing a module:
 
 ```bash
 docker compose restart server
 ```
 
-A module that fails to import keeps the server from starting. `docker compose logs server` names the file.
+A module that fails to import stops the server from starting. The server log names the file.
 
-## Check it
+## What the module returns
 
-Open a study in the studies browser. The expanded study shows a **Registry** section. Opening it shows **Visit**, and that opens a table with the patient identifier and the study date. The same section is on each visit in the viewer's Info panel.
+The module loads the tables from another service. That service returns JSON: each key is a table title, and each value is the rows. A cell is a string, a number, or `null`.
 
-The study payload lists each matching extension by name. A user who cannot see the study does not receive it, and `fetch` is not called. Opening a panel calls `GET /api/studies/{id}/data-sources/{name}`.
+```json
+{ "Scores": [["DR", 2], ["DME", 0]] }
+```
 
-## Call another service
-
-The module builds the request. The platform does not take a URL template. Encode any identifier you put in a path with `path_segment`: it percent-encodes the value, and it refuses an empty value, `.`, or `..` (those would change which resource is requested). That refusal becomes "No data for this study."
-
-Map the service's own JSON into a table. This example expects `{"rows": [["score", 2]]}`.
+`fetch` requests that JSON and returns it. `None` means this study has nothing to show.
 
 ```python
 import json
 from urllib.error import HTTPError
 from urllib.request import urlopen
 
-from server.study_extension import TablesContribution, path_segment
+from server.study_extension import TablesContribution
 
 
 class Grades:
     name = "Grades"
 
     def applies(self, ctx):
-        return ctx.project_name == "RS-I"
+        return ctx.project_name == "Project_name"
 
     def fetch(self, ctx):
-        patient = path_segment(ctx.patient_identifier)
-        url = f"http://grades.internal/patients/{patient}"
+        url = f"https://example.com/patients/{ctx.patient_identifier}"
         try:
             with urlopen(url, timeout=5) as response:
                 payload = json.load(response)
@@ -141,10 +57,22 @@ class Grades:
             if exc.code == 404:
                 return None
             raise
-        return TablesContribution(groups={"Grades": payload["rows"]})
+        return TablesContribution(groups=payload)
 
 
 extensions = [Grades()]
 ```
 
-Use a hostname the server container can resolve. Set `timeout` below 10 seconds so this call finishes before the platform's own limit. Restart the server after saving the file.
+`extensions` is a list of instances. The server refuses to start if a file exports the class, a string, or no `extensions` name, or if two modules share a name. A file whose name starts with `_` is skipped.
+
+`applies` chooses which studies list the panel. It runs while the study list is built. `fetch` runs when someone opens the panel and must finish within 10 seconds, so set the request timeout below that. The URL is called from the server. An exception from `applies` hides that source. An exception from `fetch`, or a return value that is not tables or an HTML fragment, is shown as "could not be loaded."
+
+If the service returns a different JSON shape, map it to the groups object in `fetch` before returning.
+
+Each table title is a button. There is no header row: put a label in the first cell when you want one.
+
+`ctx` carries `project_name`, `project_id`, `patient_identifier`, `patient_id`, `patient_birth_date`, `patient_sex`, `study_id`, `study_date`, `study_round`, `study_description`, `actor_id`, `actor_username`, and `session` (the request's database session).
+
+To return a fragment instead of tables, use `HtmlContribution(html="<p>…</p>")`. The viewer shows it in a frame that does not run scripts. The fragment is at most 100,000 characters.
+
+Opening a panel calls `GET /api/studies/{id}/data-sources/{name}`.

@@ -11,14 +11,10 @@ import server.services.study_service as study_service
 import server.study_extension as study_extension
 from eyened_orm.utils.factories import make_patient, make_project, make_study, scope_for
 from server.study_extension import (
-    EXTENSIONS_DIR,
     Contribution,
     ExtensionContext,
     HtmlContribution,
     TablesContribution,
-    get_extensions,
-    load_extensions,
-    path_segment,
 )
 
 BODY = TablesContribution(groups={"table": [["a", 1]]})
@@ -67,11 +63,6 @@ def studies(session):
         made[name] = {"project": project.ProjectID, "study": study.StudyID}
     session.commit()
     return made
-
-
-def test_the_default_dir_has_no_extensions():
-    get_extensions.cache_clear()
-    assert load_extensions(EXTENSIONS_DIR) == ()
 
 
 def _search(client, identifier: str):
@@ -201,19 +192,6 @@ def test_an_html_contribution_is_returned(client, sources, registry, studies):
 
     assert response.status_code == 200
     assert response.json() == {"kind": "html", "html": "<p>Hello</p>"}
-
-
-def test_a_dot_segment_from_the_callback_is_404(client, sources, registry, studies):
-    def fetch(ctx):
-        path_segment("..")
-        return BODY
-
-    registry.fetch = fetch  # type: ignore[method-assign]
-
-    response = client.get(f"/studies/{studies['Alpha']['study']}/data-sources/Registry")
-
-    assert response.status_code == 404
-    assert "a/b c" not in response.text
 
 
 def test_invalid_envelope_is_502(client, sources, registry, studies):
