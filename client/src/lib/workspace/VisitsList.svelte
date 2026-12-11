@@ -100,6 +100,7 @@ It loads only while Info is shown; another patient's image reloads it with that 
                     <AdditionalDataSources
                         headingLevel={5}
                         studyId={study.id}
+                        sources={study.data_sources ?? []}
                     />
                 </Accordion.Content>
             </Accordion.Item>

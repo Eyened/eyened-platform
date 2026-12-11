@@ -133,6 +133,10 @@ async def lifespan(app: FastAPI):
     else:
         logging.getLogger("sqlalchemy.engine").setLevel(logging.WARNING)
         logging.getLogger("server").setLevel(logging.INFO)
+    # INFO lines from these clients include the request URL. A mounted
+    # extension that calls another service can put a patient identifier there.
+    for name in ("httpx", "httpcore", "httpxyz", "httpcorexyz"):
+        logging.getLogger(name).setLevel(logging.WARNING)
 
     # Audit events go to stdout as JSON; app/debug logs stay on stderr.
     configure_audit_logging()

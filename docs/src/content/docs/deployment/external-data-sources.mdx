@@ -1,6 +1,6 @@
 ---
 title: External data sources
-description: Show a table on a study from a Python module running in the server
+description: Show tables or an HTML fragment on a study from a Python module on the server
 ---
 
 A study in the studies browser, and each visit in the viewer's Info panel, can list extra tables. You provide those tables with a Python module. The module runs inside the server container, after the platform has checked that the signed-in user can see the study. The browser only talks to the platform.
@@ -58,11 +58,36 @@ extensions = [Registry()]
 
 `applies` decides whether the panel is listed. `return ctx.project_name == "RS-I"` limits the panel to that project. An exception from `applies` hides that source.
 
-`fetch` returns a `TablesContribution`, or `None` when this study has nothing to show. `None` is the "No data for this study." state. A raised exception, a result that is not a tables payload, or a call that runs longer than 10 seconds is "could not be loaded."
+`applies` runs while the study list is built. Keep it cheap. `fetch` runs only when someone opens the panel, on its own thread, for at most 10 seconds, after the database transaction for the lookup has ended.
 
-Each group name is a button. The value is the rows, and each row is a list of strings, numbers, or `None`. There is no header row: put a label in the first cell when you want one. The platform does not log the patient identifier. Leave it out of your own log lines, including upstream URLs.
+`fetch` returns one of two shapes, or `None` when this study has nothing to show. `None` is "No data for this study." Anything else — a raised exception, a third shape, or a call that runs past 10 seconds — is "could not be loaded."
 
-`ctx` also carries `study_id`, `study_round`, `study_description`, `patient_id`, `patient_birth_date`, `patient_sex`, `project_id`, `actor_id`, `actor_username`, and `session` (the request's database session). The example does not need them.
+For tables, each group name is a button. The value is the rows, and each row is a list of strings, numbers, or `None`. There is no header row: put a label in the first cell when you want one.
+
+For a layout the table cannot express, return HTML:
+
+```python
+from server.study_extension import HtmlContribution
+
+
+class Note:
+    name = "Note"
+
+    def applies(self, ctx):
+        return True
+
+    def fetch(self, ctx):
+        return HtmlContribution(html=f"<p>Study {ctx.study_id}</p>")
+
+
+extensions = [Note()]
+```
+
+The viewer puts that fragment in a frame with an empty `sandbox`. Scripts in the fragment do not run, and the fragment cannot read the viewer page. The fragment is at most 100,000 characters. A new kind besides `tables` and `html` needs a viewer change; the server rejects anything else.
+
+The platform does not log the patient identifier. Leave it out of your own log lines, including upstream URLs. `httpx` and `httpxyz` are kept at WARNING for that reason.
+
+`ctx` also carries `study_round`, `study_description`, `patient_id`, `patient_birth_date`, `patient_sex`, `project_id`, `actor_id`, `actor_username`, and `session` (the request's database session). The examples above do not need them.
 
 ## Start it
 
@@ -84,18 +109,20 @@ A module that fails to import keeps the server from starting. `docker compose lo
 
 Open a study in the studies browser. The expanded study shows a **Registry** section. Opening it shows **Visit**, and that opens a table with the patient identifier and the study date. The same section is on each visit in the viewer's Info panel.
 
-A user who cannot see the study gets 404 from `GET /api/studies/{id}/data-sources`, and the upstream (or your `fetch`) is not called.
+The study payload lists each matching extension by name. A user who cannot see the study does not receive it, and `fetch` is not called. Opening a panel calls `GET /api/studies/{id}/data-sources/{name}`.
 
 ## Call another service
 
-Build the request in `fetch`. This service returns the same tables payload (`kind` plus `groups`). A 404 becomes "No data for this study." Any other HTTP error, and a payload of the wrong shape, becomes "could not be loaded."
+The module builds the request. The platform does not take a URL template. Encode any identifier you put in a path with `path_segment`: it percent-encodes the value, and it refuses an empty value, `.`, or `..` (those would change which resource is requested). That refusal becomes "No data for this study."
+
+Map the service's own JSON into a table. This example expects `{"rows": [["score", 2]]}`.
 
 ```python
 import json
 from urllib.error import HTTPError
 from urllib.request import urlopen
 
-from server.study_extension import TablesContribution
+from server.study_extension import TablesContribution, path_segment
 
 
 class Grades:
@@ -105,7 +132,8 @@ class Grades:
         return ctx.project_name == "RS-I"
 
     def fetch(self, ctx):
-        url = f"http://grades.internal/studies/{ctx.study_id}"
+        patient = path_segment(ctx.patient_identifier)
+        url = f"http://grades.internal/patients/{patient}"
         try:
             with urlopen(url, timeout=5) as response:
                 payload = json.load(response)
@@ -113,7 +141,7 @@ class Grades:
             if exc.code == 404:
                 return None
             raise
-        return TablesContribution.model_validate(payload)
+        return TablesContribution(groups={"Grades": payload["rows"]})
 
 
 extensions = [Grades()]

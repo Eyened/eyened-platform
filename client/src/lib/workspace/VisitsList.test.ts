@@ -12,11 +12,12 @@ vi.mock("./patientStudies", () => ({
     loadPatientStudies,
     PATIENT_STUDY_LIMIT: 200,
 }));
-const fetchApi = vi.hoisted(() => vi.fn());
-vi.mock("$lib/api/client", () => ({ fetchApi }));
 vi.mock("$lib/browser/dataSources", async (importOriginal) => ({
     ...(await importOriginal<typeof import("$lib/browser/dataSources")>()),
-    loadDataSource: vi.fn(async () => ({ Scores: [] })),
+    loadDataSource: vi.fn(async () => ({
+        kind: "tables",
+        groups: { Scores: [] },
+    })),
 }));
 
 const { default: VisitsList } = await import("./VisitsList.svelte");
@@ -29,6 +30,7 @@ function study(id: number, date: string, identifier = "P1"): StudyGET {
         patient: { id: 1, identifier },
         series: [],
         tags: [],
+        data_sources: id === 10 ? [{ name: "External grades" }] : [],
     } as unknown as StudyGET;
 }
 const current = study(10, "2024-06-01");
@@ -38,18 +40,8 @@ const p1 = instance("a", {
     study: { id: 10, date: "2024-06-01" },
 });
 
-function json(body: unknown, status = 200) {
-    return new Response(JSON.stringify(body), { status });
-}
-
 describe("VisitsList", () => {
     beforeEach(() => {
-        fetchApi.mockReset();
-        fetchApi.mockImplementation(async (path: string) =>
-            path === "/studies/10/data-sources"
-                ? json([{ name: "External grades" }])
-                : json([]),
-        );
         loadPatientStudies.mockReset();
         loadPatientStudies.mockImplementation(async (id: string) =>
             id === "P1"

@@ -6,7 +6,6 @@ import type { ImageGET, StudyGET } from "../../types/openapi_types";
 vi.mock("$app/paths", () => ({ resolve: (path: string) => path }));
 
 vi.mock("$lib/browser/dataSources", () => ({
-    listDataSources: vi.fn(async () => [{ name: "External grades" }]),
     loadDataSource: vi.fn(async () => ({
         kind: "tables",
         groups: { Scores: [] },
@@ -15,6 +14,7 @@ vi.mock("$lib/browser/dataSources", () => ({
         typeof data === "object" &&
         data !== null &&
         (data as { kind?: unknown }).kind === "tables",
+    isHtmlContribution: () => false,
 }));
 
 const { default: StudyBlock } = await import("./StudyBlock.svelte");
@@ -26,6 +26,7 @@ const study = {
     project: { name: "Test" },
     series: [],
     tags: [],
+    data_sources: [{ name: "External grades" }],
 } as unknown as StudyGET;
 
 const context = new Map<string, unknown>([

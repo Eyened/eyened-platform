@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/svelte";
+import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { OPEN_EXTENSIONS_STORAGE_KEY } from "./openExtensionPrefs";
 
@@ -11,24 +11,28 @@ function json(body: unknown, status = 200) {
     return new Response(JSON.stringify(body), { status });
 }
 
+const two = [{ name: "Registry" }, { name: "Folded" }];
+
 describe("AdditionalDataSources", () => {
     beforeEach(() => {
         fetchApi.mockReset();
         localStorage.clear();
     });
 
-    it("lists the server's sources for the study and loads each one", async () => {
-        fetchApi.mockImplementation(async (path: string) =>
-            path === "/studies/7/data-sources"
-                ? json([{ name: "Registry" }, { name: "Folded" }])
-                : json({ kind: "tables", groups: { "Table A": [["x", 1]] } }),
+    it("loads each source that came with the study", async () => {
+        fetchApi.mockImplementation(async () =>
+            json({ kind: "tables", groups: { "Table A": [["x", 1]] } }),
         );
 
-        render(AdditionalDataSources, { props: { studyId: 7 } });
+        render(AdditionalDataSources, {
+            props: { studyId: 7, sources: two },
+        });
 
-        expect(
-            await screen.findAllByRole("button", { name: "Table A" }),
-        ).toHaveLength(2);
+        await waitFor(() => {
+            expect(
+                screen.getAllByRole("button", { name: "Table A" }),
+            ).toHaveLength(2);
+        });
         expect(
             screen
                 .getByRole("button", { name: "Registry" })
@@ -60,13 +64,13 @@ describe("AdditionalDataSources", () => {
             OPEN_EXTENSIONS_STORAGE_KEY,
             JSON.stringify(["Folded"]),
         );
-        fetchApi.mockImplementation(async (path: string) =>
-            path === "/studies/7/data-sources"
-                ? json([{ name: "Registry" }, { name: "Folded" }])
-                : json({ kind: "tables", groups: { "Table A": [["x", 1]] } }),
+        fetchApi.mockImplementation(async () =>
+            json({ kind: "tables", groups: { "Table A": [["x", 1]] } }),
         );
 
-        render(AdditionalDataSources, { props: { studyId: 7 } });
+        render(AdditionalDataSources, {
+            props: { studyId: 7, sources: two },
+        });
 
         await screen.findByRole("button", { name: "Table A" });
         expect(
@@ -81,25 +85,21 @@ describe("AdditionalDataSources", () => {
         ).toBe("true");
     });
 
-    it("shows nothing when no source applies", async () => {
-        fetchApi.mockResolvedValue(json([]));
-
+    it("shows nothing when no source applies", () => {
         const { container } = render(AdditionalDataSources, {
-            props: { studyId: 8 },
+            props: { studyId: 8, sources: [] },
         });
-        await vi.waitFor(() => expect(fetchApi).toHaveBeenCalledOnce());
 
         expect(container.textContent?.trim()).toBe("");
+        expect(fetchApi).not.toHaveBeenCalled();
     });
 
     it("shows no data when a source answers 404", async () => {
-        fetchApi.mockImplementation(async (path: string) =>
-            path === "/studies/11/data-sources"
-                ? json([{ name: "Empty" }])
-                : json({ detail: "none" }, 404),
-        );
+        fetchApi.mockImplementation(async () => json({ detail: "none" }, 404));
 
-        render(AdditionalDataSources, { props: { studyId: 11 } });
+        render(AdditionalDataSources, {
+            props: { studyId: 11, sources: [{ name: "Empty" }] },
+        });
 
         expect(await screen.findByText("No data for this study.")).toBeTruthy();
         expect(screen.queryByText("Empty could not be loaded")).toBeNull();
@@ -107,21 +107,22 @@ describe("AdditionalDataSources", () => {
 
     it("retries a source that failed", async () => {
         let loads = 0;
-        fetchApi.mockImplementation(async (path: string) => {
-            if (path === "/studies/12/data-sources") {
-                return json([{ name: "Broken" }]);
-            }
+        fetchApi.mockImplementation(async () => {
             loads += 1;
             return json({ detail: "x" }, 502);
         });
 
-        const first = render(AdditionalDataSources, { props: { studyId: 12 } });
+        const first = render(AdditionalDataSources, {
+            props: { studyId: 12, sources: [{ name: "Broken" }] },
+        });
         expect(
             await screen.findByText("Broken could not be loaded"),
         ).toBeTruthy();
         first.unmount();
 
-        render(AdditionalDataSources, { props: { studyId: 12 } });
+        render(AdditionalDataSources, {
+            props: { studyId: 12, sources: [{ name: "Broken" }] },
+        });
         expect(
             await screen.findByText("Broken could not be loaded"),
         ).toBeTruthy();
@@ -129,27 +130,40 @@ describe("AdditionalDataSources", () => {
     });
 
     it("keeps the page up when one source fails", async () => {
-        fetchApi.mockImplementation(async (path: string) =>
-            path === "/studies/9/data-sources"
-                ? json([{ name: "Broken" }])
-                : json({ detail: "x" }, 502),
-        );
+        fetchApi.mockImplementation(async () => json({ detail: "x" }, 502));
 
-        render(AdditionalDataSources, { props: { studyId: 9 } });
+        render(AdditionalDataSources, {
+            props: { studyId: 9, sources: [{ name: "Broken" }] },
+        });
 
         expect(
             await screen.findByText("Broken could not be loaded"),
         ).toBeTruthy();
     });
 
-    it("keeps the page up when kind is not tables", async () => {
-        fetchApi.mockImplementation(async (path: string) =>
-            path === "/studies/10/data-sources"
-                ? json([{ name: "Weird" }])
-                : json({ kind: "markdown", body: "# hi" }),
+    it("shows an html fragment in a frame that cannot run scripts", async () => {
+        fetchApi.mockImplementation(async () =>
+            json({ kind: "html", html: "<p>Hello</p><script>nope</script>" }),
         );
 
-        render(AdditionalDataSources, { props: { studyId: 10 } });
+        render(AdditionalDataSources, {
+            props: { studyId: 10, sources: [{ name: "Note" }] },
+        });
+
+        const frame = await screen.findByTitle("Note");
+        expect(frame.tagName).toBe("IFRAME");
+        expect(frame.getAttribute("sandbox")).toBe("");
+        expect(frame.getAttribute("srcdoc")).toContain("<p>Hello</p>");
+    });
+
+    it("keeps the page up when the kind is unknown", async () => {
+        fetchApi.mockImplementation(async () =>
+            json({ kind: "markdown", body: "# hi" }),
+        );
+
+        render(AdditionalDataSources, {
+            props: { studyId: 13, sources: [{ name: "Weird" }] },
+        });
 
         expect(
             await screen.findByText("Weird could not be loaded"),

@@ -3,8 +3,8 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..dtos.dto_converter import DTOConverter
-from ..dtos.dtos_aux import DataSourceGET, ObjectTagPATCH, ObjectTagPOST, TagMeta
-from ..study_extension import TablesContribution
+from ..dtos.dtos_aux import ObjectTagPATCH, ObjectTagPOST, TagMeta
+from ..study_extension import Contribution
 from ..services.study_service import StudyService, get_study_service
 from .auth import CurrentUser, get_current_user
 
@@ -59,19 +59,9 @@ def patch_study_tag(
     return DTOConverter.link_to_tag_metadata(link)
 
 
-@router.get("/studies/{study_id}/data-sources", response_model=list[DataSourceGET])
-def list_study_data_sources(
-    study_id: int,
-    service: StudyService = Depends(get_study_service),
-    current_user: CurrentUser = Depends(get_current_user),
-) -> list[DataSourceGET]:
-    """Study panel extensions that apply to this study."""
-    return [DataSourceGET(name=s.name) for s in service.list_data_sources(study_id)]
-
-
 @router.get(
     "/studies/{study_id}/data-sources/{name}",
-    response_model=TablesContribution,
+    response_model=Contribution,
 )
 def get_study_data_source(
     study_id: int,
@@ -79,7 +69,7 @@ def get_study_data_source(
     service: StudyService = Depends(get_study_service),
     db: Session = Depends(get_db),
     current_user: CurrentUser = Depends(get_current_user),
-) -> TablesContribution:
+) -> Contribution:
     """This study's contribution from a named extension.
 
     The lookup's transaction is committed before the callback so its

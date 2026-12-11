@@ -1,11 +1,14 @@
 import { fetchApi } from "$lib/api/client";
-import type { DataSourceGET } from "../../types/openapi_types";
-
 export type DataRow = (number | string | null)[];
 
 export type TablesContribution = {
     kind: "tables";
     groups: Record<string, DataRow[]>;
+};
+
+export type HtmlContribution = {
+    kind: "html";
+    html: string;
 };
 
 export class DataSourceError extends Error {
@@ -41,10 +44,6 @@ function cachedJson<T>(path: string): Promise<T> {
     return promise as Promise<T>;
 }
 
-export function listDataSources(studyId: number): Promise<DataSourceGET[]> {
-    return cachedJson(`/studies/${studyId}/data-sources`);
-}
-
 export function loadDataSource(
     studyId: number,
     name: string,
@@ -68,4 +67,12 @@ export function isTablesContribution(
         groups !== null &&
         !Array.isArray(groups)
     );
+}
+
+export function isHtmlContribution(data: unknown): data is HtmlContribution {
+    if (typeof data !== "object" || data === null || Array.isArray(data)) {
+        return false;
+    }
+    const record = data as { kind?: unknown; html?: unknown };
+    return record.kind === "html" && typeof record.html === "string";
 }

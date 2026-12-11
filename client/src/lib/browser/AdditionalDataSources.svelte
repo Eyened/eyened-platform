@@ -1,8 +1,8 @@
 <script lang="ts">
     import {
         DataSourceError,
+        isHtmlContribution,
         isTablesContribution,
-        listDataSources,
         loadDataSource,
     } from "$lib/browser/dataSources";
     import {
@@ -14,37 +14,32 @@
     import { InlineNotification } from "$lib/components/ui/inline-notification/index.js";
     import type { DataSourceGET } from "../../types/openapi_types";
     import ExternalData from "./ExternalData.svelte";
+    import HtmlFrame from "./HtmlFrame.svelte";
 
     let {
         studyId,
+        sources,
         /** The source titles' heading level: 5 inside a visit in Info. */
         headingLevel = 3,
     }: {
         studyId: number;
+        sources: DataSourceGET[];
         headingLevel?: 3 | 5;
     } = $props();
 
-    let sources = $state<DataSourceGET[]>([]);
     let open = $state<string[]>([]);
+    // Re-read storage when the name list changes. A new array of the same
+    // names, as when the study object is replaced, leaves the open set.
+    let namesKey = "";
 
     $effect(() => {
-        let cancelled = false;
-        listDataSources(studyId)
-            .then((result) => {
-                if (cancelled) return;
-                sources = result;
-                open = readOpenExtensionNames(result.map((s) => s.name));
-            })
-            .catch(() => {
-                if (!cancelled) sources = [];
-            });
-        return () => {
-            cancelled = true;
-        };
-    });
-
-    $effect(() => {
-        if (sources.length > 0) writeOpenExtensionNames(open);
+        const names = sources.map((source) => source.name);
+        const key = names.join("\0");
+        if (key !== namesKey) {
+            namesKey = key;
+            open = readOpenExtensionNames(names);
+        }
+        if (names.length > 0) writeOpenExtensionNames(open);
     });
 </script>
 
@@ -62,6 +57,8 @@
                     {:then data}
                         {#if isTablesContribution(data)}
                             <ExternalData groups={data.groups} />
+                        {:else if isHtmlContribution(data)}
+                            <HtmlFrame html={data.html} title={source.name} />
                         {:else}
                             <InlineNotification
                                 title="{source.name} could not be loaded"

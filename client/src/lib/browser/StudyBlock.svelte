@@ -124,6 +124,9 @@
                 <Eye laterality={null} series={unknown} />
             {/if}
         </div>
-        <AdditionalDataSources studyId={study.id} />
+        <AdditionalDataSources
+            studyId={study.id}
+            sources={study.data_sources ?? []}
+        />
     </div>
 </section>

@@ -8,13 +8,17 @@ from datetime import date
 import pytest
 
 import server.services.study_service as study_service
+import server.study_extension as study_extension
 from eyened_orm.utils.factories import make_patient, make_project, make_study, scope_for
 from server.study_extension import (
     EXTENSIONS_DIR,
+    Contribution,
     ExtensionContext,
+    HtmlContribution,
     TablesContribution,
     get_extensions,
     load_extensions,
+    path_segment,
 )
 
 BODY = TablesContribution(groups={"table": [["a", 1]]})
@@ -24,7 +28,7 @@ BODY = TablesContribution(groups={"table": [["a", 1]]})
 class Registry:
     name: str = "Registry"
     projects: tuple[str, ...] = ("Alpha",)
-    result: TablesContribution | None = field(default_factory=lambda: BODY)
+    result: Contribution | None = field(default_factory=lambda: BODY)
     error: BaseException | None = None
     sleep_s: float = 0
     fetch_calls: int = 0
@@ -50,7 +54,7 @@ def registry() -> Registry:
 
 @pytest.fixture()
 def sources(registry: Registry, monkeypatch):
-    monkeypatch.setattr(study_service, "get_extensions", lambda: (registry,))
+    monkeypatch.setattr(study_extension, "get_extensions", lambda: (registry,))
 
 
 @pytest.fixture()
@@ -70,13 +74,34 @@ def test_the_default_dir_has_no_extensions():
     assert load_extensions(EXTENSIONS_DIR) == ()
 
 
+def _search(client, identifier: str):
+    response = client.post(
+        "/studies/search",
+        json={
+            "conditions": [
+                {
+                    "variable": "Patient Identifier",
+                    "operator": "==",
+                    "value": identifier,
+                }
+            ],
+            "order_by": "Study Date",
+            "order": "ASC",
+        },
+    )
+    assert response.status_code == 200, response.text
+    return response.json()["studies"]
+
+
 def test_a_matching_study_lists_and_fetches(client, sources, registry, studies):
     study_id = studies["Alpha"]["study"]
 
-    listed = client.get(f"/studies/{study_id}/data-sources")
+    listed = _search(client, "a/b c")
     fetched = client.get(f"/studies/{study_id}/data-sources/Registry")
+    # Names ride on the study. There is no collection route.
+    assert client.get(f"/studies/{study_id}/data-sources").status_code == 404
 
-    assert listed.json() == [{"name": "Registry"}]
+    assert listed[0]["data_sources"] == [{"name": "Registry"}]
     assert fetched.status_code == 200
     assert fetched.json() == {"kind": "tables", "groups": {"table": [["a", 1]]}}
     assert registry.fetch_calls == 1
@@ -90,7 +115,7 @@ def test_a_matching_study_lists_and_fetches(client, sources, registry, studies):
 def test_a_non_matching_project_gets_no_source(client, sources, registry, studies):
     study_id = studies["Other"]["study"]
 
-    assert client.get(f"/studies/{study_id}/data-sources").json() == []
+    assert _search(client, "p2")[0]["data_sources"] == []
     assert client.get(f"/studies/{study_id}/data-sources/Registry").status_code == 404
     assert registry.fetch_calls == 0
 
@@ -102,7 +127,16 @@ def test_an_invisible_study_is_404_and_never_calls_the_extension(
     set_scope(scope_for(studies["Other"]["project"]))
     study_id = studies["Alpha"]["study"]
 
-    assert client.get(f"/studies/{study_id}/data-sources").status_code == 404
+    found = client.post(
+        "/studies/search",
+        json={
+            "conditions": [],
+            "order_by": "Study Date",
+            "order": "ASC",
+        },
+    )
+    assert found.status_code == 200, found.text
+    assert study_id not in found.json()["result_ids"]
     assert client.get(f"/studies/{study_id}/data-sources/Registry").status_code == 404
     assert registry.fetch_calls == 0
 
@@ -160,6 +194,28 @@ def test_a_raised_fetch_is_502(client, sources, registry, studies):
     assert "a/b c" not in response.text
 
 
+def test_an_html_contribution_is_returned(client, sources, registry, studies):
+    registry.result = HtmlContribution(html="<p>Hello</p>")
+
+    response = client.get(f"/studies/{studies['Alpha']['study']}/data-sources/Registry")
+
+    assert response.status_code == 200
+    assert response.json() == {"kind": "html", "html": "<p>Hello</p>"}
+
+
+def test_a_dot_segment_from_the_callback_is_404(client, sources, registry, studies):
+    def fetch(ctx):
+        path_segment("..")
+        return BODY
+
+    registry.fetch = fetch  # type: ignore[method-assign]
+
+    response = client.get(f"/studies/{studies['Alpha']['study']}/data-sources/Registry")
+
+    assert response.status_code == 404
+    assert "a/b c" not in response.text
+
+
 def test_invalid_envelope_is_502(client, sources, registry, studies):
     registry.result = {"kind": "nope"}  # type: ignore[assignment]
 
@@ -194,13 +250,12 @@ def test_one_broken_applies_still_lists_the_other(client, monkeypatch, studies, 
             return None
 
     good = Registry()
-    monkeypatch.setattr(study_service, "get_extensions", lambda: (Boom(), good))
+    monkeypatch.setattr(study_extension, "get_extensions", lambda: (Boom(), good))
 
     with caplog.at_level("WARNING"):
-        response = client.get(f"/studies/{studies['Alpha']['study']}/data-sources")
+        listed = _search(client, "a/b c")
 
-    assert response.status_code == 200
-    assert response.json() == [{"name": "Registry"}]
+    assert listed[0]["data_sources"] == [{"name": "Registry"}]
     assert "Boom" in caplog.text
     assert "RuntimeError" in caplog.text
     assert "a/b c" not in caplog.text

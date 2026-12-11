@@ -6,13 +6,15 @@ This module must not live in that directory: a bind mount replaces it.
 from __future__ import annotations
 
 import importlib.util
+import logging
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal, Protocol, runtime_checkable
+from typing import Annotated, Literal, Protocol, runtime_checkable
+from urllib.parse import quote
 
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
@@ -21,16 +23,49 @@ from eyened_orm import Study
 from eyened_orm.patient import SexEnum
 
 EXTENSIONS_DIR = Path(__file__).parent / "extensions"
+HTML_MAX_LENGTH = 100_000
+
+logger = logging.getLogger(__name__)
 
 
 class ExtensionLoadError(Exception):
     """A drop-in module could not be loaded. Fail process startup."""
 
 
+class UnsafePathSegment(Exception):
+    """A value would be empty or a dot segment if placed in a URL path."""
+
+
 class TablesContribution(BaseModel):
+    """Rows the viewer draws as buttons that open plain tables."""
+
     model_config = ConfigDict(frozen=True, extra="forbid")
     kind: Literal["tables"] = "tables"
     groups: dict[str, list[list[str | int | float | None]]] = Field(min_length=0)
+
+
+class HtmlContribution(BaseModel):
+    """A fragment the viewer shows in a frame that cannot run scripts."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    kind: Literal["html"] = "html"
+    html: str = Field(min_length=1, max_length=HTML_MAX_LENGTH)
+
+
+Contribution = Annotated[
+    TablesContribution | HtmlContribution, Field(discriminator="kind")
+]
+
+
+def path_segment(value: str) -> str:
+    """One URL path segment. Empty, ``.`` and ``..`` are refused.
+
+    Other characters, including ``/``, are percent-encoded so they stay inside
+    that one segment.
+    """
+    if value in ("", ".", ".."):
+        raise UnsafePathSegment(value)
+    return quote(value, safe="")
 
 
 @dataclass(frozen=True)
@@ -56,7 +91,7 @@ class StudyExtension(Protocol):
 
     def applies(self, ctx: ExtensionContext) -> bool: ...
 
-    def fetch(self, ctx: ExtensionContext) -> TablesContribution | None: ...
+    def fetch(self, ctx: ExtensionContext) -> Contribution | None: ...
 
 
 def _is_extension(obj: object) -> bool:
@@ -112,6 +147,28 @@ def load_extensions(path: Path | None = None) -> tuple[StudyExtension, ...]:
 @lru_cache
 def get_extensions() -> tuple[StudyExtension, ...]:
     return load_extensions(EXTENSIONS_DIR)
+
+
+def matching_extensions(ctx: ExtensionContext) -> list[StudyExtension]:
+    """Extensions whose ``applies`` returns true.
+
+    A callback that raises is skipped. The log line names the extension and
+    the exception type, not the patient.
+    """
+    matched: list[StudyExtension] = []
+    for extension in get_extensions():
+        try:
+            applies = extension.applies(ctx)
+        except Exception as exc:
+            logger.warning(
+                "Data source %s applies failed: %s",
+                extension.name,
+                type(exc).__name__,
+            )
+            continue
+        if applies:
+            matched.append(extension)
+    return matched
 
 
 def extension_context(
