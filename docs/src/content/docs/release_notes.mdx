@@ -9,6 +9,10 @@ This page is the only copy of the release notes. `RELEASE_NOTES.md` in the repos
 
 Changes merged since v2026.09.0. This section is renamed to the version heading when the next release is cut. Add an entry here in the same pull request that changes behaviour — reconstructing it at release time is how things get missed.
 
+### External data sources
+
+A study block, and each visit in the viewer's Info panel, can show tables or an HTML fragment from a Python module mounted into the server. The browser talks only to the platform. Setup is in [External data sources](/eyened-platform/deployment/external-data-sources).
+
 ### Viewer keys
 
 The viewer's keys changed with the new tool palette. Character keys act while an image has focus.
@@ -141,6 +145,15 @@ database.
   makes an unattended first-run bootstrap possible. A populated database is still gated.
 
 ### Changed behaviour
+
+**Study panels**
+
+- **Extra study tables come from a Python module on the server.** The browser no longer
+  calls an outside service itself. Each module exports `applies` and `fetch`. Matching
+  names are on the study. `GET /api/studies/{id}/data-sources/{name}` runs `fetch`,
+  which returns tables or an HTML fragment.
+  No data is **404**. A failure or a timeout is **502**. See
+  [External data sources](/eyened-platform/deployment/external-data-sources).
 
 **Authentication**
 

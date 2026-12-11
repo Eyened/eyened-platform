@@ -1,0 +1,11 @@
+# Extra tables on a study. Copy to compose.data-sources.yaml, append
+# :compose.data-sources.yaml to COMPOSE_FILE, and put Python modules in
+# deploy/extensions/. Each module exports `extensions`. See
+# docs/src/content/docs/deployment/external-data-sources.mdx.
+#
+# Restart the server after adding or editing a module.
+
+services:
+  server:
+    volumes:
+      - ./extensions:/app/server/extensions:ro,z

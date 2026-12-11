@@ -1,45 +1,160 @@
-import { render, screen } from "@testing-library/svelte";
+import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { OPEN_EXTENSIONS_STORAGE_KEY } from "./openExtensionPrefs";
 
-const loadDataSource = vi.hoisted(() => vi.fn());
-vi.mock("$lib/browser/dataSources", async () => ({
-    ...(await vi.importActual<object>("$lib/browser/dataSources")),
-    loadDataSource,
-}));
+const fetchApi = vi.hoisted(() => vi.fn());
+vi.mock("$lib/api/client", () => ({ fetchApi }));
 
 import AdditionalDataSources from "./AdditionalDataSources.svelte";
 
-const sources = [
-    {
-        name: "Registry",
-        url: "/registry/${study.id}",
-        conditions: [],
-    },
-];
+function json(body: unknown, status = 200) {
+    return new Response(JSON.stringify(body), { status });
+}
+
+const two = [{ name: "Registry" }, { name: "Folded" }];
 
 describe("AdditionalDataSources", () => {
     beforeEach(() => {
-        loadDataSource.mockReset();
-        loadDataSource.mockResolvedValue({ "Table A": [["x", 1]] });
+        fetchApi.mockReset();
+        localStorage.clear();
     });
 
-    it("does not reload when the context changes but the URL does not", async () => {
-        const { rerender } = render(AdditionalDataSources, {
-            props: {
-                context: { study: { id: 7, tags: [] } },
-                additional_data_sources: sources,
-            },
+    it("loads each source that came with the study", async () => {
+        fetchApi.mockImplementation(async () =>
+            json({ kind: "tables", groups: { "Table A": [["x", 1]] } }),
+        );
+
+        render(AdditionalDataSources, {
+            props: { studyId: 7, sources: two },
         });
+
+        await waitFor(() => {
+            expect(
+                screen.getAllByRole("button", { name: "Table A" }),
+            ).toHaveLength(2);
+        });
+        expect(
+            screen
+                .getByRole("button", { name: "Registry" })
+                .getAttribute("aria-expanded"),
+        ).toBe("true");
+        expect(
+            screen
+                .getByRole("button", { name: "Folded" })
+                .getAttribute("aria-expanded"),
+        ).toBe("true");
+        expect(fetchApi).toHaveBeenCalledWith(
+            "/studies/7/data-sources/Registry",
+        );
+        expect(localStorage.getItem(OPEN_EXTENSIONS_STORAGE_KEY)).toBe(
+            JSON.stringify(["Registry", "Folded"]),
+        );
+
+        await fireEvent.click(screen.getByRole("button", { name: "Registry" }));
+
+        await vi.waitFor(() => {
+            expect(localStorage.getItem(OPEN_EXTENSIONS_STORAGE_KEY)).toBe(
+                JSON.stringify(["Folded"]),
+            );
+        });
+    });
+
+    it("restores the open set from localStorage", async () => {
+        localStorage.setItem(
+            OPEN_EXTENSIONS_STORAGE_KEY,
+            JSON.stringify(["Folded"]),
+        );
+        fetchApi.mockImplementation(async () =>
+            json({ kind: "tables", groups: { "Table A": [["x", 1]] } }),
+        );
+
+        render(AdditionalDataSources, {
+            props: { studyId: 7, sources: two },
+        });
+
         await screen.findByRole("button", { name: "Table A" });
-        expect(loadDataSource).toHaveBeenCalledTimes(1);
+        expect(
+            screen
+                .getByRole("button", { name: "Registry" })
+                .getAttribute("aria-expanded"),
+        ).toBe("false");
+        expect(
+            screen
+                .getByRole("button", { name: "Folded" })
+                .getAttribute("aria-expanded"),
+        ).toBe("true");
+    });
 
-        await rerender({
-            context: { study: { id: 7, tags: [{ id: 1 }] } },
-            additional_data_sources: sources,
+    it("shows nothing when no source applies", () => {
+        const { container } = render(AdditionalDataSources, {
+            props: { studyId: 8, sources: [] },
         });
 
-        expect(screen.queryByText("Loading…")).toBeNull();
-        expect(screen.getByRole("button", { name: "Table A" })).toBeTruthy();
-        expect(loadDataSource).toHaveBeenCalledTimes(1);
+        expect(container.textContent?.trim()).toBe("");
+        expect(fetchApi).not.toHaveBeenCalled();
+    });
+
+    it("shows no data when a source answers 404", async () => {
+        fetchApi.mockImplementation(async () => json({ detail: "none" }, 404));
+
+        render(AdditionalDataSources, {
+            props: { studyId: 11, sources: [{ name: "Empty" }] },
+        });
+
+        expect(await screen.findByText("No data for this study.")).toBeTruthy();
+        expect(screen.queryByText("Empty could not be loaded")).toBeNull();
+    });
+
+    it("retries a source that failed", async () => {
+        let loads = 0;
+        fetchApi.mockImplementation(async () => {
+            loads += 1;
+            return json({ detail: "x" }, 502);
+        });
+
+        const first = render(AdditionalDataSources, {
+            props: { studyId: 12, sources: [{ name: "Broken" }] },
+        });
+        expect(
+            await screen.findByText("Broken could not be loaded"),
+        ).toBeTruthy();
+        first.unmount();
+
+        render(AdditionalDataSources, {
+            props: { studyId: 12, sources: [{ name: "Broken" }] },
+        });
+        expect(
+            await screen.findByText("Broken could not be loaded"),
+        ).toBeTruthy();
+        expect(loads).toBe(2);
+    });
+
+    it("shows an html fragment in a frame that cannot run scripts", async () => {
+        fetchApi.mockImplementation(async () =>
+            json({ kind: "html", html: "<p>Hello</p><script>nope</script>" }),
+        );
+
+        render(AdditionalDataSources, {
+            props: { studyId: 10, sources: [{ name: "Note" }] },
+        });
+
+        const frame = await screen.findByTitle("Note");
+        expect(frame.tagName).toBe("IFRAME");
+        expect(frame.getAttribute("sandbox")).toBe("");
+        expect(frame.getAttribute("srcdoc")).toContain("<p>Hello</p>");
+    });
+
+    it("keeps the page up when the kind is unknown", async () => {
+        fetchApi.mockImplementation(async () =>
+            json({ kind: "markdown", body: "# hi" }),
+        );
+
+        render(AdditionalDataSources, {
+            props: { studyId: 13, sources: [{ name: "Weird" }] },
+        });
+
+        expect(
+            await screen.findByText("Weird could not be loaded"),
+        ).toBeTruthy();
     });
 });

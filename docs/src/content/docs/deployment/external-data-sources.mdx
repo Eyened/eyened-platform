@@ -1,0 +1,83 @@
+---
+title: External data sources
+description: Show extra tables on a study from a Python module
+---
+
+A study in the studies browser, and each visit in the viewer's Info panel, can show extra tables. A Python module on the server provides them, after the platform has checked that the signed-in user can see the study.
+
+## Add the module
+
+From `deploy/`:
+
+```bash
+cp compose.data-sources.example.yaml compose.data-sources.yaml
+mkdir -p extensions
+```
+
+Append `:compose.data-sources.yaml` to `COMPOSE_FILE` in `.env`. Put the module in `extensions/`. The example compose file mounts that directory into the server, read-only.
+
+Restart the server after adding or editing a module:
+
+```bash
+docker compose restart server
+```
+
+A module that fails to import stops the server from starting. The server log names the file.
+
+## What the module returns
+
+`fetch` returns the tables. Each key is a table title, and each value is the rows. A cell is a string, a number, or `null`. `None` means this study has nothing to show. Where the rows come from is the module's concern.
+
+```python
+from server.study_extension import TablesContribution
+
+
+class Grades:
+    name = "Grades"
+
+    def applies(self, ctx):
+        return ctx.project_name == "Project_name"
+
+    def fetch(self, ctx):
+        return TablesContribution(
+            groups={
+                "Biometry": [
+                    ["Axial length (mm)", 23.4],
+                    ["Visual acuity", 0.8],
+                ],
+                "Scores": [
+                    ["DR", 2],
+                    ["DME", 0],
+                ],
+            }
+        )
+
+
+extensions = [Grades()]
+```
+
+One key is one group. **Grades** is the section on the study. Inside it, **Biometry** and **Scores** are buttons. Opening a button shows that group's rows in a table titled with the group name. There is no header row: a label sits in the first cell.
+
+**Biometry**
+
+| | |
+| --- | --- |
+| Axial length (mm) | 23.4 |
+| Visual acuity | 0.8 |
+
+**Scores**
+
+| | |
+| --- | --- |
+| DR | 2 |
+| DME | 0 |
+
+`extensions` is a list of instances. The server refuses to start if a file exports the class, a string, or no `extensions` name, or if two modules share a name. A file whose name starts with `_` is skipped.
+
+`applies` chooses which studies list the panel. It runs while the study list is built. `fetch` runs when someone opens the panel and must finish within 10 seconds. An exception from `applies` hides that source. An exception from `fetch`, or a return value that is not tables or an HTML fragment, is shown as "could not be loaded."
+
+`ctx` carries `project_name`, `project_id`, `patient_identifier`, `patient_id`, `patient_birth_date`, `patient_sex`, `study_id`, `study_date`, `study_round`, `study_description`, `actor_id`, `actor_username`, and `session` (the request's database session).
+
+To return a fragment instead of tables, use `HtmlContribution(html="<p>…</p>")`. The viewer shows it in a frame that does not run scripts. The fragment is at most 100,000 characters.
+
+Opening a panel calls `GET /api/studies/{id}/data-sources/{name}`.

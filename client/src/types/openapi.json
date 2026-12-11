@@ -5521,6 +5521,97 @@
         }
       }
     },
+    "/studies/{study_id}/data-sources/{name}": {
+      "get": {
+        "summary": "Get Study Data Source",
+        "description": "This study's contribution from a named extension.\n\nThe lookup's transaction is committed before the callback so its\nconnection returns to the pool. The callback receives that same session\nand checks a connection out again only if it queries.",
+        "operationId": "get_study_data_source_studies__study_id__data_sources__name__get",
+        "parameters": [
+          {
+            "name": "study_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Study Id"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "jwt_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "title": "Jwt Token"
+            }
+          },
+          {
+            "name": "refresh_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "title": "Refresh Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/TablesContribution"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HtmlContribution"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "kind",
+                    "mapping": {
+                      "tables": "#/components/schemas/TablesContribution",
+                      "html": "#/components/schemas/HtmlContribution"
+                    }
+                  },
+                  "title": "Response Get Study Data Source Studies  Study Id  Data Sources  Name  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/patients/{patient_id}": {
       "get": {
         "summary": "Get Patient",
@@ -6505,7 +6596,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "format": "binary"
+                "contentMediaType": "application/octet-stream"
               },
               {
                 "type": "null"
@@ -6587,6 +6678,19 @@
           "MultiClass"
         ],
         "title": "DataRepresentation"
+      },
+      "DataSourceGET": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "DataSourceGET"
       },
       "Datatype": {
         "type": "string",
@@ -7289,6 +7393,29 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "HtmlContribution": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "html",
+            "title": "Kind",
+            "default": "html"
+          },
+          "html": {
+            "type": "string",
+            "maxLength": 100000,
+            "minLength": 1,
+            "title": "Html"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "html"
+        ],
+        "title": "HtmlContribution",
+        "description": "A fragment the viewer shows in a frame that cannot run scripts."
       },
       "ImageGET": {
         "properties": {
@@ -8584,7 +8711,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "format": "binary"
+                "contentMediaType": "application/octet-stream"
               },
               {
                 "type": "null"
@@ -9781,6 +9908,13 @@
             },
             "type": "array",
             "title": "Tags"
+          },
+          "data_sources": {
+            "items": {
+              "$ref": "#/components/schemas/DataSourceGET"
+            },
+            "type": "array",
+            "title": "Data Sources"
           }
         },
         "type": "object",
@@ -10360,6 +10494,50 @@
         ],
         "title": "SubTasksWithImagesResponse",
         "description": "Response envelope for paginated SubTasks with images."
+      },
+      "TablesContribution": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "tables",
+            "title": "Kind",
+            "default": "tables"
+          },
+          "groups": {
+            "additionalProperties": {
+              "items": {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "minProperties": 0,
+            "title": "Groups"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "groups"
+        ],
+        "title": "TablesContribution",
+        "description": "Rows the viewer draws as buttons that open plain tables."
       },
       "TagGET": {
         "properties": {
@@ -10981,6 +11159,13 @@
           "type": {
             "type": "string",
             "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
           }
         },
         "type": "object",

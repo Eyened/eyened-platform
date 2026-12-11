@@ -9,7 +9,6 @@ It loads only while Info is shown; another patient's image reloads it with that 
     import { InlineLoading } from "$lib/components/ui/inline-loading/index.js";
     import { InlineNotification } from "$lib/components/ui/inline-notification/index.js";
     import { Tag } from "$lib/components/ui/tag/index.js";
-    import extensions from "$lib/extensions";
     import { untrack } from "svelte";
     import type { ImageGET } from "../../types/openapi_types";
     import {
@@ -21,7 +20,6 @@ It loads only while Info is shown; another patient's image reloads it with that 
     let { instance, active }: { instance: ImageGET; active: boolean } =
         $props();
 
-    const { additional_data_sources } = extensions.viewer.panel_info;
     const identifier = $derived(instance.patient.identifier);
     const currentStudyId = $derived(instance.study.id);
 
@@ -101,12 +99,8 @@ It loads only while Info is shown; another patient's image reloads it with that 
                 <Accordion.Content>
                     <AdditionalDataSources
                         headingLevel={5}
-                        context={{
-                            study,
-                            patient: study.patient,
-                            project: study.project,
-                        }}
-                        {additional_data_sources}
+                        studyId={study.id}
+                        sources={study.data_sources ?? []}
                     />
                 </Accordion.Content>
             </Accordion.Item>
