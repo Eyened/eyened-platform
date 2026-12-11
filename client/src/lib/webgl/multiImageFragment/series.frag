@@ -38,6 +38,6 @@ void main() {
     int s = min(int(ceil(f)), u_n_images - 1);
     color_mix = mix(colors[p], colors[s], fract(f));
     
-    color_out.rgb = (255.0 * color_mix.rgb - u_window_level.x) / (u_window_level.y - u_window_level.x);
+    color_out.rgb = (color_mix.rgb - u_window_level.x) / (u_window_level.y - u_window_level.x);
     color_out.a = 1.0;  
 }

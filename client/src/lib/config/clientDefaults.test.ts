@@ -19,19 +19,11 @@ describe("mergeClientConfig", () => {
         expect(resolved.layout).toEqual(CLIENT_DEFAULTS.layout);
     });
 
-    it("replaces layout.hide and layout.prepend arrays (no concat)", () => {
+    it("replaces layout.hide (no concat)", () => {
         const resolved = mergeClientConfig(CLIENT_DEFAULTS, {
-            layout: {
-                hide: ["Form"],
-                prepend: [
-                    { type: "quick-form", title: "Grading", expanded: true },
-                ],
-            },
+            layout: { hide: ["Form"] },
         });
         expect(resolved.layout.hide).toEqual(["Form"]);
-        expect(resolved.layout.prepend).toEqual([
-            { type: "quick-form", title: "Grading", expanded: true },
-        ]);
     });
 
     it("ignores unknown keys", () => {
@@ -65,5 +57,15 @@ describe("mergeClientConfig", () => {
             point_marker: { style: "diamond", radius: -1, color: "" },
         });
         expect(resolved.point_marker).toEqual(CLIENT_DEFAULTS.point_marker);
+    });
+
+    it("reads layout.strip, on when missing", () => {
+        expect(
+            mergeClientConfig(CLIENT_DEFAULTS, { layout: {} }).layout.strip,
+        ).toBe(true);
+        expect(
+            mergeClientConfig(CLIENT_DEFAULTS, { layout: { strip: false } })
+                .layout.strip,
+        ).toBe(false);
     });
 });

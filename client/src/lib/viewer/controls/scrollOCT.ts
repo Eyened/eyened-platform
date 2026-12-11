@@ -9,22 +9,19 @@ export class ScrollOCT implements ViewerEventListener {
     keydown(e: ViewerEvent<KeyboardEvent>) {
         const { event, viewerContext } = e;
         const { lockScroll, image, index } = viewerContext;
-        if (lockScroll) return;
-        if (event.code === "ArrowUp") {
-            const i = (index - 1 + image.depth) % image.depth;
-            viewerContext.setIndex(i);
-        }
-        if (event.code === "ArrowDown") {
-            const i = (index + 1) % image.depth;
-            viewerContext.setIndex(i);
-        }
+        if (lockScroll || viewerContext.sliceLocked) return;
+        if (event.code === "ArrowUp" && index > 0)
+            viewerContext.setIndex(index - 1);
+        if (event.code === "ArrowDown" && index < image.depth - 1)
+            viewerContext.setIndex(index + 1);
     }
 
     wheel(e: ViewerEvent<WheelEvent>) {
-        const { viewerContext, wheel } = e;
+        const { viewerContext, wheel, modifiers } = e;
         const { image, lockScroll, index } = viewerContext;
-        if (wheel?.zoomIntent) return;
-        if (lockScroll) return;
+        // Alt+wheel sets the brush size, so it never steps slices.
+        if (wheel?.zoomIntent || modifiers.alt) return;
+        if (lockScroll || viewerContext.sliceLocked) return;
         const delta = wheel?.primaryDeltaPx ?? 0;
 
         let i = index + Math.sign(delta);

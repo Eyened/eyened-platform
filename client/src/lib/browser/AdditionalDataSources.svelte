@@ -15,7 +15,14 @@
     import type { DataSourceGET } from "../../types/openapi_types";
     import ExternalData from "./ExternalData.svelte";
 
-    let { studyId }: { studyId: number } = $props();
+    let {
+        studyId,
+        /** The source titles' heading level: 5 inside a visit in Info. */
+        headingLevel = 3,
+    }: {
+        studyId: number;
+        headingLevel?: 3 | 5;
+    } = $props();
 
     let sources = $state<DataSourceGET[]>([]);
     let open = $state<string[]>([]);
@@ -46,7 +53,9 @@
     <Accordion.Root bind:value={open} class="-mx-4 mt-4">
         {#each sources as source (source.name)}
             <Accordion.Item value={source.name}>
-                <Accordion.Trigger>{source.name}</Accordion.Trigger>
+                <Accordion.Trigger level={headingLevel}
+                    >{source.name}</Accordion.Trigger
+                >
                 <Accordion.Content>
                     {#await loadDataSource(studyId, source.name)}
                         <InlineLoading status="active" description="Loading…" />

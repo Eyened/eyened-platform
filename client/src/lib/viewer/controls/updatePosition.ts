@@ -13,15 +13,17 @@ export class UpdatePosition implements ViewerEventListener {
         if (!viewerContext.updatePosition) {
             return;
         }
-        if (e.event.buttons !== 0) {
+        // The Cross-hair tool sets the crosshair by click or drag only.
+        if (
+            viewerContext.viewerWindowContext.viewState?.armedTool ===
+            "crosshair"
+        )
             return;
-        }
-
-        const isTopViewer =
+        // Strip tiles never write the shared pointer, so hovering one moves nothing else.
+        if (
             viewerContext.viewerWindowContext.topViewers.get(image) ===
-            viewerContext;
-        // Top viewers require Shift; main viewers always update.
-        if (isTopViewer && !e.modifiers.shift) {
+            viewerContext
+        ) {
             return;
         }
 

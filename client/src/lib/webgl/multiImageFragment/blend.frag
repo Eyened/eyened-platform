@@ -27,6 +27,6 @@ void main() {
     vec3 color_secondary = texture(u_secondary, mapping(v_uv)).rgb;
     
     color_out.rgb = mix(color_primary, color_secondary, u_blend);
-    color_out.rgb = (255.0 * color_out.rgb - u_window_level.x) / (u_window_level.y - u_window_level.x);
+    color_out.rgb = (color_out.rgb - u_window_level.x) / (u_window_level.y - u_window_level.x);
     color_out.a = 1.0;
 }
