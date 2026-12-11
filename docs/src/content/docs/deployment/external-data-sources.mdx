@@ -1,0 +1,122 @@
+---
+title: External data sources
+description: Show a table on a study from a Python module running in the server
+---
+
+A study in the studies browser, and each visit in the viewer's Info panel, can list extra tables. You provide those tables with a Python module. The module runs inside the server container, after the platform has checked that the signed-in user can see the study. The browser only talks to the platform.
+
+Create the extensions directory before the first `up`. If `deploy/extensions` is missing, Docker creates it as root and the next edit fails with a permission error.
+
+## Add the compose layer
+
+From `deploy/`:
+
+```bash
+mkdir -p extensions
+cp compose.data-sources.example.yaml compose.data-sources.yaml
+```
+
+`compose.data-sources.yaml` and `extensions/` are gitignored. They stay on the machine.
+
+Append the layer to `COMPOSE_FILE` in `deploy/.env`. A development stack looks like this:
+
+```bash
+COMPOSE_FILE=compose.yaml:compose.dev.yaml:compose.data-sources.yaml
+```
+
+A production stack uses `compose.prod.yaml` in place of `compose.dev.yaml`. The layer mounts `deploy/extensions` at `/app/server/extensions` in the server container, read-only.
+
+## Write a module
+
+Save this as `deploy/extensions/registry.py`. It shows the patient identifier and the study date for every study the user can already open.
+
+```python
+from server.study_extension import TablesContribution
+
+
+class Registry:
+    name = "Registry"
+
+    def applies(self, ctx):
+        return True
+
+    def fetch(self, ctx):
+        return TablesContribution(
+            groups={
+                "Visit": [
+                    ["Patient", ctx.patient_identifier],
+                    ["Date", ctx.study_date.isoformat()],
+                ]
+            }
+        )
+
+
+extensions = [Registry()]
+```
+
+`extensions` is a list of instances. Exporting the class itself, a string, or no `extensions` name stops the server at startup. Names are unique across every `*.py` file in the directory. A file whose name starts with `_` is skipped.
+
+`applies` decides whether the panel is listed. `return ctx.project_name == "RS-I"` limits the panel to that project. An exception from `applies` hides that source.
+
+`fetch` returns a `TablesContribution`, or `None` when this study has nothing to show. `None` is the "No data for this study." state. A raised exception, a result that is not a tables payload, or a call that runs longer than 10 seconds is "could not be loaded."
+
+Each group name is a button. The value is the rows, and each row is a list of strings, numbers, or `None`. There is no header row: put a label in the first cell when you want one. The platform does not log the patient identifier. Leave it out of your own log lines, including upstream URLs.
+
+`ctx` also carries `study_id`, `study_round`, `study_description`, `patient_id`, `patient_birth_date`, `patient_sex`, `project_id`, `actor_id`, `actor_username`, and `session` (the request's database session). The example does not need them.
+
+## Start it
+
+From `deploy/`:
+
+```bash
+docker compose up -d
+```
+
+The server loads modules once, at startup. After you add or edit one, restart it:
+
+```bash
+docker compose restart server
+```
+
+A module that fails to import keeps the server from starting. `docker compose logs server` names the file.
+
+## Check it
+
+Open a study in the studies browser. The expanded study shows a **Registry** section. Opening it shows **Visit**, and that opens a table with the patient identifier and the study date. The same section is on each visit in the viewer's Info panel.
+
+A user who cannot see the study gets 404 from `GET /api/studies/{id}/data-sources`, and the upstream (or your `fetch`) is not called.
+
+## Call another service
+
+Build the request in `fetch`. This service returns the same tables payload (`kind` plus `groups`). A 404 becomes "No data for this study." Any other HTTP error, and a payload of the wrong shape, becomes "could not be loaded."
+
+```python
+import json
+from urllib.error import HTTPError
+from urllib.request import urlopen
+
+from server.study_extension import TablesContribution
+
+
+class Grades:
+    name = "Grades"
+
+    def applies(self, ctx):
+        return ctx.project_name == "RS-I"
+
+    def fetch(self, ctx):
+        url = f"http://grades.internal/studies/{ctx.study_id}"
+        try:
+            with urlopen(url, timeout=5) as response:
+                payload = json.load(response)
+        except HTTPError as exc:
+            if exc.code == 404:
+                return None
+            raise
+        return TablesContribution.model_validate(payload)
+
+
+extensions = [Grades()]
+```
+
+Use a hostname the server container can resolve. Set `timeout` below 10 seconds so this call finishes before the platform's own limit. Restart the server after saving the file.
