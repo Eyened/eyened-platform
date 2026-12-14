@@ -1,5 +1,7 @@
 <script lang="ts">
     let { html, title }: { html: string; title: string } = $props();
+
+    const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">`;
 </script>
 
 <!-- sandbox with no tokens: the fragment cannot run scripts or reach this page. -->
@@ -8,5 +10,5 @@
     {title}
     sandbox=""
     referrerpolicy="no-referrer"
-    srcdoc={html}
+    srcdoc={csp + html}
 ></iframe>

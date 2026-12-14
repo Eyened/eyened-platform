@@ -146,7 +146,9 @@ describe("AdditionalDataSources", () => {
         const frame = await screen.findByTitle("Note");
         expect(frame.tagName).toBe("IFRAME");
         expect(frame.getAttribute("sandbox")).toBe("");
-        expect(frame.getAttribute("srcdoc")).toContain("<p>Hello</p>");
+        expect(frame.getAttribute("srcdoc")).toBe(
+            `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><p>Hello</p><script>nope</script>`,
+        );
     });
 
     it("keeps the page up when the kind is unknown", async () => {
