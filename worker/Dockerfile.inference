@@ -25,7 +25,7 @@ RUN pip install --no-cache-dir -e .
 COPY server /app/server
 WORKDIR /app
 
-RUN pip install --no-cache-dir retinalysis-fundusprep retinalysis-inference
+RUN pip install --no-cache-dir retinalysis-fundusprep "retinalysis-inference>=1.0.0,<2"
 
 ENV PYTHONPATH=/app
 WORKDIR /app
