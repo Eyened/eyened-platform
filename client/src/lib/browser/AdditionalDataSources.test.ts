@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OPEN_EXTENSIONS_STORAGE_KEY } from "./openExtensionPrefs";
 
 const fetchApi = vi.hoisted(() => vi.fn());
@@ -17,6 +17,10 @@ describe("AdditionalDataSources", () => {
     beforeEach(() => {
         fetchApi.mockReset();
         localStorage.clear();
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
     });
 
     it("fetches a source only after its panel is opened", async () => {
@@ -134,6 +138,20 @@ describe("AdditionalDataSources", () => {
     });
 
     it("shows an html fragment in a frame that cannot run scripts", async () => {
+        let resize = () => {};
+        const observe = vi.fn();
+        const disconnect = vi.fn();
+        vi.stubGlobal(
+            "ResizeObserver",
+            class {
+                constructor(callback: ResizeObserverCallback) {
+                    resize = () =>
+                        callback([], this as unknown as ResizeObserver);
+                }
+                observe = observe;
+                disconnect = disconnect;
+            },
+        );
         fetchApi.mockImplementation(async () =>
             json({ kind: "html", html: "<p>Hello</p><script>nope</script>" }),
         );
@@ -149,15 +167,18 @@ describe("AdditionalDataSources", () => {
         expect(frame.getAttribute("srcdoc")).toBe(
             `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><p>Hello</p><script>nope</script>`,
         );
-        Object.defineProperty(
-            frame.contentDocument!.documentElement,
-            "scrollHeight",
-            {
-                value: 640,
-            },
-        );
+        let contentHeight = 640;
+        const documentElement = frame.contentDocument!.documentElement;
+        Object.defineProperty(documentElement, "scrollHeight", {
+            get: () => contentHeight,
+        });
         await fireEvent.load(frame);
         expect(frame.style.height).toBe("640px");
+        expect(observe).toHaveBeenCalledWith(documentElement);
+
+        contentHeight = 720;
+        resize();
+        expect(frame.style.height).toBe("720px");
     });
 
     it("keeps the page up when the kind is unknown", async () => {
