@@ -251,10 +251,10 @@ A Blend tool on the rail, the blend as an Overlays row, its settings in the Sele
   - the storyboard `assets/26-blend-flow/` (viewer26);
   - the full-set review: decision 7 F (one Appearance button; icon-only switcher, bar and pane), decision 8 (Hide, Remove, Options), decision 9 A (mode pane-only), a11y 9 (the off tag carries an icon), UX 5 (the can't-draw note stays while the cause lasts), Carbon 5 (two-line entries).
 - **Review decisions in this spec:** 7 (for the blend), 8 (for the blend) and 9.
-- **A tension for the build:** ticket 32 Q1 C chose a gray tag with no icon, because Carbon advises against icons on the small tag. The review's "For the specs" list then asks for an icon on the off tag (a11y 9, WCAG 1.4.1). The spec follows the later review and records the icon as a `DESIGN.md` deviation. If Kaustav prefers the word "off" to an icon, the a11y finding allows it.
+- **Decided 2026-12-14 (Kaustav): the gray tag keeps its icon.** Ticket 32 Q1 C chose a gray tag with no icon, because Carbon advises against icons on the small tag. The review's "For the specs" list then asks for an icon on the off tag (a11y 9, WCAG 1.4.1). The tag carries `ViewOff` while hidden and `Warning` while it can't draw, recorded as a `DESIGN.md` deviation. Not taken: the word "off"; no icon (32 Q1 C as written).
 - **ASSUMPTIONs:**
   - **The tool:** no key for Blend; the `ShapeIntersect` icon.
-  - **The tag:** teal 70 / 20; the icons `ViewOff` and `Warning`.
+  - **The tag:** teal 70 / 20.
   - **The Series icon:** in the mode switcher; it is to be picked when building.
   - **Wording:** the notes' wording; the pane's kind line "Blend · not saved".
   - **The can't-draw note:** it has no close button.
