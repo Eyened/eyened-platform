@@ -117,6 +117,10 @@ def load_extensions(path: Path | None = None) -> tuple[StudyExtension, ...]:
         for obj in raw:
             if not _is_extension(obj):
                 raise ExtensionLoadError(f"{file.name} has an object that is not a StudyExtension")
+            if "/" in obj.name:
+                raise ExtensionLoadError(
+                    f"{file.name} extension name {obj.name!r} must not contain '/'"
+                )
             if obj.name in seen:
                 raise ExtensionLoadError(
                     f"Duplicate extension name {obj.name!r} ({seen[obj.name]} and {file.name})"

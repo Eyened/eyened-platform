@@ -103,6 +103,13 @@ def test_empty_name_fails_load(tmp_path: Path):
         load_extensions(tmp_path)
 
 
+def test_name_with_a_slash_fails_load(tmp_path: Path):
+    _write(tmp_path, "slash.py", VALID_MODULE.replace('"Registry"', '"A/B"'))
+
+    with pytest.raises(ExtensionLoadError, match="must not contain '/'"):
+        load_extensions(tmp_path)
+
+
 def test_duplicate_names_fail_load(tmp_path: Path):
     _write(tmp_path, "a.py", VALID_MODULE)
     _write(tmp_path, "b.py", VALID_MODULE)
