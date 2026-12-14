@@ -9,10 +9,6 @@ This page is the only copy of the release notes. `RELEASE_NOTES.md` in the repos
 
 Changes merged since v2026.09.0. This section is renamed to the version heading when the next release is cut. Add an entry here in the same pull request that changes behaviour — reconstructing it at release time is how things get missed.
 
-### External data sources
-
-A study block, and each visit in the viewer's Info panel, can show tables or an HTML fragment from a Python module mounted into the server. The browser talks only to the platform. Setup is in [External data sources](/eyened-platform/deployment/external-data-sources).
-
 ### Viewer keys
 
 The viewer's keys changed with the new tool palette. Character keys act while an image has focus.
@@ -87,6 +83,10 @@ database.
 - **Breaking: the `Makefile` is gone.** Its three targets — `gen-openapi`, `gen-types`,
   `gen-client-types` — are now the single command `npm run gen:types` in `client/`. `make` is not a
   prerequisite.
+- **Breaking: browser-side study extensions are gone.** `client/src/lib/extensions.ts`
+  and `StudyBlockForms` are removed. Move extra study data to a server extension module
+  by following [External data sources](/eyened-platform/deployment/external-data-sources).
+  Create study forms from the viewer's Forms panel.
 - **Breaking: Docker Compose 2.26 or newer is now required.** The `init` service's dependency on
   the bundled database uses `depends_on: required: false`, which is what lets the same stack run
   with a bundled or an external database. Older Compose either rejects it or silently drops the
