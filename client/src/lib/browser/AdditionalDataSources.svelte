@@ -39,7 +39,7 @@
             namesKey = key;
             open = readOpenExtensionNames(names);
         }
-        if (names.length > 0) writeOpenExtensionNames(open);
+        if (names.length > 0) writeOpenExtensionNames(names, open);
     });
 </script>
 

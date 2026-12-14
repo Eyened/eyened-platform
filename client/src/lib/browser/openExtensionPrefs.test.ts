@@ -15,9 +15,19 @@ describe("openExtensionPrefs", () => {
     });
 
     it("round-trips the open set", () => {
-        writeOpenExtensionNames(["Registry"]);
+        writeOpenExtensionNames(["Registry", "Folded"], ["Registry"]);
         expect(readOpenExtensionNames(["Registry", "Folded"])).toEqual([
             "Registry",
+        ]);
+    });
+
+    it("preserves preferences for sources absent from this study", () => {
+        writeOpenExtensionNames(["Registry"], ["Registry"]);
+        writeOpenExtensionNames(["Folded"], ["Folded"]);
+
+        expect(readOpenExtensionNames(["Registry", "Folded"])).toEqual([
+            "Registry",
+            "Folded",
         ]);
     });
 
