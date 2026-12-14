@@ -15,6 +15,7 @@ from eyened_orm.authz.ownership import require_owner, require_owner_or_project_a
 from eyened_orm.authz.roles import ProjectRole
 from eyened_orm.authz.scope import AccessScope
 
+from .. import study_extension as study_extension_module
 from ..db import get_db
 from ..study_extension import (
     Contribution,
@@ -78,6 +79,8 @@ def source_names(study: Study, *, scope: AccessScope) -> list[str]:
     Search attaches these to each ``StudyGET``. ``applies`` runs here; ``fetch``
     does not.
     """
+    if not study_extension_module.get_extensions():
+        return []
     actor = ActingUser.from_scope(scope)
     return [
         extension.name

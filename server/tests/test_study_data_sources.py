@@ -117,6 +117,17 @@ def test_a_non_matching_project_gets_no_source(client, sources, registry, studie
     assert registry.fetch_calls == 0
 
 
+def test_no_extensions_skip_context_creation(client, monkeypatch, studies):
+    monkeypatch.setattr(study_extension, "get_extensions", lambda: ())
+
+    def fail(*args, **kwargs):
+        raise AssertionError("context should not be built")
+
+    monkeypatch.setattr(study_service, "extension_context", fail)
+
+    assert _search(client, "a/b c")[0]["data_sources"] == []
+
+
 def test_an_invisible_study_is_404_and_never_calls_the_extension(
     client_scoped, sources, registry, studies
 ):
