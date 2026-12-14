@@ -23,6 +23,10 @@ export class DataSourceError extends Error {
 
 const cache = new Map<string, Promise<unknown>>();
 
+export function clearDataSourceCache(): void {
+    cache.clear();
+}
+
 function cachedJson<T>(path: string): Promise<T> {
     let promise = cache.get(path);
     if (!promise) {

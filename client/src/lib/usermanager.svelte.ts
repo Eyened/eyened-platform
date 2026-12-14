@@ -1,5 +1,6 @@
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
+import { clearDataSourceCache } from "$lib/browser/dataSources";
 import { authClient, type UserResponse } from "../auth";
 import { isPublicPath } from "./publicPaths";
 
@@ -71,6 +72,7 @@ export class UserManager {
 
     async logout() {
         await authClient.logout();
+        clearDataSourceCache();
         this.user = {
             id: -1,
             username: "",
