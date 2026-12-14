@@ -35,6 +35,7 @@ describe("UserManager.login", () => {
 
         await new UserManager().login("ada", "secret", false);
 
+        expect(clearDataSourceCache).toHaveBeenCalledOnce();
         expect(goto).toHaveBeenCalledWith(expected);
     });
 });

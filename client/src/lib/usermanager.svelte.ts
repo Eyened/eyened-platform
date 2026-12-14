@@ -15,6 +15,12 @@ export class UserManager {
     public loggedIn = $derived(this.user.id !== -1);
     public starredTagIds = $state<number[]>([]);
 
+    private setUser(user: UserResponse) {
+        if (this.user.id !== user.id) clearDataSourceCache();
+        this.user = user;
+        this.starredTagIds = user.starred_tags ?? [];
+    }
+
     async init(pathname: string) {
         if (pathname.startsWith("/users/oidc-callback")) {
             return;
@@ -43,8 +49,7 @@ export class UserManager {
             return;
         }
 
-        this.user = user;
-        this.starredTagIds = user.starred_tags ?? [];
+        this.setUser(user);
 
         // Already logged in: skip the login form.
         if (pathname.startsWith("/users/login")) {
@@ -55,16 +60,14 @@ export class UserManager {
     }
 
     async login(username: string, password: string, rememberMe: boolean) {
-        this.user = await authClient.login(username, password, rememberMe);
-        this.starredTagIds = this.user.starred_tags ?? [];
+        this.setUser(await authClient.login(username, password, rememberMe));
         // await this.setCreator(resp.id);
 
         await goToNext(nextFromUrl());
     }
 
     async OIDCLogin(code: string, state: string) {
-        this.user = await authClient.OIDCAuthenticate(code, state);
-        this.starredTagIds = this.user.starred_tags ?? [];
+        this.setUser(await authClient.OIDCAuthenticate(code, state));
 
         const state_decoded = JSON.parse(decodeURIComponent(state));
         await goToNext(state_decoded.next.toString());
