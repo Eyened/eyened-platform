@@ -145,10 +145,19 @@ describe("AdditionalDataSources", () => {
 
         const frame = await screen.findByTitle("Note");
         expect(frame.tagName).toBe("IFRAME");
-        expect(frame.getAttribute("sandbox")).toBe("");
+        expect(frame.getAttribute("sandbox")).toBe("allow-same-origin");
         expect(frame.getAttribute("srcdoc")).toBe(
             `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><p>Hello</p><script>nope</script>`,
         );
+        Object.defineProperty(
+            frame.contentDocument!.documentElement,
+            "scrollHeight",
+            {
+                value: 640,
+            },
+        );
+        await fireEvent.load(frame);
+        expect(frame.style.height).toBe("640px");
     });
 
     it("keeps the page up when the kind is unknown", async () => {
