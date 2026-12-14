@@ -9,21 +9,21 @@ function canUseStorage(): boolean {
 }
 
 export function readOpenExtensionNames(allNames: string[]): string[] {
-    if (!canUseStorage()) return allNames;
+    if (!canUseStorage()) return [];
     try {
         const raw = localStorage.getItem(OPEN_EXTENSIONS_STORAGE_KEY);
-        if (raw === null) return allNames;
+        if (raw === null) return [];
         const parsed: unknown = JSON.parse(raw);
         if (
             !Array.isArray(parsed) ||
             parsed.some((name) => typeof name !== "string")
         ) {
-            return allNames;
+            return [];
         }
         const allowed = new Set(allNames);
         return parsed.filter((name) => allowed.has(name));
     } catch {
-        return allNames;
+        return [];
     }
 }
 

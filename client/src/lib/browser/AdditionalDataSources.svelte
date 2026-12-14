@@ -52,31 +52,41 @@
                     >{source.name}</Accordion.Trigger
                 >
                 <Accordion.Content>
-                    {#await loadDataSource(studyId, source.name)}
-                        <InlineLoading status="active" description="Loading…" />
-                    {:then data}
-                        {#if isTablesContribution(data)}
-                            <ExternalData groups={data.groups} />
-                        {:else if isHtmlContribution(data)}
-                            <HtmlFrame html={data.html} title={source.name} />
-                        {:else}
-                            <InlineNotification
-                                title="{source.name} could not be loaded"
-                                subtitle="Try again later."
+                    {#if open.includes(source.name)}
+                        {#await loadDataSource(studyId, source.name)}
+                            <InlineLoading
+                                status="active"
+                                description="Loading…"
                             />
-                        {/if}
-                    {:catch error}
-                        {#if error instanceof DataSourceError && error.status === 404}
-                            <p class="px-4 text-label-01 text-text-secondary">
-                                No data for this study.
-                            </p>
-                        {:else}
-                            <InlineNotification
-                                title="{source.name} could not be loaded"
-                                subtitle="Try again later."
-                            />
-                        {/if}
-                    {/await}
+                        {:then data}
+                            {#if isTablesContribution(data)}
+                                <ExternalData groups={data.groups} />
+                            {:else if isHtmlContribution(data)}
+                                <HtmlFrame
+                                    html={data.html}
+                                    title={source.name}
+                                />
+                            {:else}
+                                <InlineNotification
+                                    title="{source.name} could not be loaded"
+                                    subtitle="Try again later."
+                                />
+                            {/if}
+                        {:catch error}
+                            {#if error instanceof DataSourceError && error.status === 404}
+                                <p
+                                    class="px-4 text-label-01 text-text-secondary"
+                                >
+                                    No data for this study.
+                                </p>
+                            {:else}
+                                <InlineNotification
+                                    title="{source.name} could not be loaded"
+                                    subtitle="Try again later."
+                                />
+                            {/if}
+                        {/await}
+                    {/if}
                 </Accordion.Content>
             </Accordion.Item>
         {/each}

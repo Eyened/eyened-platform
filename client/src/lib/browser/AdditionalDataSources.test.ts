@@ -19,7 +19,7 @@ describe("AdditionalDataSources", () => {
         localStorage.clear();
     });
 
-    it("loads each source that came with the study", async () => {
+    it("fetches a source only after its panel is opened", async () => {
         fetchApi.mockImplementation(async () =>
             json({ kind: "tables", groups: { "Table A": [["x", 1]] } }),
         );
@@ -28,33 +28,35 @@ describe("AdditionalDataSources", () => {
             props: { studyId: 7, sources: two },
         });
 
-        await waitFor(() => {
-            expect(
-                screen.getAllByRole("button", { name: "Table A" }),
-            ).toHaveLength(2);
-        });
+        expect(fetchApi).not.toHaveBeenCalled();
         expect(
             screen
                 .getByRole("button", { name: "Registry" })
                 .getAttribute("aria-expanded"),
-        ).toBe("true");
+        ).toBe("false");
         expect(
             screen
                 .getByRole("button", { name: "Folded" })
                 .getAttribute("aria-expanded"),
-        ).toBe("true");
-        expect(fetchApi).toHaveBeenCalledWith(
-            "/studies/7/data-sources/Registry",
-        );
-        expect(localStorage.getItem(OPEN_EXTENSIONS_STORAGE_KEY)).toBe(
-            JSON.stringify(["Registry", "Folded"]),
-        );
+        ).toBe("false");
+        await waitFor(() => {
+            expect(localStorage.getItem(OPEN_EXTENSIONS_STORAGE_KEY)).toBe(
+                JSON.stringify([]),
+            );
+        });
 
         await fireEvent.click(screen.getByRole("button", { name: "Registry" }));
 
-        await vi.waitFor(() => {
+        expect(
+            await screen.findByRole("button", { name: "Table A" }),
+        ).toBeTruthy();
+        expect(fetchApi).toHaveBeenCalledTimes(1);
+        expect(fetchApi).toHaveBeenCalledWith(
+            "/studies/7/data-sources/Registry",
+        );
+        await waitFor(() => {
             expect(localStorage.getItem(OPEN_EXTENSIONS_STORAGE_KEY)).toBe(
-                JSON.stringify(["Folded"]),
+                JSON.stringify(["Registry"]),
             );
         });
     });
@@ -100,6 +102,7 @@ describe("AdditionalDataSources", () => {
         render(AdditionalDataSources, {
             props: { studyId: 11, sources: [{ name: "Empty" }] },
         });
+        await fireEvent.click(screen.getByRole("button", { name: "Empty" }));
 
         expect(await screen.findByText("No data for this study.")).toBeTruthy();
         expect(screen.queryByText("Empty could not be loaded")).toBeNull();
@@ -115,6 +118,7 @@ describe("AdditionalDataSources", () => {
         const first = render(AdditionalDataSources, {
             props: { studyId: 12, sources: [{ name: "Broken" }] },
         });
+        await fireEvent.click(screen.getByRole("button", { name: "Broken" }));
         expect(
             await screen.findByText("Broken could not be loaded"),
         ).toBeTruthy();
@@ -137,6 +141,7 @@ describe("AdditionalDataSources", () => {
         render(AdditionalDataSources, {
             props: { studyId: 10, sources: [{ name: "Note" }] },
         });
+        await fireEvent.click(screen.getByRole("button", { name: "Note" }));
 
         const frame = await screen.findByTitle("Note");
         expect(frame.tagName).toBe("IFRAME");
@@ -152,6 +157,7 @@ describe("AdditionalDataSources", () => {
         render(AdditionalDataSources, {
             props: { studyId: 13, sources: [{ name: "Weird" }] },
         });
+        await fireEvent.click(screen.getByRole("button", { name: "Weird" }));
 
         expect(
             await screen.findByText("Weird could not be loaded"),

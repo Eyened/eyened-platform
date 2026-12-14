@@ -10,11 +10,8 @@ describe("openExtensionPrefs", () => {
         localStorage.clear();
     });
 
-    it("returns every name on a first visit", () => {
-        expect(readOpenExtensionNames(["Registry", "Folded"])).toEqual([
-            "Registry",
-            "Folded",
-        ]);
+    it("returns no names on a first visit", () => {
+        expect(readOpenExtensionNames(["Registry", "Folded"])).toEqual([]);
     });
 
     it("round-trips the open set", () => {
@@ -24,13 +21,13 @@ describe("openExtensionPrefs", () => {
         ]);
     });
 
-    it("returns every name when JSON is malformed", () => {
+    it("returns no names when JSON is malformed", () => {
         localStorage.setItem(OPEN_EXTENSIONS_STORAGE_KEY, "{not json");
-        expect(readOpenExtensionNames(["Registry"])).toEqual(["Registry"]);
+        expect(readOpenExtensionNames(["Registry"])).toEqual([]);
     });
 
-    it("returns every name when stored JSON is not a string array", () => {
+    it("returns no names when stored JSON is not a string array", () => {
         localStorage.setItem(OPEN_EXTENSIONS_STORAGE_KEY, "null");
-        expect(readOpenExtensionNames(["Registry"])).toEqual(["Registry"]);
+        expect(readOpenExtensionNames(["Registry"])).toEqual([]);
     });
 });

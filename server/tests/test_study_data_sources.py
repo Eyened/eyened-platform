@@ -1,7 +1,10 @@
 """Study extensions: protocol callbacks after the study is in scope."""
 from __future__ import annotations
 
+import asyncio
+import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -27,6 +30,7 @@ class Registry:
     result: Contribution | None = field(default_factory=lambda: BODY)
     error: BaseException | None = None
     sleep_s: float = 0
+    on_fetch: Callable[[], None] | None = None
     fetch_calls: int = 0
     last_ctx: ExtensionContext | None = None
 
@@ -38,6 +42,8 @@ class Registry:
         self.last_ctx = ctx
         if self.sleep_s:
             time.sleep(self.sleep_s)
+        if self.on_fetch is not None:
+            self.on_fetch()
         if self.error is not None:
             raise self.error
         return self.result
@@ -196,6 +202,80 @@ def test_a_slow_fetch_is_502(client, sources, registry, studies, monkeypatch):
     assert response.status_code == 502
     assert elapsed < 0.25
     assert "a/b c" not in response.text
+
+
+def test_the_transaction_has_ended_before_the_source_is_called(
+    client, session, sources, registry, studies
+):
+    seen: list[bool] = []
+    registry.on_fetch = lambda: seen.append(session.in_transaction())
+
+    response = client.get(f"/studies/{studies['Alpha']['study']}/data-sources/Registry")
+
+    assert response.status_code == 200
+    assert seen == [False]
+
+
+def _context() -> ExtensionContext:
+    return ExtensionContext(
+        study_id=1,
+        study_date=date(2020, 1, 2),
+        study_round=None,
+        study_description=None,
+        patient_id=1,
+        patient_identifier="a/b c",
+        patient_birth_date=None,
+        patient_sex=None,
+        project_id=1,
+        project_name="Alpha",
+        actor_id=1,
+        actor_username="tester",
+    )
+
+
+def test_concurrent_fetches_start_without_a_limit():
+    all_started = threading.Barrier(6)
+
+    class Slow:
+        name = "Slow"
+
+        def fetch(self, ctx: ExtensionContext) -> TablesContribution:
+            all_started.wait(timeout=1)
+            return BODY
+
+    async def six() -> list[Contribution]:
+        return await asyncio.gather(
+            *(study_service.fetch_data_source(Slow(), _context()) for _ in range(6))
+        )
+
+    assert asyncio.run(six()) == [BODY] * 6
+
+
+def test_fetch_does_not_block_the_event_loop():
+    started = threading.Event()
+    release = threading.Event()
+
+    class Hold:
+        name = "Hold"
+
+        def fetch(self, ctx: ExtensionContext) -> TablesContribution:
+            started.set()
+            release.wait(timeout=1)
+            return BODY
+
+    async def check() -> float:
+        before = time.perf_counter()
+        pending = asyncio.create_task(
+            study_service.fetch_data_source(Hold(), _context())
+        )
+        while not started.is_set():
+            await asyncio.sleep(0)
+        elapsed = time.perf_counter() - before
+        release.set()
+        assert await pending == BODY
+        return elapsed
+
+    assert asyncio.run(check()) < 0.25
 
 
 def test_one_broken_applies_still_lists_the_other(client, monkeypatch, studies, caplog):

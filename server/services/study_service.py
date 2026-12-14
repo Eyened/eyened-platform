@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-import concurrent.futures
+import asyncio
 import logging
+from concurrent.futures import ThreadPoolExecutor
 
 from fastapi import Depends
 from pydantic import TypeAdapter, ValidationError
@@ -31,6 +32,44 @@ logger = logging.getLogger(__name__)
 
 FETCH_TIMEOUT = 10
 _contribution = TypeAdapter(Contribution)
+
+
+async def fetch_data_source(
+    extension: StudyExtension, ctx: ExtensionContext
+) -> Contribution:
+    """Run one extension fetch without blocking the API.
+
+    Each call gets its own worker, so fetches do not queue behind each other.
+    A timed-out callback keeps running until it returns.
+
+    Raises:
+        NotFoundError: If fetch returns None.
+        UpstreamError: If fetch raises, times out, or returns a bad envelope.
+    """
+    name = extension.name
+    executor = ThreadPoolExecutor(
+        max_workers=1, thread_name_prefix="study-extension"
+    )
+    try:
+        future = asyncio.get_running_loop().run_in_executor(
+            executor, extension.fetch, ctx
+        )
+        result = await asyncio.wait_for(future, FETCH_TIMEOUT)
+    except TimeoutError:
+        logger.warning("Data source %s timed out", name)
+        raise UpstreamError(f"Data source {name} unavailable") from None
+    except Exception as exc:
+        logger.warning("Data source %s failed: %s", name, type(exc).__name__)
+        raise UpstreamError(f"Data source {name} unavailable") from None
+    finally:
+        executor.shutdown(wait=False, cancel_futures=True)
+    if result is None:
+        raise NotFoundError(f"Data source {name} has no data for this study")
+    try:
+        return _contribution.validate_python(result)
+    except ValidationError:
+        logger.warning("Data source %s returned an invalid envelope", name)
+        raise UpstreamError(f"Data source {name} unavailable") from None
 
 
 def source_names(study: Study, *, scope: AccessScope) -> list[str]:
@@ -282,37 +321,6 @@ class StudyService:
         if extension is None:
             raise NotFoundError(f"Data source {name} not found")
         return extension, ctx
-
-    def fetch_data_source(
-        self, extension: StudyExtension, ctx: ExtensionContext
-    ) -> Contribution:
-        """Run the extension's fetch.
-
-        Raises:
-            NotFoundError: If fetch returns None.
-            UpstreamError: If fetch raises, times out, or returns a bad envelope.
-        """
-        name = extension.name
-        pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
-        try:
-            future = pool.submit(extension.fetch, ctx)
-            try:
-                result = future.result(timeout=FETCH_TIMEOUT)
-            except concurrent.futures.TimeoutError:
-                logger.warning("Data source %s timed out", name)
-                raise UpstreamError(f"Data source {name} unavailable") from None
-            except Exception as exc:
-                logger.warning("Data source %s failed: %s", name, type(exc).__name__)
-                raise UpstreamError(f"Data source {name} unavailable") from None
-        finally:
-            pool.shutdown(wait=False)
-        if result is None:
-            raise NotFoundError(f"Data source {name} has no data for this study")
-        try:
-            return _contribution.validate_python(result)
-        except ValidationError:
-            logger.warning("Data source %s returned an invalid envelope", name)
-            raise UpstreamError(f"Data source {name} unavailable") from None
 
 
 def get_study_service(
