@@ -105,6 +105,14 @@ def test_name_with_a_slash_fails_load(tmp_path: Path):
         load_extensions(tmp_path)
 
 
+@pytest.mark.parametrize("name", [".", ".."])
+def test_dot_segment_name_fails_load(tmp_path: Path, name: str):
+    _write(tmp_path, "dot.py", VALID_MODULE.replace('"Registry"', f'"{name}"'))
+
+    with pytest.raises(ExtensionLoadError, match="must not be a dot segment"):
+        load_extensions(tmp_path)
+
+
 def test_duplicate_names_fail_load(tmp_path: Path):
     _write(tmp_path, "a.py", VALID_MODULE)
     _write(tmp_path, "b.py", VALID_MODULE)
