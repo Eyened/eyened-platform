@@ -52,6 +52,16 @@ export function copyStyles(doc: Document): void {
         });
 }
 
+/** Applies the browser window's resolved theme to a popup document. */
+export function copyTheme(doc: Document): void {
+    const selected = document.documentElement.dataset.theme;
+    if (selected) {
+        doc.documentElement.dataset.theme = selected;
+    } else {
+        delete doc.documentElement.dataset.theme;
+    }
+}
+
 /** Copies the page's styles into the window and mounts the component; it unmounts when the window goes. */
 export function mountInWindow(
     newWin: Window,
@@ -60,6 +70,7 @@ export function mountInWindow(
     title: string,
 ): void {
     newWin.document.title = title;
+    copyTheme(newWin.document);
 
     // Inject the same CSS styles used in the main window
     document
