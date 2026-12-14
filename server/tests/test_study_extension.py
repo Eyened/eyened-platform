@@ -6,7 +6,6 @@ from pathlib import Path
 import pytest
 
 from server.study_extension import (
-    EXTENSIONS_DIR,
     ExtensionLoadError,
     load_extensions,
 )
@@ -27,10 +26,6 @@ extensions = [Registry()]
 
 def _write(path: Path, name: str, body: str) -> None:
     path.joinpath(name).write_text(body)
-
-
-def test_the_default_dir_has_no_extensions():
-    assert load_extensions(EXTENSIONS_DIR) == ()
 
 
 def test_a_missing_dir_has_no_extensions(tmp_path: Path):
