@@ -9,14 +9,13 @@ import importlib.util
 import logging
 import sys
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy.orm import Session
 
 from eyened_orm import Study
 from eyened_orm.patient import SexEnum
@@ -66,7 +65,6 @@ class ExtensionContext:
     project_name: str
     actor_id: int
     actor_username: str
-    session: Session = field(compare=False, hash=False)
 
 
 @runtime_checkable
@@ -160,7 +158,6 @@ def extension_context(
     *,
     actor_id: int,
     actor_username: str,
-    session: Session,
 ) -> ExtensionContext:
     patient = study.Patient
     project = patient.Project
@@ -177,5 +174,4 @@ def extension_context(
         project_name=project.ProjectName,
         actor_id=actor_id,
         actor_username=actor_username,
-        session=session,
     )

@@ -76,7 +76,7 @@ One key is one group. **Grades** is the section on the study. Inside it, **Biome
 
 `applies` chooses which studies list the panel. It runs while the study list is built. `fetch` runs when someone opens the panel and must finish within 10 seconds. An exception from `applies` hides that source. An exception from `fetch`, or a return value that is not tables or an HTML fragment, is shown as "could not be loaded."
 
-`ctx` carries `project_name`, `project_id`, `patient_identifier`, `patient_id`, `patient_birth_date`, `patient_sex`, `study_id`, `study_date`, `study_round`, `study_description`, `actor_id`, `actor_username`, and `session` (the request's database session).
+`ctx` carries `project_name`, `project_id`, `patient_identifier`, `patient_id`, `patient_birth_date`, `patient_sex`, `study_id`, `study_date`, `study_round`, `study_description`, `actor_id`, and `actor_username`.
 
 To return a fragment instead of tables, use `HtmlContribution(html="<p>…</p>")`. The viewer shows it in a frame that does not run scripts. The fragment is at most 100,000 characters.
 

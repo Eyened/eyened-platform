@@ -5,7 +5,7 @@ import logging
 
 from fastapi import Depends
 from pydantic import TypeAdapter, ValidationError
-from sqlalchemy.orm import Session, object_session
+from sqlalchemy.orm import Session
 
 from eyened_orm import Study, StudyTagLink
 from eyened_orm.tag import TagType
@@ -37,11 +37,8 @@ def source_names(study: Study, *, scope: AccessScope) -> list[str]:
     """Names of extensions that apply to a study the caller already loaded.
 
     Search attaches these to each ``StudyGET``. ``applies`` runs here; ``fetch``
-    does not. The session is the one the study is already bound to.
+    does not.
     """
-    bound = object_session(study)
-    if bound is None:
-        raise RuntimeError("study is not attached to a session")
     actor = ActingUser.from_scope(scope)
     return [
         extension.name
@@ -50,7 +47,6 @@ def source_names(study: Study, *, scope: AccessScope) -> list[str]:
                 study,
                 actor_id=actor.id,
                 actor_username=actor.username,
-                session=bound,
             )
         )
     ]
@@ -266,7 +262,6 @@ class StudyService:
             study,
             actor_id=self._actor.id,
             actor_username=self._actor.username,
-            session=self.repository.session,
         )
 
     def resolve_data_source(
@@ -292,9 +287,6 @@ class StudyService:
         self, extension: StudyExtension, ctx: ExtensionContext
     ) -> Contribution:
         """Run the extension's fetch.
-
-        The caller ends the request's read transaction before this, so the
-        callback does not keep that connection checked out.
 
         Raises:
             NotFoundError: If fetch returns None.
