@@ -57,6 +57,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         rightMax,
         rightWidth,
     } from "./rightWidth";
+    import SaveFailureToast from "./SaveFailureToast.svelte";
     import Splitter from "./Splitter.svelte";
     import ToolOptionsBar from "./tools/ToolOptionsBar.svelte";
     import ToolPalette from "./tools/ToolPalette.svelte";
@@ -318,7 +319,11 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
             (slot) => slot.imageId === target.imageId,
         );
         // ASSUMPTION: when no viewport shows the image, Layers opens without a selection change.
-        if (position !== -1) workspace.select(position);
+        if (position !== -1) {
+            workspace.select(position);
+            // Another maximised viewport would hide this one.
+            if (workspace.maximised !== null) workspace.maximised = position;
+        }
         const layers =
             position !== -1 ? workspace.selectedViewport?.layers : undefined;
         if (layers) {
@@ -346,7 +351,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
             document.querySelector<HTMLElement>(
                 "[data-layers-list] [data-layer-row].selected button",
             ) ??
-            rightTitle(panelOf(target.section))
+            rightTitle(shownPanel)
         )?.focus();
     }
     /** The Cursor's bar, Options: the selected object's Selected pane, with its row in sight. */
@@ -799,6 +804,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         {:else}
             <!-- Over the bottom of the canvas, above the bottom viewports' view bars, so the images don't move. -->
             <div class="notices">
+                <SaveFailureToast />
                 <!-- Always mounted, so screen readers announce the notice when it appears. -->
                 <div role="status">
                     {#if task?.notice}

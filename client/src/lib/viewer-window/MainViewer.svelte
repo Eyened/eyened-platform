@@ -597,11 +597,7 @@
 
 <div class="main">
     <!-- ASSUMPTION: the sidebar is removed, not hidden, so the panel header component can be deleted (plan decision 12). -->
-    <section
-        class="viewer-section"
-        bind:this={section}
-        class:has-bar={viewerContext.hasViewBar}
-    >
+    <section class="viewer-section" bind:this={section}>
         <Viewer />
         <div class="notices">
             {#if blend.viewportLine}
@@ -654,9 +650,7 @@
         display: flex;
         flex: 1;
         min-width: 0;
-    }
-    /* The bar sits below the image, so it never covers part of the retina. */
-    .viewer-section.has-bar {
+        /* The bar sits below the image, so it never covers part of the retina. */
         padding-bottom: 2rem;
     }
     /* The viewport's messages from its top left, one under the other; the image under them still takes the pointer. */

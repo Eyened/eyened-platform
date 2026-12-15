@@ -43,6 +43,9 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
     // The viewport keeps its Hide overlays toggle, so another image here doesn't show them again.
     const hideToggle = $state({ on: false });
     setContext("hideToggle", hideToggle);
+    let hovered = $state(false);
+    // Any other viewport's view bar shows only what is on.
+    setContext("viewportInUse", () => selected || hovered);
     const selected = $derived(workspace.selected === position);
     const highlighted = $derived(
         slot.imageId !== null &&
@@ -170,6 +173,8 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
     class:drop-target={dropTarget}
     {style}
     onpointerdowncapture={() => workspace.select(position)}
+    onpointerenter={() => (hovered = true)}
+    onpointerleave={() => (hovered = false)}
     {onfocusin}
     {onfocusout}
     {onkeydown}
