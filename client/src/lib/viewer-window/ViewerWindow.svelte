@@ -63,12 +63,13 @@ loads registrations, renders MainViewer per viewport and StripViewer per strip t
     import { adoptFormWindow } from "$lib/forms/adoptFormWindow";
     import { formWindow } from "$lib/forms/formWindow.svelte";
     import BrowserPicker from "$lib/browser/BrowserPicker.svelte";
+    import { imageCount } from "$lib/browser/images";
     import { Checkbox } from "$lib/components/ui/checkbox/index.js";
     import {
         CLIENT_DEFAULTS,
         mergeClientConfig,
     } from "$lib/config/clientDefaults";
-    import { addImages, patientConditions } from "./addImages";
+    import { addImages, patientConditions, removeImage } from "./addImages";
     import MainViewer from "./MainViewer.svelte";
     import RegistrationItemLoader from "./RegistrationItemLoader.svelte";
     import StripViewer from "./StripViewer.svelte";
@@ -306,6 +307,17 @@ loads registrations, renders MainViewer per viewport and StripViewer per strip t
         browserOpen = true;
     }
 
+    /** "set 12's images" when the task saves them and this image is one; null when Remove changes only the window. */
+    function unlinksFrom(imageId: string): string | null {
+        if (!taskContext || !saveLinksDefault) return null;
+        const id = instanceIdFromImageId(imageId);
+        return subtasks
+            .get(taskContext.subTask.id)
+            ?.images.some((image) => String(image.id) === id)
+            ? `set ${setNumber}'s images`
+            : null;
+    }
+
     function titleFor(imageId: string) {
         const instance = instanceFor(imageId);
         return instance
@@ -361,8 +373,18 @@ loads registrations, renders MainViewer per viewport and StripViewer per strip t
     {task}
     startOnGrading={handoff?.reopenPanel === "forms"}
     onaddimages={openAddImages}
+    onremoveimage={(imageId) =>
+        removeImage(instanceIdFromImageId(imageId), {
+            subTaskId:
+                taskContext && unlinksFrom(imageId)
+                    ? taskContext.subTask.id
+                    : null,
+            removeInstance: (id) => viewerWindowContext.removeInstance(id),
+            rewriteUrl: !taskContext,
+        })}
+    {unlinksFrom}
     emptyMessage={viewerWindowContext.instanceIds.length === 0
-        ? "Enter instance IDs in url"
+        ? "No images are open. Use Add images… in the Images panel."
         : null}
 >
     {#snippet viewer(imageId: string)}
@@ -408,21 +430,22 @@ loads registrations, renders MainViewer per viewport and StripViewer per strip t
         bind:open={browserOpen}
         modalHeading="Add images"
         modalLabel={taskContext ? `Set ${setNumber}` : undefined}
-        primaryButtonText="Add images"
+        primaryButtonText={(n) =>
+            n === 0 ? "Add images" : `Add ${imageCount(n)}`}
         primaryButtonLoadingDescription="Adding images…"
         successDescription="Images added"
         errorTitle={taskContext
             ? `Images for set ${setNumber} could not be saved`
             : "Images could not be added"}
         initialConditions={patientConditions(opened)}
-        initialSelectedIds={opened}
+        openIds={opened}
         onConfirm={(ids) =>
             addImages(ids, {
                 subTaskId:
                     taskContext && saveLinks ? taskContext.subTask.id : null,
                 opened,
-                setInstanceIDs: (next) =>
-                    viewerWindowContext.setInstanceIDs(next),
+                addInstances: (added) =>
+                    viewerWindowContext.addInstances(added),
                 rewriteUrl: !taskContext,
             })}
     >

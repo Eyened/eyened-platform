@@ -65,7 +65,12 @@ const context = new Map<string, unknown>([
     ["globalContext", { makeStudiesBrowserURL: () => "/studies" }],
     [
         "browserContext",
-        { selectedIds: [], thumbnailSize: "8rem", toggleInstance: vi.fn() },
+        {
+            selectedIds: [],
+            openIds: [],
+            thumbnailSize: "8rem",
+            toggleInstance: vi.fn(),
+        },
     ],
 ]);
 

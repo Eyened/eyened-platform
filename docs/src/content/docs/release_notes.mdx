@@ -195,6 +195,12 @@ database.
   data sources. Help (F1) lists every key and can be searched. Viewport titles show sex and age at
   the visit after the patient ID; the header says "2 patients open" when more than one patient is
   open. Esc inside a left panel closes it at every width.
+- **Show or remove an image from the Images panel with one click.** The row under the pointer or
+  focus has "Show in 5", which shows the image in the selected viewport, and − Remove, which takes
+  it out of the window. When the task saves the set's images (`update_subtask_image_links`),
+  Remove also takes the image out of the set, and its tooltip says so. Double-click, Enter and
+  dragging still show an image. "Add images…" now only adds: images already open are ticked, can't
+  be unticked and are tagged "Open", and the button counts the new ones ("Add 1 image").
 - **Creating a segmentation shows its progress in the Segmentations header**, not in a box
   over the page; so does duplicating one. A failure shows a notice at the top of the section.
   New › Advanced… is a modal: Type, then one Feature combo box, then Placement. Create stays
