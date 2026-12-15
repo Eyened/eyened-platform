@@ -5,26 +5,21 @@ While the registration view is open, Display shows its controls instead.
 -->
 <script lang="ts">
     import * as Tooltip from "$lib/components/ui/tooltip/index.js";
-    import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
     import {
         CLIENT_DEFAULTS,
         mergeClientConfig,
     } from "$lib/config/clientDefaults";
-    import { formSchemasByName } from "$lib/data";
     import type { TaskContext } from "$lib/tasks/TaskContext.svelte";
-    import type {
-        LayersTarget,
-        Workspace,
-    } from "$lib/workspace/workspace.svelte";
+    import type { Workspace } from "$lib/workspace/workspace.svelte";
     import { getContext } from "svelte";
     import LayersContexts from "./LayersContexts.svelte";
     import RegistrationViewPanel from "./RegistrationViewPanel.svelte";
     import {
-        layerSections,
         panelOf,
         type LayerPanel,
         type LayerSectionId,
     } from "./layerSections";
+    import { viewportSections } from "./viewportSections";
 
     let {
         panel,
@@ -52,32 +47,11 @@ While the registration view is open, Display shows its controls instead.
 
     const target = $derived(workspace.selectedViewport?.layers ?? null);
 
-    // The flow attaches after the B-scans show; octaFlowReady makes that change visible here.
-    function hasAngioFlow({ viewerContext }: LayersTarget): boolean {
-        const image = viewerContext.image;
-        return (
-            image.is3D &&
-            (image.hasFlow ||
-                viewerContext.viewerWindowContext.octaFlowReady.get(
-                    image.instance.id,
-                ) === true)
-        );
-    }
     const sections = $derived(
         target
-            ? layerSections({
-                  is2D: target.viewerContext.image.is2D,
-                  hasEtdrsSchema: formSchemasByName.has(
-                      BUILTIN_VIEWER_FORM_SCHEMA_NAMES.ETDRS_GRID,
-                  ),
-                  projection: target.projectionSources.length > 0,
-                  localizer: target.localizer.locators().length > 0,
-                  angio: hasAngioFlow(target),
-                  hasRegistrationSchema: formSchemasByName.has(
-                      BUILTIN_VIEWER_FORM_SCHEMA_NAMES.POINTSET_REGISTRATION,
-                  ),
-                  hide,
-              }).filter((id) => panelOf(id) === panel)
+            ? viewportSections(target, hide).filter(
+                  (id) => panelOf(id) === panel,
+              )
             : [],
     );
 
@@ -87,16 +61,8 @@ While the registration view is open, Display shows its controls instead.
             ? sections.length === 0
             : workspace.loaded && !workspace.slots[workspace.selected]?.imageId,
     );
-    // View settings have no rows to select, so they need no pane.
-    const hasRows = $derived(
-        sections.some(
-            (id) =>
-                id !== "blend" &&
-                id !== "projection" &&
-                id !== "localizer" &&
-                id !== "angio",
-        ),
-    );
+    // Blend has no rows to select, so it needs no pane.
+    const hasRows = $derived(sections.some((id) => id !== "blend"));
 
     // Kept on the workspace, not per viewport, so a section stays open when the selection moves.
     function toggle(id: LayerSectionId) {

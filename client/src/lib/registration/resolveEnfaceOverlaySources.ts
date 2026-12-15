@@ -23,10 +23,8 @@ export function resolveEnfaceOverlaySources(args: {
     managers: ReadonlyMap<string, EnfaceProjectionManager>;
     /** Pixel size lookup for intermediate path nodes (and current image). */
     getImageSize: (imageId: string) => [number, number] | undefined;
-    /** Mode for the real _proj viewer (single source). */
-    projMode: EnfaceProjectionMode;
-    /** Per-OCT modes for linked viewers; missing key ⇒ "off". */
-    linkedModes: ReadonlyMap<string, EnfaceProjectionMode>;
+    /** How the viewer paints an OCT's projection. */
+    modeOf: (octPublicId: string) => EnfaceProjectionMode;
 }): EnfaceOverlaySourceResolved[] {
     // Track Registration.revision here (not via an unused caller-passed arg) so
     // $derived.by callers re-resolve when items import after the viewer mounts.
@@ -45,7 +43,7 @@ export function resolveEnfaceOverlaySources(args: {
                 octPublicId,
                 manager,
                 mappingGlsl: composeGlslPath([]),
-                mode: args.projMode,
+                mode: args.modeOf(octPublicId),
                 sizePrimary,
                 sizeSecondary: sizePrimary,
                 identityMapping: true,
@@ -97,7 +95,7 @@ export function resolveEnfaceOverlaySources(args: {
             octPublicId,
             manager,
             mappingGlsl: composeGlslPath(hops),
-            mode: args.linkedModes.get(octPublicId) ?? "off",
+            mode: args.modeOf(octPublicId),
             sizePrimary,
             sizeSecondary: projSize,
             identityMapping: false,

@@ -10,9 +10,12 @@ It owns the delete dialogs: a delete empties the selection and unmounts the body
     import type { FormAnnotationGET } from "../../types/openapi_types";
     import { focusAfterDelete } from "./focusAfterDelete";
     import GridDeleteModal from "./GridDeleteModal.svelte";
+    import AngioPane from "./pane/AngioPane.svelte";
     import GridPane from "./pane/GridPane.svelte";
     import LinePane from "./pane/LinePane.svelte";
+    import LocalizerPane from "./pane/LocalizerPane.svelte";
     import PointsetPane from "./pane/PointsetPane.svelte";
+    import ProjectionPane from "./pane/ProjectionPane.svelte";
     import SegmentationPane from "./pane/SegmentationPane.svelte";
     import RegistrationDeleteModal from "./RegistrationDeleteModal.svelte";
     import SegmentationDeleteModal from "./SegmentationDeleteModal.svelte";
@@ -26,6 +29,9 @@ It owns the delete dialogs: a delete empties the selection and unmounts the body
         segmentation: "segmentations",
         grid: "overlays",
         line: "overlays",
+        localizer: "overlays",
+        projection: "overlays",
+        angio: "overlays",
         pointset: "display",
     } as const;
     const uid = $props.id();
@@ -33,11 +39,29 @@ It owns the delete dialogs: a delete empties the selection and unmounts the body
         const s = target.selection.value;
         return s && KIND_PANEL[s.kind] === panel ? s : null;
     });
+    const projection = $derived(
+        selected?.kind === "projection"
+            ? target.projectionSources.find(
+                  ({ octPublicId }) => octPublicId === selected.octId,
+              )
+            : undefined,
+    );
     // What the pane is for: another item gets a fresh pane, so its save state isn't announced as a change.
     const shown = $derived.by(() => {
         const s = selected;
-        if (s?.kind === "segmentation") return s.item;
-        return s?.kind === "line" ? s.line : s?.id;
+        switch (s?.kind) {
+            case "segmentation":
+                return s.item;
+            case "line":
+                return s.line;
+            case "grid":
+            case "pointset":
+                return s.id;
+            case "projection":
+                return s.octId;
+            default:
+                return s?.kind;
+        }
     });
 
     // The item being deleted, captured when Delete is pressed; it outlives the selection.
@@ -73,7 +97,7 @@ It owns the delete dialogs: a delete empties the selection and unmounts the body
                 kind: "segmentation",
                 segmentation: s.item.segmentation,
             };
-        } else {
+        } else if (s.kind === "grid" || s.kind === "pointset") {
             const annotation = formAnnotations.get(s.id);
             if (!annotation) return;
             captureFocus(s.kind === "grid" ? "etdrs" : "registration");
@@ -81,7 +105,7 @@ It owns the delete dialogs: a delete empties the selection and unmounts the body
                 s.kind === "grid"
                     ? { kind: "grid", grid: annotation }
                     : { kind: "pointset", registration: annotation };
-        }
+        } else return;
         open = true;
     }
 </script>
@@ -111,7 +135,7 @@ It owns the delete dialogs: a delete empties the selection and unmounts the body
                     pointsetId={selected.id}
                     remove={askDelete}
                 />
-            {:else}
+            {:else if selected.kind === "line"}
                 <LinePane
                     id="{uid}-name"
                     line={selected.line}
@@ -119,6 +143,15 @@ It owns the delete dialogs: a delete empties the selection and unmounts the body
                     scale={target.scale}
                     remove={askDelete}
                 />
+            {:else if selected.kind === "localizer"}
+                <LocalizerPane id="{uid}-name" localizer={target.localizer} />
+            {:else if selected.kind === "angio"}
+                <AngioPane
+                    id="{uid}-name"
+                    viewerContext={target.viewerContext}
+                />
+            {:else if projection}
+                <ProjectionPane id="{uid}-name" source={projection} />
             {/if}
         {/key}
     </section>

@@ -1,47 +1,42 @@
 import { cleanup, render, screen } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { segmentations } from "$lib/data/stores.svelte";
-import { expectNoAxeViolations } from "$lib/workspace/testUtils";
-import ProjectionSection from "./ProjectionSection.svelte";
-import { graderSegmentation, layersContexts, ME } from "./testContexts";
+import { viewerOf } from "$lib/viewer/testViewer";
+import { graderSegmentation, layersContexts, ME } from "../testContexts";
+import ProjectionPane from "./ProjectionPane.svelte";
+
+vi.mock("$lib/webgl/imageRenderer", () => ({ BaseImageRenderer: class {} }));
 
 afterEach(() => {
     cleanup();
     segmentations.clear();
 });
 
-/** A linked OCT row whose projection comes from `from`, or from no viewport. */
-function row(octPublicId: string, from?: unknown) {
-    return {
-        octPublicId,
-        identityMapping: false,
-        mode: "off",
+/** The pane of an OCT whose projection comes from `from`, or from no viewport. */
+function renderPane(from?: unknown) {
+    const viewer = viewerOf("grey");
+    Object.assign(viewer.viewerWindowContext, { twins: new Map() });
+    const source = {
+        octPublicId: "oct-1",
         manager: { octImage: { depth: 49 }, source: from },
     } as never;
+    const context = new Map(layersContexts("faf-1").context);
+    context.set("viewerContext", viewer);
+    render(ProjectionPane, { props: { id: "name", source }, context });
 }
 
-describe("ProjectionSection", () => {
-    it("names the source viewport with its shown segmentations and opacity, or says there is nothing to project", async () => {
+describe("ProjectionPane", () => {
+    it("names the source viewport with its shown segmentations and opacity", async () => {
         const oct = layersContexts("oct-1", { is3D: true });
         oct.mainViewerContext.alpha = 0.6;
         segmentations.set(
             1,
             graderSegmentation(1, ME, "Drusen", { image_id: "oct-1" } as never),
         );
-        const from = {
+        renderPane({
             mainViewerContext: oct.mainViewerContext,
             position: () => 2,
-        };
-        const { container } = render(ProjectionSection, {
-            props: {
-                sources: [row("oct-1", from), row("oct-2")],
-                open: true,
-                ontoggle: vi.fn(),
-            },
-            context: layersContexts("faf-1").context,
         });
-        // A count here would read as projections painted; it only ever counted OCTs.
-        screen.getByRole("button", { name: "En-face projection" });
         expect(
             screen.getByText("From viewport 3: no segmentations shown"),
         ).toBeInTheDocument();
@@ -51,12 +46,14 @@ describe("ProjectionSection", () => {
                 "From viewport 3: 1 segmentation, opacity 60 %",
             ),
         ).toBeInTheDocument();
+    });
+
+    it("says what to do when the OCT isn't open in a viewport", () => {
+        renderPane();
         expect(
             screen.getByText(
                 "Not open in a viewport. Drag its tile into one to project it.",
             ),
         ).toBeInTheDocument();
-        // Each switcher is named and points at its own helper line.
-        await expectNoAxeViolations(container);
     });
 });

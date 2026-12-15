@@ -215,11 +215,17 @@ database.
 - **The viewer says when it can't run.** Without WebGL 2 it shows a message instead of a blank
   page. When the browser drops the graphics context, it shows "The viewer stopped" with a Reload
   page button; before, that message never appeared.
-- **The right column shows one panel at a time**: Segmentations, Overlays (ETDRS grids and
-  distance lines), Display, or, below a divider, Grading (Forms on `/view`). The grade route
+- **The right column shows one panel at a time**: Segmentations, Overlays (what else is drawn on
+  the image), Display (registration and blend, for images that take them), or, below a divider,
+  Grading (Forms on `/view`). The grade route
   opens on Grading, `/view` on Segmentations; the shown panel's icon folds the column. Each
   title says what its panel follows, such as "Segmentations · Viewport 5" or "Grading · Set 12
   of 240"; point at it for the image.
+- **Localizer lines, En-face projection and Angio flow are rows in Overlays**, each with an eye in
+  place of Off; with Angio flow's eye closed you see the structural OCT. Select a row to choose
+  Current or All, Mask or Thickness, or Angio flow or Flow overlay under the list. The choice stays
+  while the eye is closed. O opens and closes the localizer lines' eye. Hide overlays and holding H
+  hide the angio flow too.
 - **Your own work is called Mine** in every list and pane, ETDRS grids and forms included.
   Segmentation colours have a ring, so dark ones stay visible. A grid linked from a registered
   image can be selected, but not changed there.
