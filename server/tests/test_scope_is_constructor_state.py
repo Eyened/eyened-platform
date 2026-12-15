@@ -21,8 +21,9 @@ _REPOSITORIES = (
 )
 _SERVICES = pathlib.Path(__file__).resolve().parents[1] / "services"
 
-# The one repository that builds the scope rather than consuming it.
-_EXEMPT = {"ProjectMemberRepository"}
+# The repositories that run before a scope exists: one finds out who is asking,
+# the other builds the scope.
+_EXEMPT = {"LoginSessionRepository", "ProjectMemberRepository"}
 
 # Classes defined under repositories/ that are deliberately not repositories.
 # Each entry is a claim that the class performs no reads of its own; a class

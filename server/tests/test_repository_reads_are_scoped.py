@@ -38,6 +38,7 @@ _DTOS = _ROOT / "server" / "dtos"
 _UNSCOPED_REPOSITORIES = {
     "CreatorRepository",  # identity table, not project data
     "DeviceRepository",  # device catalogue, shared across projects
+    "LoginSessionRepository",  # logins of an account, not project data
     "FormSchemaRepository",  # form definitions, shared across projects
     "TagRepository",  # a Tag is a label; the *link* is what sits in a project
     "ProjectMemberRepository",  # builds the scope rather than consuming it
