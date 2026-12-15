@@ -475,7 +475,7 @@
         onsubmit={() => save(setActive(userId, false))}
         onCloseAutoFocus={focusHeadingIf(() => data?.user.active === false)}
     >
-        <p>They are signed out at their next token refresh.</p>
+        <p>They are signed out immediately.</p>
     </Modal>
 
     <Modal

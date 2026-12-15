@@ -50,10 +50,8 @@ export class GlobalContext {
                 ]);
             } catch (error) {
                 // Log error but don't throw - let pages handle errors individually
-                // Authentication errors are already handled by fetchWithAuthRetry
+                // An ended session has already gone to the login page
                 console.error("Failed to fetch initial data:", error);
-                // If it's an auth error, the redirect has already happened
-                // Otherwise, we'll let individual pages handle the errors
             }
         }
     }

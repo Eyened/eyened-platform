@@ -1,5 +1,54 @@
-import { describe, expect, it } from "vitest";
-import { apiErrorFromResponse } from "./client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { json, stubFetch, stubLocation } from "../../../vitest-fetch";
+import { api, apiErrorFromResponse } from "./client";
+
+describe("a request the server refuses", () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+        vi.runAllTimers();
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+    });
+
+    it("goes to the login page on a 401, with the way back, without trying again", async () => {
+        const visits = stubLocation("/view?instances=5");
+        const fetch = stubFetch({
+            "GET /api/tags": () => json({ detail: "refused" }, 401),
+        });
+
+        await api.GET("/tags");
+
+        expect(visits).toEqual([
+            "/users/login?next=http%3A%2F%2Flocalhost%2Fview%3Finstances%3D5",
+        ]);
+        expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("asks to leave once for several 401s, and again later if the user stayed", async () => {
+        const visits = stubLocation("/view");
+        stubFetch({ "GET /api/tags": () => json({ detail: "refused" }, 401) });
+
+        await Promise.all([api.GET("/tags"), api.GET("/tags")]);
+        await api.GET("/tags");
+        expect(visits).toHaveLength(1);
+
+        vi.runAllTimers();
+        await api.GET("/tags");
+        expect(visits).toHaveLength(2);
+    });
+
+    it("stays on the page on a 403", async () => {
+        const visits = stubLocation("/view");
+        stubFetch({ "GET /api/tags": () => json({ detail: "refused" }, 403) });
+
+        await api.GET("/tags");
+
+        expect(visits).toEqual([]);
+    });
+});
 
 describe("apiErrorFromResponse", () => {
     // The raw-fetch auth calls in src/auth.ts are the only callers: they have a
