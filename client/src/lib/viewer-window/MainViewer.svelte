@@ -275,8 +275,7 @@
                 const meta = instances.get(id);
                 return meta ? [meta.columns, meta.rows] : undefined;
             },
-            projMode: viewerContext.enfaceProjectionMode,
-            linkedModes: viewerContext.enfaceProjectionModesByOct,
+            modeOf: (oct) => viewerContext.projectionMode(oct),
         });
         const order = (oct: string) =>
             workspace.catalogue.findIndex(

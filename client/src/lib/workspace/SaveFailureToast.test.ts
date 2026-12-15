@@ -291,4 +291,72 @@ describe("The save-failure toast", () => {
         await fireEvent.click(retry);
         await waitFor(() => expect(toasts()).toHaveLength(0));
     });
+
+    // Display has no rail button while a B-scan is selected.
+    it.each([
+        ["its viewport", "img01", "button", "Retry"],
+        ["no viewport", "img09", "heading", /^Overlays · Viewport 2/],
+    ])(
+        "Show on a registration in %s moves focus off a selected B-scan",
+        async (_, imageId, role, name) => {
+            const schema =
+                BUILTIN_VIEWER_FORM_SCHEMA_NAMES.POINTSET_REGISTRATION;
+            formSchemasByName.set(schema, { id: 4, name: schema } as never);
+            reg(20, ME, { img01: [{ x: 1, y: 2 }] });
+            const ws = workspaceWith(2, { layout: "1x2" });
+            const [first] = [false, true].map((is3D, position) => {
+                const ctx = layersContexts(`img0${position + 1}`, { is3D });
+                ws.attachViewport(position, {
+                    zoomPercent: 100,
+                    zoomBy: vi.fn(),
+                    reset: vi.fn(),
+                    layers: {
+                        viewerContext: {
+                            ...ctx.viewerContext,
+                            keyboardCursor: { on: false },
+                            hideToggle: { on: false },
+                        },
+                        mainViewerContext: ctx.mainViewerContext,
+                        selection: ctx.selection,
+                        grids: ctx.grids,
+                        distance: ctx.distance,
+                        scale: null,
+                        localizer: new LocalizerLines(() => []),
+                        projectionSources: [],
+                        pointTarget: { id: null, canEdit: false, reason: null },
+                        drawTarget: { name: null, color: null, reason: null },
+                        etdrsTarget: { name: null, reason: null },
+                        blend: {},
+                    } as never,
+                });
+                return ctx;
+            });
+            ws.select(1);
+            renderFrame(
+                ws,
+                new Map([...first.context, ["viewerWindowContext", first.win]]),
+            );
+            vi.mocked(putFormAnnotationValue).mockRejectedValueOnce(
+                new Error("offline"),
+            );
+            const saver = formAnnotationSaver(20, "registration", {
+                to: "layers",
+                section: "registration",
+                imageId,
+                item: { kind: "pointset", id: 20 },
+            });
+            saver.edit({});
+            await saver.flush();
+            await waitFor(() => expect(toasts()).toHaveLength(1));
+
+            await fireEvent.click(
+                within(toast()).getByRole("button", { name: "Show" }),
+            );
+
+            await waitFor(() =>
+                expect(screen.getByRole(role, { name })).toHaveFocus(),
+            );
+            formSchemasByName.delete(schema);
+        },
+    );
 });

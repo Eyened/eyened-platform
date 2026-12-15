@@ -81,6 +81,12 @@ export const CursorPriority = {
 export type CursorPriorityLevel =
     (typeof CursorPriority)[keyof typeof CursorPriority];
 
+/** An en-face projection's eye, and its mode, which stays while the eye is closed. */
+export interface ProjectionState {
+    shown: boolean;
+    mode: Exclude<EnfaceProjectionMode, "off">;
+}
+
 export class ViewerContext {
     // perhaps the typing should be improved here
     // using the same interface for repaint (Overlay) and controls (ViewerEventListener)
@@ -93,14 +99,12 @@ export class ViewerContext {
     /** True while H is held. */
     hideHeld = $state(false);
     renderMode: RenderMode = $state("Original");
-    enfaceProjectionMode: EnfaceProjectionMode = $state("off");
-    /** Per-OCT enface overlay mode for non-_proj top-row images. */
-    enfaceProjectionModesByOct: Map<string, EnfaceProjectionMode> = $state(
-        // eslint-disable-next-line svelte/prefer-svelte-reactivity -- Replace the Map to notify $state consumers.
-        new Map(),
-    );
-    /** OCTA B-scan display; ignored when ``image.hasFlow`` is false. */
-    angioDisplayMode: AngioDisplayMode = $state("structural");
+    /** The en-face projections the user changed here, by OCT. */
+    private projections: Record<string, ProjectionState> = $state.raw({});
+    /** The angio flow's eye; closed shows the structural OCT. */
+    angioShown: boolean = $state(false);
+    /** How the angio flow shows while its eye is open. */
+    angioMode: Exclude<AngioDisplayMode, "structural"> = $state("flow");
     lockScroll: boolean = $state(false);
     windowLevel: WindowLevel = $state({ min: 0, max: 1 });
     /** The image's starting W/L and stretch; the folded view bar names only what differs from them. */
@@ -184,8 +188,6 @@ export class ViewerContext {
         if (image.image_id.endsWith("proj")) {
             // TODO: cleaner implementation of this
             this.axis = 1;
-            // An OCT's own projection starts in Mask; projections onto linked images start Off.
-            this.enfaceProjectionMode = "binary";
         }
 
         this.shaders = image.webgl.shaders;
@@ -304,15 +306,34 @@ export class ViewerContext {
         if (p) this.index = p.index;
     }
 
-    /** Sets this viewport's projection mode for an OCT linked to its image. */
-    setEnfaceProjectionModeForOct(
-        octPublicId: string,
-        mode: EnfaceProjectionMode,
-    ): void {
-        // eslint-disable-next-line svelte/prefer-svelte-reactivity -- Replace the Map to notify $state consumers.
-        const map = new Map(this.enfaceProjectionModesByOct);
-        map.set(octPublicId, mode);
-        this.enfaceProjectionModesByOct = map;
+    /** An OCT's en-face projection on this image: an OCT's own starts shown, one onto a linked image hidden. */
+    projectionOf(octPublicId: string): ProjectionState {
+        return (
+            this.projections[octPublicId] ?? {
+                shown: this.image.image_id.endsWith("proj"),
+                mode: "binary",
+            }
+        );
+    }
+
+    setProjection(octPublicId: string, change: Partial<ProjectionState>): void {
+        this.projections = {
+            ...this.projections,
+            [octPublicId]: { ...this.projectionOf(octPublicId), ...change },
+        };
+    }
+
+    /** What this viewport paints of an OCT's projection. */
+    projectionMode(octPublicId: string): EnfaceProjectionMode {
+        const { shown, mode } = this.projectionOf(octPublicId);
+        return shown ? mode : "off";
+    }
+
+    /** What an OCT with an angio flow shows; structural while the flow's eye is closed or overlays are hidden. */
+    get angioDisplayMode(): AngioDisplayMode {
+        return this.angioShown && !this.hideOverlays
+            ? this.angioMode
+            : "structural";
     }
 
     initTransform() {

@@ -147,20 +147,18 @@ describe("LayersPanel", () => {
         ).toBeNull();
     });
 
-    it("Display shows Angio flow once an OCT volume's flow attaches, unless the task hides Rendering", async () => {
+    it("Overlays shows Angio flow once an OCT volume's flow attaches", async () => {
         const ws = workspaceWith(1);
         const ctx = attach(ws, 0, "oct-a", {}, { is3D: true });
-        const first = renderPanel(ws, [], "display");
-        expect(screen.getByText("No layers")).toBeInTheDocument();
+        renderPanel(ws, [], "overlays");
+        expect(
+            screen.queryByRole("button", { name: /^Angio flow/ }),
+        ).toBeNull();
 
         ctx.win.octaFlowReady.set("oct-a", true);
         expect(
-            await screen.findByRole("button", { name: /Angio flow/ }),
+            await screen.findByRole("button", { name: /^Angio flow/ }),
         ).toBeInTheDocument();
-        first.unmount();
-
-        renderPanel(ws, ["Rendering"], "display");
-        expect(screen.getByText("No layers")).toBeInTheDocument();
     });
 
     it("does not say No layers while the slot's image is still loading", () => {
