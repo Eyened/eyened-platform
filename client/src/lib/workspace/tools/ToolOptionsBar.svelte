@@ -1,6 +1,6 @@
 <!--
 @component
-The tool options bar: the armed tool's icon, then two rows. Row 1 holds every control: the tool's name, its target (the viewport number, then what it writes into), its options, More, then Keys, which lists the keys without a button. Row 2 is one line of text that wraps: why the tool can't act, what it waits for, or a tip. When row 1 is short, options move into More one at a time, last first, then the target cuts with … to 120 px; the viewport number, Scale and Keys always show. Row 1 is a toolbar with one Tab stop. A form's armed point field takes the bar instead of the armed tool.
+The tool options bar: the armed tool's icon, then two rows. Row 1 holds every control: the tool's name, its target (the viewport number, then what it writes into), its options, More, then Keys, which lists the keys without a button. Row 2 is one line of text that wraps: why the tool can't act, what it waits for, or a tip. When row 1 is short, options move into More one at a time, last first, then the target cuts with … to 120 px, then the row wraps; the viewport number, Scale and Keys always show. Row 1 is a toolbar with one Tab stop. A form's armed point field takes the bar instead of the armed tool.
 -->
 <script lang="ts">
     import { getContext, tick, untrack } from "svelte";
@@ -23,7 +23,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     import ToolOption, { type OptionId } from "./ToolOption.svelte";
 
     const workspace = getContext<Workspace>("workspace");
-    // Below 42rem there is no rail beside the bar: no tool cell, and row 1 may wrap.
+    // Below 42rem there is no rail beside the bar: no tool cell, and row 1 always wraps.
     const md = new MediaQuery("min-width: 42rem");
     const tool = $derived(toolById(workspace.armedTool));
     const viewport = $derived(workspace.selectedViewport);
@@ -173,6 +173,9 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     let folds = $state(0);
     /** The width in px the target may cut to once every foldable option is in More; null while it stays whole. */
     let targetMin: number | null = $state(null);
+    /** Whether row 1 wraps because it is too wide even with every option folded and the target cut. */
+    let tooWide = $state(false);
+    const wraps = $derived(!md.current || tooWide);
     let moreOpen = $state(false);
     const folded = $derived(foldable.slice(foldable.length - folds));
     const shown = $derived(options.filter((id) => !folded.includes(id)));
@@ -274,7 +277,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
 
     let fitting = 0;
     let fitAfterMore = false;
-    /** Starts with nothing folded, then moves the last option in the row into More until the row fits; with none left to fold, the target cuts. */
+    /** Starts with nothing folded, then moves the last option in the row into More until the row fits; with none left to fold, the target cuts, then the row wraps. */
     async function fit() {
         const el = bar;
         if (!el) return;
@@ -286,6 +289,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         if (!moreOpen) {
             folds = 0;
             targetMin = null;
+            tooWide = false;
             await tick();
         }
         while (run === fitting && el.scrollWidth > el.clientWidth) {
@@ -295,6 +299,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                     120,
                     Math.ceil(targetEl.getBoundingClientRect().width),
                 );
+            else if (!tooWide) tooWide = true;
             else break;
             await tick();
         }
@@ -310,7 +315,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         });
     });
 
-    // Fits again when the bar resizes or what it shows changes.
+    // Fits again when the bar's width or what it shows changes.
     $effect(() => {
         void optionIds;
         void targetText;
@@ -319,8 +324,15 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         void place;
         if (!bar) return;
         untrack(() => void fit());
-        const observer = new ResizeObserver(() => void fit());
-        observer.observe(bar);
+        const el = bar;
+        let width = el.clientWidth;
+        // Wrapping changes the height, so fitting on that too would never end.
+        const observer = new ResizeObserver(() => {
+            if (el.clientWidth === width) return;
+            width = el.clientWidth;
+            void fit();
+        });
+        observer.observe(el);
         return () => observer.disconnect();
     });
     $effect(() => {
@@ -361,7 +373,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
             role="toolbar"
             aria-label="Tool options"
             class="flex min-h-8 items-center gap-3 ps-4 pe-2 whitespace-nowrap"
-            class:flex-wrap={!md.current}
+            style:flex-wrap={wraps ? "wrap" : undefined}
             {onfocusin}
             {onkeydowncapture}
         >
@@ -375,9 +387,9 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                 {@render divider()}
                 <!-- Where the row wraps the target stays together; elsewhere its parts shrink with the row. -->
                 <span
-                    class={md.current
-                        ? "contents"
-                        : "flex min-w-0 items-center gap-2"}
+                    class={wraps
+                        ? "flex min-w-0 items-center gap-2"
+                        : "contents"}
                 >
                     <span
                         class="shrink-0 text-body-compact-01 text-text-primary"

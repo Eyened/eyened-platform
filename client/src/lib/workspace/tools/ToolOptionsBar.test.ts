@@ -614,7 +614,7 @@ describe("ToolOptionsBar when short", () => {
         );
     }
 
-    // jsdom has no layout: the bar is `px` wide and each option in its row takes 100 px.
+    // jsdom has no layout: the bar is `px` wide and each option in its row takes 100 px. A wrapped row fits.
     function barWidth(px: number) {
         const isBar = (el: Element) => el.matches("[data-slot=tool-options]");
         vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(
@@ -624,7 +624,11 @@ describe("ToolOptionsBar when short", () => {
         );
         vi.spyOn(Element.prototype, "scrollWidth", "get").mockImplementation(
             function (this: Element) {
-                return isBar(this) ? rowOptions(this).length * 100 : 0;
+                if (!isBar(this)) return 0;
+                const row = this.querySelector<HTMLElement>("[role=toolbar]");
+                return row?.style.flexWrap === "wrap"
+                    ? px
+                    : rowOptions(this).length * 100;
             },
         );
     }
@@ -646,8 +650,8 @@ describe("ToolOptionsBar when short", () => {
     }
 
     /** The circle's bar so short that only Scale stays in the row. */
-    function renderShortCircle() {
-        barWidth(150);
+    function renderShortCircle(px = 150) {
+        barWidth(px);
         const ws = workspaceWith(1);
         ws.attachViewport(0, {
             zoomPercent: 100,
@@ -707,7 +711,6 @@ describe("ToolOptionsBar when short", () => {
             ]),
         );
         cleanup();
-        vi.restoreAllMocks();
         const narrow = renderBrush(150);
         await vi.waitFor(() =>
             expect(inRow(narrow.container)).toEqual(["paintErase"]),
@@ -740,13 +743,11 @@ describe("ToolOptionsBar when short", () => {
             ]),
         );
         cleanup();
-        vi.restoreAllMocks();
         const narrow = renderTool(50, "etdrs", etdrs);
         await vi.waitFor(() =>
             expect(inRow(narrow.container)).toEqual(["etdrsSlot"]),
         );
         cleanup();
-        vi.restoreAllMocks();
         const circle = renderTool(150, "circle", { scale: STORED });
         await vi.waitFor(() =>
             expect(inRow(circle.container)).toEqual(["scale"]),
@@ -773,6 +774,34 @@ describe("ToolOptionsBar when short", () => {
         expect(inRow(shorter)).toEqual([]);
         expect(screen.getByText("AMD grading")).not.toHaveClass("shrink-0");
         expect(screen.getByText("Drusen")).toHaveClass("shrink-0");
+    });
+
+    it("wraps when it is too narrow with every setting in More, and is one line again once wide enough", async () => {
+        const resize = mockResize();
+        const { container } = renderShortCircle(50);
+        const row = screen.getByRole("toolbar");
+        await vi.waitFor(() => expect(row).toHaveStyle({ flexWrap: "wrap" }));
+        expect(inRow(container)).toEqual(["scale"]);
+        expect(screen.getByRole("button", { name: "More" })).toBeVisible();
+        await resize(150);
+        expect(row).not.toHaveStyle({ flexWrap: "wrap" });
+        expect(inRow(container)).toEqual(["scale"]);
+    });
+
+    it("doesn't fit again when only its height changes, as it does on wrapping", async () => {
+        const resize = mockResize();
+        const { container } = renderShortCircle(50);
+        await resize(50);
+        const changed = vi.fn();
+        const observer = new MutationObserver(changed);
+        observer.observe(container, {
+            attributes: true,
+            childList: true,
+            subtree: true,
+        });
+        await resize(50);
+        observer.disconnect();
+        expect(changed).not.toHaveBeenCalled();
     });
 
     it("More is a button that opens a popover whose controls keep their own keys", async () => {

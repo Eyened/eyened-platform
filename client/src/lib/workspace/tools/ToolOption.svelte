@@ -226,7 +226,7 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
                 ? "No scale"
                 : "No scale · lengths in px"}
         />
-        <Tag>this image</Tag>
+        <Tag class="shrink-0">this image</Tag>
     </div>
 {:else if id === "circleSize"}
     <div class="flex items-center gap-2">
@@ -278,7 +278,7 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
             max={1}
             oncommit={(v) => (workspace.etdrsFraction = v)}
         />
-        <Tag>every grid</Tag>
+        <Tag class="shrink-0">every grid</Tag>
     </div>
 {:else if id === "delete"}
     <!-- aria-disabled, not disabled, so focus stays on the button once nothing is left to delete. -->
