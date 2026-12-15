@@ -43,7 +43,7 @@ jobs:
       - name: Write .env from the example
         run: |
           cp .env.example .env
-          for key in EYENED_API_SECRET_KEY EYENED_REDIS_PASSWORD MYSQL_ROOT_PASSWORD EYENED_DATABASE_PASSWORD EYENED_API_ADMIN_PASSWORD; do
+          for key in EYENED_REDIS_PASSWORD MYSQL_ROOT_PASSWORD EYENED_DATABASE_PASSWORD EYENED_API_ADMIN_PASSWORD; do
             sed -i "s/^$key=\$/$key=$(openssl rand -hex 32)/" .env
           done
           cp compose.storage.example.yaml compose.storage.yaml
@@ -83,7 +83,7 @@ jobs:
       - name: Write .env from the example
         run: |
           cp .env.example .env
-          for key in EYENED_API_SECRET_KEY EYENED_REDIS_PASSWORD MYSQL_ROOT_PASSWORD EYENED_DATABASE_PASSWORD EYENED_API_ADMIN_PASSWORD; do
+          for key in EYENED_REDIS_PASSWORD MYSQL_ROOT_PASSWORD EYENED_DATABASE_PASSWORD EYENED_API_ADMIN_PASSWORD; do
             sed -i "s/^$key=\$/$key=$(openssl rand -hex 32)/" .env
           done
 
