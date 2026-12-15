@@ -1,6 +1,12 @@
-import { fireEvent, render, screen } from "@testing-library/svelte";
+import {
+    fireEvent,
+    render,
+    screen,
+    waitFor,
+    within,
+} from "@testing-library/svelte";
 import { createRawSnippet, tick } from "svelte";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ResolvedPathname } from "$app/types";
 import {
     expectNoAxeViolations,
@@ -41,64 +47,93 @@ function renderHeader(task: TaskHeader | null, narrow = false) {
     });
 }
 
-describe("WorkspaceHeader", () => {
-    it("below md, a hidden live region says what couldn't save", async () => {
-        const saver = new DebouncedSaver<number>({
-            kind: "form",
-            group: "form-annotation-1",
-            target: { to: "focus", focus: () => {} },
-            delay: 0,
-            send: () => Promise.reject(new Error("offline")),
-        });
-        try {
-            saver.edit(1);
-            await saver.flush();
-            renderHeader(taskHeader(), true);
-            expect(
-                document.querySelector(
-                    '[data-header-slot="save-state"] [role="status"]',
-                ),
-            ).toHaveTextContent("1 form couldn't save");
-        } finally {
-            // The tracker is page-wide; leave it clean for the next test.
-            saver.discard();
-            saver.dispose();
-            saveTracker.edited = false;
-        }
+/** From 1584 px, where everything is in full. */
+const FULL = { md: true, lg: true, xlg: true, max: true };
+
+const text = (words: string) =>
+    createRawSnippet(() => ({ render: () => `<span>${words}</span>` }));
+
+/** A task with every part of the set's header. */
+const fullTask = () =>
+    taskHeader({
+        tag: text("In progress"),
+        holder: text("Yours"),
+        status: createRawSnippet(() => ({
+            render: () => `<button type="button">Mark ready and next</button>`,
+        })),
     });
 
-    it.each([
-        {
-            mode: "in a task, before the set's move",
-            task: () =>
-                taskHeader({
-                    status: createRawSnippet(() => ({
-                        render: () =>
-                            `<button type="button">Mark ready and next</button>`,
-                    })),
-                }),
-            selector: '[data-header-slot="mark-ready"] [data-slot="separator"]',
-        },
-        {
-            mode: "on /view, before the strip and Layout",
-            task: () => null,
-            selector:
-                '[data-header-slot="save-state"] + [data-slot="separator"]',
-        },
-    ])(
-        "$mode: no divider beside the save state until it says something",
-        async ({ task, selector }) => {
-            try {
-                renderHeader(task());
-                expect(document.querySelector(selector)).toBeNull();
-                saveTracker.edited = true;
-                await tick();
-                expect(document.querySelector(selector)).not.toBeNull();
-            } finally {
-                saveTracker.edited = false;
-            }
-        },
-    );
+function renderAt(
+    size: Parameters<typeof mockWidth>[0],
+    task: TaskHeader | null,
+    patients = 1,
+) {
+    mockWidth(size);
+    return render(WorkspaceHeader, {
+        props: { task, narrow: false, patients, start, end },
+        context: workspaceContext(workspaceWith(2)),
+    });
+}
+
+/** What the header holds from left to right: names of controls, plain text, and dividers. */
+function headerOrder(): string[] {
+    const header = screen.getByRole("banner");
+    return [
+        ...header.querySelectorAll<HTMLElement>(
+            'button, a, span, [data-slot="separator"]',
+        ),
+    ]
+        .filter(
+            (el) =>
+                !el.closest("button, a")?.contains(el.parentElement) &&
+                (el.matches('button, a, [data-slot="separator"]') ||
+                    [...el.childNodes].some(
+                        (n) => n.nodeType === 3 && n.textContent!.trim(),
+                    )),
+        )
+        .map((el) =>
+            el.matches('[data-slot="separator"]')
+                ? "divider"
+                : (el.getAttribute("aria-label") ?? el.textContent!.trim()),
+        );
+}
+
+// The tracker is page-wide; savers left behind would leak into the next test.
+const savers: DebouncedSaver<number>[] = [];
+function formSaver(
+    send: () => Promise<unknown>,
+    id = 1,
+    focus: () => void = () => {},
+) {
+    const saver = new DebouncedSaver<number>({
+        kind: "form",
+        group: `form-annotation-${id}`,
+        target: { to: "focus", focus },
+        delay: 0,
+        send,
+    });
+    savers.push(saver);
+    return saver;
+}
+afterEach(() => {
+    for (const saver of savers.splice(0)) saver.discard();
+    saveTracker.savers = [];
+    saveTracker.edited = false;
+    vi.restoreAllMocks();
+});
+
+describe("WorkspaceHeader", () => {
+    it("below md, a hidden live region says what couldn't save", async () => {
+        const saver = formSaver(() => Promise.reject(new Error("offline")));
+        saver.edit(1);
+        await saver.flush();
+        renderHeader(taskHeader(), true);
+        expect(
+            document.querySelector(
+                '[data-header-slot="save-state"] [role="status"]',
+            ),
+        ).toHaveTextContent("1 form couldn't save");
+    });
 
     it("shows no set navigation outside a task", () => {
         renderHeader(null);
@@ -149,38 +184,172 @@ describe("WorkspaceHeader", () => {
         await expectNoAxeViolations(container);
     });
 
-    it("from md to lg: no product name, the short set label, Task overview and Layout as icons", () => {
-        mockWidth({ md: true, lg: false, xlg: false });
-        render(WorkspaceHeader, {
-            props: { task: taskHeader(), narrow: false, start, end },
-            context: workspaceContext(workspaceWith(2)),
-        });
-        expect(screen.queryByText("EyeNED")).toBeNull();
-        expect(screen.getByText("Set 2 of 5")).toHaveClass("sr-only");
-        expect(
-            screen.getByRole("link", {
-                name: "Task overview, opens in a new tab",
-            }),
-        ).not.toHaveTextContent("Task overview");
-        expect(
-            screen.getByRole("button", { name: "Layout" }),
-        ).not.toHaveTextContent("Layout");
+    it("on the grading route: the set on the left; the set's move, a divider and the window's controls on the right", async () => {
+        const saver = formSaver(() => Promise.resolve());
+        saver.edit(1);
+        await saver.flush();
+        renderAt(FULL, fullTask(), 2);
+        expect(headerOrder()).toEqual([
+            "EyeNED",
+            "divider",
+            "Set 2 of 5",
+            "In progress",
+            "Previous set",
+            "Next set",
+            "Yours",
+            "Task overview, opens in a new tab",
+            "Mark ready and next",
+            "divider",
+            "2 patients open",
+            "Saved",
+            "Thumbnail strip",
+            "Layout",
+        ]);
     });
 
-    it("in a task from xlg, patients open shows only the count, its button named in words", () => {
-        mockWidth({ md: true, xlg: true });
-        render(WorkspaceHeader, {
-            props: {
-                task: taskHeader(),
-                narrow: false,
-                patients: 2,
-                start,
-                end,
-            },
-            context: workspaceContext(workspaceWith(2)),
-        });
+    it("on /view: only EyeNED on the left, and no divider, also once the save state shows", async () => {
+        const saver = formSaver(() => Promise.resolve());
+        saver.edit(1);
+        await saver.flush();
+        renderAt(FULL, null, 2);
+        expect(headerOrder()).toEqual([
+            "EyeNED",
+            "2 patients open",
+            "Saved",
+            "Thumbnail strip",
+            "Layout",
+        ]);
+    });
+
+    it.each([
+        { from: 1056, size: { md: true, lg: true, xlg: false }, tag: true },
+        { from: 672, size: { md: true, lg: false, xlg: false }, tag: false },
+    ])(
+        "from $from px: EyeNED stays, Task overview and the save state are icons; the status tag: $tag",
+        async ({ size, tag }) => {
+            const saver = formSaver(() => Promise.resolve());
+            saver.edit(1);
+            await saver.flush();
+            renderAt(size, fullTask());
+            expect(screen.getByText("EyeNED")).toBeInTheDocument();
+            expect(
+                screen.getByRole("link", {
+                    name: "Task overview, opens in a new tab",
+                }),
+            ).not.toHaveTextContent("Task overview");
+            expect(screen.getByText("Saved")).toHaveClass("sr-only");
+            expect(screen.queryByText("In progress") !== null).toBe(tag);
+        },
+    );
+
+    it("on the grading route, patients open is in full from 1584 px; below it is the count with a short word", () => {
+        const { unmount } = renderAt({ ...FULL, max: false }, fullTask(), 2);
         expect(
             screen.getByRole("button", { name: "2 patients open" }),
-        ).toHaveTextContent(/^2$/);
+        ).toHaveTextContent(/^2 pts$/);
+        unmount();
+        renderAt(FULL, fullTask(), 2);
+        expect(screen.getByText("2 patients open")).not.toHaveClass("sr-only");
+        expect(screen.queryByText("2 pts")).toBeNull();
+    });
+
+    it("a failed save stays red until it saves, also while it is sent again", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        let reply: { resolve: () => void; reject: (e: Error) => void };
+        const saver = formSaver(
+            () =>
+                new Promise<void>(
+                    (resolve, reject) => (reply = { resolve, reject }),
+                ),
+        );
+        renderAt(FULL, fullTask());
+        const state = () =>
+            document.querySelector<HTMLElement>(
+                '[data-header-slot="save-state"] [role="status"]',
+            )!;
+        saver.edit(1);
+        await tick();
+        expect(state()).toHaveTextContent("Saving…");
+        const first = saver.flush();
+        reply!.reject(new Error("offline"));
+        await first;
+        await tick();
+        expect(state()).toHaveTextContent("1 form couldn't save");
+        const retry = saver.flush();
+        await tick();
+        expect(
+            within(state()).getByRole("button", {
+                name: "1 form couldn't save",
+            }),
+        ).toBeInTheDocument();
+        reply!.resolve();
+        await retry;
+        await tick();
+        expect(state()).toHaveTextContent("Saved");
+    });
+
+    it("below 1312 px the failed save's icon shows how many failed, and its region says it in words", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const fail = () => Promise.reject(new Error("offline"));
+        const savers = [formSaver(fail, 1), formSaver(fail, 2)];
+        const { container } = renderAt(
+            { md: true, lg: true, xlg: false },
+            fullTask(),
+        );
+        const region = document.querySelector<HTMLElement>(
+            '[data-header-slot="save-state"] [role="status"]',
+        )!;
+        savers[0].edit(1);
+        await savers[0].flush();
+        await tick();
+        expect(within(region).getByText("1")).toBeInTheDocument();
+        savers[1].edit(1);
+        await savers[1].flush();
+        await tick();
+        // Read once, in words: the badge is hidden from screen readers.
+        expect(within(region).getByText("2")).toHaveAttribute(
+            "aria-hidden",
+            "true",
+        );
+        expect(
+            within(region).getByText("2 forms couldn't save"),
+        ).toBeInTheDocument();
+        await expectNoAxeViolations(container);
+    });
+
+    it("the red save state goes to what failed, not to a save still running", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const running = vi.fn();
+        const failed = vi.fn();
+        formSaver(() => new Promise<void>(() => {}), 1, running).edit(1);
+        const saver = formSaver(
+            () => Promise.reject(new Error("offline")),
+            2,
+            failed,
+        );
+        saver.edit(1);
+        await saver.flush();
+        renderAt(FULL, fullTask());
+        await fireEvent.click(
+            screen.getByRole("button", { name: "1 form couldn't save" }),
+        );
+        expect(failed).toHaveBeenCalledTimes(1);
+        expect(running).not.toHaveBeenCalled();
+    });
+
+    it("Layout opens a non-modal dialog, and Esc returns focus to its button", async () => {
+        renderAt(FULL, fullTask());
+        const button = screen.getByRole("button", { name: "Layout" });
+        button.focus();
+        await fireEvent.click(button);
+        const dialog = await screen.findByRole("dialog", { name: "Layout" });
+        expect(dialog).not.toHaveAttribute("aria-modal", "true");
+        await waitFor(() =>
+            expect(dialog).toContainElement(
+                document.activeElement as HTMLElement,
+            ),
+        );
+        await fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+        await waitFor(() => expect(button).toHaveFocus());
     });
 });

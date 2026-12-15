@@ -28,7 +28,7 @@ function renderPanel(
     const ws = new Workspace({ writeUrl: () => {} });
     ws.hydrate(entries, { ...NO_URL, layout: "2x1" });
     const props = {
-        titleFor: (id: string) => ({ patient: "x", rest: `title ${id}` }),
+        titleFor: (id: string) => ({ patient: "x", device: id }),
         instanceFor: (id: string) =>
             instance(id, {
                 etdrs_field:

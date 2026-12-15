@@ -13,7 +13,7 @@
     }: {
         status: "active" | "finished";
         description?: string;
-        /** False inside a pane: only the header's save state is a live region. */
+        /** False when something around it is already the live region. */
         live?: boolean;
         class?: string;
     } = $props();

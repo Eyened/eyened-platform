@@ -60,6 +60,9 @@
 
     const viewerContext = new ViewerContext(image, viewerWindowContext);
     setContext("viewerContext", viewerContext);
+    viewerContext.hideToggle =
+        getContext<ViewerContext["hideToggle"] | undefined>("hideToggle") ??
+        viewerContext.hideToggle;
 
     const taskContext = getContext<TaskContext | undefined>("taskContext");
     const clientConfig = mergeClientConfig(
@@ -107,7 +110,6 @@
         viewerWindowContext,
         () => workspace.catalogue,
         gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) as number,
-        registrationHidden,
         viewRole === "blend" ? () => workspace.registrationView?.id : undefined,
     );
     $effect(() => blend.apply(viewerContext));
@@ -563,7 +565,7 @@
     <section
         class="viewer-section"
         bind:this={section}
-        class:has-bar={viewerContext.renderControls}
+        class:has-bar={viewerContext.hasViewBar}
     >
         <Viewer />
         <div class="notices">
@@ -596,7 +598,7 @@
                 {/if}
             {/key}
         </div>
-        {#if image.is3D && image.depth > 1}
+        {#if viewerContext.hasSlices}
             <SliceScrollbar />
         {/if}
         <ViewControls />

@@ -4,14 +4,11 @@ The Selected pane for a segmentation: Undo, Redo, Duplicate and Import in the he
 -->
 <script lang="ts">
     import * as Accordion from "$lib/components/ui/accordion/index.js";
-    import * as Field from "$lib/components/ui/field/index.js";
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
-    import { Toggle } from "$lib/components/ui/toggle/index.js";
     import { modelSegmentations, segmentations } from "$lib/data/stores.svelte";
     import { tagSegmentation, untagSegmentation } from "$lib/data/helpers";
     import type { GlobalContext } from "$lib/data/globalContext.svelte";
     import SliceArea from "$lib/layers/SliceArea.svelte";
-    import SyncStatus from "$lib/layers/SyncStatus.svelte";
     import { worstState } from "$lib/saving/saveTracker.svelte";
     import { segmentationSavers } from "$lib/saving/thresholdSavers";
     import { toHex } from "$lib/utils";
@@ -35,17 +32,16 @@ The Selected pane for a segmentation: Undo, Redo, Duplicate and Import in the he
     import type { SegmentationItem } from "$lib/webgl/segmentationItem.svelte";
     import { DropdownMenu } from "bits-ui";
     import Copy from "carbon-icons-svelte/lib/Copy.svelte";
-    import Redo from "carbon-icons-svelte/lib/Redo.svelte";
-    import Undo from "carbon-icons-svelte/lib/Undo.svelte";
-    import { getContext, type Snippet } from "svelte";
+    import { getContext } from "svelte";
     import type { SegmentationGET } from "../../../types/openapi_types";
-    import PaneHeader from "./PaneHeader.svelte";
+    import PaneHeader, { type PaneHistory } from "./PaneHeader.svelte";
+    import PaneToggle from "./PaneToggle.svelte";
 
     let {
         id,
         item,
         remove,
-    }: { id: string; item: SegmentationItem; remove?: Snippet } = $props();
+    }: { id: string; item: SegmentationItem; remove: () => void } = $props();
 
     const globalContext = getContext<GlobalContext>("globalContext");
     const viewerContext = getContext<ViewerContext>("viewerContext");
@@ -70,13 +66,13 @@ The Selected pane for a segmentation: Undo, Redo, Duplicate and Import in the he
     const sliceState = $derived(item.getSegmentationState(viewerContext.index));
     // The selected viewport's slice: one history per segmentation and slice, whatever tool drew.
     const index = $derived(viewerContext.index);
-    const canUndo = $derived(segmentationContext.canUndo(index));
-    const canRedo = $derived(segmentationContext.canRedo(index));
-    const on = $derived(image.is3D ? ` on B-scan ${index + 1}` : "");
-    // After a mouse click the keys go back to the image; keyboard users stay on the button.
-    function done() {
-        viewerContext.returnFocus();
-    }
+    const history = $derived<PaneHistory>({
+        canUndo: segmentationContext.canUndo(index),
+        canRedo: segmentationContext.canRedo(index),
+        undo: () => segmentationContext.undo(index),
+        redo: () => segmentationContext.redo(index),
+        scope: image.is3D ? `B-scan ${index + 1}` : undefined,
+    });
     // The worst of all its B-scans and its threshold, not only the shown B-scan; Retry sends them all.
     const savers = $derived(segmentationSavers(item));
     const saveState = $derived(worstState(savers));
@@ -139,45 +135,15 @@ The Selected pane for a segmentation: Undo, Redo, Duplicate and Import in the he
 <PaneHeader
     {id}
     name={segmentation.feature.name}
-    type="Segmentation · {groupTitle(segmentation, me)}"
+    kind="Segmentation"
+    owner={groupTitle(segmentation, me)}
+    readOnly={!isEditable}
     {swatch}
+    save={{ state: saveState, retry }}
+    {history}
     {remove}
 >
-    {#snippet status()}
-        {#if isEditable && savers.length > 0}
-            <SyncStatus sync={saveState} onretry={retry} />
-        {/if}
-    {/snippet}
-    {#snippet actions()}
-        {#if isEditable}
-            <!-- aria-disabled, not disabled, so focus stays on the button when the history runs out. -->
-            <IconButton
-                size="icon-xs"
-                label="Undo{on}"
-                shortcut="⌘Z / Ctrl+Z"
-                aria-disabled={!canUndo}
-                onclick={() => {
-                    if (!canUndo) return;
-                    segmentationContext.undo(index);
-                    done();
-                }}><Undo /></IconButton
-            >
-            <IconButton
-                size="icon-xs"
-                label="Redo{on}"
-                shortcut="⇧⌘Z / Ctrl+Y"
-                aria-disabled={!canRedo}
-                onclick={() => {
-                    if (!canRedo) return;
-                    segmentationContext.redo(index);
-                    done();
-                }}><Redo /></IconButton
-            >
-            <span
-                aria-hidden="true"
-                class="mx-1 h-4 w-px shrink-0 bg-border-subtle-01"
-            ></span>
-        {/if}
+    {#snippet duplicate()}
         <!-- Only once the B-scan state exists: before it, a copy would upload empty planes. -->
         {#if sliceState}
             {#if isMulti && !image.is3D}
@@ -250,6 +216,8 @@ The Selected pane for a segmentation: Undo, Redo, Duplicate and Import in the he
                 </DropdownMenu.Root>
             {/if}
         {/if}
+    {/snippet}
+    {#snippet own()}
         {#if isEditable}
             <ImportPanel {segmentation} {image} segmentationItem={item} />
         {/if}
@@ -274,26 +242,11 @@ The Selected pane for a segmentation: Undo, Redo, Duplicate and Import in the he
                 <ThresholdSlider {segmentation} segmentationItem={item} />
             {/if}
             {#if hasMask}
-                <Field.Field orientation="vertical" class="w-auto">
-                    <Field.Label
-                        for="{id}-mask"
-                        class="text-label-01 text-text-secondary"
-                        >Mask with reference</Field.Label
-                    >
-                    <div class="flex items-center gap-2">
-                        <Toggle
-                            id="{id}-mask"
-                            stateText
-                            bind:checked={
-                                () =>
-                                    mainViewerContext.isMaskingApplied(
-                                        segmentation,
-                                    ),
-                                () => mainViewerContext.toggleMasking(item)
-                            }
-                        />
-                    </div>
-                </Field.Field>
+                <PaneToggle
+                    label="Mask with reference"
+                    checked={mainViewerContext.isMaskingApplied(segmentation)}
+                    onchange={() => mainViewerContext.toggleMasking(item)}
+                />
             {/if}
             {#if rep === "Binary" || rep === "DualBitMask"}
                 <CCPanel segmentationItem={item} />

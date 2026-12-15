@@ -45,8 +45,10 @@ const tile = createRawSnippet((imageId: () => string) => ({
     render: () => `<div data-testid="tile-${imageId()}"></div>`,
 }));
 const titleFor = (imageId: string) => ({
+    eye: "OD",
+    modality: "CF F1",
     patient: "P-000417",
-    rest: `OD · CF F1 · ${imageId}`,
+    device: imageId,
 });
 
 function taskHeader(): TaskHeader {
@@ -823,7 +825,7 @@ describe("Panel titles", () => {
         const ws = workspaceWith(2, { layout: "1x2" });
         renderFrame(ws);
         const title = screen.getByRole("heading", {
-            name: "Segmentations · Viewport 1 · P-000417 OD · CF F1 · img01",
+            name: "Segmentations · Viewport 1 · OD · CF F1 · P-000417 · img01",
         });
         expect(title).toHaveTextContent(/^Segmentations · Viewport 1$/);
         expect(
@@ -840,7 +842,7 @@ describe("Panel titles", () => {
         await waitFor(() =>
             expect(
                 document.querySelector('[data-slot="tooltip-content"]'),
-            ).toHaveTextContent("Viewport 2 · P-000417 OD · CF F1 · img02"),
+            ).toHaveTextContent("Viewport 2 · OD · CF F1 · P-000417 · img02"),
         );
 
         await fireEvent.click(screen.getByRole("button", { name: "Overlays" }));
@@ -856,7 +858,7 @@ describe("Panel titles", () => {
         ws.openRegistrationView(20, "img01", "img02");
         expect(
             await screen.findByRole("heading", {
-                name: "Segmentations · Fixed · P-000417 OD · CF F1 · img01",
+                name: "Segmentations · Fixed · OD · CF F1 · P-000417 · img01",
             }),
         ).toHaveTextContent(/^Segmentations · Fixed$/);
     });

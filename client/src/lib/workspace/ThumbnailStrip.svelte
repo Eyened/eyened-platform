@@ -89,7 +89,6 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
         if (!e.dataTransfer) return;
         e.dataTransfer.setData(IMAGE_MIME, imageId);
         e.dataTransfer.effectAllowed = "copy";
-        workspace.draggedImageId = imageId;
     }
 
     // Enter and Space load here, since a click only focuses.
@@ -153,7 +152,6 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
                 }}
                 onkeydown={(e) => onkeydown(e, i)}
                 ondragstart={(e) => ondragstart(e, imageId)}
-                ondragend={() => (workspace.draggedImageId = null)}
             >
                 {#if slots}
                     <span class="slot"

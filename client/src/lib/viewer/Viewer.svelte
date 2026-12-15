@@ -298,7 +298,7 @@
         keyboardCursor.leave();
         resetModifierState();
         // The H keyup never arrives once focus has left, so end the hold here.
-        viewerContext.hideOverlays = false;
+        viewerContext.hideHeld = false;
         forwardEvent("blur", e);
     }
 </script>

@@ -11,7 +11,10 @@ import ThumbnailStrip from "./ThumbnailStrip.svelte";
 const tile = createRawSnippet((imageId: () => string) => ({
     render: () => `<div data-testid="tile-${imageId()}"></div>`,
 }));
-const titleFor = (imageId: string) => ({ patient: "P-000417", rest: imageId });
+const titleFor = (imageId: string) => ({
+    patient: "P-000417",
+    device: imageId,
+});
 
 /** The tiles' title buttons, which hold the strip's tab stop. */
 const titles = () => [

@@ -34,7 +34,13 @@ async function renderBar(
     const viewerContext = viewerOf(kind);
     change?.(viewerContext);
     const result = render(ViewControls, {
-        context: new Map([["viewerContext", viewerContext]]),
+        context: new Map<string, unknown>([
+            ["viewerContext", viewerContext],
+            [
+                "mainViewerContext",
+                { segmentationContext: { scan_indices: [] } },
+            ],
+        ]),
     });
     await tick();
     return { ...result, viewerContext };
@@ -120,7 +126,9 @@ describe("ViewControls", () => {
             within(bar()).getByRole("button", { name: "View" }),
         ).toBeInTheDocument();
         expect(within(bar()).queryByRole("slider")).toBeNull();
-        expect(bar().textContent?.trim()).toBe("View");
+        expect(bar().querySelector(".folded")?.textContent?.trim()).toBe(
+            "View",
+        );
     });
 
     it("names the non-default settings on the folded bar", async () => {
@@ -129,6 +137,22 @@ describe("ViewControls", () => {
             v.stretch = 2;
         });
         expect(bar()).toHaveTextContent("CLAHE · 2×");
+    });
+
+    it("keeps Hide overlays out of the fold, and its tooltip names H", async () => {
+        const { container } = await renderBar("bscan", COMPACT - 1);
+        const toggle = within(bar()).getByRole("button", {
+            name: "Hide overlays",
+        });
+        toggle.focus();
+        await waitFor(() =>
+            expect(
+                document.querySelector('[data-slot="tooltip-content"]'),
+            ).toHaveTextContent("Hold H"),
+        );
+        await fireEvent.click(toggle);
+        expect(toggle).toHaveAttribute("aria-pressed", "true");
+        await expectNoAxeViolations(container);
     });
 
     it("falls back to Original when the mode is not available", async () => {
