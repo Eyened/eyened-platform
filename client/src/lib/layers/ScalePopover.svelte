@@ -13,7 +13,7 @@ The scale control for Distance and the ETDRS circle: a button that looks like th
     } from "$lib/workspace/workspace.svelte";
     import { getContext } from "svelte";
     import CommitNumberInput from "./CommitNumberInput.svelte";
-    import { AI_GRID } from "./gridLayers.svelte";
+    import { AI_GRID, gridName } from "./gridLayers.svelte";
     import {
         gridScale,
         perPixel,
@@ -55,7 +55,7 @@ The scale control for Distance and the ETDRS circle: a button that looks like th
             : { x: 0, y: 0 },
     );
 
-    // Your grids first, then the AI grid, then other graders'; each group oldest first.
+    // Mine first, then the AI grid, then other graders'; each group oldest first.
     const grids = $derived.by(() => {
         const byId = new Map(layers.grids.list().map((g) => [g.id, g]));
         return layers.grids
@@ -64,15 +64,11 @@ The scale control for Distance and the ETDRS circle: a button that looks like th
                 const annotation =
                     grid.key === AI_GRID ? undefined : byId.get(grid.key);
                 const mine = annotation?.creator.id === globalContext.user.id;
-                const name =
-                    grid.key === AI_GRID
-                        ? "AI grid"
-                        : mine
-                          ? `Your grid ${grid.key}`
-                          : `${annotation?.creator.name}'s grid ${grid.key}`;
                 return {
                     key: grid.key,
-                    name,
+                    name: annotation
+                        ? gridName(annotation, globalContext.user.id)
+                        : "AI grid",
                     value: gridScale(grid, workspace.etdrsFraction),
                     rank: mine ? 0 : grid.key === AI_GRID ? 1 : 2,
                 };

@@ -66,10 +66,12 @@ const aiSegmentation = (ctx: Contexts): Selected => {
         item: ctx.segmentationContext.getSegmentationItem(s),
     };
 };
-const annotation = (kind: "grid" | "pointset", creator: number) => () => {
-    reg(20, creator, {});
-    return { kind, id: 20 } satisfies Selected;
-};
+const annotation =
+    (kind: "grid" | "pointset", creator: number, image_id = "inst-1") =>
+    () => {
+        reg(20, creator, {}, { image_id });
+        return { kind, id: 20 } satisfies Selected;
+    };
 const line = ({ distance }: Contexts): Selected => {
     const l = new Line({ x: 0, y: 0 }, { x: 3, y: 4 }, 0);
     distance.add(l);
@@ -86,6 +88,11 @@ describe("SelectedPane", () => {
             "segmentations",
             "Segmentation · Grader 9 · read only",
             segmentation(9),
+        ],
+        [
+            "overlays",
+            "ETDRS grid · Mine · read only",
+            annotation("grid", ME, "another-image"),
         ],
         [
             "overlays",

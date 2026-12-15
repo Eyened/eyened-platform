@@ -99,7 +99,7 @@ describe("RegistrationSection", () => {
         const { win, workspace, selection } = renderSection();
         expect(
             screen.getByText(
-                "Use + to place matching points on this image and another of this eye.",
+                "Use + to add one, then Point (P) on this image and another of this eye.",
             ),
         ).toBeInTheDocument();
         const newButton = () =>

@@ -60,15 +60,15 @@ describe("gridBinding", () => {
             reason: "Select an ETDRS grid to place",
         });
         expect(bind(grid(9, 7, "inst-1"))).toEqual({
-            name: "Grader 7's grid 9",
+            name: "Grader 7 · grid 9",
             reason: "Another grader's grid can't be edited.",
         });
         expect(bind(grid(7, 5, "inst-2"))).toEqual({
-            name: "Your grid 7",
+            name: "Mine · grid 7",
             reason: "This grid is on another image.",
         });
         expect(bind(grid(12, 5, "inst-1"))).toEqual({
-            name: "Your grid 12",
+            name: "Mine · grid 12",
             reason: null,
         });
     });

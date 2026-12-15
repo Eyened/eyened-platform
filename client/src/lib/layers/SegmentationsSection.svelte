@@ -105,7 +105,9 @@ Layers › Segmentations for the selected viewport: opacity and Area, and rows g
         {count}
         {open}
         {ontoggle}
-        empty="Use + to draw on this image."
+        empty={workspace.isArmed("brush")
+            ? undefined
+            : "Use + to add one, then Brush (B) to draw."}
     >
         {#snippet action()}
             <!-- Stays mounted so the progress text is announced. -->

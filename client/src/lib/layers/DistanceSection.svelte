@@ -6,6 +6,7 @@ Layers › Distance lines for the selected viewport: one row per line on this im
     import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
     import type { MainViewerContext } from "$lib/viewer/overlays/MainViewerContext.svelte";
     import LineRow from "$lib/viewer-window/panelMeasure/Line.svelte";
+    import type { Workspace } from "$lib/workspace/workspace.svelte";
     import { getContext } from "svelte";
     import {
         lengthText,
@@ -31,6 +32,7 @@ Layers › Distance lines for the selected viewport: one row per line on this im
     const viewerContext = getContext<ViewerContext>("viewerContext");
     const mainViewerContext =
         getContext<MainViewerContext>("mainViewerContext");
+    const workspace = getContext<Workspace>("workspace");
     let section: HTMLElement | undefined = $state();
     const lines = $derived(
         distance.lines.filter((line) => line.index === viewerContext.index),
@@ -52,7 +54,9 @@ Layers › Distance lines for the selected viewport: one row per line on this im
         count={lines.length}
         {open}
         {ontoggle}
-        empty="Use the Distance tool to draw one."
+        empty={workspace.isArmed("distance")
+            ? undefined
+            : "Use Distance (D) to draw one."}
     >
         <ul>
             {#each lines as line, i (line)}

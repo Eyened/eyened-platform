@@ -1,6 +1,6 @@
 <!--
 @component
-One ETDRS grid on this image in Layers: the creator's name (sets or unsets the current grid) and "This task"; eye and Delete on your own grids at the right.
+One ETDRS grid on this image in Layers: Mine or the creator's name (sets or unsets the current grid) and "This task"; eye and Delete on your own grids at the right.
 -->
 <script lang="ts">
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
@@ -13,6 +13,7 @@ One ETDRS grid on this image in Layers: the creator's name (sets or unsets the c
     import TrashCan from "carbon-icons-svelte/lib/TrashCan.svelte";
     import View from "carbon-icons-svelte/lib/View.svelte";
     import ViewOff from "carbon-icons-svelte/lib/ViewOff.svelte";
+    import { authorName } from "$lib/viewer-window/panelSegmentation/segmentationUtils";
     import { getContext } from "svelte";
     import type { FormAnnotationGET } from "../../../types/openapi_types";
 
@@ -40,7 +41,7 @@ One ETDRS grid on this image in Layers: the creator's name (sets or unsets the c
     const globalContext = getContext<GlobalContext>("globalContext");
     const canEdit = $derived(globalContext.canEdit(formAnnotation));
 
-    const creator = $derived(formAnnotation.creator.name);
+    const author = $derived(authorName(formAnnotation, globalContext.user.id));
     const thisTask = $derived(
         isThisTask(formAnnotation, taskContext?.subTask?.id),
     );
@@ -51,10 +52,10 @@ One ETDRS grid on this image in Layers: the creator's name (sets or unsets the c
 </script>
 
 <LayerRow
-    label="ETDRS grid, {creator} [{formAnnotation.id}]"
-    name={creator}
-    nameLabel="ETDRS grid, {creator}"
-    tooltip="ETDRS grid, {creator} [{formAnnotation.id}]"
+    label="ETDRS grid, {author} [{formAnnotation.id}]"
+    name={author}
+    nameLabel="ETDRS grid, {author}"
+    tooltip="ETDRS grid, {author} [{formAnnotation.id}]"
     selected={current}
     visible={shown}
     onselect={ontogglecurrent}

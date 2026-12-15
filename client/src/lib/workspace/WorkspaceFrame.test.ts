@@ -182,7 +182,7 @@ describe("WorkspaceFrame", () => {
         ).toBeInTheDocument();
         await waitFor(() =>
             expect(
-                screen.getByRole("heading", { name: "Grading" }),
+                screen.getByRole("heading", { name: /^Grading/ }),
             ).toHaveFocus(),
         );
         for (const el of underOverlay(container))
@@ -325,7 +325,7 @@ describe("WorkspaceFrame", () => {
         );
         await waitFor(() =>
             expect(
-                screen.getByRole("heading", { name: "Segmentations" }),
+                screen.getByRole("heading", { name: /^Segmentations/ }),
             ).toHaveFocus(),
         );
         width.resize({ md: true, xlg: false });
@@ -727,6 +727,31 @@ describe("Focus after a mouse click", () => {
 });
 
 describe("right rail", () => {
+    it.each([
+        ["/view", null, "Forms"],
+        ["the grading route", taskHeader(), "Grading"],
+    ] as const)(
+        "on %s holds the image's panels, a divider, then the set's or window's panel",
+        (_route, task, last) => {
+            mockWidth({ md: true, xlg: true });
+            const { container } = renderFrame(workspaceWith(1), task);
+            const rail = container.querySelector<HTMLElement>(".right-rail")!;
+            expect(
+                [...rail.querySelectorAll("button, hr")].map((el) =>
+                    el.tagName === "HR"
+                        ? "divider"
+                        : el.getAttribute("aria-label"),
+                ),
+            ).toEqual([
+                "Segmentations",
+                "Overlays",
+                "Display",
+                "divider",
+                last,
+            ]);
+        },
+    );
+
     it("gives no rail button to a panel the task's layout.hide leaves empty", () => {
         mockWidth({ md: true, xlg: true });
         const context = workspaceContext(workspaceWith(1));
@@ -756,21 +781,65 @@ describe("right rail", () => {
     });
 });
 
-describe("Layers", () => {
-    it("names the selected viewport under the heading", async () => {
+describe("Panel titles", () => {
+    it("name the panel and its viewport, with the image in the heading's accessible name and tooltip, and no line under it", async () => {
         mockWidth({ md: true, xlg: true });
         const ws = workspaceWith(2, { layout: "1x2" });
         renderFrame(ws);
-        // Info repeats the line in its hidden section.
-        const layers = within(
-            screen.getByRole("region", { name: "Segmentations" }),
-        );
+        const title = screen.getByRole("heading", {
+            name: "Segmentations · Viewport 1 · P-000417 OD · CF F1 · img01",
+        });
+        expect(title).toHaveTextContent(/^Segmentations · Viewport 1$/);
         expect(
-            layers.getByText("Viewport 1 · P-000417 OD · CF F1 · img01"),
-        ).toBeInTheDocument();
+            within(
+                screen.getByRole("region", { name: "Segmentations" }),
+            ).queryByText(/img01/),
+        ).toBeNull();
+
         ws.select(1);
+        await waitFor(() =>
+            expect(title).toHaveTextContent(/^Segmentations · Viewport 2$/),
+        );
+        await fireEvent.pointerMove(title);
+        await waitFor(() =>
+            expect(
+                document.querySelector('[data-slot="tooltip-content"]'),
+            ).toHaveTextContent("Viewport 2 · P-000417 OD · CF F1 · img02"),
+        );
+
+        await fireEvent.click(screen.getByRole("button", { name: "Overlays" }));
         expect(
-            await layers.findByText("Viewport 2 · P-000417 OD · CF F1 · img02"),
+            screen.getByRole("heading", { name: /^Overlays · Viewport 2 · / }),
+        ).toHaveTextContent(/^Overlays · Viewport 2$/);
+    });
+
+    it("name Fixed or Moving in the registration view", async () => {
+        mockWidth({ md: true, xlg: true });
+        const ws = workspaceWith(2);
+        renderFrame(ws);
+        ws.openRegistrationView(20, "img01", "img02");
+        expect(
+            await screen.findByRole("heading", {
+                name: "Segmentations · Fixed · P-000417 OD · CF F1 · img01",
+            }),
+        ).toHaveTextContent(/^Segmentations · Fixed$/);
+    });
+
+    it("name the set in Grading, unless the task hides the set's number", () => {
+        mockWidth({ md: true, xlg: true });
+        const task = taskHeader();
+        const { unmount } = renderFrame(workspaceWith(1), task);
+        expect(
+            screen.getByRole("heading", { name: "Grading · Set 1234 of 5000" }),
+        ).toBeInTheDocument();
+        unmount();
+
+        renderFrame(workspaceWith(1), {
+            ...task,
+            show: { ...task.show, title: false },
+        });
+        expect(
+            screen.getByRole("heading", { name: "Grading" }),
         ).toBeInTheDocument();
     });
 });
@@ -856,7 +925,7 @@ describe("below md, the Grading footer", () => {
         renderFrame(workspaceWith(1), taskHeader(), { startOnGrading: true });
         await waitFor(() =>
             expect(document.activeElement).toBe(
-                screen.getByRole("heading", { name: "Grading" }),
+                screen.getByRole("heading", { name: /^Grading/ }),
             ),
         );
     });
