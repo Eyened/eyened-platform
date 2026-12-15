@@ -1,6 +1,6 @@
 <!--
 @component
-A viewport's bottom bar: render mode, W/L and, on B-scans, stretch, in the largest state that fits; then Hide overlays, which never folds.
+A viewport's bottom bar: render mode, W/L and, on B-scans, stretch, in the largest state that fits; then Hide overlays and, on volumes, the slice field and Lock.
 -->
 <script lang="ts" module>
     import type { BarWidths } from "./viewControlsFit";
@@ -12,9 +12,9 @@ A viewport's bottom bar: render mode, W/L and, on B-scans, stretch, in the large
 
 <script lang="ts">
     import { Button } from "$lib/components/ui/button/index.js";
-    import { IconButton } from "$lib/components/ui/icon-button/index.js";
     import { Dropdown } from "$lib/components/ui/dropdown/index.js";
     import * as Popover from "$lib/components/ui/popover/index.js";
+    import { IconButton } from "$lib/components/ui/icon-button/index.js";
     import { Slider } from "$lib/components/ui/slider/index.js";
     import { ToggleGroup } from "$lib/components/ui/toggle-group/index.js";
     import ChevronDown from "carbon-icons-svelte/lib/ChevronDown.svelte";
@@ -22,6 +22,7 @@ A viewport's bottom bar: render mode, W/L and, on B-scans, stretch, in the large
     import ViewOff from "carbon-icons-svelte/lib/ViewOff.svelte";
     import { getContext, type Snippet } from "svelte";
     import { RENDER_MODE_DIGITS } from "$lib/workspace/tools/keymap";
+    import SliceControls from "./SliceControls.svelte";
     import {
         barState,
         nonDefaultLabel,
@@ -213,44 +214,54 @@ A viewport's bottom bar: render mode, W/L and, on B-scans, stretch, in the large
     {/if}
 {/snippet}
 
-{#if viewerContext.renderControls}
+{#if viewerContext.hasViewBar}
     <div
         role="group"
         aria-label="View controls"
         class="bar viewport-overlay"
         bind:this={barElement}
     >
-        <div class="fit" bind:clientWidth={available}>
-            {#if !widths}
-                <div class="measure" inert aria-hidden="true">
-                    {#if hasStretch}
-                        <div class="row" data-row="full" bind:this={fullRow}>
-                            {@render everyControl()}
+        {#if viewerContext.renderControls}
+            <div class="fit" bind:clientWidth={available}>
+                {#if !widths}
+                    <div class="measure" inert aria-hidden="true">
+                        {#if hasStretch}
+                            <div
+                                class="row"
+                                data-row="full"
+                                bind:this={fullRow}
+                            >
+                                {@render everyControl()}
+                            </div>
+                        {/if}
+                        <div
+                            class="row"
+                            data-row="compact"
+                            bind:this={compactRow}
+                        >
+                            {@render modeControl()}
+                            {@render windowLevelControl()}
+                            {@render stretchPopover()}
                         </div>
-                    {/if}
-                    <div class="row" data-row="compact" bind:this={compactRow}>
+                    </div>
+                {:else if shown === "full"}
+                    <div class="row">{@render everyControl()}</div>
+                {:else if shown === "compact"}
+                    <div class="row">
                         {@render modeControl()}
                         {@render windowLevelControl()}
                         {@render stretchPopover()}
                     </div>
-                </div>
-            {:else if shown === "full"}
-                <div class="row">{@render everyControl()}</div>
-            {:else if shown === "compact"}
-                <div class="row">
-                    {@render modeControl()}
-                    {@render windowLevelControl()}
-                    {@render stretchPopover()}
-                </div>
-            {:else}
-                <div class="row folded">
-                    {@render popover("View", everyControl, true)}
-                    <span class="value truncate" title={foldedLabel}
-                        >{foldedLabel}</span
-                    >
-                </div>
-            {/if}
-        </div>
+                {:else}
+                    <div class="row folded">
+                        {@render popover("View", everyControl, true)}
+                        <span class="value truncate" title={foldedLabel}
+                            >{foldedLabel}</span
+                        >
+                    </div>
+                {/if}
+            </div>
+        {/if}
         <IconButton
             size="icon-xs"
             label="Hide overlays"
@@ -264,6 +275,9 @@ A viewport's bottom bar: render mode, W/L and, on B-scans, stretch, in the large
         >
             {#if viewerContext.hideToggle.on}<ViewOff />{:else}<View />{/if}
         </IconButton>
+        {#if viewerContext.hasSlices}
+            <SliceControls />
+        {/if}
     </div>
 {/if}
 

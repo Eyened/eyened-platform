@@ -265,6 +265,16 @@ export class ViewerContext {
         }
     }
 
+    /** True for a volume of more than one slice. */
+    get hasSlices(): boolean {
+        return this.image.is3D && this.image.depth > 1;
+    }
+
+    /** True when the view bar has anything to show. */
+    get hasViewBar(): boolean {
+        return this.renderControls || this.hasSlices;
+    }
+
     /** True for a thumbnail strip tile. */
     get isStripTile(): boolean {
         return this.viewerWindowContext.topViewers.get(this.image) === this;
