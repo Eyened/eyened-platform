@@ -320,47 +320,6 @@ describe("LayersPanel", () => {
         expect(
             within(pane).queryByRole("button", { name: "Delete" }),
         ).toBeNull();
-        expect(
-            within(pane).queryByRole("group", { name: "Edit with" }),
-        ).toBeNull();
-    });
-
-    it("Edit with shows on your own grid's pane, not on a colleague's", async () => {
-        const name = BUILTIN_VIEWER_FORM_SCHEMA_NAMES.ETDRS_GRID;
-        formSchemasByName.set(name, { id: 3, name } as never);
-        for (const [id, creator] of [
-            [11, ME],
-            [12, 9],
-        ] as const)
-            formAnnotations.set(id, {
-                id,
-                form_schema_id: 3,
-                image_id: "inst-a",
-                annotation_type: "grader_form",
-                sub_task_id: null,
-                creator: { id: creator, name: `Grader ${creator}` },
-                form_data: {},
-            } as never);
-        const ws = workspaceWith(1);
-        attach(ws, 0, "inst-a");
-        renderPanel(ws, [], "overlays");
-        await fireEvent.click(
-            screen.getByRole("button", { name: "ETDRS grids 2" }),
-        );
-        await fireEvent.click(
-            screen.getByRole("button", { name: "ETDRS grid, Mine" }),
-        );
-        expect(
-            within(
-                screen.getByRole("region", {
-                    name: "ETDRS grid, Mine",
-                }),
-            ).getByRole("group", { name: "Edit with" }),
-        ).toBeInTheDocument();
-        await fireEvent.click(
-            screen.getByRole("button", { name: "ETDRS grid, Grader 9" }),
-        );
-        expect(screen.queryByRole("group", { name: "Edit with" })).toBeNull();
     });
 
     it("Delete in the pane removes the selected segmentation, empties the pane and moves focus to the next row", async () => {

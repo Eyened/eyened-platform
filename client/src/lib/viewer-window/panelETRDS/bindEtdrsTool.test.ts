@@ -46,16 +46,14 @@ function click(tool: PointTool, at: Position2D) {
 }
 
 describe("bindEtdrsTool", () => {
-    it("a click places the selected slot; Keep grid size takes the disc edge along; each release saves", async () => {
+    it("a click places the selected slot only, and the release saves", async () => {
         formAnnotations.set(12, {
             id: 12,
             form_data: { fovea: { x: 10, y: 10 }, disc_edge: { x: 40, y: 10 } },
         } as never);
-        let keep = false;
         const { tool } = bindEtdrsTool({
             viewerContext: viewer,
             gridId: 12,
-            keepSize: () => keep,
         });
         tool.placementIndex = 0;
         click(tool, { x: 100, y: 100 });
@@ -63,16 +61,10 @@ describe("bindEtdrsTool", () => {
             fovea: { x: 100, y: 100 },
             disc_edge: { x: 40, y: 10 },
         });
-        keep = true;
-        click(tool, { x: 150, y: 100 });
-        // The fovea moved 50 px right, so the disc edge did too.
         await vi.waitFor(() =>
             expect(putFormAnnotationValue).toHaveBeenLastCalledWith(
                 12,
-                expect.objectContaining({
-                    fovea: expect.objectContaining({ x: 150, y: 100 }),
-                    disc_edge: expect.objectContaining({ x: 90, y: 10 }),
-                }),
+                formAnnotations.get(12)?.form_data,
             ),
         );
     });
@@ -85,12 +77,10 @@ describe("bindEtdrsTool", () => {
         const a = bindEtdrsTool({
             viewerContext: viewer,
             gridId: 12,
-            keepSize: () => false,
         });
         const b = bindEtdrsTool({
             viewerContext: viewer,
             gridId: 12,
-            keepSize: () => false,
         });
         a.tool.placementIndex = 0;
         b.tool.placementIndex = 1;
@@ -111,7 +101,6 @@ describe("bindEtdrsTool", () => {
         const { tool, sync } = bindEtdrsTool({
             viewerContext: viewer,
             gridId: 12,
-            keepSize: () => false,
         });
         tool.placementIndex = 0;
         click(tool, { x: 100, y: 100 });

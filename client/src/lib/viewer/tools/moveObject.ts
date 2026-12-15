@@ -1,0 +1,105 @@
+import type { Selected } from "$lib/layers/layerSelection.svelte";
+import { formAnnotations } from "$lib/data/stores.svelte";
+import type { PointList } from "$lib/forms/pointSchema";
+import type { Position2D } from "$lib/types";
+import {
+    gridSaver,
+    landmarksOf,
+    storeLandmarks,
+} from "$lib/viewer-window/panelETRDS/bindEtdrsTool";
+import type { LayersTarget } from "$lib/workspace/workspace.svelte";
+import type { Picked } from "./canvasObjects";
+
+/** A move or reshape in progress. The image shows it at once; only `commit` saves it. Once it has ended, each of these does nothing. */
+export interface ObjectMove {
+    /** Moves the object this far from where it started, in image pixels. */
+    by(delta: Position2D): void;
+    /** Leaves the object where it is and saves it once. */
+    commit(): void;
+    /** Puts the object back where it started and saves nothing. */
+    cancel(): void;
+}
+
+/** An object's points in the order of its handles, and how to write them; `save` also sends them to the server. */
+interface MovablePoints {
+    start: PointList;
+    write(points: PointList, save: boolean): void;
+}
+
+/** Null for an object that has no points to move. */
+function movablePoints(
+    selected: Selected,
+    layers: LayersTarget,
+): MovablePoints | null {
+    switch (selected.kind) {
+        case "line": {
+            const { line } = selected;
+            return {
+                start: [{ ...line.start }, { ...line.end }],
+                write: ([start, end]) => {
+                    Object.assign(line.start, start);
+                    Object.assign(line.end, end);
+                },
+            };
+        }
+        case "grid": {
+            const { id } = selected;
+            return {
+                start: landmarksOf(formAnnotations.get(id)?.form_data),
+                write: (points, save) => {
+                    const data = storeLandmarks(id, points);
+                    if (data && save)
+                        gridSaver(id, layers.viewerContext.image.image_id).edit(
+                            data,
+                        );
+                },
+            };
+        }
+        case "pointset": {
+            const tool = layers.pointTool;
+            return tool
+                ? {
+                      start: tool.points,
+                      write: (points, persist) =>
+                          tool.setPoints(points, { persist }),
+                  }
+                : null;
+        }
+        default:
+            return null;
+    }
+}
+
+/** Starts moving what is under the pointer: one handle, or the whole object. The viewport's `move` holds it until it ends. Call it only for an object the grader can change. */
+export function startMove(
+    { object, handle }: Picked,
+    layers: LayersTarget,
+): ObjectMove | null {
+    const points = movablePoints(object.selected, layers);
+    if (!points) return null;
+    const { mainViewerContext } = layers;
+    // A release the window never got would leave the last move open.
+    mainViewerContext.move?.commit();
+    const { start, write } = points;
+    let now = start;
+    const end = (to: PointList, save: boolean) => {
+        if (mainViewerContext.move !== move) return;
+        mainViewerContext.move = null;
+        write(to, save);
+    };
+    const move: ObjectMove = {
+        by(delta) {
+            if (mainViewerContext.move !== move) return;
+            now = start.map((p, i) =>
+                p && (!handle || handle.index === i)
+                    ? { ...p, x: p.x + delta.x, y: p.y + delta.y }
+                    : p,
+            );
+            write(now, false);
+        },
+        commit: () => end(now, true),
+        cancel: () => end(start, false),
+    };
+    mainViewerContext.move = move;
+    return move;
+}

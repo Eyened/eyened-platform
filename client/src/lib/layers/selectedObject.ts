@@ -69,6 +69,22 @@ export function canEditSelected(
     }
 }
 
+/** Why a drag can't move a line, grid or registration here; null when it can. */
+export function cantMoveReason(
+    selected: Selected,
+    layers: LayersTarget,
+    globalContext: Pick<GlobalContext, "canEdit">,
+): string | null {
+    if (canEditSelected(selected, layers, globalContext)) return null;
+    if (selected.kind === "aiGrid") return "The AI's grid can't be moved.";
+    if (selected.kind !== "grid" && selected.kind !== "pointset") return null;
+    const annotation = formAnnotations.get(selected.id);
+    if (!annotation) return null;
+    if (globalContext.canEdit(annotation))
+        return "This grid is on another image. Move it there.";
+    return `Another grader's ${selected.kind === "grid" ? "grid" : "registration"} can't be moved.`;
+}
+
 /** Whether a selected object's eye is open in its viewport. */
 export function isSelectedShown(
     selected: Selected,

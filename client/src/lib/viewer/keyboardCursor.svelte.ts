@@ -19,7 +19,8 @@ export class KeyboardCursor {
     on = $state(false);
     position = { x: 0, y: 0 };
     host: KeyboardCursorHost | undefined;
-    private pressed = false;
+    /** True while it holds a press. */
+    pressed = false;
 
     keydown(event: KeyboardEvent): boolean {
         if (!this.host) return false;

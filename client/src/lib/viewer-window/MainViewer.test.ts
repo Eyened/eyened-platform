@@ -1,7 +1,15 @@
 import { fireEvent, render } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+    afterEach,
+    beforeAll,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    vi,
+} from "vitest";
 import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
 import {
     formAnnotations,
@@ -9,12 +17,14 @@ import {
     modelSegmentations,
     segmentations,
 } from "$lib/data/stores.svelte";
+import { putFormAnnotationValue } from "$lib/data/helpers";
 import { pointArming } from "$lib/forms/pointArming.svelte";
 import { BlendStyles } from "$lib/layers/blendStyles";
 import { Line } from "$lib/layers/distanceLines.svelte";
 import { eyeKey, PointsetState } from "$lib/layers/pointsets";
 import { graderSegmentation, ME, reg } from "$lib/layers/testContexts";
 import { Matrix } from "$lib/matrix";
+import { formAnnotationSavers } from "$lib/saving/formAnnotationSavers";
 import { viewerOf } from "$lib/viewer/testViewer";
 import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
 import { Workspace } from "$lib/workspace/workspace.svelte";
@@ -25,6 +35,10 @@ vi.mock("$lib/webgl/imageRenderer", () => ({
         renderImage() {}
     },
     getBaseUniforms: () => ({}),
+}));
+vi.mock("$lib/data/helpers", async (original) => ({
+    ...(await original<typeof import("$lib/data/helpers")>()),
+    putFormAnnotationValue: vi.fn(async () => {}),
 }));
 vi.mock("cornerstone-wado-image-loader", () => ({
     external: {},
@@ -544,5 +558,296 @@ describe("a click with the Cursor", () => {
         await tick();
         await click(el, 200, 100);
         expect(layers.distance.lines).toHaveLength(2);
+    });
+});
+
+describe("a drag with the Cursor", () => {
+    beforeAll(() => {
+        Element.prototype.setPointerCapture ??= () => {};
+        Element.prototype.releasePointerCapture ??= () => {};
+    });
+    beforeEach(() => vi.mocked(putFormAnnotationValue).mockClear());
+    afterEach(() => {
+        formAnnotations.clear();
+        formAnnotationSavers.clear();
+        formSchemasByName.clear();
+    });
+
+    type At = [x: number, y: number];
+    const at = ([clientX, clientY]: At) => ({
+        pointerId: 1,
+        button: 0,
+        clientX,
+        clientY,
+    });
+    /** Presses at the first point and moves through the others, without the release. */
+    async function press(el: HTMLElement, from: At, ...to: At[]) {
+        await fireEvent.pointerMove(el, at(from));
+        await fireEvent.pointerDown(el, at(from));
+        for (const p of to) await fireEvent.pointerMove(el, at(p));
+    }
+    async function dragTo(el: HTMLElement, from: At, ...to: At[]) {
+        await press(el, from, ...to);
+        await fireEvent.pointerUp(el, at(to.at(-1)!));
+    }
+    const ends = (line: Line) => [
+        [line.start.x, line.start.y],
+        [line.end.x, line.end.y],
+    ];
+    const formData = (id: number) => formAnnotations.get(id)!.form_data;
+    /** Where the image's corner is drawn; (0, 0) until the image pans. */
+    const corner = (viewer: ViewerContext) =>
+        viewer.imageToViewerCoordinates({ x: 0, y: 0 });
+
+    it("selects and moves a line by its stroke, or one end by that end; on empty image it pans", async () => {
+        const { layers, viewer, el } = renderObjects();
+        const line = new Line({ x: 100, y: 100 }, { x: 200, y: 100 }, 0);
+        layers.distance.add(line);
+        await dragTo(el, [150, 100], [160, 110], [170, 130]);
+        expect(ends(line)).toEqual([
+            [120, 130],
+            [220, 130],
+        ]);
+        expect(layers.selection.line()).toBe(line);
+        // Grabbed 3 px beside the end, which moves as far as the pointer.
+        layers.selection.select(null);
+        await dragTo(el, [223, 130], [243, 180]);
+        expect(ends(line)).toEqual([
+            [120, 130],
+            [240, 180],
+        ]);
+        expect(layers.selection.line()).toBe(line);
+        expect(corner(viewer)).toEqual({ x: 0, y: 0 });
+
+        await dragTo(el, [50, 450], [80, 440]);
+        expect(corner(viewer)).toEqual({ x: 30, y: -10 });
+        expect(ends(line)[0]).toEqual([120, 130]);
+    });
+
+    it("moves a whole grid by its ring or, once selected, by its inside, and one of its points by that point; each saves once, on the drop", async () => {
+        addGrid(11, ME);
+        const { layers, viewer, el } = renderObjects();
+        layers.grids.setShown(11, true);
+        await press(el, [215, 300], [215, 310], [225, 320]);
+        expect(formData(11)).toEqual({
+            fovea: { x: 310, y: 320 },
+            disc_edge: { x: 410, y: 320 },
+        });
+        expect(layers.selection.gridId()).toBe(11);
+        expect(putFormAnnotationValue).not.toHaveBeenCalled();
+        await fireEvent.pointerUp(el, at([225, 320]));
+        expect(vi.mocked(putFormAnnotationValue).mock.calls).toEqual([
+            [
+                11,
+                {
+                    fovea: { x: 310, y: 320 },
+                    disc_edge: { x: 410, y: 320 },
+                },
+            ],
+        ]);
+        // Off every ring, spoke and handle, inside the outer ring.
+        await dragTo(el, [250, 320], [240, 300]);
+        expect(formData(11)).toEqual({
+            fovea: { x: 300, y: 300 },
+            disc_edge: { x: 400, y: 300 },
+        });
+        await dragTo(el, [400, 300], [410, 330]);
+        await dragTo(el, [300, 300], [290, 280]);
+        expect(formData(11)).toEqual({
+            fovea: { x: 290, y: 280 },
+            disc_edge: { x: 410, y: 330 },
+        });
+        await vi.waitFor(() =>
+            expect(vi.mocked(putFormAnnotationValue).mock.lastCall).toEqual([
+                11,
+                formData(11),
+            ]),
+        );
+        expect(corner(viewer)).toEqual({ x: 0, y: 0 });
+    });
+
+    it("moves one point of a registration, which saves once, on the drop", async () => {
+        showRegistration();
+        reg(21, ME, {
+            "inst-1": [{ x: 100, y: 100 }, null, { x: 200, y: 100 }],
+            "inst-2": [{ x: 5, y: 5 }],
+        });
+        const { layers, win, viewer, el } = renderObjects();
+        win.pointsets.setCurrent(
+            eyeKey({ patient: { id: 1 }, laterality: "R" }),
+            21,
+        );
+        await tick();
+        await press(el, [200, 100], [210, 100], [230, 120]);
+        const moved = {
+            "inst-1": [{ x: 100, y: 100 }, null, { x: 230, y: 120 }],
+            "inst-2": [{ x: 5, y: 5 }],
+        };
+        expect(formData(21)).toEqual(moved);
+        expect(layers.selection.pointsetId()).toBe(21);
+        expect(putFormAnnotationValue).not.toHaveBeenCalled();
+        await fireEvent.pointerUp(el, at([230, 120]));
+        expect(vi.mocked(putFormAnnotationValue).mock.calls).toEqual([
+            [21, moved],
+        ]);
+        expect(corner(viewer)).toEqual({ x: 0, y: 0 });
+    });
+
+    it.each([
+        [
+            "another grader's grid",
+            12,
+            [215, 300],
+            "Another grader's grid can't be moved.",
+        ],
+        ["the AI's grid", "ai", [215, 300], "The AI's grid can't be moved."],
+        [
+            "your own grid linked from another image",
+            13,
+            [300, 300],
+            "This grid is on another image. Move it there.",
+        ],
+        [
+            "another grader's registration",
+            22,
+            [100, 100],
+            "Another grader's registration can't be moved.",
+        ],
+    ] as const)(
+        "selects %s, pans and says why it doesn't move",
+        async (_, key, from, reason) => {
+            addGrid(12, 9);
+            addGrid(13, ME, "inst-2");
+            showRegistration();
+            reg(22, 9, { "inst-1": [{ x: 100, y: 100 }] });
+            const { workspace, layers, win, viewer, el } = renderObjects();
+            Object.assign(viewer.image.instance, {
+                cf_keypoints: {
+                    fovea_xy: [300, 300],
+                    disc_edge_xy: [400, 300],
+                },
+            });
+            if (key === 22)
+                win.pointsets.setCurrent(
+                    eyeKey({ patient: { id: 1 }, laterality: "R" }),
+                    22,
+                );
+            else layers.grids.setShown(key, true);
+            await tick();
+            const before = key === "ai" ? null : formData(key);
+            await dragTo(el, [...from], [from[0] + 20, from[1] + 10]);
+            expect(layers.selection.value).toEqual(
+                key === "ai"
+                    ? { kind: "aiGrid" }
+                    : { kind: key === 22 ? "pointset" : "grid", id: key },
+            );
+            expect(workspace.warning).toBe(reason);
+            expect(corner(viewer)).toEqual({ x: 20, y: 10 });
+            if (key !== "ai") expect(formData(key)).toEqual(before);
+            expect(putFormAnnotationValue).not.toHaveBeenCalled();
+        },
+    );
+
+    it("pans while the overlays are hidden, by H or by the toggle, and moves nothing", async () => {
+        const { layers, viewer, el } = renderObjects();
+        const line = new Line({ x: 100, y: 100 }, { x: 200, y: 100 }, 0);
+        layers.distance.add(line);
+        await fireEvent.keyDown(el, { key: "h" });
+        await dragTo(el, [150, 100], [170, 100]);
+        await fireEvent.keyUp(el, { key: "h" });
+        viewer.hideToggle.on = true;
+        await dragTo(el, [170, 100], [190, 100]);
+        expect(corner(viewer)).toEqual({ x: 40, y: 0 });
+        expect(ends(line)[0]).toEqual([100, 100]);
+        expect(layers.selection.value).toBeNull();
+    });
+
+    it("moves with the keyboard cursor: hold Space and press the arrows, one pixel at a time", async () => {
+        const { layers, el } = renderObjects();
+        // The cursor starts in the middle of a viewport of 100 × 100.
+        const line = new Line({ x: 50, y: 20 }, { x: 50, y: 90 }, 0);
+        layers.distance.add(line);
+        const space = { key: " ", code: "Space" };
+        await fireEvent.keyDown(el, { key: "Enter" });
+        await fireEvent.keyDown(el, space);
+        await fireEvent.keyDown(el, { key: "ArrowRight" });
+        await fireEvent.keyUp(el, space);
+        expect(ends(line)).toEqual([
+            [51, 20],
+            [51, 90],
+        ]);
+        await fireEvent.keyDown(el, space);
+        await fireEvent.keyDown(el, { key: "ArrowDown", shiftKey: true });
+        await fireEvent.keyUp(el, space);
+        await fireEvent.keyDown(el, { key: "ArrowLeft" });
+        expect(ends(line)).toEqual([
+            [51, 30],
+            [51, 100],
+        ]);
+    });
+
+    it("puts the object back and saves nothing when the move is cancelled, whatever the pointer does next", async () => {
+        addGrid(11, ME);
+        const { layers, viewer, el } = renderObjects();
+        layers.grids.setShown(11, true);
+        const before = formData(11);
+        await press(el, [300, 300], [320, 320]);
+        expect(formData(11)).not.toEqual(before);
+        layers.mainViewerContext.move!.cancel();
+        expect(formData(11)).toEqual(before);
+        await fireEvent.pointerMove(el, at([340, 340]));
+        await fireEvent.pointerUp(el, at([340, 340]));
+        expect(formData(11)).toEqual(before);
+        expect(putFormAnnotationValue).not.toHaveBeenCalled();
+        expect(corner(viewer)).toEqual({ x: 0, y: 0 });
+        expect(layers.selection.gridId()).toBe(11);
+    });
+
+    it.each([
+        [
+            "another tool is armed",
+            (el: HTMLElement) => fireEvent.keyDown(el, { key: "d" }),
+        ],
+        ["the viewport loses focus", (el: HTMLElement) => fireEvent.blur(el)],
+    ])("drops the object and saves it when %s mid-drag", async (_, end) => {
+        addGrid(11, ME);
+        const { layers, el } = renderObjects();
+        layers.grids.setShown(11, true);
+        await press(el, [300, 300], [320, 320]);
+        await end(el);
+        expect(putFormAnnotationValue).toHaveBeenCalledWith(
+            11,
+            expect.objectContaining({ fovea: { x: 320, y: 320 } }),
+        );
+        await fireEvent.pointerMove(el, at([340, 340]));
+        expect(formData(11)).toMatchObject({ fovea: { x: 320, y: 320 } });
+    });
+});
+
+describe("Distance", () => {
+    beforeAll(() => {
+        Element.prototype.setPointerCapture ??= () => {};
+        Element.prototype.releasePointerCapture ??= () => {};
+    });
+
+    it("hands back to the Cursor when the line is finished, with the line selected and the keys in the viewport", async () => {
+        const { workspace, layers, el } = renderObjects();
+        const other = document.createElement("button");
+        document.body.append(other);
+        workspace.arm("distance");
+        await tick();
+        await click(el, 100, 100);
+        expect(workspace.armedTool).toBe("distance");
+        other.focus();
+        await click(el, 200, 150);
+        other.remove();
+        const [line] = layers.distance.lines;
+        expect(workspace.armedTool).toBe("cursor");
+        expect(layers.selection.line()).toBe(line);
+        expect(document.activeElement).toBe(el);
+        // The next click selects; it doesn't start another line.
+        await click(el, 300, 300);
+        expect(layers.distance.lines).toEqual([line]);
+        expect(layers.selection.value).toBeNull();
     });
 });

@@ -1,9 +1,8 @@
 <!--
 @component
-The Selected pane for an ETDRS grid: fovea and disc edge as text. Edit with arms Place ETDRS grid (G).
+The Selected pane for an ETDRS grid: fovea and disc edge as text.
 -->
 <script lang="ts">
-    import EditWith from "./EditWith.svelte";
     import { formAnnotations } from "$lib/data";
     import type { GlobalContext } from "$lib/data/globalContext.svelte";
     import { formAnnotationSavers } from "$lib/saving/formAnnotationSavers";
@@ -35,7 +34,7 @@ The Selected pane for an ETDRS grid: fovea and disc edge as text. Edit with arms
     const readOnly = $derived(
         grid.image_id != instance.id || !globalContext.canEdit(grid),
     );
-    // A grid's saver exists once G is bound to it in a viewport on this page.
+    // A grid's saver exists once G is bound to it or the Cursor has moved it on this page.
     const saver = $derived(formAnnotationSavers.get(gridId));
     const data = $derived(
         (grid.form_data ?? {}) as Record<string, Position2D | undefined>,
@@ -63,4 +62,3 @@ The Selected pane for an ETDRS grid: fovea and disc edge as text. Edit with arms
 <div class="min-h-0 flex-1 overflow-y-auto py-2">
     <PaneFields {rows} />
 </div>
-{#if !readOnly}<EditWith tool="etdrs" />{/if}

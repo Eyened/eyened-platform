@@ -224,10 +224,17 @@ database.
   placing a form's points.
 - **Click a line, grid, point or mask with the Cursor to select it**, whoever made it, the AI's
   and linked grids included. The options bar then names it with Hide, Delete (if you can change
-  it) and Options, which opens its Selected pane. Pointing at a line or grid shows its handles;
-  a drag still pans, and a click on empty image selects nothing. Enter, the arrow keys and Space
-  do the same from the keyboard. A click on a mask, as I does, now also picks the class of a
+  it) and Options, which opens its Selected pane. Pointing at a line or grid shows its handles,
+  and a click on empty image selects nothing. Enter, the arrow keys and Space do the same from
+  the keyboard. A click on a mask, as I does, now also picks the class of a
   multi-class or multi-label one that wasn't selected.
+- **Drag a line, grid or registration point with the Cursor to move it**, without picking its tool.
+  Drag a line's end, or a grid's fovea or disc edge, to move that point only; drag inside a
+  selected grid to move all of it at the same size, so Keep grid size is gone. A grid or point is
+  saved when you drop it. A drag on empty image or a mask pans, as does one on an object you can't
+  change, and the options bar says why that one doesn't move. With the keyboard cursor, hold Space
+  and press the arrows.
+- **Distance draws one line, then goes back to the Cursor** with the line selected, ready to adjust.
 - **Distance lines and the shown registration have an eye** in their rows. With several ETDRS
   grids by one person, each row adds the grid's number.
 - **Points are easier to hit**: at least 24 px wide however small they are drawn. The cross-hair
@@ -256,15 +263,14 @@ database.
   number, then the name) and its options; a **Keys** button at the end lists the armed tool's
   keys and those that work with any tool. The second says in one line what the tool can do,
   what it waits for, or why it can't act, as a yellow warning from the moment you pick the
-  tool. Dilate / Erode, Questionable and Keep grid size are named
-  checkboxes.
+  tool. Dilate / Erode and Questionable are named checkboxes.
 - **A tool that can't act says so on the image.** The pointer over the image is "not allowed",
   and a refused click or stroke shows the reason in a note at that viewport's top left for about
   4 seconds; the options bar keeps it. So does the key of a tool that is greyed out in the
   registration view. Over another viewport the tool can't act in, the options bar says which one.
 - **Hide overlays is a button on each viewport's bottom bar.** It hides everything drawn over that
   viewport's image until you press it again, also when the viewport shows another image. While it
-  is on, no tool places or paints there, and a click says why. Holding H still hides the overlays
+  is on, no tool places, paints or deletes there, and a click or Del says why. Holding H still hides the overlays
   only while held, and tools keep working.
 - **The options bar's controls have one look per kind**: lists, bordered buttons and switches.
   The ETDRS circle's size is a list, and tags say that Scale is for this image and Radius
@@ -284,8 +290,7 @@ database.
   one-class segmentation's colour, and its group (AI, Mine or a colleague) in the type line.
   A segmentation's fields have their labels above them, with Color, Threshold and Mask with
   reference under Appearance; folded sections say what they hold (Tags 2, the reference, or
-  None). Your own grid and pointset panes, and line panes, end with **Edit with** and the tool
-  that changes them.
+  None).
 - **The Selected pane reads the same for every kind of item**: its name; its kind, owner and save
   state, with Retry beside "Couldn't save"; then one row of icons in a fixed order, Undo, Redo,
   Duplicate, Import, with Delete at the far end. An AI model's or another grader's item says

@@ -148,8 +148,8 @@ export class PointTool implements Overlay {
 
     destroy() {}
 
-    /** Local render + optional live UI sync; does not hit the server. */
-    private setPoints(next: PointList, opts?: { persist?: boolean }) {
+    /** Replaces the list and reports it; only with `persist` does it reach the server. The Cursor moves points through it, also while `canEdit` is false. */
+    setPoints(next: PointList, opts?: { persist?: boolean }) {
         this.points = next;
         this.onChange?.(next);
         if (opts?.persist) {

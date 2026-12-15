@@ -62,6 +62,7 @@ describe("MeasureTool", () => {
             () => armed,
             selection,
             new Set(),
+            () => {},
         );
         const v = viewer();
         click(tool, v, { x: 10, y: 10 });
@@ -78,6 +79,26 @@ describe("MeasureTool", () => {
         expect(selection.line()).toBe(lines.lines[0]);
     });
 
+    it("selects a line where it is finished, though another viewport of the image started it", () => {
+        const lines = new DistanceLines();
+        const selections = [new LayerSelection(), new LayerSelection()];
+        const [first, second] = selections.map(
+            (selection) =>
+                new MeasureTool(
+                    lines,
+                    () => null,
+                    () => true,
+                    selection,
+                    new Set(),
+                    () => {},
+                ),
+        );
+        click(first, viewer(), { x: 10, y: 10 });
+        expect(selections[1].line()).toBeUndefined();
+        click(second, viewer(), { x: 40, y: 50 });
+        expect(selections[1].line()).toBe(lines.lines[0]);
+    });
+
     it("drags an end to move it; Del removes the line under the pointer, not over empty image or with the pointer elsewhere", () => {
         const lines = new DistanceLines();
         const selection = new LayerSelection();
@@ -88,6 +109,7 @@ describe("MeasureTool", () => {
             () => true,
             selection,
             new Set(),
+            () => {},
         );
         const v = viewer();
         tool.pointermove(pointer(v, { x: 30, y: 40 }));
@@ -113,6 +135,7 @@ describe("MeasureTool", () => {
             () => true,
             selection,
             new Set(),
+            () => {},
         );
         const v = viewer();
         tool.pointermove(pointer(v, { x: 30, y: 40 }));

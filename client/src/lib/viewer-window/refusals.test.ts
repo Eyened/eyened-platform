@@ -10,11 +10,15 @@ import {
     it,
     vi,
 } from "vitest";
+import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
 import { formAnnotations } from "$lib/data";
-import { segmentations } from "$lib/data/stores.svelte";
+import { formSchemasByName, segmentations } from "$lib/data/stores.svelte";
 import { pointArming } from "$lib/forms/pointArming.svelte";
 import { BlendStyles } from "$lib/layers/blendStyles";
+import { Line } from "$lib/layers/distanceLines.svelte";
 import { PointsetState } from "$lib/layers/pointsets";
+import { reg } from "$lib/layers/testContexts";
+import { Matrix } from "$lib/matrix";
 import { viewerOf, type ImageKind } from "$lib/viewer/testViewer";
 import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
 import type { AbstractImage } from "$lib/webgl/abstractImage";
@@ -217,6 +221,7 @@ beforeEach(() => {
 afterEach(() => {
     pointArming.session = null;
     formAnnotations.clear();
+    formSchemasByName.clear();
     segmentations.clear();
     vi.unstubAllGlobals();
     vi.useRealTimers();
@@ -732,6 +737,83 @@ describe("a viewport's Hide overlays toggle", () => {
             await drag(el);
             expect(noteIn(viewport(1))).toBeNull();
             expect(placed()).toBeGreaterThan(0);
+        },
+    );
+
+    it.each([
+        ["distance", "measure"],
+        ["etdrs", "place a grid"],
+        ["point", "place points"],
+        ["form points", "place points"],
+    ] as const)(
+        "refuses Del over an object with %s while it is on, not while H is held",
+        async (tool, todo) => {
+            const { workspace } = stage({ a: "colour" }, ["a"]);
+            const here = { x: 20, y: 20 };
+            const viewer = viewerAt(workspace, 0);
+            viewer.transform = Matrix.identity;
+            const { selection } = workspace.handleAt(0)!.layers!;
+            let left: () => unknown;
+            if (tool === "distance") {
+                const lines = workspace.distanceLinesFor("a");
+                lines.add(new Line({ ...here }, { x: 90, y: 90 }, 0));
+                left = () => lines.lines.length;
+            } else if (tool === "etdrs") {
+                formAnnotations.set(9, {
+                    id: 9,
+                    image_id: "inst-a",
+                    creator: { id: 5 },
+                    form_data: { fovea: here },
+                } as never);
+                selection.select({ kind: "grid", id: 9 });
+                left = () =>
+                    Object.keys(formAnnotations.get(9)!.form_data as object)
+                        .length;
+            } else if (tool === "point") {
+                const name =
+                    BUILTIN_VIEWER_FORM_SCHEMA_NAMES.POINTSET_REGISTRATION;
+                formSchemasByName.set(name, {
+                    id: 4,
+                    name,
+                    schema: {},
+                } as never);
+                reg(20, 5, { "inst-a": [here] });
+                selection.select({ kind: "pointset", id: 20 });
+                left = () =>
+                    (
+                        formAnnotations.get(20)!.form_data as Record<
+                            string,
+                            unknown[]
+                        >
+                    )["inst-a"]?.length ?? 0;
+            } else {
+                armFormPoints("enface2d");
+                const session = pointArming.session!;
+                let points = [here] as never[];
+                session.getPoints = () => points;
+                session.setPoints = (_, next) => (points = next as never[]);
+                left = () => points.length;
+            }
+            if (tool !== "form points") workspace.arm(tool);
+            await tick();
+            const el = imageIn(viewport(1));
+            const del = { key: "Delete", code: "Delete" };
+            const reason = `Overlays are hidden in viewport 1. Show them to ${todo}`;
+            await fireEvent.click(toggle(1));
+            // The pointer is elsewhere, so Del has nothing to say.
+            await fireEvent.keyDown(el, del);
+            expect.soft(noteIn(viewport(1))).toBeNull();
+            await hover(el);
+            await fireEvent.keyDown(el, del);
+            expect.soft(left()).toBe(1);
+            expect.soft(noteIn(viewport(1))?.textContent).toContain(reason);
+            expect.soft(row2()).toHaveTextContent(reason);
+
+            await fireEvent.click(toggle(1));
+            await fireEvent.keyDown(el, { key: "h", code: "KeyH" });
+            await fireEvent.keyDown(el, del);
+            expect(noteIn(viewport(1))).toBeNull();
+            expect(left()).toBe(0);
         },
     );
 

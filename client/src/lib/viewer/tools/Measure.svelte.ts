@@ -27,7 +27,13 @@ export class MeasureTool implements Overlay {
         private readonly selection: LayerSelection,
         /** The lines whose eye is closed in this viewport. */
         private readonly hidden: { has(line: Line): boolean },
+        /** The line has its end: hands back to the Cursor. */
+        private readonly finished: () => void,
     ) {}
+
+    private select(line: Line) {
+        this.selection.select({ kind: "line", line, lines: this.store });
+    }
 
     /** The lines this viewport shows: those on its image or B-scan whose eye is open. */
     private shownLines(viewerContext: ViewerContext): Line[] {
@@ -56,6 +62,9 @@ export class MeasureTool implements Overlay {
         if (drawing) {
             Object.assign(drawing.end, position);
             this.store.drawing = undefined;
+            // Another viewport of this image may have started it.
+            this.select(drawing);
+            this.finished();
             return;
         }
         // The hover is refreshed on pointermove only, so its line may be gone.
@@ -65,11 +74,7 @@ export class MeasureTool implements Overlay {
                 : undefined;
         if (hover) {
             this.dragging = hover.point;
-            this.selection.select({
-                kind: "line",
-                line: hover.line,
-                lines: this.store,
-            });
+            this.select(hover.line);
             return;
         }
         const line = new Line(
@@ -78,7 +83,7 @@ export class MeasureTool implements Overlay {
             viewerContext.index,
         );
         this.store.add(line);
-        this.selection.select({ kind: "line", line, lines: this.store });
+        this.select(line);
         this.store.drawing = line;
     }
 

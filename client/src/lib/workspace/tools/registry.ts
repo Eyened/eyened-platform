@@ -74,6 +74,11 @@ export const TOOLS: readonly ToolDef[] = [
         keys: [
             { keys: "Drag", action: "Pan" },
             { keys: "Click", action: "Select a line, grid, point or mask" },
+            { keys: "Drag a line, grid or point", action: "Move it" },
+            {
+                keys: "Drag a line's end, the fovea or the disc edge",
+                action: "Move that point only",
+            },
         ],
     },
     {

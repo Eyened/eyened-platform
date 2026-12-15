@@ -1,9 +1,8 @@
 <!--
 @component
-The Selected pane for a distance line: its length and two points. Lines are not saved, so there is no save status. Edit with arms Distance (D).
+The Selected pane for a distance line: its length and two points. Lines are not saved, so there is no save status.
 -->
 <script lang="ts">
-    import EditWith from "./EditWith.svelte";
     import {
         lengthText,
         type DistanceLines,
@@ -42,4 +41,3 @@ The Selected pane for a distance line: its length and two points. Lines are not 
 <div class="min-h-0 flex-1 overflow-y-auto py-2">
     <PaneFields {rows} />
 </div>
-<EditWith tool="distance" />
