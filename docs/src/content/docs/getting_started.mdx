@@ -47,9 +47,9 @@ For a hot-reload development stack, or for the differences between the stacks, s
     ```
 
     `cp` preserves the example file's permissions, which are world-readable, so restrict `.env`
-    before you fill it. Fill four secrets with `openssl rand -hex 32`:
-    `EYENED_API_SECRET_KEY`, `EYENED_REDIS_PASSWORD`, `MYSQL_ROOT_PASSWORD` and
-    `EYENED_DATABASE_PASSWORD`. Compose refuses to start while any of the four is empty. Set
+    before you fill it. Fill three secrets with `openssl rand -hex 32`:
+    `EYENED_REDIS_PASSWORD`, `MYSQL_ROOT_PASSWORD` and `EYENED_DATABASE_PASSWORD`. Compose
+    refuses to start while any of the three is empty. Set
     `EYENED_API_ADMIN_PASSWORD` as well — it is the password you will type at the login screen.
 
 3. Start the stack:

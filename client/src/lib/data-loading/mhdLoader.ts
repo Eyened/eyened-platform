@@ -1,3 +1,4 @@
+import { fetchApi } from "$lib/api/client";
 import type { ImageGET } from "../../types/openapi_types";
 import type { Dimensions } from "$lib/webgl/types";
 
@@ -40,8 +41,8 @@ export async function loadMhdRawFromEndpoints(
     const rawUrl = buildDataUrl(imageId);
 
     const [mhdResponse, rawResponse] = await Promise.all([
-        fetch(mhdUrl),
-        fetch(rawUrl),
+        fetchApi(mhdUrl),
+        fetchApi(rawUrl),
     ]);
     if (!mhdResponse.ok) {
         throw new Error(`Failed to load mhd metadata (${mhdResponse.status})`);
