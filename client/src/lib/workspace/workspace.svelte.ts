@@ -564,10 +564,14 @@ export class Workspace {
         this.highlightedImages = ids;
     }
 
+    /** Whether a click on the image uses this tool; false for the tool under an armed form point field. */
+    isArmed(id: ToolId): boolean {
+        return this.armedTool === id && !pointArming.session;
+    }
+
     /** A palette click: the armed tool again returns to the Cursor. While a form point field has the clicks, any tool's click arms it. */
     toggleTool(id: ToolId): void {
-        const armed = this.armedTool === id && !pointArming.session;
-        this.arm(armed ? "cursor" : id);
+        this.arm(this.isArmed(id) ? "cursor" : id);
     }
 
     /** Opens the registration view and arms P; the grid stays mounted underneath, as with maximise. An empty Moving takes the first strip pick. */

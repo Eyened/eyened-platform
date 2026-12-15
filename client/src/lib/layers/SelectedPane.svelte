@@ -46,7 +46,14 @@ It owns the delete dialogs: a delete empties the selection and unmounts the body
         if (s.kind === "segmentation")
             return globalContext.canEdit(s.item.segmentation);
         const annotation = formAnnotations.get(s.id);
-        return annotation !== undefined && globalContext.canEdit(annotation);
+        if (annotation === undefined) return false;
+        // A grid linked from another image is read-only here.
+        if (
+            s.kind === "grid" &&
+            annotation.image_id != target.viewerContext.image.instance.id
+        )
+            return false;
+        return globalContext.canEdit(annotation);
     });
 
     // The item being deleted, captured when Delete is pressed; it outlives the selection.

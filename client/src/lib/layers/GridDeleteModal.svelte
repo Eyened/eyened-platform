@@ -1,8 +1,13 @@
 <script lang="ts">
     import { Modal } from "$lib/components/ui/modal/index.js";
     import { deleteFormAnnotation, formAnnotations } from "$lib/data";
+    import type { GlobalContext } from "$lib/data/globalContext.svelte";
+    import { authorName } from "$lib/viewer-window/panelSegmentation/segmentationUtils";
+    import { getContext } from "svelte";
     import type { FormAnnotationGET } from "../../types/openapi_types";
     import type { GridLayers } from "./gridLayers.svelte";
+
+    const globalContext = getContext<GlobalContext>("globalContext");
 
     // Carbon danger modal. It lives in the section, because a delete unmounts the row.
     let {
@@ -37,7 +42,7 @@
     size="xs"
     modalHeading="Delete grid"
     modalLabel={grid
-        ? `ETDRS grid · ${grid.creator.name} [${grid.id}]`
+        ? `ETDRS grid · ${authorName(grid, globalContext.user.id)} [${grid.id}]`
         : undefined}
     primaryButtonText="Delete"
     primaryButtonLoadingDescription="Deleting…"
