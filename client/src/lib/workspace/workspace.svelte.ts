@@ -206,8 +206,6 @@ export class Workspace {
     });
     /** Tools this task hides; they never arm. */
     readonly hiddenTools: readonly ToolId[];
-    /** The image a strip tile drag carries, from dragstart to dragend; during dragover the browser shows only its type. */
-    draggedImageId: string | null = $state(null);
     /** The images a Grading row or group under the pointer or focus is about; viewports and tiles outline them. */
     highlightedImages: readonly string[] = $state.raw([]);
 
@@ -341,10 +339,6 @@ export class Workspace {
 
     toggleMaximise(position: number): void {
         this.maximised = this.maximised === position ? null : position;
-    }
-
-    setMaximised(position: number): void {
-        this.maximised = position;
     }
 
     /** The last set's selected and maximised viewports, by position; the first one when this set has fewer. */
