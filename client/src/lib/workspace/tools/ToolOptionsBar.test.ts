@@ -1211,6 +1211,7 @@ describe("the Cursor's bar with an object selected", () => {
             keyboardCursor: { on: false },
             returnFocus: vi.fn(),
             focus: vi.fn(),
+            hideToggle: { on: false },
         });
         const line = new Line({ x: 0, y: 0 }, { x: 30, y: 40 }, 0);
         layers.distance.add(new Line({ x: 0, y: 0 }, { x: 5, y: 5 }, 0));

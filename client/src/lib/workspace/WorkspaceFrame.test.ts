@@ -960,6 +960,7 @@ describe("the Cursor's bar, Options", () => {
         Object.assign(layers.viewerContext, {
             keyboardCursor: { on: false },
             returnFocus: vi.fn(),
+            hideToggle: { on: false },
         });
         const line = new Line({ x: 0, y: 0 }, { x: 30, y: 40 }, 0);
         layers.distance.add(line);
