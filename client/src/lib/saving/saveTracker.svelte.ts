@@ -36,6 +36,8 @@ export interface Saver {
     readonly group: string;
     readonly target: RevealTarget;
     readonly state: SaveState;
+    /** From a failed save until a later one succeeds, so also while Retry runs. */
+    readonly failed: boolean;
     /** Sends what waits now, also after an error (Retry); resolves when nothing is in flight. */
     flush(): Promise<void>;
 }
@@ -70,17 +72,24 @@ export class SaveTracker {
         | null = null;
     private installed = false;
 
-    readonly worst = $derived(worstState(this.savers));
-
-    readonly text = $derived.by(() => {
-        if (!this.edited) return "";
-        // One entry per group, so a segmentation's B-scans count once.
-        const failed = this.savers
-            .filter((saver) => saver.state === "error")
+    /** What couldn't save, one saver per group, so a segmentation's B-scans count once; each stays until it saves. */
+    readonly failed: readonly Saver[] = $derived(
+        this.savers
+            .filter((saver) => saver.failed)
             .filter(
                 (saver, i, all) =>
                     all.findIndex((other) => other.group === saver.group) === i,
-            );
+            ),
+    );
+
+    /** A failure stays an error while it is sent again. */
+    readonly worst: SaveState = $derived(
+        this.failed.length > 0 ? "error" : worstState(this.savers),
+    );
+
+    readonly text = $derived.by(() => {
+        if (!this.edited) return "";
+        const failed = this.failed;
         if (failed.length === 0)
             return this.worst === "saving" ? "Saving…" : "Saved";
         const kinds = failed

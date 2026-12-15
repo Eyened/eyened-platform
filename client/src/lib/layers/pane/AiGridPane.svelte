@@ -14,11 +14,10 @@ The Selected pane for the AI's ETDRS grid: its fovea and disc edge as text. Read
         p ? `${Math.round(p.x)}, ${Math.round(p.y)}` : "—";
 </script>
 
-<PaneHeader {id} name="AI grid" type="ETDRS grid" />
+<PaneHeader {id} name="AI grid" kind="ETDRS grid" owner="AI" readOnly />
 <div class="min-h-0 flex-1 overflow-y-auto py-2">
     <PaneFields
         rows={[
-            ["Creator", "AI"],
             ["Fovea", coords(points?.fovea)],
             ["Disc edge", coords(points?.disc_edge)],
         ]}

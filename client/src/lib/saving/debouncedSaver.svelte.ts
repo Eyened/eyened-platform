@@ -23,6 +23,7 @@ export interface DebouncedSaverOptions<T> {
 /** Saves the newest edit: one request in flight, and edits meanwhile collapse into the newest. */
 export class DebouncedSaver<T> implements Saver {
     state: SaveState = $state("synced");
+    failed = $state(false);
     readonly kind: SaveKind;
     readonly group: string;
     /** Replaced by each caller of a shared saver, so it names what is open now. */
@@ -68,6 +69,7 @@ export class DebouncedSaver<T> implements Saver {
     discard(): void {
         this.clearTimer();
         this.waiting = null;
+        this.failed = false;
         if (!this.sending) this.state = "synced";
     }
 
@@ -85,6 +87,7 @@ export class DebouncedSaver<T> implements Saver {
         this.options.send(value).then(
             () => {
                 this.sending = false;
+                this.failed = false;
                 if (this.waiting) {
                     // A newer edit waits; it goes now unless its delay is still running.
                     if (!this.timer) this.send();
@@ -105,6 +108,7 @@ export class DebouncedSaver<T> implements Saver {
                 // Retry, or the next edit, sends the newest value.
                 this.waiting ??= { value };
                 this.state = "error";
+                this.failed = true;
                 this.settle();
             },
         );
