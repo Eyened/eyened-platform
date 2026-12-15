@@ -206,8 +206,6 @@ export class Workspace {
     });
     /** Tools this task hides; they never arm. */
     readonly hiddenTools: readonly ToolId[];
-    /** The image a strip tile drag carries, from dragstart to dragend; during dragover the browser shows only its type. */
-    draggedImageId: string | null = $state(null);
     /** The images a Grading row or group under the pointer or focus is about; viewports and tiles outline them. */
     highlightedImages: readonly string[] = $state.raw([]);
 
@@ -343,10 +341,6 @@ export class Workspace {
         this.maximised = this.maximised === position ? null : position;
     }
 
-    setMaximised(position: number): void {
-        this.maximised = position;
-    }
-
     /** The last set's selected and maximised viewports, by position; the first one when this set has fewer. */
     restoreViewports(selected: number, maximised: number | null): void {
         const fit = (position: number) =>
@@ -471,6 +465,8 @@ export class Workspace {
         const layers = viewport?.layers;
         if (!layers || viewport === this.handleAt(VIEW_POSITIONS.blend))
             return null;
+        const hidden = this.hiddenReason(viewport);
+        if (hidden) return hidden;
         // A waiting region box takes the drag, whatever tool is armed.
         if (layers.mainViewerContext.segmentationContext.regionToolActive)
             return null;
@@ -483,6 +479,31 @@ export class Workspace {
             return gate.ok ? null : gate.message;
         }
         return toolById(this.armedTool).cantAct?.(layers) ?? null;
+    }
+
+    /** Why nothing is placed or painted while a viewport's Hide overlays is on; null while it is off, or for a tool that does neither. Holding H refuses nothing. */
+    private hiddenReason(viewport: ViewportHandle): string | null {
+        const layers = viewport.layers!;
+        if (!layers.viewerContext.hideToggle.on) return null;
+        const { regionToolActive } =
+            layers.mainViewerContext.segmentationContext;
+        // A region box or a form's point field takes the tool's place.
+        const action = regionToolActive
+            ? "paint"
+            : pointArming.session
+              ? "place points"
+              : toolById(this.armedTool).needsOverlaysTo;
+        if (!action) return null;
+        const position = [...this.viewports].find(
+            ([, handle]) => handle === viewport,
+        )![0];
+        const where =
+            position === VIEW_POSITIONS.fixed
+                ? "Fixed"
+                : position === VIEW_POSITIONS.moving
+                  ? "Moving"
+                  : `viewport ${position + 1}`;
+        return `Overlays are hidden in ${where}. Show them to ${action}`;
     }
 
     /** Refuses a press or a key: a note in the viewport, if there is one, and a warning on the options bar's second row. */
@@ -523,6 +544,7 @@ export class Workspace {
             if (viewport === selected || !viewer?.active) continue;
             const reason = this.cantActReason(viewport);
             if (reason === null) continue;
+            if (this.hiddenReason(viewport)) return reason;
             // The registration view's Fixed and Moving have no number, so they give their own reason.
             const here = selected?.layers?.viewerContext.image.image_id;
             return position >= 0 && here && here !== viewer.image.image_id

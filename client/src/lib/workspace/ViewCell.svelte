@@ -35,6 +35,9 @@ One viewer of the registration view: a title line over the viewer. Fixed and Mov
     // The viewer inside attaches its handle here and reads its role.
     // A cell's role never changes while it is mounted.
     setContext("viewportPosition", () => VIEW_POSITIONS[role]);
+    // The viewport keeps its Hide overlays toggle, so another image here doesn't show them again.
+    const hideToggle = $state({ on: false });
+    setContext("hideToggle", hideToggle);
     setContext(
         "registrationViewRole",
         untrack(() => role),

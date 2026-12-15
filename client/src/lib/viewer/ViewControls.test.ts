@@ -139,6 +139,22 @@ describe("ViewControls", () => {
         expect(bar()).toHaveTextContent("CLAHE · 2×");
     });
 
+    it("keeps Hide overlays out of the fold, and its tooltip names H", async () => {
+        const { container } = await renderBar("bscan", COMPACT - 1);
+        const toggle = within(bar()).getByRole("button", {
+            name: "Hide overlays",
+        });
+        toggle.focus();
+        await waitFor(() =>
+            expect(
+                document.querySelector('[data-slot="tooltip-content"]'),
+            ).toHaveTextContent("Hold H"),
+        );
+        await fireEvent.click(toggle);
+        expect(toggle).toHaveAttribute("aria-pressed", "true");
+        await expectNoAxeViolations(container);
+    });
+
     it("falls back to Original when the mode is not available", async () => {
         const { viewerContext } = await renderBar("grey", 1000, (v) => {
             v.renderMode = "Sharpened";
