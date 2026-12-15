@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/svelte";
+import { fireEvent, render, screen, within } from "@testing-library/svelte";
 import { flushSync, tick, type Snippet } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import {
@@ -434,9 +434,9 @@ describe("the pointer over an image", () => {
         workspace.arm("brush");
         expect(pointer(workspace, 0)).not.toBe("not-allowed");
         expect(pointer(workspace, 1)).toBe("not-allowed");
-        viewerAt(workspace, 1).hideOverlays = true;
+        viewerAt(workspace, 1).hideHeld = true;
         expect(pointer(workspace, 1)).toBe("not-allowed");
-        viewerAt(workspace, 1).hideOverlays = false;
+        viewerAt(workspace, 1).hideHeld = false;
         workspace.arm("cursor");
         expect(pointer(workspace, 1)).not.toBe("not-allowed");
     });
@@ -609,5 +609,206 @@ describe("the key of a tool greyed out in the registration view", () => {
         await fireEvent.keyDown(tile, { key: "c", code: "KeyC" });
         expect(noteIn(cell(/^Fixed/))).toHaveTextContent(IN_VIEW);
         expect(row2()).toHaveTextContent(IN_VIEW);
+    });
+});
+
+describe("a viewport's Hide overlays toggle", () => {
+    const toggle = (n: number) =>
+        within(viewport(n)).getByRole("button", { name: "Hide overlays" });
+
+    /** Whether a viewport's next repaint draws its overlays. */
+    function draws(workspace: Workspace, position: number): boolean {
+        flushSync();
+        const viewer = viewerAt(workspace, position);
+        viewer.measure = null;
+        const repaint = vi.fn();
+        const remove = viewer.addOverlay({ repaint });
+        viewer.repaint();
+        remove();
+        return repaint.mock.calls.length > 0;
+    }
+
+    it("hides that viewport's overlays until it is pressed again, and holding H doesn't change it", async () => {
+        const { workspace } = stage({ a: "colour", b: "colour" }, ["a", "b"]);
+        const h = { key: "h", code: "KeyH" };
+        const el = imageIn(viewport(1));
+        await fireEvent.keyDown(el, h);
+        expect(draws(workspace, 0)).toBe(false);
+        expect(toggle(1)).toHaveAttribute("aria-pressed", "false");
+        await fireEvent.keyUp(el, h);
+        expect(draws(workspace, 0)).toBe(true);
+
+        await fireEvent.click(toggle(1));
+        expect(toggle(1)).toHaveAttribute("aria-pressed", "true");
+        expect(draws(workspace, 0)).toBe(false);
+        expect(toggle(2)).toHaveAttribute("aria-pressed", "false");
+        expect(draws(workspace, 1)).toBe(true);
+
+        await fireEvent.keyDown(el, h);
+        await fireEvent.keyUp(el, h);
+        await fireEvent.blur(el);
+        expect(toggle(1)).toHaveAttribute("aria-pressed", "true");
+        expect(draws(workspace, 0)).toBe(false);
+
+        await fireEvent.click(toggle(1));
+        expect(draws(workspace, 0)).toBe(true);
+    });
+
+    it("stays on when the viewport shows another image, in the registration view too", async () => {
+        const { workspace } = stage({ a: "colour", b: "colour" }, ["a"]);
+        await fireEvent.click(toggle(1));
+        workspace.load(0, "b");
+        await tick();
+        expect.soft(toggle(1)).toHaveAttribute("aria-pressed", "true");
+        expect.soft(draws(workspace, 0)).toBe(false);
+
+        workspace.openRegistrationView(20, "a", "a");
+        await tick();
+        const inMoving = () =>
+            within(cell(/^Moving/)).getByRole("button", {
+                name: "Hide overlays",
+            });
+        expect(inMoving()).toHaveAttribute("aria-pressed", "false");
+        await fireEvent.click(inMoving());
+        workspace.setViewTarget("moving");
+        workspace.loadSelected("b");
+        await tick();
+        expect.soft(inMoving()).toHaveAttribute("aria-pressed", "true");
+    });
+
+    /** Arms each tool that can place or paint on image a, and counts what it placed. */
+    const placing = {
+        distance: (workspace: Workspace) => {
+            workspace.arm("distance");
+            return () => workspace.distanceLinesFor("a").lines.length;
+        },
+        brush: (workspace: Workspace) => {
+            const draw = segmentationIn(workspace, 0);
+            workspace.arm("brush");
+            return () => draw.mock.calls.length;
+        },
+        etdrs: (workspace: Workspace) => {
+            formAnnotations.set(9, {
+                id: 9,
+                image_id: "inst-a",
+                creator: { id: 5 },
+                form_data: {},
+            } as never);
+            workspace
+                .handleAt(0)!
+                .layers!.selection.select({ kind: "grid", id: 9 });
+            workspace.arm("etdrs");
+            return () =>
+                Object.keys(formAnnotations.get(9)!.form_data as object).length;
+        },
+        "form points": () => {
+            armFormPoints("enface2d");
+            return () =>
+                vi.mocked(pointArming.session!.setPoints).mock.calls.length;
+        },
+    };
+
+    it.each([
+        ["distance", "measure"],
+        ["brush", "paint"],
+        ["etdrs", "place a grid"],
+        ["form points", "place points"],
+    ] as const)(
+        "refuses %s's click or stroke while it is on, not while H is held",
+        async (tool, todo) => {
+            const { workspace } = stage({ a: "colour" }, ["a"]);
+            const placed = placing[tool](workspace);
+            await tick();
+            const el = imageIn(viewport(1));
+            const reason = `Overlays are hidden in viewport 1. Show them to ${todo}`;
+            await fireEvent.click(toggle(1));
+            await drag(el);
+            expect.soft(placed()).toBe(0);
+            expect.soft(noteIn(viewport(1))?.textContent).toContain(reason);
+            expect.soft(row2()).toHaveTextContent(reason);
+
+            await fireEvent.click(toggle(1));
+            await fireEvent.keyDown(el, { key: "h", code: "KeyH" });
+            await drag(el);
+            expect(noteIn(viewport(1))).toBeNull();
+            expect(placed()).toBeGreaterThan(0);
+        },
+    );
+
+    it("refuses a waiting region box's drag", async () => {
+        const { workspace } = stage({ a: "colour" }, ["a"]);
+        workspace.handleAt(
+            0,
+        )!.layers!.mainViewerContext.segmentationContext.regionToolActive =
+            true;
+        await fireEvent.click(toggle(1));
+        await drag(imageIn(viewport(1)));
+        expect(noteIn(viewport(1))).toHaveTextContent(
+            "Overlays are hidden in viewport 1. Show them to paint",
+        );
+    });
+
+    it("leaves the Cursor, Zoom and Cross-hair, and every tool in other viewports, working", async () => {
+        const { workspace, context } = stage({ a: "colour", b: "colour" }, [
+            "a",
+            "b",
+        ]);
+        await fireEvent.click(toggle(1));
+        const viewer = viewerAt(workspace, 0);
+        const el = imageIn(viewport(1));
+        const left = () => viewer.imageToViewerCoordinates({ x: 0, y: 0 }).x;
+        const before = left();
+        await drag(el);
+        expect(left() - before).toBeCloseTo(40);
+
+        workspace.arm("zoom");
+        await tick();
+        const scale = viewer.transform.scale;
+        await fireEvent.pointerDown(el, { clientX: 20, clientY: 20 });
+        await fireEvent.pointerMove(el, { clientX: 20, clientY: 60 });
+        await fireEvent.pointerUp(el, { clientX: 20, clientY: 60 });
+        expect(viewer.transform.scale).toBeGreaterThan(scale);
+
+        workspace.arm("crosshair");
+        await tick();
+        const { registration } = context.get("viewerWindowContext") as {
+            registration: { setPosition: ReturnType<typeof vi.fn> };
+        };
+        registration.setPosition.mockClear();
+        await fireEvent.pointerDown(el, { clientX: 20, clientY: 20 });
+        expect(registration.setPosition).toHaveBeenCalled();
+        await fireEvent.pointerUp(el, { clientX: 20, clientY: 20 });
+        expect(noteIn(viewport(1))).toBeNull();
+
+        workspace.arm("distance");
+        await tick();
+        await drag(imageIn(viewport(2)));
+        expect(noteIn(viewport(2))).toBeNull();
+        expect(workspace.distanceLinesFor("b").lines).toHaveLength(1);
+    });
+
+    it("is the reason row 2 gives while the pointer is over that viewport", async () => {
+        const { workspace } = stage({ a: "colour", b: "colour" }, ["a", "b"]);
+        await fireEvent.click(toggle(2));
+        workspace.select(0);
+        workspace.arm("distance");
+        await hover(imageIn(viewport(2)));
+        expect(row2()).toHaveTextContent(
+            "Overlays are hidden in viewport 2. Show them to measure",
+        );
+    });
+
+    it("names Fixed or Moving in the registration view, which have no number", async () => {
+        const { workspace } = stage({ a: "colour", b: "colour" }, ["a"]);
+        workspace.openRegistrationView(20, "a", "b");
+        await tick();
+        const moving = cell(/^Moving/);
+        await fireEvent.click(
+            within(moving).getByRole("button", { name: "Hide overlays" }),
+        );
+        await drag(imageIn(moving));
+        expect(noteIn(moving)).toHaveTextContent(
+            "Overlays are hidden in Moving. Show them to place points",
+        );
     });
 });

@@ -60,6 +60,9 @@
 
     const viewerContext = new ViewerContext(image, viewerWindowContext);
     setContext("viewerContext", viewerContext);
+    viewerContext.hideToggle =
+        getContext<ViewerContext["hideToggle"] | undefined>("hideToggle") ??
+        viewerContext.hideToggle;
 
     const taskContext = getContext<TaskContext | undefined>("taskContext");
     const clientConfig = mergeClientConfig(

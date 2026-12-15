@@ -29,7 +29,7 @@ Mount it keyed on the source viewport, with that viewport's view; each mount add
     view.active = true;
     setContext("viewerContext", view);
 
-    // Holding H over the source hides these; the copied image stays.
+    // Hiding the source's overlays hides these; the copied image stays.
     const unlessHidden = (overlay: Overlay): Overlay => ({
         repaint: (v, target) => {
             if (!from.hideOverlays) overlay.repaint(v, target);
