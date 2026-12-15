@@ -230,7 +230,7 @@ describe("LayersPanel", () => {
         ).toBeNull();
     });
 
-    it("a selected grid's pane shows its creator, fovea and disc edge", async () => {
+    it("a selected grid's pane shows its fovea and disc edge", async () => {
         const name = BUILTIN_VIEWER_FORM_SCHEMA_NAMES.ETDRS_GRID;
         formSchemasByName.set(name, { id: 3, name } as never);
         formAnnotations.set(11, {
@@ -254,9 +254,7 @@ describe("LayersPanel", () => {
         await fireEvent.click(
             screen.getByRole("button", { name: `ETDRS grid, Grader ${ME}` }),
         );
-        const pane = screen.getByRole("region", {
-            name: `ETDRS grid, Grader ${ME}`,
-        });
+        const pane = screen.getByRole("region", { name: "ETDRS grid, Mine" });
         expect(within(pane).getByText("512, 498")).toBeInTheDocument();
         expect(within(pane).getByText("801, 470")).toBeInTheDocument();
     });
@@ -288,9 +286,7 @@ describe("LayersPanel", () => {
         );
         expect(
             within(
-                screen.getByRole("region", {
-                    name: `ETDRS grid, Grader ${ME}`,
-                }),
+                screen.getByRole("region", { name: "ETDRS grid, Mine" }),
             ).getByRole("group", { name: "Edit with" }),
         ).toBeInTheDocument();
         await fireEvent.click(

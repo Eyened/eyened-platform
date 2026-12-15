@@ -48,7 +48,7 @@ function renderPane(
     const item = ctx.segmentationContext.getSegmentationItem(segmentation);
     ctx.segmentationContext.segmentationItem = item;
     render(SegmentationPane, {
-        props: { id: "pane-name", item },
+        props: { id: "pane-name", item, remove: () => {} },
         context: ctx.context,
     });
     return { ...ctx, item };
@@ -68,7 +68,9 @@ describe("SegmentationPane", () => {
         expect(vi.mocked(item.savers[0].flush)).toHaveBeenCalled();
         cleanup();
         renderPane(modelSegmentation(11, "Drusen AI"));
-        expect(screen.getByText("Segmentation · AI")).toBeInTheDocument();
+        expect(
+            screen.getByText("Segmentation · AI · read only"),
+        ).toBeInTheDocument();
         expect(screen.queryByText("Saved")).toBeNull();
     });
 
@@ -113,7 +115,9 @@ describe("SegmentationPane", () => {
         const cc = screen.getByRole("switch", {
             name: "Connected components",
         });
+        expect(cc.parentElement).toHaveTextContent("Off");
         await fireEvent.click(cc);
+        expect(cc.parentElement).toHaveTextContent("On");
         expect(mainViewerContext.applyConnectedComponents.has(item)).toBe(true);
     });
 

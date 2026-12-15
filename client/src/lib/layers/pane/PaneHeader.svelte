@@ -1,29 +1,75 @@
 <!--
 @component
-The Selected pane's fixed header, in the selected row's look: an optional colour chip and the full name, the type and save status, then icon actions with Delete set apart at the right.
+The Selected pane's fixed header, the same for every kind of item, in the selected row's look: an optional colour chip and the name; the kind, the owner and the save state; then one row of icon actions, always Undo, Redo, Duplicate, the kind's own, and Delete at the far end.
+A kind passes only what it has. A read-only item says so and loses its save state, Undo, Redo and Delete here; the pane leaves out its other edits.
 -->
+<script lang="ts" module>
+    /** One item's undo history, as the pane's Undo and Redo show it. */
+    export interface PaneHistory {
+        canUndo: boolean;
+        canRedo: boolean;
+        undo: () => void;
+        redo: () => void;
+        /** What the history covers when it isn't the whole item, e.g. "B-scan 3". */
+        scope?: string;
+    }
+</script>
+
 <script lang="ts">
-    import type { Snippet } from "svelte";
+    import { IconButton } from "$lib/components/ui/icon-button/index.js";
+    import type { SaveState } from "$lib/saving/saveTracker.svelte";
+    import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
+    import Redo from "carbon-icons-svelte/lib/Redo.svelte";
+    import TrashCan from "carbon-icons-svelte/lib/TrashCan.svelte";
+    import Undo from "carbon-icons-svelte/lib/Undo.svelte";
+    import { getContext, type Snippet } from "svelte";
+    import SyncStatus from "../SyncStatus.svelte";
 
     let {
         id,
         name,
-        type,
+        kind,
+        owner,
+        readOnly = false,
         swatch,
-        status,
-        actions,
+        save,
+        history,
+        duplicate,
+        own,
         remove,
     }: {
         /** The heading's id; the pane region is labelled by it. */
         id: string;
         name: string;
-        type: string;
+        kind: string;
+        /** "Mine", "AI" or the grader's name. */
+        owner?: string;
+        readOnly?: boolean;
         /** A one-class segmentation's colour, drawn as a static chip as on its row. */
         swatch?: string;
-        status?: Snippet;
-        actions?: Snippet;
-        remove?: Snippet;
+        /** Left out for what is never saved. */
+        save?: { state: SaveState; retry: () => void };
+        history?: PaneHistory;
+        duplicate?: Snippet;
+        /** The kind's own actions, e.g. Import. */
+        own?: Snippet;
+        remove?: () => void;
     } = $props();
+
+    const viewerContext = getContext<ViewerContext>("viewerContext");
+    const kindLine = $derived(
+        [kind, owner, readOnly && "read only"].filter(Boolean).join(" · "),
+    );
+    const edits = $derived(readOnly ? undefined : history);
+    const ondelete = $derived(readOnly ? undefined : remove);
+    const on = $derived(history?.scope ? ` on ${history.scope}` : "");
+
+    // After a mouse click the keys go back to the image; keyboard users stay on the button.
+    function step(can: boolean, act: () => void) {
+        if (!can) return;
+        act();
+        viewerContext.returnFocus();
+    }
 </script>
 
 <!-- The selected row's look one layer up, on the pane's layer-02, with its 3 px bar; ps-3.25 keeps the text at 16 px. -->
@@ -46,12 +92,51 @@ The Selected pane's fixed header, in the selected row's look: an optional colour
     <div
         class="flex flex-wrap items-center gap-x-2 text-helper-text-01 text-text-secondary"
     >
-        <span>{type}</span>{@render status?.()}
+        <span class="min-w-0 wrap-anywhere">{kindLine}</span>
+        {#if save && !readOnly}
+            <div role="status">
+                <SyncStatus sync={save.state} onretry={save.retry} />
+            </div>
+        {/if}
     </div>
-    {#if actions || remove}
+    {#if edits || duplicate || own || ondelete}
         <div class="-ms-2 flex items-center" role="group" aria-label="Actions">
-            {@render actions?.()}
-            <div class="ms-auto">{@render remove?.()}</div>
+            {#if edits}
+                <!-- aria-disabled, not disabled, so focus stays on the button when the history runs out. -->
+                <IconButton
+                    size="icon-xs"
+                    label="Undo{on}"
+                    shortcut="⌘Z / Ctrl+Z"
+                    aria-keyshortcuts="Control+Z Meta+Z"
+                    aria-disabled={!edits.canUndo}
+                    onclick={() => step(edits.canUndo, edits.undo)}
+                    ><Undo /></IconButton
+                >
+                <IconButton
+                    size="icon-xs"
+                    label="Redo{on}"
+                    shortcut="⇧⌘Z / Ctrl+Y"
+                    aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z"
+                    aria-disabled={!edits.canRedo}
+                    onclick={() => step(edits.canRedo, edits.redo)}
+                    ><Redo /></IconButton
+                >
+                {#if duplicate || own}
+                    <span
+                        aria-hidden="true"
+                        class="mx-1 h-4 w-px shrink-0 bg-border-subtle-01"
+                    ></span>
+                {/if}
+            {/if}
+            {@render duplicate?.()}
+            {@render own?.()}
+            {#if ondelete}
+                <div class="ms-auto">
+                    <IconButton size="icon-xs" label="Delete" onclick={ondelete}
+                        ><TrashCan /></IconButton
+                    >
+                </div>
+            {/if}
         </div>
     {/if}
 </div>
