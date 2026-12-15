@@ -19,6 +19,10 @@ export function sectionOf(selected: Selected): LayerSectionId {
             return "registration";
         case "line":
             return "distance";
+        case "localizer":
+        case "projection":
+        case "angio":
+            return selected.kind;
     }
 }
 
@@ -41,10 +45,16 @@ export function selectedName(
             return `Registration [${selected.id}]`;
         case "line":
             return `Line ${selected.lines.numberOf(selected.line)}`;
+        case "localizer":
+            return "Localizer lines";
+        case "projection":
+            return "En-face projection";
+        case "angio":
+            return "Angio flow";
     }
 }
 
-/** Whether the grader can move or delete a selected object here: not another grader's, the AI's, or a grid linked from another image. */
+/** Whether the grader can move or delete a selected object here: not another grader's, the AI's, a grid linked from another image, or what an OCT draws. */
 export function canEditSelected(
     selected: Selected,
     layers: LayersTarget,
@@ -54,6 +64,9 @@ export function canEditSelected(
         case "line":
             return true;
         case "aiGrid":
+        case "localizer":
+        case "projection":
+        case "angio":
             return false;
         case "segmentation":
             return globalContext.canEdit(selected.item.segmentation);
@@ -88,6 +101,12 @@ export function isSelectedShown(
             return !hidden.has(selected.id);
         case "line":
             return !hidden.has(selected.line);
+        case "localizer":
+            return layers.localizer.shown;
+        case "projection":
+            return layers.viewerContext.projectionOf(selected.octId).shown;
+        case "angio":
+            return layers.viewerContext.angioShown;
     }
 }
 
@@ -97,7 +116,7 @@ export function toggleSelectedShown(
     layers: LayersTarget,
 ): void {
     const { hidden, segmentationContext } = layers.mainViewerContext;
-    const { grids } = layers;
+    const { grids, viewerContext } = layers;
     switch (selected.kind) {
         case "segmentation":
             segmentationContext.toggleShowSegmentation(
@@ -115,6 +134,17 @@ export function toggleSelectedShown(
             return;
         case "line":
             toggleInSet(hidden, selected.line);
+            return;
+        case "localizer":
+            layers.localizer.toggle();
+            return;
+        case "projection":
+            viewerContext.setProjection(selected.octId, {
+                shown: !isSelectedShown(selected, layers),
+            });
+            return;
+        case "angio":
+            viewerContext.angioShown = !viewerContext.angioShown;
             return;
     }
 }

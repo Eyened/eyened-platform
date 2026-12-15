@@ -76,8 +76,8 @@ export function magnifierFeed(
     };
 }
 
-/** The thumbnail strip's height, in px. */
-export const STRIP_PX = 104;
+/** A strip tile's height, and so the thumbnail strip's, in px. */
+export const STRIP_PX = 80;
 
 export interface Box {
     width: number;

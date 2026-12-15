@@ -40,6 +40,10 @@ import type { Scale } from "$lib/layers/imageScale";
 import { PointTool } from "$lib/viewer/tools/PointTool.svelte";
 import type { ToolId } from "./registry";
 import ToolOptionsBar from "./ToolOptionsBar.svelte";
+import { LocalizerLines } from "$lib/layers/localizerLines.svelte";
+import { viewerOf } from "$lib/viewer/testViewer";
+
+vi.mock("$lib/webgl/imageRenderer", () => ({ BaseImageRenderer: class {} }));
 
 const GRID_SCHEMA = BUILTIN_VIEWER_FORM_SCHEMA_NAMES.ETDRS_GRID;
 
@@ -1350,5 +1354,56 @@ describe("the Cursor's bar with an object selected", () => {
         const { select, objects, container } = scene;
         await select(objects.grid);
         await expectNoAxeViolations(container);
+    });
+
+    it("names what an OCT draws too; Hide closes its eye, and there is no Delete", async () => {
+        const oct = layersContexts("inst-1");
+        const viewer = viewerOf("grey");
+        viewer.setProjection("oct-1", { shown: true });
+        viewer.setProjection("oct-2", { shown: true });
+        viewer.angioShown = true;
+        const localizer = new LocalizerLines(() => [{}] as never);
+        if (!localizer.shown) localizer.toggle();
+        const ws = workspaceWith(1);
+        ws.attachViewport(0, {
+            zoomPercent: 100,
+            zoomBy: vi.fn(),
+            reset: vi.fn(),
+            layers: { ...oct, viewerContext: viewer, localizer } as never,
+        });
+        cleanup();
+        const context = workspaceContext(ws);
+        context.set("globalContext", oct.globalContext);
+        render(ToolOptionsBar, { context });
+        const eyes = () => ({
+            localizer: localizer.shown,
+            "oct-1": viewer.projectionOf("oct-1").shown,
+            "oct-2": viewer.projectionOf("oct-2").shown,
+            angio: viewer.angioShown,
+        });
+        const open = {
+            localizer: true,
+            "oct-1": true,
+            "oct-2": true,
+            angio: true,
+        };
+        for (const [selected, name, eye] of [
+            [{ kind: "localizer" }, "Localizer lines", "localizer"],
+            [
+                { kind: "projection", octId: "oct-2" },
+                "En-face projection",
+                "oct-2",
+            ],
+            [{ kind: "angio" }, "Angio flow", "angio"],
+        ] as const) {
+            oct.selection.select(selected);
+            await tick();
+            expect(screen.getByText(name)).toBeInTheDocument();
+            expect(actions()).toEqual(["Hide", "Options"]);
+            await fireEvent.click(button("Hide")!);
+            expect(eyes()).toEqual({ ...open, [eye]: false });
+            await fireEvent.click(button("Show")!);
+            expect(eyes()).toEqual(open);
+        }
     });
 });

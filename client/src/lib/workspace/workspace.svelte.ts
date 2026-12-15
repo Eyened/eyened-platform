@@ -233,6 +233,27 @@ export class Workspace {
         ) ?? null,
     );
 
+    /** Where a pick shows its image, as `loadSelected` does: the selected viewport, or the registration view's Fixed or Moving. `label` goes on a button, `place` in a sentence. */
+    showTarget = $derived.by(
+        (): { label: string; place: string; imageId: string | null } => {
+            const view = this.registrationView;
+            if (view) {
+                const name = view.target === "fixed" ? "Fixed" : "Moving";
+                return { label: name, place: name, imageId: view[view.target] };
+            }
+            const n = `${this.selected + 1}`;
+            return {
+                label: n,
+                place: `viewport ${n}`,
+                imageId: this.slots[this.selected]?.imageId ?? null,
+            };
+        },
+    );
+    /** The gestures that show an image there: the tooltip of an Images row and of a strip tile. The registration view takes no drop. */
+    showGesture = $derived(
+        `Double-click${this.registrationView ? " or Enter" : ", Enter or drag"} to show it in ${this.showTarget.place}`,
+    );
+
     /** The last refusal, until the grader's next action. */
     private refusal: Refusal | null = $state.raw(null);
     /** Each viewport's last refusal, until its note has faded. */

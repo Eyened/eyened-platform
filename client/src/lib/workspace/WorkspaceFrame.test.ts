@@ -20,6 +20,9 @@ import { Line } from "$lib/layers/distanceLines.svelte";
 import { layersContexts } from "$lib/layers/testContexts";
 import { DebouncedSaver } from "$lib/saving/debouncedSaver.svelte";
 import { saveTracker } from "$lib/saving/saveTracker.svelte";
+import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
+import { formSchemasByName } from "$lib/data/stores.svelte";
+import { LocalizerLines } from "$lib/layers/localizerLines.svelte";
 import {
     expectNoAxeViolations,
     instance,
@@ -763,7 +766,7 @@ describe("right rail", () => {
         context.set("taskContext", {
             task: {
                 task_definition: {
-                    config: { layout: { hide: ["ETDRS", "Measure"] } },
+                    config: { layout: { hide: ["Registration"] } },
                 },
             },
         });
@@ -779,10 +782,69 @@ describe("right rail", () => {
             },
             context,
         });
-        expect(screen.queryByRole("button", { name: "Overlays" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Display" })).toBeNull();
         expect(
-            screen.getByRole("button", { name: "Display" }),
+            screen.getByRole("button", { name: "Overlays" }),
         ).toBeInTheDocument();
+    });
+
+    it("drops Display while the selected image takes no registration or blend, with Overlays in its place", async () => {
+        mockWidth({ md: true, xlg: true });
+        const name = BUILTIN_VIEWER_FORM_SCHEMA_NAMES.POINTSET_REGISTRATION;
+        formSchemasByName.set(name, { id: 4, name } as never);
+        const ws = workspaceWith(2, { layout: "1x2" });
+        const contexts = [false, true].map((is3D, position) => {
+            const ctx = layersContexts(`img0${position + 1}`, { is3D });
+            ws.attachViewport(position, {
+                zoomPercent: 100,
+                zoomBy: vi.fn(),
+                reset: vi.fn(),
+                layers: {
+                    viewerContext: {
+                        ...ctx.viewerContext,
+                        keyboardCursor: { on: false },
+                        hideToggle: { on: false },
+                    },
+                    mainViewerContext: ctx.mainViewerContext,
+                    selection: ctx.selection,
+                    grids: ctx.grids,
+                    distance: ctx.distance,
+                    scale: null,
+                    localizer: new LocalizerLines(() => []),
+                    projectionSources: [],
+                } as never,
+            });
+            return ctx.context;
+        });
+        render(WorkspaceFrame, {
+            props: {
+                viewer,
+                tile,
+                titleFor,
+                instanceFor: (id: string) => instance(id),
+                onaddimages: vi.fn(),
+                emptyMessage: null,
+                task: null,
+            },
+            context: new Map([...contexts[0], ["workspace", ws]]),
+        });
+        const button = (label: string) =>
+            screen.queryByRole("button", { name: label });
+        await fireEvent.click(button("Display")!);
+        expect(button("Display")).toHaveAttribute("aria-expanded", "true");
+
+        ws.select(1);
+        await waitFor(() => expect(button("Display")).toBeNull());
+        expect(button("Overlays")).toHaveAttribute("aria-expanded", "true");
+        expect(
+            screen.getByRole("heading", { name: /^Overlays · Viewport 2/ }),
+        ).toBeInTheDocument();
+
+        ws.select(0);
+        await waitFor(() =>
+            expect(button("Display")).toHaveAttribute("aria-expanded", "true"),
+        );
+        formSchemasByName.delete(name);
     });
 });
 

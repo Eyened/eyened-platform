@@ -35,6 +35,14 @@ describe("LocalizerLines", () => {
         expect(localizer.mode).toBe("all");
     });
 
+    it("choosing All while the eye is closed keeps it closed; O then opens on All", () => {
+        const localizer = new LocalizerLines(lines);
+        localizer.set("all");
+        expect(localizer.mode).toBe("off");
+        localizer.toggle();
+        expect(localizer.mode).toBe("all");
+    });
+
     it("O does nothing on an image without localizer lines", () => {
         const localizer = new LocalizerLines(() => []);
         localizer.toggle();

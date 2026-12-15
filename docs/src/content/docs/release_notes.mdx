@@ -209,11 +209,17 @@ database.
 - **The viewer says when it can't run.** Without WebGL 2 it shows a message instead of a blank
   page. When the browser drops the graphics context, it shows "The viewer stopped" with a Reload
   page button; before, that message never appeared.
-- **The right column shows one panel at a time**: Segmentations, Overlays (ETDRS grids and
-  distance lines), Display, or, below a divider, Grading (Forms on `/view`). The grade route
+- **The right column shows one panel at a time**: Segmentations, Overlays (what else is drawn on
+  the image), Display (registration and blend, for images that take them), or, below a divider,
+  Grading (Forms on `/view`). The grade route
   opens on Grading, `/view` on Segmentations; the shown panel's icon folds the column. Each
   title says what its panel follows, such as "Segmentations · Viewport 5" or "Grading · Set 12
   of 240"; point at it for the image.
+- **Localizer lines, En-face projection and Angio flow are rows in Overlays**, each with an eye in
+  place of Off; with Angio flow's eye closed you see the structural OCT. Select a row to choose
+  Current or All, Mask or Thickness, or Angio flow or Flow overlay under the list. The choice stays
+  while the eye is closed. O opens and closes the localizer lines' eye. Hide overlays and holding H
+  hide the angio flow too.
 - **Your own work is called Mine** in every list and pane, ETDRS grids and forms included.
   Segmentation colours have a ring, so dark ones stay visible. A grid linked from a registered
   image can be selected, but not changed there.
@@ -276,6 +282,11 @@ database.
   In a window under about 775 px tall, View and Measure fold into one button each with a chevron
   that opens the list. In the registration view, the tools that don't work there are greyed out,
   and their tooltips say so. Help's sections follow the rail.
+- **Thumbnails are only the picture**, so the viewports get more room. Each viewport that shows the
+  image has its number on the thumbnail, the selected viewport's in blue. Point at a thumbnail for
+  its full title, its public ID and Copy. As before, double-click it, press Enter or drag it to show
+  the image; a drag can now start anywhere on the picture. Shift with the wheel or a drag no longer
+  zooms or moves the picture in a thumbnail.
 - **The B-scan number and Lock are on the bar under the image**, no longer over it. Type a number
   and press Enter to go there. The chevron or ↓ lists the B-scans with segmentation, in place of
   the number links, so you can jump to one with the keyboard. Lock now has its word, and its
