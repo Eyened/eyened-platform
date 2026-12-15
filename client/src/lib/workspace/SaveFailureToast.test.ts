@@ -226,8 +226,11 @@ describe("The save-failure toast", () => {
         } as never);
         reg(20, ME, {}, { image_id: "img02" });
         const ctx = layersContexts("img02");
-        // The options bar reads the keyboard cursor, which the layers stand-in doesn't have.
-        Object.assign(ctx.viewerContext, { keyboardCursor: { on: false } });
+        // The options bar reads these, which the layers stand-in doesn't have.
+        Object.assign(ctx.viewerContext, {
+            keyboardCursor: { on: false },
+            hideToggle: { on: false },
+        });
         const ws = workspaceWith(2, { layout: "1x2" });
         ws.attachViewport(1, {
             zoomPercent: 100,

@@ -61,7 +61,7 @@ Names the segmentations, ETDRS grids and registrations that couldn't save, over 
             onclose={close}
         >
             <Button
-                variant="tertiary"
+                variant="outline"
                 size="sm"
                 class="mt-4"
                 onclick={() => saveTracker.reveal(shown[0])}>Show</Button
