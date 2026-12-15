@@ -62,23 +62,3 @@ export function nonDefaultLabel(view: {
         parts.push(shortStretch(view.stretch));
     return parts.join(" · ");
 }
-
-/** Widths in px of the parts of the readout line. */
-export type ReadoutWidths = {
-    numbers: number;
-    count: number;
-    word: number;
-    readout: number;
-};
-
-/** What the readout line shows: the count and the word drop first, then the number line. */
-export function readoutParts(
-    w: ReadoutWidths,
-    available: number,
-): { numbers: boolean; count: boolean; word: boolean } {
-    const base = w.numbers + w.readout;
-    if (base + w.word + w.count <= available)
-        return { numbers: true, count: true, word: true };
-    if (base <= available) return { numbers: true, count: false, word: false };
-    return { numbers: false, count: false, word: true };
-}
