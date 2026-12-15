@@ -109,11 +109,11 @@ export const TOOLS: readonly ToolDef[] = [
     {
         id: "reset",
         name: "Reset view",
-        key: "Esc",
+        key: null,
         group: "View",
         kind: "action",
         icon: ZoomReset,
-        does: "Fits the image again and clears this image's distance lines",
+        does: "Fits the image in the viewport again",
         keys: [],
     },
     {
@@ -131,7 +131,6 @@ export const TOOLS: readonly ToolDef[] = [
             { keys: "Click, then click", action: "Start, then end of a line" },
             { keys: "Drag an end", action: "Move it" },
             { keys: "Del", action: "Remove the line under the pointer" },
-            { keys: "Esc", action: "Clear this image's lines" },
         ],
     },
     {
@@ -182,7 +181,6 @@ export const TOOLS: readonly ToolDef[] = [
         keys: [
             { keys: "Drag round an area", action: "Paint or erase it" },
             { keys: "X", action: "Paint / Erase" },
-            { keys: "Esc", action: "Cancel" },
         ],
     },
     {
@@ -266,6 +264,10 @@ export const ANY_TOOL_KEYS: readonly KeyRow[] = [
     { keys: "Enter", action: "Keyboard cursor" },
     { keys: "Hold H", action: "Hide overlays" },
     { keys: "O", action: "Localizer lines" },
+    {
+        keys: "Esc",
+        action: "Take back one step: cancel, deselect, back to the Cursor, leave the registration view",
+    },
 ];
 
 /** Listed in place of the tool's keys while the keyboard cursor is on. */

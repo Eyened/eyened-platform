@@ -18,7 +18,8 @@ const selectedColour = "yellow";
 /** Distance: paints an image's lines in this viewport and, while armed, draws, moves and deletes them. */
 export class MeasureTool implements Overlay {
     private hover: { line: Line; point: Position2D } | undefined;
-    private dragging: Position2D | undefined;
+    /** The line's end being dragged, and where it was. */
+    private dragging: { point: Position2D; from: Position2D } | undefined;
 
     constructor(
         private readonly store: DistanceLines,
@@ -73,7 +74,7 @@ export class MeasureTool implements Overlay {
                 ? this.hover
                 : undefined;
         if (hover) {
-            this.dragging = hover.point;
+            this.dragging = { point: hover.point, from: { ...hover.point } };
             this.select(hover.line);
             return;
         }
@@ -95,13 +96,23 @@ export class MeasureTool implements Overlay {
     pointermove(e: ViewerEvent<PointerEvent>) {
         if (!this.armed()) return;
         const { cursor, viewerContext } = e;
-        const moving = this.store.drawing?.end ?? this.dragging;
+        const moving = this.store.drawing?.end ?? this.dragging?.point;
         if (moving)
             Object.assign(
                 moving,
                 viewerContext.viewerToImageCoordinates(cursor),
             );
         else this.hover = this.findHit(cursor, viewerContext);
+    }
+
+    /** Drops a line without its end, or puts a dragged end back. */
+    cancel() {
+        const { drawing } = this.store;
+        const { dragging } = this;
+        if (drawing) this.store.remove(drawing);
+        if (dragging) Object.assign(dragging.point, dragging.from);
+        this.dragging = undefined;
+        return drawing !== undefined || dragging !== undefined;
     }
 
     keydown(e: ViewerEvent<KeyboardEvent>) {

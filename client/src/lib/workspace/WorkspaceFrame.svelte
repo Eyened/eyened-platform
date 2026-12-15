@@ -42,7 +42,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
     import type { Selected } from "$lib/layers/layerSelection.svelte";
     import { sectionOf } from "$lib/layers/selectedObject";
     import { lastInputWasKeyboard } from "$lib/viewer/lastInput";
-    import { OPEN_FLOATING } from "$lib/viewer/viewer-utils";
+    import { OPEN_FLOATING, OPEN_TOOLTIP } from "$lib/viewer/viewer-utils";
     import { titleText, type ViewportTitle } from "./imageMeta";
     import type { ImageGET } from "../../types/openapi_types";
     import HelpPanel from "./HelpPanel.svelte";
@@ -484,12 +484,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         if (!document.getElementById(`${uid}-left`)?.contains(e.target as Node))
             return;
         // An open tooltip takes Esc first (bits-ui closes it on the document); only the next Esc closes the panel.
-        if (
-            document.querySelector(
-                '[data-slot="tooltip-content"]:not([data-state="closed"]):not([data-viewport-title])',
-            )
-        )
-            return;
+        if (document.querySelector(OPEN_TOOLTIP)) return;
         e.preventDefault();
         void closeLeft(left);
     }

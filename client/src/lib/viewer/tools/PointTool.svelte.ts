@@ -128,6 +128,8 @@ export class PointTool implements Overlay {
     private readonly dragThresholdPx: number;
     /** True while a place/drag gesture may need a persist on pointerup. */
     private persistOnRelease = false;
+    /** The points before this press; undefined between presses. */
+    private before: PointList | undefined;
 
     constructor(options: PointToolOptions = {}) {
         this.canEdit = options.canEdit ?? true;
@@ -202,6 +204,7 @@ export class PointTool implements Overlay {
             if (newIndex < 0) newIndex = Math.max(0, after.length - 1);
         }
 
+        this.before = before;
         this.setPoints(after);
         this.current = newIndex;
         this.pressedExisting = false;
@@ -260,6 +263,7 @@ export class PointTool implements Overlay {
 
     private endDrag(viewerContext: ViewerContext, cursor: Position2D) {
         const wasDragging = this.activePointIndex !== undefined;
+        this.before = undefined;
         this.activePointIndex = undefined;
         this.dragAnchor = undefined;
         this.pressOrigin = undefined;
@@ -269,6 +273,22 @@ export class PointTool implements Overlay {
             this.onPersist?.(this.points);
             this.persistOnRelease = false;
         }
+    }
+
+    /** Takes back a point placed or dragged by this press. */
+    cancel(viewerContext: ViewerContext): boolean {
+        const { before } = this;
+        if (!before) return false;
+        this.setPoints(before);
+        this.before = undefined;
+        this.activePointIndex = undefined;
+        this.hoverPointIndex = undefined;
+        this.dragAnchor = undefined;
+        this.pressOrigin = undefined;
+        this.pressedExisting = false;
+        this.persistOnRelease = false;
+        viewerContext.resetCursor();
+        return true;
     }
 
     keyup(e: ViewerEvent<KeyboardEvent>) {
@@ -403,6 +423,7 @@ export class PointTool implements Overlay {
             const hit = this.findHit(cursor, viewerContext);
             if (hit !== undefined) {
                 this.current = hit;
+                this.before = this.points;
                 this.pressOrigin = { x: cursor.x, y: cursor.y };
                 const point = this.points[hit];
                 const image = viewerContext.viewerToImageCoordinates(cursor);

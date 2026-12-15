@@ -26,7 +26,7 @@ The viewer's keys changed with the new tool palette. Character keys act while an
 | Right-click erase / delete | Fill \| Erase, Del |
 | Only a second click puts a tool away | V, the armed tool's key again, or a second click returns to the Cursor |
 | No keyboard route for pointer tools | Enter keyboard cursor: arrows move, Space clicks, hold Space + arrows drags, Esc leaves |
-| Esc resets the view while a region box waits | Esc cancels the region box |
+| Esc resets the view and clears the image's distance lines | Esc takes back one step; Reset view is a button only |
 
 ### Deployment
 
@@ -246,6 +246,11 @@ database.
   saved when you drop it. A drag on empty image or a mask pans, as does one on an object you can't
   change, and the options bar says why that one doesn't move. With the keyboard cursor, hold Space
   and press the arrows.
+- **Each Esc takes back one step and never loses finished work.** It closes a tooltip or popover,
+  else cancels what is half done (a line's first point, an outline, a region box, a drag, which
+  puts things back and saves nothing), else leaves the keyboard cursor, deselects, goes back to the
+  Cursor, or leaves the registration view. After that it does nothing. Reset view has no key any
+  more: its button resets the selected viewport's zoom and pan, and keeps the distance lines.
 - **Distance draws one line, then goes back to the Cursor** with the line selected, ready to adjust.
 - **Distance lines and the shown registration have an eye** in their rows. With several ETDRS
   grids by one person, each row adds the grid's number.

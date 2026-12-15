@@ -124,11 +124,17 @@ export interface ViewerEventListener {
     dblclick?: (arg0: ViewerEvent<MouseEvent>) => any;
     pointercancel?: (arg0: ViewerEvent<PointerEvent>) => void;
     blur?: (arg0: ViewerEvent<FocusEvent>) => void;
+    /** Esc: puts back what is half done here and saves nothing, so the rest of the press does nothing; false when nothing is half done. */
+    cancel?: (viewerContext: ViewerContext) => boolean;
 }
 
 export interface Overlay extends ViewerEventListener {
     repaint: (viewerContext: ViewerContext, renderTarget: RenderTarget) => void;
 }
+
+/** An open tooltip; Esc closes it before it does anything else. */
+export const OPEN_TOOLTIP =
+    '[data-slot="tooltip-content"]:not([data-state="closed"])';
 
 /** An open popover, dropdown list or ⋯ list; a press while one is open only closes it. */
 export const OPEN_FLOATING =

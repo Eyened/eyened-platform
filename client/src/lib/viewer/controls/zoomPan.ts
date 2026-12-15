@@ -1,5 +1,7 @@
+import type { Matrix } from "$lib/matrix";
 import type { Position2D } from "$lib/types";
 import type { ViewerEvent, ViewerEventListener } from "../viewer-utils";
+import type { ViewerContext } from "../viewerContext.svelte";
 
 /**
  * Configuration options for ZoomPan behavior
@@ -17,6 +19,8 @@ export class ZoomPan implements ViewerEventListener {
     private readonly scaleSensitivity: number;
     private readonly LINE_HEIGHT_PX = 16;
     private lastPosition: Position2D | null = null;
+    /** The view before this press panned it. */
+    private before: Matrix | null = null;
 
     constructor(options?: ZoomPanOptions) {
         this.scaleSensitivity = options?.scaleSensitivity ?? 1.05;
@@ -27,6 +31,7 @@ export class ZoomPan implements ViewerEventListener {
      */
     pointerdown(e: ViewerEvent<PointerEvent>): void {
         this.lastPosition = e.cursor;
+        this.before = null;
     }
 
     /**
@@ -34,15 +39,27 @@ export class ZoomPan implements ViewerEventListener {
      */
     pointerup(): void {
         this.lastPosition = null;
+        this.before = null;
+    }
+
+    /** Puts the view back where the pan found it. */
+    cancel(viewerContext: ViewerContext): boolean {
+        const { before } = this;
+        if (before) viewerContext.transform = before;
+        this.pointerup();
+        return before !== null;
     }
 
     /**
      * Handles pointer move events for panning when shift is pressed
      */
     pointermove(e: ViewerEvent<PointerEvent>): void {
-        const { cursor, modifiers } = e;
+        const { cursor, modifiers, viewerContext } = e;
         if (!this.lastPosition) return;
-        if (modifiers.shift) e.viewerContext.pan(this.lastPosition, cursor);
+        if (modifiers.shift) {
+            this.before ??= viewerContext.transform;
+            viewerContext.pan(this.lastPosition, cursor);
+        }
         // Kept up to date without Shift too, so pressing it mid-drag doesn't jump.
         this.lastPosition = cursor;
     }

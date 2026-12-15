@@ -160,6 +160,30 @@ describe("ToolPalette", () => {
         );
     });
 
+    it("Esc closes a tooltip that focus opened, before it puts the tool away", async () => {
+        const ws = workspaceWith(1);
+        ws.arm("zoom");
+        renderPalette(ws);
+        const tooltip = () =>
+            document.querySelector('[data-slot="tooltip-content"]');
+        button("Reset view").focus();
+        await waitFor(() =>
+            expect(tooltip()).toHaveTextContent(
+                /^Reset view\s*Fits the image in the viewport again$/,
+            ),
+        );
+        // The viewer's keymap asks the window first; the tooltip closes itself.
+        const esc = () => {
+            ws.escape();
+            return fireEvent.keyDown(document.body, { key: "Escape" });
+        };
+        await esc();
+        await waitFor(() => expect(tooltip()).toBeNull());
+        expect(ws.armedTool).toBe("zoom");
+        await esc();
+        expect(ws.armedTool).toBe("cursor");
+    });
+
     it("in the registration view the tools that are off say why, stay in the arrow-key order and don't arm", async () => {
         const ws = workspaceWith(2);
         ws.openRegistrationView(12, "img01", "img02");

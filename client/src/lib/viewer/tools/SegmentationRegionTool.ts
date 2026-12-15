@@ -21,6 +21,12 @@ export class SegmentationRegionTool implements Overlay {
         this.segmentationContext.regionToolActive = false;
     }
 
+    cancel() {
+        if (!this.segmentationContext.regionToolActive) return false;
+        this.deactivate();
+        return true;
+    }
+
     pointerdown(e: ViewerEvent<PointerEvent>) {
         const { event, position, modifiers } = e;
         if (event.button !== 0 || modifiers.alt || modifiers.shift) return;

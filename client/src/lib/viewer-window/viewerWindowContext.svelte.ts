@@ -34,7 +34,7 @@ export type WorkspaceView = Pick<
     | "recordIndex"
     | "isLocked"
     | "setLocked"
-    | "distanceLinesFor"
+    | "escape"
     | "stripTracking"
     | "arm"
     | "toggleTool"

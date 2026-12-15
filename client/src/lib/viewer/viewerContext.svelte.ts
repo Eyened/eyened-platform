@@ -552,6 +552,14 @@ export class ViewerContext {
         }
     }
 
+    /** Esc: every tool and the keyboard cursor's held Space drop what is half done here; false when nothing was. */
+    cancel(): boolean {
+        let cancelled = this.keyboardCursor.cancel();
+        for (const overlay of this.overlays.values())
+            if (overlay.cancel?.(this)) cancelled = true;
+        return cancelled;
+    }
+
     /**
      * Add overlay to viewer. An overlay receives pointer events and can draw on top of the image	 *
      * @param overlay

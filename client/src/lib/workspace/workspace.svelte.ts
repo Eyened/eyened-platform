@@ -12,6 +12,7 @@ import {
     type CircleSize,
 } from "$lib/viewer/overlays/etdrsCircles";
 import type { MainViewerContext } from "$lib/viewer/overlays/MainViewerContext.svelte";
+import { OPEN_FLOATING, OPEN_TOOLTIP } from "$lib/viewer/viewer-utils";
 import { DistanceLines } from "$lib/layers/distanceLines.svelte";
 import type { PointTool } from "$lib/viewer/tools/PointTool.svelte";
 import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
@@ -473,6 +474,35 @@ export class Workspace {
         if (!isDrawTool(id)) this.resetDrawToggles();
         this.armedTool = id;
         this.lastPick = { ...this.lastPick, [tool.group]: id };
+    }
+
+    /** Esc: takes back the first of these that applies, in this order, or does nothing. It never resets a view and never deletes finished work. */
+    escape(): void {
+        // An open tooltip or popover closes itself on this press.
+        if (document.querySelector(`${OPEN_TOOLTIP}, ${OPEN_FLOATING}`)) return;
+        const viewers = [...this.viewports.values()].flatMap(
+            ({ layers }) => layers?.viewerContext ?? [],
+        );
+        // Not `some`: a line started in one viewport and a press in another both go.
+        if (viewers.filter((viewer) => viewer.cancel()).length > 0) return;
+        const cursor = viewers
+            .map((viewer) => viewer.keyboardCursor)
+            .find(({ on }) => on);
+        if (cursor) {
+            cursor.leave();
+            return;
+        }
+        const layers = this.selectedViewport?.layers;
+        if (layers?.selection.value) {
+            layers.mainViewerContext.highlightedSegmentationItem = undefined;
+            layers.selection.select(null);
+            return;
+        }
+        if (!this.isArmed("cursor")) {
+            this.arm("cursor");
+            return;
+        }
+        this.closeRegistrationView();
     }
 
     /** Why a tool can't be armed now, whether or not it is armed; null when it can. */

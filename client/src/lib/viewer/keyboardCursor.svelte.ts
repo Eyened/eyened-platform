@@ -77,6 +77,13 @@ export class KeyboardCursor {
         return true;
     }
 
+    /** Esc: drops a held press without releasing it, so nothing is clicked; false when none was held. */
+    cancel(): boolean {
+        const held = this.pressed;
+        this.pressed = false;
+        return held;
+    }
+
     /** Esc, blur and unmount end the mode; a held press is released first. */
     leave(): void {
         if (!this.on) return;

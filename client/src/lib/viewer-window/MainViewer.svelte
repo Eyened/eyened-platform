@@ -528,10 +528,7 @@
                 const { width, height } = viewerContext.viewerSize;
                 viewerContext.zoom(width / 2, height / 2, factor);
             },
-            reset: () => {
-                viewerContext.initTransform();
-                distance.clear();
-            },
+            reset: () => viewerContext.initTransform(),
             layers,
             get titleSuffix() {
                 return blend.titleSuffix;

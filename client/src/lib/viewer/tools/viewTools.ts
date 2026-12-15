@@ -1,4 +1,5 @@
 import type { Matrix } from "$lib/matrix";
+import type { Registration } from "$lib/registration/registration.svelte";
 import type { Position2D } from "$lib/types";
 import type { ToolId } from "$lib/workspace/tools/registry";
 import { sameSelected, type Selected } from "$lib/layers/layerSelection.svelte";
@@ -39,6 +40,8 @@ class CursorTool implements Overlay {
     /** The object under the press, and where the press was in image pixels. */
     private pressed: { picked: Picked; from: Position2D } | null = null;
     private move: ObjectMove | null = null;
+    /** The view when the press started. */
+    private view: Matrix | null = null;
     /** Where the pointer last was, in viewer pixels. */
     private pointer: Position2D | null = null;
 
@@ -48,6 +51,7 @@ class CursorTool implements Overlay {
         if (!isToolPress(e)) return;
         this.last = e.cursor;
         this.dragging = false;
+        this.view = e.viewerContext.transform;
         const { target } = this;
         // What can't be seen can't be moved, so a drag on it pans.
         const picked =
@@ -97,6 +101,15 @@ class CursorTool implements Overlay {
         this.move?.commit();
         this.move = null;
         this.last = null;
+    }
+
+    cancel(viewerContext: ViewerContext) {
+        if (!this.last) return false;
+        if (this.move) this.move.cancel();
+        else if (this.dragging) viewerContext.transform = this.view!;
+        this.move = null;
+        this.last = null;
+        return true;
     }
 
     private click(e: ViewerEvent<PointerEvent>) {
@@ -172,6 +185,13 @@ export class ZoomTool implements Overlay {
         this.start = null;
     }
 
+    cancel(viewerContext: ViewerContext) {
+        if (!this.start) return false;
+        if (this.dragging) viewerContext.transform = this.start.transform;
+        this.start = null;
+        return true;
+    }
+
     repaint(viewerContext: ViewerContext) {
         viewerContext.claimCursor("zoom-in", CursorPriority.Tool);
     }
@@ -180,10 +200,14 @@ export class ZoomTool implements Overlay {
 /** BIR Cross-hair: a click or drag sets the shared crosshair; hover does not while it is armed. */
 export class CrosshairTool implements Overlay {
     private pressed = false;
+    /** Where the cross-hair was before the press, if anywhere. */
+    private before: ReturnType<Registration["getPosition"]>;
 
     pointerdown(e: ViewerEvent<PointerEvent>) {
         if (!isToolPress(e)) return;
         this.pressed = true;
+        const { registration, image } = e.viewerContext;
+        this.before = registration.getPosition(image.image_id);
         this.set(e);
     }
 
@@ -193,6 +217,13 @@ export class CrosshairTool implements Overlay {
 
     pointerup() {
         this.pressed = false;
+    }
+
+    cancel({ registration, image }: ViewerContext) {
+        if (!this.pressed) return false;
+        this.pressed = false;
+        if (this.before) registration.setPosition(image.image_id, this.before);
+        return true;
     }
 
     private set(e: ViewerEvent<PointerEvent>) {

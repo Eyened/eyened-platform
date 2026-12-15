@@ -184,6 +184,11 @@ describe("ToolOptionsBar", () => {
                 .map((h) => h.textContent?.trim()),
         ).toEqual(["Cursor", "With any tool"]);
         expect(within(dialog).getByText("Localizer lines")).toBeInTheDocument();
+        expect(
+            within(dialog).getByRole("row", { name: /^Esc/ }),
+        ).toHaveTextContent(
+            "Take back one step: cancel, deselect, back to the Cursor, leave the registration view",
+        );
         expect(keys).toHaveFocus();
     });
 
