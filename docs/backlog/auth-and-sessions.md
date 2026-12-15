@@ -7,13 +7,6 @@
 - **Fix:** add `check_new_username()` next to `check_new_password()` in `orm/eyened_orm/utils/db_users.py`; call it from admin create, register and the CLI, mapped to 4xx. Derive the max from `Creator.__table__.c.CreatorName.type.length`; reject leading/trailing whitespace rather than strip.
 - **Note:** OIDC needs its own decision: rejecting an IdP-supplied name locks that user out.
 
-
-### Fix or delete the `api_client` branch of `POST /auth/login`
-- **Status:** open
-- **Source:** RBAC admin P1, reproduced at `30752985` + documentation triage, 2026-09-21; broken since `10b97913`
-- **Problem:** `login` declares `response_model=UserResponse` but the `api_client` branch returns `{user, access_token, refresh_token, ...}` → `ResponseValidationError`, 500 on every call; no test covers it. Still advertised in `docs/src/content/docs/api/authentication.mdx` and `api/index.mdx`.
-- **Fix:** a response union / separate model, or delete the branch and its docs (`/auth/token` already covers API clients; `eyened_orm.api_client` uses cookie login). Do not fix the docs to describe a 500.
-
 ### Check new passwords against a breached/common-password list
 - **Status:** open
 - **Source:** RBAC admin P3b password policy, 2026-09-18

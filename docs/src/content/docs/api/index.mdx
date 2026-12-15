@@ -13,8 +13,10 @@ Every response is also scoped to the caller's project memberships — an object 
 
 | Client type | How to authenticate |
 |-------------|---------------------|
-| **Web viewer** | Session cookies after `POST /api/auth/login` |
-| **Scripts / integrations** | `Authorization: Bearer <token>` from `POST /api/auth/token` or login with `"api_client": true` |
+| **Web viewer** | Session cookie from `POST /api/auth/login` |
+| **Scripts / integrations** | `Authorization: Bearer <token>` from `POST /api/auth/token` |
+
+A session ends after a time without activity: 60 minutes for a script, or 7 days with "Keep me logged in". Every session ends 30 days after login.
 
 Details: **[Authentication](/eyened-platform/api/authentication)**. Platform setup: **[Guides — Authentication](/eyened-platform/guides/authentication)**.
 
@@ -31,7 +33,7 @@ Details: **[Authentication](/eyened-platform/api/authentication)**. Platform set
 
 | Topic | Description |
 |-------|-------------|
-| [Authentication](/eyened-platform/api/authentication) | Login, tokens, password, logout |
+| [Authentication](/eyened-platform/api/authentication) | Login, session tokens, password, logout |
 | [Images & patients](/eyened-platform/api/images) | Image metadata, file/thumbnail serving, patient detail |
 | [Import](/eyened-platform/api/import) | Register images, queue thumbnails and inference jobs |
 | [Segmentations](/eyened-platform/api/segmentations) | Create, read, update segmentation data |
