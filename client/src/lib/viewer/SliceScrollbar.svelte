@@ -44,7 +44,7 @@ Numbers are shown 1-based; the stored index stays 0-based.
     }
 </script>
 
-<div class="edge viewport-overlay">
+<div class="edge">
     <div class="track" bind:this={track} {onpointerdowncapture}>
         <Slider
             orientation="vertical"

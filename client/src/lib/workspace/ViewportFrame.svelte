@@ -221,14 +221,13 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
                 <Tooltip.Trigger>
                     {#snippet child({ props })}
                         <span {...props} tabindex="-1" class="title-text">
-                            <span class="number font-semibold" class:selected
+                            <span class="number" class:selected
                                 >{position + 1}</span
                             >
                             {#if shownTitle}
                                 <span class="lead">
                                     {#if shownTitle.eye}
-                                        <b
-                                            class="whole font-semibold text-text-primary"
+                                        <b class="whole text-text-primary"
                                             >{shownTitle.eye}</b
                                         >
                                     {/if}
@@ -416,6 +415,10 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
         color: var(--color-text-secondary);
         font-size: var(--text-label-01);
         line-height: 1.5rem;
+    }
+    .number,
+    .lead b {
+        font-weight: var(--text-heading-compact-01--font-weight);
     }
     .number {
         flex: none;

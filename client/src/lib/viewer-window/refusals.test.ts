@@ -334,7 +334,7 @@ describe("a refused click or stroke", () => {
         expect(noteIn(viewport(1))).toBeNull();
         await drag(el);
         expect(noteIn(viewport(1))).toHaveTextContent(
-            "Select a pointset to add points",
+            "Select a registration to add points",
         );
     });
 

@@ -167,11 +167,14 @@ describe("ImagesPanel", () => {
 
     it("in the registration view a pick shows in Fixed or Moving, and says so", async () => {
         const { ws } = renderPanel();
+        const third = rows()[2];
         ws.openRegistrationView(7, "img01", null);
         const show = await screen.findByRole("button", {
             name: "Show in Moving, OD CF F3",
         });
-        rows()[2].focus();
+        // The view covers the grid, so no row names a viewport; Fixed and Moving are in view.
+        expect(screen.queryAllByRole("button", { name: ROW })).toEqual([]);
+        third.focus();
         expect(
             await screen.findByText(
                 "Double-click or Enter to show it in Moving",

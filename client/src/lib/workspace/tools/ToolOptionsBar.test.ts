@@ -230,15 +230,15 @@ describe("ToolOptionsBar", () => {
         show({
             id: null,
             canEdit: false,
-            reason: "Select a pointset to add points",
+            reason: "Select a registration to add points",
         });
         expect(screen.getByRole("status")).toHaveTextContent(
-            "Select a pointset to add points",
+            "Select a registration to add points",
         );
         cleanup();
         show({ id: 640, canEdit: false, reason: null });
         expect(
-            screen.getByText("Registration 640 · read-only"),
+            screen.getByText("Registration [640] · read only"),
         ).toBeInTheDocument();
     });
 
@@ -286,7 +286,7 @@ describe("ToolOptionsBar", () => {
                 pointTarget: {
                     id: null,
                     canEdit: false,
-                    reason: "Select a pointset to add points",
+                    reason: "Select a registration to add points",
                 },
                 mainViewerContext: NO_BOX,
                 viewerContext: {
@@ -298,7 +298,7 @@ describe("ToolOptionsBar", () => {
         ws.arm("point");
         render(ToolOptionsBar, { context: workspaceContext(ws) });
         expect(screen.getByRole("status")).toHaveTextContent(
-            "Select a pointset to add points",
+            "Select a registration to add points",
         );
     });
 
@@ -443,7 +443,7 @@ describe("ToolOptionsBar", () => {
             pointTarget: { id: 4, canEdit: true, reason: null },
             pointTool: tool,
         });
-        expect(screen.getByText("Registration 4")).toBeInTheDocument();
+        expect(screen.getByText("Registration [4]")).toBeInTheDocument();
         expect(screen.getByText("Point – / 3")).toBeInTheDocument();
         await fireEvent.click(
             screen.getByRole("button", { name: "Next point" }),

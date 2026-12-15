@@ -208,7 +208,7 @@ export const TOOLS: readonly ToolDef[] = [
         group: "Make",
         kind: "modal",
         icon: Location,
-        does: "Places matching points of the selected pointset",
+        does: "Places matching points of the selected registration",
         tip: "Click to place a point · drag a point to move it",
         needsOverlaysTo: "place points",
         cantAct: (layers) => layers.pointTarget.reason,

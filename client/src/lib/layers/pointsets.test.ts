@@ -111,7 +111,7 @@ describe("pointBinding", () => {
         ).toEqual({
             id: 8,
             canEdit: false,
-            reason: "Select a pointset to add points",
+            reason: "Select a registration to add points",
         });
     });
 
@@ -129,7 +129,7 @@ describe("pointBinding", () => {
         ).toEqual({
             id: 8,
             canEdit: false,
-            reason: "Another grader's pointset can't be edited.",
+            reason: "Another grader's registration can't be edited.",
         });
     });
 

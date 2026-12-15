@@ -200,7 +200,7 @@ A row selects the registration P edits and the viewport shows; its eye hides the
                             >
                                 {globalContext.canEdit(row)
                                     ? `${n} point${n === 1 ? "" : "s"}`
-                                    : `${row.creator.name} · read-only`}
+                                    : `${row.creator.name} · read only`}
                             </p>
                         </LayerRow>
                     </li>

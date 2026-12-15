@@ -202,7 +202,7 @@ describe("MainViewer", () => {
 
         workspace.arm("point");
         expect(workspace.cantActReason()).toBe(
-            "Select a pointset to add points",
+            "Select a registration to add points",
         );
         workspace.arm("etdrs");
         expect(workspace.cantActReason()).toBe("Select an ETDRS grid to place");

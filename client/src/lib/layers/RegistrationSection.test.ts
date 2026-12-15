@@ -63,7 +63,7 @@ describe("RegistrationSection", () => {
         ]);
         expect(within(rows[0]!).getByText("0 points")).toBeInTheDocument();
         expect(
-            within(rows[1]!).getByText("Grader 9 · read-only"),
+            within(rows[1]!).getByText("Grader 9 · read only"),
         ).toBeInTheDocument();
         await expectNoAxeViolations(container);
     });

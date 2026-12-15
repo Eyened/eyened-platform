@@ -273,7 +273,7 @@ Out of use, the bar shows only the slice field and the states that are on.
 <div
     role="group"
     aria-label="View controls"
-    class="bar viewport-overlay @container"
+    class="bar @container"
     bind:this={barElement}
 >
     {#if viewerContext.renderControls}

@@ -224,6 +224,19 @@ export class Workspace {
 
     /** The open registration view; null shows the grid. */
     registrationView: RegistrationView | null = $state.raw(null);
+    /** 1-based numbers of the viewports showing each image; none while the registration view covers the grid. */
+    slotNumbers = $derived(
+        this.slots.reduce<Record<string, number[]>>(
+            (out, slot, i) =>
+                slot.imageId && !this.registrationView
+                    ? {
+                          ...out,
+                          [slot.imageId]: [...(out[slot.imageId] ?? []), i + 1],
+                      }
+                    : out,
+            {},
+        ),
+    );
 
     private readonly viewports = new SvelteMap<number, ViewportHandle>();
     /** The selected viewport's handle, or the registration view's targeted viewer; null while it is empty. */

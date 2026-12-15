@@ -264,10 +264,10 @@ export function pointBinding(input: {
             input.selected !== null &&
             input.canEdit(input.selected),
         reason: !input.selected
-            ? "Select a pointset to add points"
+            ? "Select a registration to add points"
             : input.canEdit(input.selected)
               ? null
-              : "Another grader's pointset can't be edited.",
+              : "Another grader's registration can't be edited.",
     };
 }
 

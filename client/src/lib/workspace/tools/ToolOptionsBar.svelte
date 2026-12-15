@@ -200,7 +200,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         if (draw?.name) return draw.name.segmentation;
         if (etdrs?.name) return etdrs.name;
         if (point && point.id !== null && !point.reason)
-            return `Registration ${point.id}${point.canEdit ? "" : " · read-only"}`;
+            return `Registration [${point.id}]${point.canEdit ? "" : " · read only"}`;
         return null;
     });
 
@@ -447,7 +447,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                         {#if draw?.name && draw.color}
                             <span
                                 aria-hidden="true"
-                                class="size-3 shrink-0 rounded-full"
+                                class="size-3 shrink-0 rounded-full border border-border-inverse"
                                 style:background-color={draw.color}
                             ></span>
                         {/if}

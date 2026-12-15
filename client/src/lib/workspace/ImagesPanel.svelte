@@ -93,19 +93,6 @@ The row under the pointer or focus swaps its viewport tag for Show in n and Remo
               ? selectedImage
               : (order[0] ?? null),
     );
-    /** 1-based numbers of the slots showing each image. */
-    const slotNumbers = $derived(
-        workspace.slots.reduce<Record<string, number[]>>(
-            (out, slot, i) =>
-                slot.imageId
-                    ? {
-                          ...out,
-                          [slot.imageId]: [...(out[slot.imageId] ?? []), i + 1],
-                      }
-                    : out,
-            {},
-        ),
-    );
     /** Instances whose thumbnail failed (none stored, 422); their rows show a grey box. */
     const failed = new SvelteSet<string>();
 
@@ -228,7 +215,7 @@ The row under the pointer or focus swaps its viewport tag for Show in n and Remo
 {#snippet row(imageId: string)}
     {@const meta = instanceFor(imageId)}
     {@const twin = titleFor(imageId)?.twin}
-    {@const slots = slotNumbers[imageId]}
+    {@const slots = workspace.slotNumbers[imageId]}
     {@const device = meta ? deviceText(meta) : ""}
     {@const part = octPart(imageId, (id) => order.includes(id))}
     {@const name = meta ? imageRowName(meta, part) : imageId}
@@ -310,7 +297,7 @@ The row under the pointer or focus swaps its viewport tag for Show in n and Remo
                                         >
                                         {slots.join(", ")}</Tag
                                     >
-                                {:else}
+                                {:else if !workspace.registrationView}
                                     <span
                                         class="text-label-01 text-text-secondary"
                                         >Not in view</span

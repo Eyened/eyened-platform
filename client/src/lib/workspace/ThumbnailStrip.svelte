@@ -51,21 +51,6 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
     // Tile viewers clip their drawing to the strip, so a tile scrolled out of view draws nothing.
     setContext("viewportClip", () => strip?.getBoundingClientRect() ?? null);
 
-    /** 1-based numbers of the slots showing each image. */
-    const slotNumbers = $derived(
-        workspace.slots.reduce<Record<string, number[]>>(
-            (out, slot, i) =>
-                // The registration view covers the grid, so no viewport shows.
-                slot.imageId && !workspace.registrationView
-                    ? {
-                          ...out,
-                          [slot.imageId]: [...(out[slot.imageId] ?? []), i + 1],
-                      }
-                    : out,
-            {},
-        ),
-    );
-
     /** The tile whose public ID was copied in the last 2 s. */
     let copiedId: string | null = $state(null);
     let announcement = $state("");
@@ -73,7 +58,7 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
     onDestroy(() => clearTimeout(copiedTimer));
 
     function tileName(imageId: string, text: string): string {
-        const slots = slotNumbers[imageId];
+        const slots = workspace.slotNumbers[imageId];
         return [
             text,
             slots ? `, in viewport ${slots.join(", ")}` : "",
@@ -197,7 +182,7 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
                 {/if}
                 <!-- The tile's name already gives these numbers. -->
                 <div class="badges" aria-hidden="true">
-                    {#each slotNumbers[imageId] ?? [] as n (n)}
+                    {#each workspace.slotNumbers[imageId] ?? [] as n (n)}
                         <span
                             class="badge"
                             class:selected={n === workspace.selected + 1}
