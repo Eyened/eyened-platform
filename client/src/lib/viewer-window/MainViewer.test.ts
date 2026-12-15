@@ -18,12 +18,13 @@ vi.mock("cornerstone-wado-image-loader", () => ({
 vi.mock("cornerstone-core", () => ({}));
 vi.mock("dicom-parser", () => ({}));
 
-/** A viewport with the real MainViewer on a synthetic colour image. */
-function renderViewport() {
+/** A viewport with the real MainViewer on a synthetic colour image; `over` changes the image. */
+function renderViewport(over: object = {}) {
     const workspace = new Workspace();
     const { image } = viewerOf("colour", { workspace });
     Object.assign(image, {
         webgl: { shaders: {}, gl: { getParameter: () => 16 } },
+        ...over,
     });
     Object.assign(image.instance, {
         id: "inst-1",
@@ -66,6 +67,7 @@ function renderViewport() {
         ]),
     });
     return {
+        workspace,
         viewer,
         segmentationContext:
             workspace.handleAt(0)!.layers!.mainViewerContext
@@ -124,5 +126,49 @@ describe("MainViewer", () => {
         pointArming.session = null;
         await tick();
         expect(await drag(viewer, el)).toBeCloseTo(40);
+    });
+
+    it("says why the armed tool can't act in a viewport, without the options bar", async () => {
+        const { workspace, segmentationContext } = renderViewport({
+            resolution: { x: 0, y: 0, z: 0 },
+        });
+        expect(workspace.cantActReason()).toBeNull();
+
+        workspace.arm("brush");
+        expect(workspace.cantActReason()).toBe("Select a segmentation to draw");
+        // A waiting region box takes the drag, so nothing is refused.
+        segmentationContext.regionToolActive = true;
+        expect(workspace.cantActReason()).toBeNull();
+        segmentationContext.regionToolActive = false;
+
+        workspace.arm("point");
+        expect(workspace.cantActReason()).toBe(
+            "Select a pointset to add points",
+        );
+        workspace.arm("etdrs");
+        expect(workspace.cantActReason()).toBe("Select an ETDRS grid to place");
+        workspace.arm("circle");
+        expect(workspace.cantActReason()).toBe(
+            "This image has no scale. Pick one in Scale.",
+        );
+
+        // An armed form point field takes the armed tool's place.
+        pointArming.session = {
+            key: "form:1:lesions",
+            canEdit: true,
+            analysis: { cardinality: "list", coordinateSpace: "volume" },
+            getPoints: () => [],
+            setPoints: vi.fn(),
+            persist: vi.fn(),
+        } as never;
+        expect(workspace.cantActReason()).toBe(
+            "These points go on an OCT volume. Select one.",
+        );
+        // Any viewport can be asked, not only the selected one.
+        workspace.select(1);
+        expect(workspace.cantActReason()).toBeNull();
+        expect(workspace.cantActReason(workspace.handleAt(0))).toBe(
+            "These points go on an OCT volume. Select one.",
+        );
     });
 });

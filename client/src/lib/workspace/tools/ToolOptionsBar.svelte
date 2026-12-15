@@ -1,13 +1,13 @@
 <!--
 @component
-The tool options bar: the armed tool's icon and name, its target or why it can't act there, its options, then Keys, which lists the keys without a button. When the bar is short the keyboard cursor's keys cut first, then the segmentation name cuts with …, then trailing options move into ⋯ one at a time, last first; Keys never folds. A form's armed point field takes the bar instead of the armed tool.
+The tool options bar: the armed tool's icon, then two rows. Row 1 holds every control: the tool's name, its target (the viewport number, then what it writes into), its options, ⋯, then Keys, which lists the keys without a button. Row 2 is one line of text that wraps: why the tool can't act, what it waits for, or a tip. When row 1 is short the segmentation name cuts with …, then trailing options move into ⋯ one at a time, last first; Keys never folds. A form's armed point field takes the bar instead of the armed tool.
 -->
 <script lang="ts">
     import { getContext, tick, untrack } from "svelte";
     import { MediaQuery } from "svelte/reactivity";
     import { pointArming } from "$lib/forms/pointArming.svelte";
-    import { canPlaceOnViewer } from "$lib/forms/pointSchema";
-    import WarningAltFilled from "carbon-icons-svelte/lib/WarningAltFilled.svelte";
+    import InformationFilled from "carbon-icons-svelte/lib/InformationFilled.svelte";
+    import WarningFilled from "carbon-icons-svelte/lib/WarningFilled.svelte";
     import OverflowMenu from "../OverflowMenu.svelte";
     import KeysPopover from "./KeysPopover.svelte";
     import type { Workspace } from "../workspace.svelte";
@@ -21,46 +21,37 @@ The tool options bar: the armed tool's icon and name, its target or why it can't
     import ToolOption, { type OptionId } from "./ToolOption.svelte";
 
     const workspace = getContext<Workspace>("workspace");
-    // Below 42rem there is no rail beside the bar: no tool cell, and the bar may wrap.
+    // Below 42rem there is no rail beside the bar: no tool cell, and row 1 may wrap.
     const md = new MediaQuery("min-width: 42rem");
     const tool = $derived(toolById(workspace.armedTool));
     const viewport = $derived(workspace.selectedViewport);
     const layers = $derived(viewport?.layers ?? null);
-    // An armed form point field takes the bar: its field and form, or why it can't place on this image.
+    // An armed form point field takes the bar: its field and form.
     // ASSUMPTION: the form session wins over a palette tool armed at the same time.
     const formSession = $derived(pointArming.session);
-    const formReason = $derived.by(() => {
-        const image = layers?.viewerContext.image;
-        if (!formSession || !image) return null;
-        const gate = canPlaceOnViewer(
-            formSession.analysis.coordinateSpace,
-            image,
-        );
-        return gate.ok ? null : gate.message;
-    });
     const shownTool = $derived(formSession ? toolById("point") : tool);
-    // P names its pointset; without one selected, the reason says what to do first.
+    const shownName = $derived(formSession ? "Form points" : tool.name);
+    // P names its pointset.
     const point = $derived(
         tool.id === "point" ? (layers?.pointTarget ?? null) : null,
     );
-    // A Draw tool names the selected viewport's current segmentation, or says why it can't draw there.
+    // A Draw tool names the selected viewport's current segmentation.
     const draw = $derived(
         isDrawTool(tool.id) ? (layers?.drawTarget ?? null) : null,
     );
-    // Place ETDRS names the grid it writes, or says why it can't.
+    // Place ETDRS names the grid it writes.
     const etdrs = $derived(
         tool.id === "etdrs" ? (layers?.etdrsTarget ?? null) : null,
     );
-    const reason = $derived(
-        formSession
-            ? formReason
-            : (point?.reason ??
-                  draw?.reason ??
-                  etdrs?.reason ??
-                  (tool.id === "circle" && layers && !layers.scale
-                      ? "Set the image resolution, or show a grid in ETDRS grids."
-                      : null)),
-    );
+    const reason = $derived(workspace.cantActReason());
+    // The Cursor and Cross-hair have nothing that belongs to the selected viewport, so they name none.
+    const place = $derived.by(() => {
+        if (!formSession && (tool.id === "cursor" || tool.id === "crosshair"))
+            return null;
+        const view = workspace.registrationView;
+        if (view) return view.target === "fixed" ? "Fixed" : "Moving";
+        return workspace.selected + 1;
+    });
     const fullName = $derived(
         draw?.name
             ? [draw.name.segmentation, draw.name.feature]
@@ -68,14 +59,22 @@ The tool options bar: the armed tool's icon and name, its target or why it can't
                   .join(" › ")
             : "",
     );
-    const hasTarget = $derived(
-        formSession
-            ? !formReason
-            : !!draw?.name ||
-                  !!etdrs?.name ||
-                  (point !== null && point.id !== null && !point.reason),
-    );
     const cursorOn = $derived(layers?.viewerContext.keyboardCursor.on ?? false);
+    // The one action the next press has to be, when there is one.
+    const instruction = $derived.by(() => {
+        if (!layers) return null;
+        if (layers.mainViewerContext.segmentationContext.regionToolActive)
+            return "Drag a box on the image · Esc cancels";
+        if (!formSession && tool.id === "distance" && layers.distance.drawing)
+            return "Click where the line ends · Esc cancels";
+        return null;
+    });
+    const tip = $derived.by(() => {
+        if (cursorOn) return "Arrows move · Space clicks · Esc leaves";
+        // P can't place here, so its tip would be wrong.
+        if (!formSession && point && !point.canEdit) return null;
+        return shownTool.tip;
+    });
     // On a read-only pointset P only steps through the points, so Keys lists only [ / ].
     const shownKeys = $derived(
         point?.id != null && !point.canEdit
@@ -89,7 +88,7 @@ The tool options bar: the armed tool's icon and name, its target or why it can't
             : shownKeys.length > 0
               ? [
                     {
-                        title: formSession ? "Form points" : shownTool.name,
+                        title: shownName,
                         rows: shownKeys,
                     },
                 ]
@@ -129,7 +128,7 @@ The tool options bar: the armed tool's icon and name, its target or why it can't
     // A reason replaces the options, but the circle keeps its scale and Place ETDRS its fraction, so they can be set here. Size shows nothing without an image, so it is left out.
     const options = $derived<OptionId[]>(
         formSession
-            ? formReason
+            ? reason
                 ? []
                 : ["pointStep"]
             : reason
@@ -175,7 +174,7 @@ The tool options bar: the armed tool's icon and name, its target or why it can't
         void draw?.name;
         void etdrs?.name;
         void layers?.scale;
-        void cursorOn;
+        void place;
         if (!bar) return;
         untrack(() => void fit());
         const observer = new ResizeObserver(() => void fit());
@@ -191,115 +190,144 @@ The tool options bar: the armed tool's icon and name, its target or why it can't
     ></span>
 {/snippet}
 
-<div
-    bind:this={bar}
-    data-slot="tool-options"
-    class="flex h-full min-w-0 items-center gap-3 pe-2 whitespace-nowrap"
-    class:ps-4={!md.current}
-    class:flex-wrap={!md.current}
->
+{#snippet target(text: string)}
+    <!-- Cuts with …, like the segmentation name. -->
+    <span
+        class="min-w-8 truncate text-body-compact-01 text-text-primary"
+        title={text}>{text}</span
+    >
+{/snippet}
+
+{#snippet message(text: string, kind: "warning" | "info")}
+    {@const Icon = kind === "warning" ? WarningFilled : InformationFilled}
+    <p
+        class={[
+            "flex min-h-8 items-start gap-2 border-l-3 px-4 py-1.75 text-body-compact-01 whitespace-normal text-text-primary",
+            kind === "warning"
+                ? "border-l-support-warning bg-notification-background-warning [&>svg]:text-support-warning"
+                : "border-l-support-info bg-notification-background-info [&>svg]:text-support-info",
+        ]}
+    >
+        <Icon aria-hidden="true" class="mt-px shrink-0" />{text}
+    </p>
+{/snippet}
+
+<div bind:this={bar} data-slot="tool-options" class="flex h-full min-w-0">
     {#if md.current}
         <!-- The armed tool's icon under the rail, in its armed look; the name follows as text. -->
         <span
             aria-hidden="true"
-            class="flex w-12 shrink-0 justify-center self-stretch border-e border-border-subtle-01"
+            class="flex w-12 shrink-0 justify-center border-e border-border-subtle-01"
         >
             <span class="flex w-10 items-center justify-center selected-look"
                 ><shownTool.icon /></span
             >
         </span>
     {/if}
-    {#if formSession}
-        <span class="shrink-0 text-heading-compact-01 text-text-primary"
-            >Form points</span
+    <div class="min-w-0 flex-1">
+        <div
+            class="flex min-h-8 items-center gap-3 ps-4 pe-2 whitespace-nowrap"
+            class:flex-wrap={!md.current}
         >
-    {:else}
-        <span class="shrink-0 text-heading-compact-01 text-text-primary"
-            >{tool.name}</span
-        >
-    {/if}
-    {#if hasTarget}
-        {@render divider()}
-        {#if formSession}
-            {@const formTarget = [formSession.label, formSession.form]
-                .filter(Boolean)
-                .join(" · ")}
-            <!-- Cuts with …, like the segmentation name. -->
+            <span class="sr-only">Armed tool: {shownName}</span>
             <span
-                class="min-w-8 truncate text-body-compact-01 text-text-primary"
-                title={formTarget}>{formTarget}</span
+                aria-hidden="true"
+                class="shrink-0 text-heading-compact-01 text-text-primary"
+                >{shownName}</span
             >
-        {:else if draw?.name}
-            <!-- The segmentation name cuts with …; the class stays whole. -->
-            <span class="flex min-w-0 items-center gap-2">
-                {#if draw.color}
-                    <span
-                        aria-hidden="true"
-                        class="size-3 shrink-0 rounded-full"
-                        style:background-color={draw.color}
-                    ></span>
-                {/if}
+            {#if place !== null}
+                {@render divider()}
+                <!-- Where the row wraps the target stays together; elsewhere its parts shrink with the row. -->
                 <span
-                    class="min-w-8 truncate text-body-compact-01 text-text-primary"
-                    title={fullName}>{draw.name.segmentation}</span
+                    class={md.current
+                        ? "contents"
+                        : "flex min-w-0 items-center gap-2"}
                 >
-                {#if draw.name.feature}
-                    <span aria-hidden="true" class="text-text-secondary">›</span
-                    >
                     <span
                         class="shrink-0 text-body-compact-01 text-text-primary"
-                        title={fullName}>{draw.name.feature}</span
                     >
-                {/if}
-            </span>
-        {:else if etdrs?.name}
-            <span
-                class="min-w-8 truncate text-body-compact-01 text-text-primary"
-                title={etdrs.name}>{etdrs.name}</span
-            >
-        {:else if point && point.id !== null}
-            <span class="text-body-compact-01 text-text-primary"
-                >Registration {point.id}{point.canEdit
-                    ? ""
-                    : " · read-only"}</span
-            >
-        {/if}
-    {/if}
-    {#if cursorOn}
-        <!-- Cuts first when the bar is short. -->
-        <span
-            class="min-w-0 shrink-[100] truncate text-helper-text-01 text-text-secondary"
-            >arrows move · Space clicks · Esc leaves</span
-        >
-    {/if}
-    {#if reason || shown.length > 0 || folded.length > 0}
-        {@render divider()}
-    {/if}
-    <!-- Always mounted, so screen readers announce a new reason. -->
-    <span
-        role="status"
-        class="flex min-w-0 items-center gap-2 py-1 text-body-compact-01 whitespace-normal text-text-primary"
-        class:sr-only={!reason}
-        >{#if reason}<WarningAltFilled
-                aria-hidden="true"
-                class="shrink-0 text-support-warning"
-            />{/if}{reason ?? ""}</span
-    >
-    {#each shown as id (id)}
-        <span data-option={id} class="flex shrink-0 items-center"
-            ><ToolOption {id} {viewport} /></span
-        >
-    {/each}
-    {#if folded.length}
-        <OverflowMenu label="More" size="icon-xs">
-            {#each folded as id (id)}
-                <div data-option={id} class="flex items-center px-2 py-1">
-                    <ToolOption {id} {viewport} />
-                </div>
+                        {#if typeof place === "number"}
+                            <span aria-hidden="true">{place}</span>
+                            <span class="sr-only">Viewport {place}</span>
+                        {:else}{place}{/if}
+                    </span>
+                    {#if formSession}
+                        {@render target(
+                            [formSession.label, formSession.form]
+                                .filter(Boolean)
+                                .join(" · "),
+                        )}
+                    {:else if draw?.name}
+                        <!-- The segmentation name cuts with …; the class stays whole. -->
+                        {#if draw.color}
+                            <span
+                                aria-hidden="true"
+                                class="size-3 shrink-0 rounded-full"
+                                style:background-color={draw.color}
+                            ></span>
+                        {/if}
+                        <span
+                            class="min-w-8 truncate text-body-compact-01 text-text-primary"
+                            title={fullName}>{draw.name.segmentation}</span
+                        >
+                        {#if draw.name.feature}
+                            <span aria-hidden="true" class="text-text-secondary"
+                                >›</span
+                            >
+                            <span
+                                class="shrink-0 text-body-compact-01 text-text-primary"
+                                title={fullName}>{draw.name.feature}</span
+                            >
+                        {/if}
+                    {:else if etdrs?.name}
+                        {@render target(etdrs.name)}
+                    {:else if point && point.id !== null && !point.reason}
+                        <span class="text-body-compact-01 text-text-primary"
+                            >Registration {point.id}{point.canEdit
+                                ? ""
+                                : " · read-only"}</span
+                        >
+                    {/if}
+                </span>
+            {/if}
+            {#if shown.length > 0 || folded.length > 0}
+                {@render divider()}
+            {/if}
+            {#each shown as id (id)}
+                <span data-option={id} class="flex shrink-0 items-center"
+                    ><ToolOption {id} {viewport} /></span
+                >
             {/each}
-        </OverflowMenu>
-    {/if}
-    <div class="ms-auto flex shrink-0">
-        <KeysPopover lists={keyLists} iconOnly={!md.current} />
+            {#if folded.length}
+                <OverflowMenu label="More" size="icon-xs">
+                    {#each folded as id (id)}
+                        <div
+                            data-option={id}
+                            class="flex items-center px-2 py-1"
+                        >
+                            <ToolOption {id} {viewport} />
+                        </div>
+                    {/each}
+                </OverflowMenu>
+            {/if}
+            <div class="ms-auto flex shrink-0">
+                <KeysPopover lists={keyLists} iconOnly={!md.current} />
+            </div>
+        </div>
+        <!-- Always mounted, so screen readers announce a new warning or instruction. A tip stays outside: arming a tool doesn't read it out. -->
+        <div role="status">
+            {#if reason}
+                {@render message(reason, "warning")}
+            {:else if instruction}
+                {@render message(instruction, "info")}
+            {/if}
+        </div>
+        {#if !reason && !instruction}
+            <p
+                class="min-h-8 px-4 py-1.75 text-body-compact-01 whitespace-normal text-text-secondary"
+            >
+                {tip ?? ""}
+            </p>
+        {/if}
     </div>
 </div>

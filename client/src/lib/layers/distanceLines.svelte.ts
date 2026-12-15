@@ -26,7 +26,7 @@ export class DistanceLines {
     /** The line a Distance lines row points at while it is hovered or focused. */
     highlighted: Line | undefined = $state();
     /** The line between its first click and its second; Esc drops it first. */
-    drawing: Line | undefined;
+    drawing: Line | undefined = $state();
 
     add(line: Line): void {
         this.lines = [...this.lines, line];

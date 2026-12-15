@@ -1,5 +1,6 @@
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { pointArming } from "$lib/forms/pointArming.svelte";
+import { canPlaceOnViewer } from "$lib/forms/pointSchema";
 import type { DrawTarget } from "$lib/layers/drawBinding";
 import type { GridLayers, GridTarget } from "$lib/layers/gridLayers.svelte";
 import type { LayerSelection } from "$lib/layers/layerSelection.svelte";
@@ -438,6 +439,26 @@ export class Workspace {
         if (!isDrawTool(id)) this.resetDrawToggles();
         this.armedTool = id;
         this.lastPick = { ...this.lastPick, [tool.group]: id };
+    }
+
+    /** Why the armed tool can't act in a viewport, the selected one by default; null when it can or the viewport is empty. An armed form point field takes the tool's place. */
+    cantActReason(
+        viewport: ViewportHandle | null = this.selectedViewport,
+    ): string | null {
+        const layers = viewport?.layers;
+        if (!layers) return null;
+        // A waiting region box takes the drag, whatever tool is armed.
+        if (layers.mainViewerContext.segmentationContext.regionToolActive)
+            return null;
+        const session = pointArming.session;
+        if (session) {
+            const gate = canPlaceOnViewer(
+                session.analysis.coordinateSpace,
+                layers.viewerContext.image,
+            );
+            return gate.ok ? null : gate.message;
+        }
+        return toolById(this.armedTool).cantAct?.(layers) ?? null;
     }
 
     highlight(ids: readonly string[]): void {

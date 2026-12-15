@@ -73,6 +73,7 @@
     --color-toggle-off: #6f6f6f;
     --color-icon-on-color: #ffffff;
     --color-support-warning: #f1c21b;
+    --color-support-info: #4589ff;
     --color-support-error-inverse: #da1e28;
     --color-support-success-inverse: #24a148;
     --color-support-warning-inverse: #f1c21b;
@@ -80,6 +81,7 @@
     --color-notification-background-error: #262626;
     --color-notification-background-success: #262626;
     --color-notification-background-warning: #262626;
+    --color-notification-background-info: #262626;
 
     /* Colours: @carbon/themes 11.83.0 component tokens (button, status, content-switcher), g100 */
     --color-button-primary: #0f62fe;
@@ -302,12 +304,14 @@
     --color-support-error: #da1e28;
     --color-support-success: #24a148;
     --color-support-warning: #f1c21b;
+    --color-support-info: #0043ce;
     --color-support-error-inverse: #fa4d56;
     --color-support-success-inverse: #42be65;
     --color-support-warning-inverse: #f1c21b;
     --color-notification-background-error: #fff1f1;
     --color-notification-background-success: #defbe6;
     --color-notification-background-warning: #fcf4d6;
+    --color-notification-background-info: #edf5ff;
     --color-button-primary: #0f62fe;
     --color-button-primary-hover: #0050e6;
     --color-button-primary-active: #002d9c;

@@ -7,6 +7,7 @@ import {
     screen,
     within,
 } from "@testing-library/svelte";
+import { tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     expectNoAxeViolations,
@@ -35,6 +36,7 @@ function drawViewport(ws: Workspace, drawTarget: DrawTarget, cursor = false) {
         canRedo: () => false,
         undo: vi.fn(),
         redo: vi.fn(),
+        regionToolActive: false,
     };
     ws.attachViewport(0, {
         zoomPercent: 100,
@@ -53,6 +55,9 @@ function drawViewport(ws: Workspace, drawTarget: DrawTarget, cursor = false) {
     });
     return segmentationContext;
 }
+
+/** A viewport's segmentation state with no region box waiting. */
+const NO_BOX = { segmentationContext: { regionToolActive: false } };
 
 const STORED: Scale = {
     x: 11.2,
@@ -78,6 +83,7 @@ function armWith(tool: ToolId, layers: object) {
                 returnFocus: vi.fn(),
                 keyboardCursor: { on: false },
             },
+            mainViewerContext: NO_BOX,
             selection: new LayerSelection(),
             ...layers,
         } as never,
@@ -111,13 +117,14 @@ describe("ToolOptionsBar", () => {
             zoomBy: vi.fn(),
             reset: vi.fn(),
             layers: {
+                mainViewerContext: NO_BOX,
                 viewerContext: { keyboardCursor: { on: true } },
             } as never,
         });
         ws.arm("zoom");
         render(ToolOptionsBar, { context: workspaceContext(ws) });
         expect(
-            screen.getByText("arrows move · Space clicks · Esc leaves"),
+            screen.getByText("Arrows move · Space clicks · Esc leaves"),
         ).toBeInTheDocument();
     });
 
@@ -161,6 +168,7 @@ describe("ToolOptionsBar", () => {
                 reset: vi.fn(),
                 layers: {
                     pointTarget,
+                    mainViewerContext: NO_BOX,
                     viewerContext: { keyboardCursor: { on: false } },
                 } as never,
             });
@@ -190,6 +198,7 @@ describe("ToolOptionsBar", () => {
             reset: vi.fn(),
             layers: {
                 pointTarget: { id: 640, canEdit: false, reason: null },
+                mainViewerContext: NO_BOX,
                 viewerContext: { keyboardCursor: { on: false } },
             } as never,
         });
@@ -222,6 +231,7 @@ describe("ToolOptionsBar", () => {
                     canEdit: false,
                     reason: "Select a pointset to add points",
                 },
+                mainViewerContext: NO_BOX,
                 viewerContext: { keyboardCursor: { on: true } },
             } as never,
         });
@@ -273,7 +283,7 @@ describe("ToolOptionsBar", () => {
         cleanup();
         armWith("circle", { scale: null });
         expect(screen.getByRole("status")).toHaveTextContent(
-            "Set the image resolution, or show a grid in ETDRS grids.",
+            "This image has no scale. Pick one in Scale.",
         );
         expect(
             screen.getByRole("button", { name: /No scale/ }),
@@ -375,6 +385,7 @@ describe("ToolOptionsBar", () => {
             reset: vi.fn(),
             layers: {
                 etdrsTarget: { name: "Your grid 7", reason: null },
+                mainViewerContext: NO_BOX,
                 viewerContext: {
                     keyboardCursor: { on: false },
                     returnFocus: vi.fn(),
@@ -388,6 +399,166 @@ describe("ToolOptionsBar", () => {
             screen.getByRole("checkbox", { name: "Keep grid size" }),
         );
         expect(grid.keepGridSize).toBe(!before);
+    });
+});
+
+describe("ToolOptionsBar's two rows", () => {
+    /** The elements in document order. */
+    function inOrder(...els: Element[]) {
+        return els.every(
+            (el, i) =>
+                i === 0 ||
+                (els[i - 1].compareDocumentPosition(el) &
+                    Node.DOCUMENT_POSITION_FOLLOWING) !==
+                    0,
+        );
+    }
+
+    it("row 1 runs name, viewport number, target, settings, actions, Keys; row 2 follows", () => {
+        armWith("etdrs", {
+            etdrsTarget: { name: "Your grid 7", reason: null },
+        });
+        expect(
+            inOrder(
+                screen.getByText("Place ETDRS grid"),
+                screen.getByText("Viewport 1"),
+                screen.getByText("Your grid 7"),
+                screen.getByRole("radio", { name: "Fovea" }),
+                screen.getByLabelText("Radius fraction"),
+                screen.getByRole("button", { name: "Delete" }),
+                screen.getByRole("button", { name: "Keys" }),
+                screen.getByRole("status"),
+            ),
+        ).toBe(true);
+    });
+
+    it("names the selected viewport for a tool that acts in it, and Fixed or Moving in the registration view", async () => {
+        const ws = workspaceWith(2, { layout: "1x2" });
+        render(ToolOptionsBar, { context: workspaceContext(ws) });
+        ws.arm("brush");
+        ws.select(1);
+        expect(await screen.findByText("Viewport 2")).toBeInTheDocument();
+        ws.openRegistrationView(12, "img01", null);
+        expect(await screen.findByText("Moving")).toBeInTheDocument();
+        expect(screen.queryByText("Viewport 2")).toBeNull();
+    });
+
+    it("the Cursor and Cross-hair name no viewport and tip what they do", () => {
+        armWith("cursor", {});
+        expect(
+            screen.getByText(
+                "Drag to pan · click a line, grid, point or mask to select it",
+            ),
+        ).toBeInTheDocument();
+        expect(screen.queryByText("Viewport 1")).toBeNull();
+        cleanup();
+        armWith("crosshair", {});
+        expect(
+            screen.getByText(
+                "Click or drag to set the cross-hair in every registered viewport",
+            ),
+        ).toBeInTheDocument();
+        expect(screen.queryByText("Viewport 1")).toBeNull();
+    });
+
+    it("warns from the moment a tool that can't act is armed, and drops the warning with its tool", async () => {
+        const ws = workspaceWith(1);
+        drawViewport(ws, {
+            name: null,
+            color: null,
+            reason: "Select a segmentation to draw",
+        });
+        const { container } = render(ToolOptionsBar, {
+            context: workspaceContext(ws),
+        });
+        // The live region is there before the warning, and a tip isn't in it.
+        const live = screen.getByRole("status");
+        expect(screen.getByText(/^Drag to pan/)).toBeInTheDocument();
+        expect(live).toBeEmptyDOMElement();
+
+        ws.arm("brush");
+        await tick();
+        expect(live).toHaveTextContent("Select a segmentation to draw");
+        // Row 1 ends with Keys, so the reason is on row 2.
+        expect(
+            inOrder(
+                screen.getByRole("button", { name: "Keys" }),
+                screen.getByText("Select a segmentation to draw"),
+            ),
+        ).toBe(true);
+        expect(screen.queryByText(/^Drag to paint/)).toBeNull();
+        await expectNoAxeViolations(container);
+
+        ws.arm("cursor");
+        await tick();
+        expect(live).toBeEmptyDOMElement();
+    });
+
+    it("instructs while a region box waits or a line has only its start", async () => {
+        const ws = workspaceWith(1);
+        const box = drawViewport(ws, {
+            name: null,
+            color: null,
+            reason: "Select a segmentation to draw",
+        });
+        box.regionToolActive = true;
+        ws.arm("brush");
+        render(ToolOptionsBar, { context: workspaceContext(ws) });
+        expect(screen.getByRole("status")).toHaveTextContent(
+            "Drag a box on the image · Esc cancels",
+        );
+        cleanup();
+
+        const distance = new DistanceLines();
+        armWith("distance", { distance, scale: STORED });
+        expect(screen.getByRole("status")).toBeEmptyDOMElement();
+        const line = new Line({ x: 0, y: 0 }, { x: 0, y: 0 }, 0);
+        distance.add(line);
+        distance.drawing = line;
+        await tick();
+        expect(screen.getByRole("status")).toHaveTextContent(
+            "Click where the line ends · Esc cancels",
+        );
+        distance.drawing = undefined;
+        await tick();
+        expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    });
+
+    it("a warning and an instruction take Carbon's low-contrast colours, and every kind wraps", () => {
+        const wraps = (el: HTMLElement) => {
+            expect(el).toHaveClass("whitespace-normal");
+            expect(el).not.toHaveClass("truncate");
+        };
+        armWith("circle", { scale: null });
+        const warning = screen.getByText(/^This image has no scale/);
+        wraps(warning);
+        expect(warning).toHaveClass(
+            "bg-notification-background-warning",
+            "border-l-support-warning",
+        );
+        cleanup();
+
+        const distance = new DistanceLines();
+        distance.drawing = new Line({ x: 0, y: 0 }, { x: 0, y: 0 }, 0);
+        armWith("distance", { distance, scale: STORED });
+        const instruction = screen.getByText(/^Click where the line ends/);
+        wraps(instruction);
+        expect(instruction).toHaveClass(
+            "bg-notification-background-info",
+            "border-l-support-info",
+        );
+        cleanup();
+
+        armWith("cursor", {});
+        wraps(screen.getByText(/^Drag to pan/));
+    });
+
+    it("names the armed tool for assistive technology apart from its visible name", () => {
+        armWith("zoom", {});
+        expect(screen.getByText("Zoom")).toHaveAttribute("aria-hidden", "true");
+        expect(screen.getByText("Armed tool: Zoom")).not.toHaveAttribute(
+            "aria-hidden",
+        );
     });
 });
 
@@ -457,6 +628,7 @@ describe("ToolOptionsBar when short", () => {
                 zoomBy: vi.fn(),
                 reset: vi.fn(),
                 layers: {
+                    mainViewerContext: NO_BOX,
                     viewerContext: { keyboardCursor: { on: false } },
                     ...layers,
                 } as never,
@@ -504,6 +676,7 @@ describe("ToolOptionsBar with a form's point field armed", () => {
             zoomBy: vi.fn(),
             reset: vi.fn(),
             layers: {
+                mainViewerContext: NO_BOX,
                 viewerContext: {
                     image: { is3D },
                     keyboardCursor: { on: false },
@@ -521,15 +694,15 @@ describe("ToolOptionsBar with a form's point field armed", () => {
         return render(ToolOptionsBar, { context: workspaceContext(ws) });
     }
 
-    it("on the wrong kind of image says why in place of the field, with no stepper", () => {
+    it("on the wrong kind of image names the field and says why, with no stepper", () => {
         renderFormPoints(false);
         expect(screen.getByText("Form points")).toBeInTheDocument();
         expect(
-            screen.getByText("These points go on an OCT volume. Select one."),
+            screen.getByText("Lesion points · AMD lesion points #9101"),
         ).toBeInTheDocument();
-        expect(
-            screen.queryByText("Lesion points · AMD lesion points #9101"),
-        ).not.toBeInTheDocument();
+        expect(screen.getByRole("status")).toHaveTextContent(
+            "These points go on an OCT volume. Select one.",
+        );
         expect(
             screen.queryByRole("group", { name: "Points" }),
         ).not.toBeInTheDocument();

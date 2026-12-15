@@ -12,6 +12,7 @@ import Target from "carbon-icons-svelte/lib/Target.svelte";
 import ZoomIn from "carbon-icons-svelte/lib/ZoomIn.svelte";
 import ZoomReset from "carbon-icons-svelte/lib/ZoomReset.svelte";
 import type { Component } from "svelte";
+import type { LayersTarget } from "../workspace.svelte";
 
 /** One row of the Keys popover: a key or gesture, then what it does. */
 export interface KeyRow {
@@ -46,9 +47,15 @@ export interface ToolDef {
     icon: Component;
     /** The tooltip's second line: what the tool does. */
     does: string;
+    /** The options bar's second row while the tool can act: what it can do at any time. An action has none. */
+    tip?: string;
+    /** Why the tool can't act in a viewport while it is armed, or null when it can; a tool without this always can. Read it through `Workspace.cantActReason`. */
+    cantAct?: (layers: LayersTarget) => string | null;
     /** The Keys popover's rows for keys and gestures that have no button; empty when there are none. */
     keys: readonly KeyRow[];
 }
+
+const cantDraw = (layers: LayersTarget) => layers.drawTarget.reason;
 
 export const TOOLS: readonly ToolDef[] = [
     {
@@ -59,6 +66,7 @@ export const TOOLS: readonly ToolDef[] = [
         kind: "modal",
         icon: Cursor,
         does: "Drag to pan",
+        tip: "Drag to pan · click a line, grid, point or mask to select it",
         keys: [{ keys: "Drag", action: "Pan" }],
     },
     {
@@ -69,6 +77,7 @@ export const TOOLS: readonly ToolDef[] = [
         kind: "modal",
         icon: ZoomIn,
         does: "Drag to zoom in or out, click to centre",
+        tip: "Drag down to zoom in, up to zoom out · click a point to centre it",
         keys: [
             { keys: "Drag down / up", action: "Zoom in / out" },
             { keys: "Click", action: "Centre there" },
@@ -82,6 +91,7 @@ export const TOOLS: readonly ToolDef[] = [
         kind: "modal",
         icon: CenterCircle,
         does: "Click or drag sets the cross-hair in linked viewports",
+        tip: "Click or drag to set the cross-hair in every registered viewport",
         keys: [{ keys: "Click or drag", action: "Set the cross-hair" }],
     },
     {
@@ -102,6 +112,7 @@ export const TOOLS: readonly ToolDef[] = [
         kind: "modal",
         icon: Ruler,
         does: "Measures a straight line",
+        tip: "Click the start of a line, then its end · drag an end to move it",
         keys: [
             { keys: "Click, then click", action: "Start, then end of a line" },
             { keys: "Drag an end", action: "Move it" },
@@ -117,6 +128,9 @@ export const TOOLS: readonly ToolDef[] = [
         kind: "modal",
         icon: CircleDash,
         does: "Shows an ETDRS circle at the pointer in every viewport of this eye",
+        tip: "Move the pointer over an image to see the circle in every viewport of this eye",
+        cantAct: (layers) =>
+            layers.scale ? null : "This image has no scale. Pick one in Scale.",
         keys: [{ keys: "[ / ]", action: "Previous / next size" }],
     },
     {
@@ -127,6 +141,8 @@ export const TOOLS: readonly ToolDef[] = [
         kind: "modal",
         icon: PaintBrush,
         does: "Paints into or erases from the selected segmentation",
+        tip: "Drag to paint or erase · hold Space to do it at the pointer · Alt+wheel changes the size",
+        cantAct: cantDraw,
         keys: [
             { keys: "Hold Space", action: "Paint or erase" },
             { keys: "X", action: "Paint / Erase" },
@@ -141,6 +157,8 @@ export const TOOLS: readonly ToolDef[] = [
         kind: "modal",
         icon: AreaCustom,
         does: "Paints or erases an outlined area",
+        tip: "Drag round an area to paint or erase it",
+        cantAct: cantDraw,
         keys: [
             { keys: "Drag round an area", action: "Paint or erase it" },
             { keys: "X", action: "Paint / Erase" },
@@ -155,6 +173,8 @@ export const TOOLS: readonly ToolDef[] = [
         kind: "modal",
         icon: MagicWand,
         does: "Raises or lowers values in the selected probability segmentation",
+        tip: "Drag to raise or lower the values · Alt+wheel changes the size",
+        cantAct: cantDraw,
         keys: [
             { keys: "Hold Space", action: "Enhance" },
             { keys: "X", action: "Switch increase / decrease" },
@@ -169,6 +189,8 @@ export const TOOLS: readonly ToolDef[] = [
         kind: "modal",
         icon: Location,
         does: "Places matching points of the selected pointset",
+        tip: "Click to place a point · drag a point to move it",
+        cantAct: (layers) => layers.pointTarget.reason,
         keys: [
             { keys: "Click", action: "Place a point" },
             { keys: "Drag a point", action: "Move it" },
@@ -185,6 +207,8 @@ export const TOOLS: readonly ToolDef[] = [
         kind: "modal",
         icon: Target,
         does: "Places the selected grid's fovea and disc edge",
+        tip: "Click to place the fovea or the disc edge · drag a point to move it",
+        cantAct: (layers) => layers.etdrsTarget.reason,
         keys: [
             { keys: "Click", action: "Place the selected point" },
             {

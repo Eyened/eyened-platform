@@ -900,7 +900,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         grid-template-columns: var(--rail) var(--left) minmax(0, 1fr) var(
                 --right
             );
-        grid-template-rows: 48px minmax(32px, auto) minmax(0, 1fr) auto;
+        grid-template-rows: 48px minmax(64px, auto) minmax(0, 1fr) auto;
         /* The options bar spans the rail and the left panel, so the armed tool's icon sits under the tool column. */
         grid-template-areas:
             "header header header header"
