@@ -76,18 +76,18 @@ Provides the selected viewport's viewer and segmentation contexts to the section
             ontoggle={() => ontoggle("distance")}
         />
     {/if}
-    {#if sections.includes("projection")}
-        <ProjectionSection
-            sources={target.projectionSources}
-            open={open.projection}
-            ontoggle={() => ontoggle("projection")}
-        />
-    {/if}
     {#if sections.includes("localizer")}
         <LocalizerSection
             localizer={target.localizer}
             open={open.localizer}
             ontoggle={() => ontoggle("localizer")}
+        />
+    {/if}
+    {#if sections.includes("projection")}
+        <ProjectionSection
+            sources={target.projectionSources}
+            open={open.projection}
+            ontoggle={() => ontoggle("projection")}
         />
     {/if}
     {#if sections.includes("angio")}

@@ -61,7 +61,8 @@ Mount it keyed on the source viewport, with that viewport's view; each mount add
     $effect(() => {
         view.index = from.index;
         view.renderMode = from.renderMode;
-        view.angioDisplayMode = from.angioDisplayMode;
+        view.angioShown = from.angioDisplayMode !== "structural";
+        view.angioMode = from.angioMode;
         view.windowLevel = { ...from.windowLevel };
         view.stretch = from.stretch;
         view.focusFrom(from, source.x, source.y, workspace.magnifier.zoom);

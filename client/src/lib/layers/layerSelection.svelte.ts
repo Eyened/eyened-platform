@@ -11,7 +11,11 @@ export type Selected =
     | { kind: "segmentation"; item: SegmentationItem }
     | { kind: "grid"; id: number }
     | { kind: "pointset"; id: number }
-    | { kind: "line"; line: Line; lines: DistanceLines };
+    | { kind: "line"; line: Line; lines: DistanceLines }
+    // What an OCT draws on an image: selected in the list only, and never deleted.
+    | { kind: "localizer" }
+    | { kind: "projection"; octId: string }
+    | { kind: "angio" };
 
 /** Whether the selected item still exists; a delete in any viewport ends every selection of it. */
 function exists(s: Selected): boolean {
@@ -27,6 +31,10 @@ function exists(s: Selected): boolean {
             return formAnnotations.has(s.id);
         case "line":
             return s.lines.lines.includes(s.line);
+        case "localizer":
+        case "projection":
+        case "angio":
+            return true;
     }
 }
 
@@ -62,5 +70,10 @@ export class LayerSelection {
     line(): Line | undefined {
         const v = this.value;
         return v?.kind === "line" ? v.line : undefined;
+    }
+
+    projectionOct(): string | undefined {
+        const v = this.value;
+        return v?.kind === "projection" ? v.octId : undefined;
     }
 }

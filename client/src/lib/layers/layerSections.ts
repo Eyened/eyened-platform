@@ -1,4 +1,4 @@
-/** Layers sections, in panel order. En-face projection and Localizer lines come with their own inputs. */
+/** Layers sections. */
 export type LayerSectionId =
     | "segmentations"
     | "etdrs"
@@ -28,8 +28,8 @@ const ORDER: readonly LayerSectionId[] = [
     "registration",
     "blend",
     "distance",
-    "projection",
     "localizer",
+    "projection",
     "angio",
 ];
 
@@ -68,9 +68,9 @@ export function layerSections(input: LayerSectionsInput): LayerSectionId[] {
 /** The right-rail panels that hold layer sections. */
 export type LayerPanel = "segmentations" | "overlays" | "display";
 
-/** The panel a section sits in: segmentations, objects drawn over the image, or view settings. */
+/** The panel a section sits in: segmentations, what else is drawn over the image, or registration and blend. */
 export function panelOf(id: LayerSectionId): LayerPanel {
     if (id === "segmentations") return "segmentations";
-    if (id === "etdrs" || id === "distance") return "overlays";
-    return "display";
+    if (id === "registration" || id === "blend") return "display";
+    return "overlays";
 }
