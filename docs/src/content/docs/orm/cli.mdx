@@ -73,6 +73,7 @@ Idempotent, and it promotes an existing account as readily as it creates one. Om
 | `eorm set-password --user U [--password P]` | Set an existing user's password, including for an account never meant to log in by password |
 | `eorm deactivate --user U` | Refuse the user all access; memberships are kept |
 | `eorm reactivate --user U` | Restore a deactivated user — their memberships were never removed |
+| `eorm end-all-sessions` | End everyone's logins, so every user and script has to log in again. Run it after an incident or after [restoring a backup](/eyened-platform/deployment/operations#backup-and-restore) |
 
 ### Memberships
 

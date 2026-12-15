@@ -52,8 +52,8 @@ docker compose run --rm -e EYENED_AUTO_MIGRATE=true init    # apply them
 Until that last command runs, the new code is talking to the old schema. A site that sets
 `EYENED_AUTO_MIGRATE=true` in `.env` migrates on every `up` instead.
 
-To roll back, check out the recorded commit, [restore the backup](#backup-and-restore), then
-`docker compose up -d --build`.
+To roll back, check out the recorded commit, run `docker compose build`, then [restore the
+backup](#backup-and-restore). Build first, because the restore migrates with the built image.
 
 Upgrading from a version that predates `deploy/`: read the **Deployment** section of the
 [release notes](/eyened-platform/release_notes) first.
@@ -106,8 +106,13 @@ Restore replaces the whole database. There is no undo.
 ```bash
 docker compose stop server database
 docker compose run --rm xtrabackup 'rm -rf /var/lib/mysql/* && xtrabackup --copy-back --target-dir=/backup/2026-09-18 --datadir=/var/lib/mysql && chown -R 999:999 /var/lib/mysql'
+docker compose run --rm -e EYENED_AUTO_MIGRATE=true init
+docker compose run --rm init eorm end-all-sessions
 docker compose up -d
 ```
+
+The last three commands start the database, bring the restored schema up to date, make everyone
+log in again, and then start the server.
 
 An XtraBackup copy opens only on MySQL 8.4. Restoring on another machine brings the source's
 MySQL accounts, so first copy `MYSQL_ROOT_PASSWORD` and `EYENED_DATABASE_PASSWORD` from the
@@ -117,7 +122,17 @@ Portable across MySQL versions:
 
 ```bash
 docker compose exec -T database sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction "$MYSQL_DATABASE"' | gzip > eyened.sql.gz
+```
+
+Restore it into a running database. This too replaces the whole database:
+
+```bash
+docker compose stop server
+docker compose exec -T database sh -c 'mysqladmin -uroot -p"$MYSQL_ROOT_PASSWORD" --force drop "$MYSQL_DATABASE" create "$MYSQL_DATABASE"'
 gunzip -c eyened.sql.gz | docker compose exec -T database sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"'
+docker compose run --rm -e EYENED_AUTO_MIGRATE=true init
+docker compose run --rm init eorm end-all-sessions
+docker compose up -d
 ```
 
 Back up an external database with that server's own tooling. Back up platform storage
