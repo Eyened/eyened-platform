@@ -1,6 +1,6 @@
 <!--
 @component
-Help: every key, in a fixed order (Cursor, View, Measure, Make, Viewport, Images, layout and panels, Keyboard cursor).
+Help: every key, in a fixed order (Cursor, View, Measure, Make, Magnifier and viewport, Images, layout and panels, Keyboard cursor).
 Each time it opens, only the armed tool's band is open, scrolled to just under the search field. The search filters in place and counts what matches.
 -->
 <script lang="ts">

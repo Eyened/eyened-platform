@@ -189,7 +189,7 @@ export class Workspace {
     announcement = $state("");
     /** The armed palette tool; the Cursor whenever no other is. */
     armedTool: ToolId = $state("cursor");
-    /** Each band's last picked tool, shown by its slot when the rail is short. */
+    /** Each band's last picked tool, shown by its slot when the band is folded. */
     lastPick: Record<ToolGroup, ToolId> = $state({
         Cursor: "cursor",
         View: "zoom",
@@ -428,7 +428,7 @@ export class Workspace {
     /** A key or a menu pick: arms a modal tool; Reset view, the one action, resets the selected viewport. */
     arm(id: ToolId): void {
         // One gate for the palette, the keys and Layers' buttons.
-        if (this.hiddenTools.includes(id)) return;
+        if (this.hiddenTools.includes(id) || this.cantArmReason(id)) return;
         const tool = toolById(id);
         if (tool.kind === "action") {
             this.selectedViewport?.reset();
@@ -439,6 +439,13 @@ export class Workspace {
         if (!isDrawTool(id)) this.resetDrawToggles();
         this.armedTool = id;
         this.lastPick = { ...this.lastPick, [tool.group]: id };
+    }
+
+    /** Why a tool can't be armed now, whether or not it is armed; null when it can. */
+    cantArmReason(id: ToolId): string | null {
+        return this.registrationView && toolById(id).offInRegistrationView
+            ? "Not available in the registration view"
+            : null;
     }
 
     /** Why the armed tool can't act in a viewport, the selected one by default; null when it can or the viewport is empty. An armed form point field takes the tool's place. */
@@ -465,9 +472,10 @@ export class Workspace {
         this.highlightedImages = ids;
     }
 
-    /** A palette click: the armed tool again returns to the Cursor. */
+    /** A palette click: the armed tool again returns to the Cursor. While a form point field has the clicks, any tool's click arms it. */
     toggleTool(id: ToolId): void {
-        this.arm(this.armedTool === id ? "cursor" : id);
+        const armed = this.armedTool === id && !pointArming.session;
+        this.arm(armed ? "cursor" : id);
     }
 
     /** Opens the registration view and arms P; the grid stays mounted underneath, as with maximise. An empty Moving takes the first strip pick. */

@@ -351,12 +351,12 @@ describe("LayersPanel", () => {
         );
         expect(ws.registrationView?.id).toBe(20);
         expect(ws.armedTool).toBe("point");
-        ws.arm("brush");
+        ws.arm("zoom");
         await fireEvent.click(
             await screen.findByRole("button", { name: "Back to the grid" }),
         );
         expect(ws.registrationView).toBeNull();
-        expect(ws.armedTool).toBe("brush");
+        expect(ws.armedTool).toBe("zoom");
         await waitFor(() =>
             expect(document.activeElement).toBe(
                 screen.getByRole("button", { name: "Open Registration [20]" }),

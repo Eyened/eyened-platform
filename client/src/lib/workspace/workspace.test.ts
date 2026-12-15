@@ -125,6 +125,43 @@ describe("Workspace tools", () => {
 });
 
 describe("Workspace.arm", () => {
+    it.each([
+        "distance",
+        "circle",
+        "brush",
+        "polygon",
+        "enhance",
+        "etdrs",
+    ] as const)(
+        "the registration view refuses %s, by button or key, and gives the reason; the grid takes it",
+        (tool) => {
+            const ws = workspaceWith(2);
+            ws.openRegistrationView(12, "img01", "img02");
+            ws.arm(tool);
+            expect(ws.armedTool).toBe("point");
+            ws.toggleTool(tool);
+            expect(ws.armedTool).toBe("point");
+            expect(ws.cantArmReason(tool)).toBe(
+                "Not available in the registration view",
+            );
+
+            ws.closeRegistrationView();
+            expect(ws.cantArmReason(tool)).toBeNull();
+            ws.arm(tool);
+            expect(ws.armedTool).toBe(tool);
+        },
+    );
+
+    it("a refused tool leaves an armed form point field armed", () => {
+        const persist = vi.fn();
+        const ws = workspaceWith(2);
+        ws.openRegistrationView(12, "img01", "img02");
+        pointArming.arm({ key: "form-point", persist } as never);
+        ws.toggleTool("distance");
+        expect(pointArming.isArmed("form-point")).toBe(true);
+        pointArming.disarm();
+    });
+
     it("a tool the task hides never arms, from a key, the palette or Layers", () => {
         const ws = new Workspace({ hiddenTools: hiddenTools(["Measure"]) });
         ws.arm("distance");

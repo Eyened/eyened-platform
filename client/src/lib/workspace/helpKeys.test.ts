@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { armedSection, searchHelp } from "./helpKeys";
+import { armedSection, HELP_SECTIONS, searchHelp } from "./helpKeys";
 
 const shape = (query: string) =>
     searchHelp(query).sections.map((s) => [
@@ -28,6 +28,29 @@ describe("searchHelp", () => {
     it("ignores case, and a tool with no key rows still counts its own key", () => {
         expect(searchHelp("SPACE").count).toBe(5);
         expect(searchHelp("reset view").count).toBe(1);
+    });
+});
+
+describe("HELP_SECTIONS", () => {
+    it("follow the rail's bands, then the rest", () => {
+        expect(HELP_SECTIONS.map((s) => s.title)).toEqual([
+            "Cursor",
+            "View",
+            "Measure",
+            "Make",
+            "Magnifier and viewport",
+            "Images, layout and panels",
+            "Keyboard cursor",
+        ]);
+    });
+
+    it.each([
+        ["Magnifier on", ["M"]],
+        ["image of the visit", ["Page Up / Down"]],
+        ["keyboard cursor", ["Enter"]],
+        ["swap", ["Drag a title bar"]],
+    ])('name the keys and gestures without a button: "%s"', (query, keys) => {
+        expect(shape(query)).toEqual([["Magnifier and viewport", [], keys]]);
     });
 });
 

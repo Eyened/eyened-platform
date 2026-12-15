@@ -26,6 +26,7 @@
         variant="outline"
         size="sm"
         aria-keyshortcuts={tool.key ?? undefined}
+        aria-disabled={workspace.cantArmReason(id) ? true : undefined}
         onclick={() => workspace.arm(id)}
         >{tool.name}{#if tool.key}<kbd aria-hidden="true" class="font-sans"
                 >{tool.key}</kbd

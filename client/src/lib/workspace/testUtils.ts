@@ -61,9 +61,17 @@ export async function expectNoAxeViolations(container: Element): Promise<void> {
     ).toEqual([]);
 }
 
-/** Makes svelte's MediaQuery see a window at least `md` and/or `xlg` wide; `resize` changes it and fires `change`. */
-export function mockWidth(widths: { md: boolean; lg?: boolean; xlg: boolean }) {
-    const current = { ...widths };
+interface WindowSize {
+    md: boolean;
+    lg?: boolean;
+    xlg: boolean;
+    /** Under about 660 px tall; taller when missing. */
+    short?: boolean;
+}
+
+/** Makes svelte's MediaQuery see a window at least `md` and/or `xlg` wide, and `short` or not; `resize` changes it and fires `change`. */
+export function mockWidth(size: WindowSize) {
+    const current = { ...size };
     const listeners = new Set<(e: Event) => void>();
     const matches = (query: string) =>
         query.includes("82rem")
@@ -72,7 +80,9 @@ export function mockWidth(widths: { md: boolean; lg?: boolean; xlg: boolean }) {
               ? (current.lg ?? current.xlg)
               : query.includes("42rem")
                 ? current.md
-                : false;
+                : query.includes("41.25rem")
+                  ? (current.short ?? false)
+                  : false;
     const spy = vi.spyOn(window, "matchMedia").mockImplementation(
         (query: string) =>
             ({
@@ -95,7 +105,7 @@ export function mockWidth(widths: { md: boolean; lg?: boolean; xlg: boolean }) {
             }) as unknown as MediaQueryList,
     );
     return Object.assign(spy, {
-        resize(next: { md: boolean; lg?: boolean; xlg: boolean }) {
+        resize(next: WindowSize) {
             Object.assign(current, next);
             // Svelte's event wrapper reads event.type, so pass a real Event.
             for (const listener of listeners) listener(new Event("change"));

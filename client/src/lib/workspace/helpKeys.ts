@@ -23,16 +23,25 @@ export interface HelpSection {
     rows: readonly KeyRow[];
 }
 
-/** Keys the registry doesn't list: the viewport's other keys, the strip's and the Images list's, F1 and Esc. */
-const PANEL_KEYS: readonly KeyRow[] = [
-    { keys: "1 … 0", action: "Render mode: Original … Blue" },
+/** The Magnifier's key, the keys that work with any tool, and the viewport's other keys and gestures. */
+const VIEWPORT_KEYS: readonly KeyRow[] = [
     { keys: "M", action: "Magnifier on / off" },
-    { keys: "⌘ / Ctrl+Z", action: "Undo" },
-    { keys: "⌘ / Ctrl+Shift+Z, Ctrl+Y", action: "Redo" },
+    ...ANY_TOOL_KEYS,
+    { keys: "1 … 0", action: "Render mode: Original … Blue" },
     {
         keys: "Page Up / Down",
-        action: "Previous / next image in this viewport",
+        action: "Previous / next image of the visit",
     },
+    {
+        keys: "Drag a title bar",
+        action: "Onto another viewport: swap the two",
+    },
+    { keys: "⌘ / Ctrl+Z", action: "Undo" },
+    { keys: "⌘ / Ctrl+Shift+Z, Ctrl+Y", action: "Redo" },
+];
+
+/** The strip's and the Images list's keys, F1 and Esc. */
+const PANEL_KEYS: readonly KeyRow[] = [
     { keys: "Shift+Page Up / Down", action: "Previous / next page" },
     { keys: "← / →", action: "Move between thumbnails in the strip" },
     { keys: "↑ / ↓", action: "Move in the Images list" },
@@ -41,7 +50,7 @@ const PANEL_KEYS: readonly KeyRow[] = [
     { keys: "Esc", action: "Close Images, Info or Help" },
 ];
 
-/** In the palette's order, then the keys that work with any tool. */
+/** In the rail's order, then the keys that aren't a tool's. */
 export const HELP_SECTIONS: readonly HelpSection[] = [
     ...GROUPS.map((group) => ({
         title: group,
@@ -53,7 +62,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
         })),
         rows: [],
     })),
-    { title: "Viewport", tools: [], rows: ANY_TOOL_KEYS },
+    { title: "Magnifier and viewport", tools: [], rows: VIEWPORT_KEYS },
     { title: "Images, layout and panels", tools: [], rows: PANEL_KEYS },
     { title: "Keyboard cursor", tools: [], rows: KEYBOARD_CURSOR_KEYS },
 ];

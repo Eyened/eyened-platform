@@ -54,7 +54,6 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         rightWidth,
     } from "./rightWidth";
     import Splitter from "./Splitter.svelte";
-    import { GAP_PX } from "./tools/paletteLayout";
     import ToolOptionsBar from "./tools/ToolOptionsBar.svelte";
     import ToolPalette from "./tools/ToolPalette.svelte";
     import ThumbnailStrip from "./ThumbnailStrip.svelte";
@@ -223,10 +222,6 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
     let opener: HTMLElement | null = null;
     /** Where focus was before a docked left panel opened; right-panel icons don't change it. */
     let leftOpener: HTMLElement | null = null;
-    // The palette gets what the rail leaves after the bottom group and one gap.
-    let railHeight = $state(0);
-    let bottomHeight = $state(0);
-    const paletteSpace = $derived(railHeight - bottomHeight - GAP_PX);
     // The Magnifier is placed and clamped inside the canvas.
     let canvasWidth = $state(0);
     let canvasHeight = $state(0);
@@ -234,8 +229,13 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
     const LEFT_PANELS = [
         { id: "images", label: "Images", Icon: Image },
         { id: "info", label: "Info", Icon: Information },
-        { id: "help", label: "Help", Icon: Help },
+        { id: "help", label: "Help", Icon: Help, key: "F1" },
     ] as const;
+    // Carbon's UI shell header action: the open one has its panel's fill, so the two read as one shape.
+    const PANEL_BUTTON =
+        "hover:[&_svg]:text-icon-primary aria-expanded:bg-layer-01 aria-expanded:hover:bg-layer-hover-01 [&_svg]:text-icon-secondary aria-expanded:[&_svg]:text-icon-primary";
+    // In a rail it is as wide as the rail, so its fill covers the line between rail and panel.
+    const RAIL_PANEL_BUTTON = `${PANEL_BUTTON} w-full aria-expanded:not-focus-visible:border-y-border-subtle-01`;
     const taskContext = getContext<TaskContext | undefined>("taskContext");
     // A panel the task's layout.hide leaves empty on every image gets no rail button.
     const taskPanels = new Set(
@@ -396,7 +396,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         // Menus, tool lists and popovers close when they lose focus; a strip tile and a Copy button keep it.
         if (
             button.matches(
-                "[aria-haspopup], [aria-expanded], [data-tile-index], [data-keep-focus]",
+                "[aria-haspopup], [aria-expanded]:not([data-panel-button]), [data-tile-index], [data-keep-focus]",
             )
         )
             return;
@@ -551,7 +551,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
 </script>
 
 {#snippet tools(orientation: "vertical" | "horizontal")}
-    <ToolPalette available={paletteSpace} {orientation} />
+    <ToolPalette {orientation} />
 {/snippet}
 
 {#snippet headerStart()}
@@ -588,13 +588,15 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
 
 {#snippet panelSwitch(side: "left" | "top")}
     {#each RIGHT_PANELS as item (item.id)}
-        <!-- Pressed: the same look as an armed tool and an open left panel. -->
         <IconButton
             label={panelName(item.id)}
             {side}
-            aria-pressed={rightShown && panel === item.id}
+            aria-expanded={rightShown && panel === item.id}
             aria-controls="{uid}-{item.id}"
-            class="aria-pressed:selected-look aria-pressed:hover:bg-layer-selected-hover-01"
+            data-panel-button
+            class={side === "left"
+                ? RAIL_PANEL_BUTTON
+                : `${PANEL_BUTTON} -mb-px`}
             onclick={(e) => toggleRight(item.id, e)}
         >
             <item.Icon />
@@ -627,20 +629,21 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         end={headerEnd}
     />
     {#if !narrow}
-        <nav
-            class="rail"
-            aria-label="Tools and panels"
-            bind:clientHeight={railHeight}
-        >
+        <nav class="rail" aria-label="Tools and panels">
             {@render tools("vertical")}
-            <div class="rail-bottom" bind:offsetHeight={bottomHeight}>
+            <div class="rail-bottom">
                 {#each LEFT_PANELS as panel (panel.id)}
                     <IconButton
                         label={panel.label}
+                        shortcut={"key" in panel ? panel.key : undefined}
                         side="right"
-                        aria-pressed={left === panel.id}
+                        aria-keyshortcuts={"key" in panel
+                            ? panel.key
+                            : undefined}
+                        aria-expanded={left === panel.id}
                         aria-controls="{uid}-{panel.id}"
-                        class="aria-pressed:selected-look aria-pressed:hover:bg-layer-selected-hover-01"
+                        data-panel-button
+                        class={RAIL_PANEL_BUTTON}
                         onclick={(e) => toggleLeft(panel.id, e)}
                     >
                         <panel.Icon />
@@ -799,7 +802,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
                 <div
                     role="group"
                     aria-label="Panels"
-                    class="flex border-b border-border-subtle-01 px-2"
+                    class="flex border-b border-border-subtle-01 bg-background px-2"
                 >
                     {@render panelSwitch("top")}
                 </div>
@@ -913,12 +916,11 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         display: flex;
         flex-direction: column;
         overflow-y: auto;
-        /* The 48 px split slot is 1 px wider than the content box beside the border. */
-        overflow-x: hidden;
         /* A classic 16 px scrollbar would cover the band chevrons at the rail's edge; wheel, touch and focus still scroll. */
         scrollbar-width: none;
         background: var(--color-layer-01);
-        border-inline-end: 1px solid var(--color-border-subtle-01);
+        /* Not a border, so the open panel's button can cover it. */
+        box-shadow: inset -1px 0 var(--color-border-subtle-01);
     }
     /* At short heights the bottom group joins the top one and they scroll together (S2 side navigation).
        The top border keeps panels and tools apart even then. */
@@ -926,7 +928,9 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         display: flex;
         flex-direction: column;
         margin-top: auto;
+        background: var(--color-background);
         border-top: 1px solid var(--color-border-subtle-01);
+        box-shadow: inset -1px 0 var(--color-border-subtle-01);
     }
     .left {
         grid-area: left;
@@ -975,6 +979,8 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         flex: none;
         flex-direction: column;
         width: 48px;
+        background: var(--color-background);
+        box-shadow: inset 1px 0 var(--color-border-subtle-01);
     }
     .right-panels {
         flex: 1;

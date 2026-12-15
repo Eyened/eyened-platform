@@ -1,8 +1,10 @@
-import { fireEvent, render, screen } from "@testing-library/svelte";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { pointArming } from "$lib/forms/pointArming.svelte";
 import {
     entries,
     expectNoAxeViolations,
+    mockWidth,
     NO_URL,
     workspaceContext,
     workspaceWith,
@@ -11,21 +13,25 @@ import { Workspace } from "../workspace.svelte";
 import { hiddenTools } from "./registry";
 import ToolPalette from "./ToolPalette.svelte";
 
-// 11 tools and 3 gaps between the 4 bands, plus the Magnifier slot and its gap.
-const FLAT = 12 * 40 + 4 * 12;
-
-function renderPalette(ws: Workspace, available: number) {
-    return render(ToolPalette, {
-        props: { available },
-        context: workspaceContext(ws),
-    });
+function renderPalette(ws: Workspace) {
+    return render(ToolPalette, { context: workspaceContext(ws) });
 }
+
+const button = (name: string) => screen.getByRole("button", { name });
+const names = () =>
+    screen.getAllByRole("button").map((b) => b.getAttribute("aria-label"));
+const shortWindow = () => mockWidth({ md: true, xlg: true, short: true });
+
+afterEach(() => {
+    vi.restoreAllMocks();
+    pointArming.session = null;
+});
 
 describe("ToolPalette", () => {
     it("the Magnifier toggle shows its state and never arms or disarms a tool", async () => {
         const ws = workspaceWith(1);
         ws.arm("brush");
-        renderPalette(ws, FLAT - 1);
+        renderPalette(ws);
         const magnifier = screen.getByRole("button", { name: "Magnifier" });
         expect(magnifier).toHaveAttribute("aria-pressed", "false");
         await fireEvent.click(magnifier);
@@ -37,7 +43,7 @@ describe("ToolPalette", () => {
     });
 
     it("holds every tool in the order Cursor, View, Measure, Make, with the Cursor pressed and nothing behind a menu", async () => {
-        const { container } = renderPalette(workspaceWith(1), FLAT);
+        const { container } = renderPalette(workspaceWith(1));
         expect(
             screen
                 .getAllByRole("button")
@@ -66,89 +72,62 @@ describe("ToolPalette", () => {
         await expectNoAxeViolations(container);
     });
 
-    it("is flat while every slot fits; a pixel short, each band is a split slot", async () => {
-        const ws = workspaceWith(1);
-        const flat = renderPalette(ws, FLAT);
-        expect(
-            screen.getByRole("toolbar", { name: "Tools" }),
-        ).toBeInTheDocument();
-        expect(
-            screen.getByRole("button", { name: "Polygon" }),
-        ).toBeInTheDocument();
-        flat.unmount();
+    it("a short window folds View and Measure into split buttons; Reset view and the Make band never fold", async () => {
+        const size = shortWindow();
+        const { container } = renderPalette(workspaceWith(1));
+        expect(names()).toEqual([
+            "Cursor",
+            "Zoom",
+            "View tools",
+            "Reset view",
+            "Distance",
+            "Measure tools",
+            "Brush",
+            "Polygon",
+            "Enhance",
+            "Point",
+            "Place ETDRS grid",
+            "Magnifier",
+        ]);
+        await expectNoAxeViolations(container);
 
-        renderPalette(ws, FLAT - 1);
-        expect(screen.queryByRole("button", { name: "Polygon" })).toBeNull();
+        size.resize({ md: true, xlg: true, short: false });
         expect(
-            screen.getByRole("button", { name: "Reset view" }),
+            await screen.findByRole("button", { name: "Cross-hair" }),
         ).toBeInTheDocument();
-        await fireEvent.click(screen.getByRole("button", { name: "Brush" }));
-        expect(ws.armedTool).toBe("brush");
-        await fireEvent.click(
-            screen.getByRole("button", { name: "Make tools" }),
-        );
-        await fireEvent.click(screen.getByRole("button", { name: "Polygon" }));
-        expect(ws.armedTool).toBe("polygon");
-        expect(
-            screen.getByRole("button", { name: "Polygon" }),
-        ).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "View tools" })).toBeNull();
+    });
+
+    it("the chevron opens the band's list; a pick arms the tool, shows it on the split button and closes the list", async () => {
+        shortWindow();
+        const ws = workspaceWith(1);
+        renderPalette(ws);
+        await fireEvent.click(button("View tools"));
+        await fireEvent.click(button("Cross-hair"));
+        expect(ws.armedTool).toBe("crosshair");
+        expect(button("View tools")).toHaveAttribute("aria-expanded", "false");
+        expect(button("View tools")).toHaveFocus();
+        expect(button("Cross-hair")).toHaveAttribute("aria-pressed", "true");
+        expect(screen.queryByRole("button", { name: "Zoom" })).toBeNull();
     });
 
     it("split layout has one tab stop; ArrowDown moves from the Cursor to the View tool, then its chevron", async () => {
-        renderPalette(workspaceWith(1), FLAT - 1);
+        shortWindow();
+        renderPalette(workspaceWith(1));
         const stops = screen
             .getAllByRole("button")
             .filter((b) => b.getAttribute("tabindex") === "0");
         expect(stops).toHaveLength(1);
         stops[0].focus();
         await fireEvent.keyDown(stops[0], { key: "ArrowDown" });
-        const zoom = screen.getByRole("button", { name: "Zoom" });
-        expect(zoom).toHaveFocus();
-        await fireEvent.keyDown(zoom, { key: "ArrowDown" });
-        expect(
-            screen.getByRole("button", { name: "View tools" }),
-        ).toHaveFocus();
-    });
-
-    it("a long press on a split slot opens its list and leaves the armed tool alone", async () => {
-        vi.useFakeTimers();
-        try {
-            const ws = workspaceWith(1);
-            ws.arm("brush");
-            renderPalette(ws, FLAT - 1);
-            const brush = screen.getByRole("button", { name: "Brush" });
-            await fireEvent.pointerDown(brush, { button: 0 });
-            await vi.advanceTimersByTimeAsync(500);
-            await fireEvent.pointerUp(brush);
-            await fireEvent.click(brush, { detail: 1 });
-            expect(
-                screen.getByRole("button", { name: "Polygon" }),
-            ).toBeInTheDocument();
-            expect(ws.armedTool).toBe("brush");
-        } finally {
-            vi.useRealTimers();
-        }
-    });
-
-    it("a long press released off the button does not swallow a later key click", async () => {
-        vi.useFakeTimers();
-        try {
-            const ws = workspaceWith(1);
-            ws.arm("brush");
-            renderPalette(ws, FLAT - 1);
-            const brush = screen.getByRole("button", { name: "Brush" });
-            await fireEvent.pointerDown(brush, { button: 0 });
-            await vi.advanceTimersByTimeAsync(500);
-            await fireEvent.click(brush, { detail: 0 });
-            expect(ws.armedTool).toBe("cursor");
-        } finally {
-            vi.useRealTimers();
-        }
+        expect(button("Zoom")).toHaveFocus();
+        await fireEvent.keyDown(button("Zoom"), { key: "ArrowDown" });
+        expect(button("View tools")).toHaveFocus();
     });
 
     it("presses the armed tool, and a second click returns to the Cursor", async () => {
         const ws = workspaceWith(1);
-        renderPalette(ws, 1000);
+        renderPalette(ws);
         const zoom = screen.getByRole("button", { name: "Zoom" });
         await fireEvent.click(zoom);
         expect(zoom).toHaveAttribute("aria-pressed", "true");
@@ -157,32 +136,92 @@ describe("ToolPalette", () => {
         expect(zoom).toHaveAttribute("aria-pressed", "false");
     });
 
-    it("a tool's tooltip and accessible description say what it does, on the rail and on a split slot", () => {
+    it("while a form question places points no tool is pressed, and a click on the suspended tool arms it again", async () => {
         const ws = workspaceWith(1);
-        const flat = renderPalette(ws, FLAT);
-        expect(
-            screen.getByRole("button", { name: "Brush" }),
-        ).toHaveAccessibleDescription(
-            "Paints into or erases from the selected segmentation",
+        ws.arm("brush");
+        pointArming.arm({ key: "form-point", persist: vi.fn() } as never);
+        renderPalette(ws);
+        expect(screen.queryAllByRole("button", { pressed: true })).toEqual([]);
+        await fireEvent.click(button("Brush"));
+        expect(ws.armedTool).toBe("brush");
+        expect(pointArming.session).toBeNull();
+        expect(button("Brush")).toHaveAttribute("aria-pressed", "true");
+    });
+
+    it("focus opens a tooltip with the tool's name, its key and what it does", async () => {
+        renderPalette(workspaceWith(1));
+        button("Cursor").focus();
+        await waitFor(() =>
+            expect(
+                document.querySelector('[data-slot="tooltip-content"]'),
+            ).toHaveTextContent(
+                /^Cursor\s*V\s*Drag to pan, click an object to select it$/,
+            ),
         );
-        expect(
-            screen.getByRole("button", { name: "Magnifier" }),
-        ).toHaveAccessibleDescription(
-            "Shows the area under the pointer magnified in a floating panel",
+    });
+
+    it("in the registration view the tools that are off say why, stay in the arrow-key order and don't arm", async () => {
+        const ws = workspaceWith(2);
+        ws.openRegistrationView(12, "img01", "img02");
+        const { container } = renderPalette(ws);
+        const off = () =>
+            screen
+                .getAllByRole("button")
+                .filter((b) => b.getAttribute("aria-disabled") === "true")
+                .map((b) => b.getAttribute("aria-label"));
+        expect(off()).toEqual([
+            "Distance",
+            "ETDRS circle",
+            "Brush",
+            "Polygon",
+            "Enhance",
+            "Place ETDRS grid",
+        ]);
+        expect(button("Distance")).toHaveAccessibleDescription(
+            "Not available in the registration view",
         );
-        flat.unmount();
-        renderPalette(ws, FLAT - 1);
-        expect(
-            screen.getByRole("button", { name: "Brush" }),
-        ).toHaveAccessibleDescription(
-            "Paints into or erases from the selected segmentation",
+        await expectNoAxeViolations(container);
+
+        button("Reset view").focus();
+        await fireEvent.keyDown(button("Reset view"), { key: "ArrowDown" });
+        expect(button("Distance")).toHaveFocus();
+        await waitFor(() =>
+            expect(
+                document.querySelector('[data-slot="tooltip-content"]'),
+            ).toHaveTextContent(
+                /^Distance\s*D\s*Not available in the registration view$/,
+            ),
+        );
+        await fireEvent.click(button("Distance"));
+        expect(ws.armedTool).toBe("point");
+
+        ws.closeRegistrationView();
+        await waitFor(() => expect(off()).toEqual([]));
+    });
+
+    it("in a short window the Measure list's tools say why they are off in the registration view, and a click arms nothing", async () => {
+        shortWindow();
+        const ws = workspaceWith(2);
+        ws.openRegistrationView(12, "img01", "img02");
+        renderPalette(ws);
+        await fireEvent.click(button("Measure tools"));
+        const circle = button("ETDRS circle");
+        expect(circle).toHaveAttribute("aria-disabled", "true");
+        expect(circle).toHaveAccessibleDescription(
+            "Not available in the registration view",
+        );
+        await fireEvent.click(circle);
+        expect(ws.armedTool).toBe("point");
+        expect(button("Measure tools")).toHaveAttribute(
+            "aria-expanded",
+            "true",
         );
     });
 
     it("a task that hides Measure has no Distance and no ETDRS circle on the rail", () => {
         const ws = new Workspace({ hiddenTools: hiddenTools(["Measure"]) });
         ws.hydrate(entries(1), NO_URL);
-        renderPalette(ws, 1000);
+        renderPalette(ws);
         expect(screen.queryByRole("button", { name: "Distance" })).toBeNull();
         expect(
             screen.queryByRole("button", { name: "ETDRS circle" }),

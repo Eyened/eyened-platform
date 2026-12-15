@@ -9,7 +9,7 @@ const expanded = () =>
         "View",
         "Measure",
         "Make",
-        "Viewport",
+        "Magnifier and viewport",
         "Images, layout and panels",
         "Keyboard cursor",
     ].filter(

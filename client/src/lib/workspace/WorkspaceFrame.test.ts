@@ -120,7 +120,7 @@ describe("WorkspaceFrame", () => {
         ).toBeInTheDocument();
         expect(
             screen.getByRole("button", { name: "Segmentations" }),
-        ).toHaveAttribute("aria-pressed", "false");
+        ).toHaveAttribute("aria-expanded", "false");
         await expectNoAxeViolations(container);
     });
 
@@ -143,7 +143,7 @@ describe("WorkspaceFrame", () => {
         );
         expect(
             screen.getByRole("button", { name: "Segmentations" }),
-        ).toHaveAttribute("aria-pressed", "true");
+        ).toHaveAttribute("aria-expanded", "true");
         cleanup();
         renderFrame(workspaceWith(3));
         expect(
@@ -151,7 +151,7 @@ describe("WorkspaceFrame", () => {
         ).toBeInTheDocument();
         expect(
             screen.getByRole("button", { name: "Segmentations" }),
-        ).toHaveAttribute("aria-pressed", "true");
+        ).toHaveAttribute("aria-expanded", "true");
     });
 
     it("below md starts with the right column closed even when stored open, and has no icon columns", () => {
@@ -466,15 +466,15 @@ describe("Right panels", () => {
         renderFrame(workspaceWith(3));
         const layers = screen.getByRole("button", { name: "Segmentations" });
         const forms = screen.getByRole("button", { name: "Forms" });
-        expect(layers).toHaveAttribute("aria-pressed", "true");
+        expect(layers).toHaveAttribute("aria-expanded", "true");
         expect(
             screen.getByRole("region", { name: "Segmentations" }),
         ).toBeInTheDocument();
         expect(screen.queryByRole("region", { name: "Forms" })).toBeNull();
 
         await fireEvent.click(forms);
-        expect(forms).toHaveAttribute("aria-pressed", "true");
-        expect(layers).toHaveAttribute("aria-pressed", "false");
+        expect(forms).toHaveAttribute("aria-expanded", "true");
+        expect(layers).toHaveAttribute("aria-expanded", "false");
         expect(
             screen.getByRole("region", { name: "Forms" }),
         ).toBeInTheDocument();
@@ -483,7 +483,7 @@ describe("Right panels", () => {
         ).toBeNull();
 
         await fireEvent.click(forms);
-        expect(forms).toHaveAttribute("aria-pressed", "false");
+        expect(forms).toHaveAttribute("aria-expanded", "false");
         expect(screen.queryByRole("region", { name: "Forms" })).toBeNull();
         expect(localStorage.getItem("eyened:viewer:rightOpen")).toBe("false");
     });
@@ -492,7 +492,7 @@ describe("Right panels", () => {
         mockWidth({ md: true, xlg: true });
         renderFrame(workspaceWith(3), taskHeader());
         expect(screen.getByRole("button", { name: "Grading" })).toHaveAttribute(
-            "aria-pressed",
+            "aria-expanded",
             "true",
         );
         expect(
@@ -561,6 +561,33 @@ describe("The rail's tools", () => {
         cleanup();
         renderFrame(workspaceWith(1), taskHeader());
         expect(onView).toEqual(tools());
+    });
+});
+
+describe("The rails' panel buttons", () => {
+    it("say which panel is open and what they control, and only the armed tool is pressed", async () => {
+        mockWidth({ md: true, xlg: true });
+        renderFrame(workspaceWith(3));
+        const rail = within(
+            screen.getByRole("navigation", { name: "Tools and panels" }),
+        );
+        const info = rail.getByRole("button", { name: "Info" });
+        expect(info).toHaveAttribute("aria-expanded", "false");
+        await fireEvent.click(info);
+        expect(info).toHaveAttribute("aria-expanded", "true");
+        expect(info).toHaveAttribute(
+            "aria-controls",
+            screen.getByRole("region", { name: "Info" }).id,
+        );
+        expect(rail.getByRole("button", { name: "Images" })).toHaveAttribute(
+            "aria-expanded",
+            "false",
+        );
+        expect(
+            rail
+                .getAllByRole("button", { pressed: true })
+                .map((b) => b.getAttribute("aria-label")),
+        ).toEqual(["Cursor"]);
     });
 });
 
@@ -655,7 +682,7 @@ describe("Focus after a mouse click", () => {
         Object.assign(navigator, {
             clipboard: { writeText: vi.fn(() => Promise.resolve()) },
         });
-        mockWidth({ md: true, xlg: true });
+        mockWidth({ md: true, xlg: true, short: true });
         renderFrame(workspaceWith(3), null, { viewer: focusable });
         for (const opener of [
             screen.getAllByRole("button", { name: "More" })[0],
@@ -676,6 +703,16 @@ describe("Focus after a mouse click", () => {
             await nextFrame();
             expect(button).toHaveFocus();
         }
+    });
+
+    it("a mouse click on a right rail's panel button gives keys back to the selected viewport", async () => {
+        mockWidth({ md: true, xlg: true });
+        renderFrame(workspaceWith(3), null, { viewer: focusable });
+        const forms = screen.getByRole("button", { name: "Forms" });
+        forms.focus();
+        await fireEvent.click(forms, { detail: 1 });
+        await nextFrame();
+        expect(selectedViewer()).toHaveFocus();
     });
 
     it("a button that moves focus itself keeps it there", async () => {

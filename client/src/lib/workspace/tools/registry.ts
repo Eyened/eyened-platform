@@ -1,14 +1,14 @@
 /** Every palette tool once: the palette, tooltips, keys, the options bar and Help read it. */
 
 import AreaCustom from "carbon-icons-svelte/lib/AreaCustom.svelte";
-import CenterCircle from "carbon-icons-svelte/lib/CenterCircle.svelte";
-import CircleDash from "carbon-icons-svelte/lib/CircleDash.svelte";
+import CenterSquare from "carbon-icons-svelte/lib/CenterSquare.svelte";
 import Cursor from "carbon-icons-svelte/lib/Cursor_1.svelte";
 import Location from "carbon-icons-svelte/lib/Location.svelte";
 import MagicWand from "carbon-icons-svelte/lib/MagicWand.svelte";
 import PaintBrush from "carbon-icons-svelte/lib/PaintBrush.svelte";
 import Ruler from "carbon-icons-svelte/lib/Ruler.svelte";
 import Target from "carbon-icons-svelte/lib/Target.svelte";
+import WatsonHealthCircleMeasurement from "carbon-icons-svelte/lib/WatsonHealthCircleMeasurement.svelte";
 import ZoomIn from "carbon-icons-svelte/lib/ZoomIn.svelte";
 import ZoomReset from "carbon-icons-svelte/lib/ZoomReset.svelte";
 import type { Component } from "svelte";
@@ -51,6 +51,8 @@ export interface ToolDef {
     tip?: string;
     /** Why the tool can't act in a viewport while it is armed, or null when it can; a tool without this always can. Read it through `Workspace.cantActReason`. */
     cantAct?: (layers: LayersTarget) => string | null;
+    /** The registration view has no use for this tool, so it can't be armed there. Read it through `Workspace.cantArmReason`. */
+    offInRegistrationView?: true;
     /** The Keys popover's rows for keys and gestures that have no button; empty when there are none. */
     keys: readonly KeyRow[];
 }
@@ -65,7 +67,7 @@ export const TOOLS: readonly ToolDef[] = [
         group: "Cursor",
         kind: "modal",
         icon: Cursor,
-        does: "Drag to pan",
+        does: "Drag to pan, click an object to select it",
         tip: "Drag to pan · click a line, grid, point or mask to select it",
         keys: [{ keys: "Drag", action: "Pan" }],
     },
@@ -89,7 +91,7 @@ export const TOOLS: readonly ToolDef[] = [
         key: "J",
         group: "View",
         kind: "modal",
-        icon: CenterCircle,
+        icon: CenterSquare,
         does: "Click or drag sets the cross-hair in linked viewports",
         tip: "Click or drag to set the cross-hair in every registered viewport",
         keys: [{ keys: "Click or drag", action: "Set the cross-hair" }],
@@ -113,6 +115,7 @@ export const TOOLS: readonly ToolDef[] = [
         icon: Ruler,
         does: "Measures a straight line",
         tip: "Click the start of a line, then its end · drag an end to move it",
+        offInRegistrationView: true,
         keys: [
             { keys: "Click, then click", action: "Start, then end of a line" },
             { keys: "Drag an end", action: "Move it" },
@@ -126,11 +129,12 @@ export const TOOLS: readonly ToolDef[] = [
         key: "C",
         group: "Measure",
         kind: "modal",
-        icon: CircleDash,
+        icon: WatsonHealthCircleMeasurement,
         does: "Shows an ETDRS circle at the pointer in every viewport of this eye",
         tip: "Move the pointer over an image to see the circle in every viewport of this eye",
         cantAct: (layers) =>
             layers.scale ? null : "This image has no scale. Pick one in Scale.",
+        offInRegistrationView: true,
         keys: [{ keys: "[ / ]", action: "Previous / next size" }],
     },
     {
@@ -143,6 +147,7 @@ export const TOOLS: readonly ToolDef[] = [
         does: "Paints into or erases from the selected segmentation",
         tip: "Drag to paint or erase · hold Space to do it at the pointer · Alt+wheel changes the size",
         cantAct: cantDraw,
+        offInRegistrationView: true,
         keys: [
             { keys: "Hold Space", action: "Paint or erase" },
             { keys: "X", action: "Paint / Erase" },
@@ -159,6 +164,7 @@ export const TOOLS: readonly ToolDef[] = [
         does: "Paints or erases an outlined area",
         tip: "Drag round an area to paint or erase it",
         cantAct: cantDraw,
+        offInRegistrationView: true,
         keys: [
             { keys: "Drag round an area", action: "Paint or erase it" },
             { keys: "X", action: "Paint / Erase" },
@@ -175,6 +181,7 @@ export const TOOLS: readonly ToolDef[] = [
         does: "Raises or lowers values in the selected probability segmentation",
         tip: "Drag to raise or lower the values · Alt+wheel changes the size",
         cantAct: cantDraw,
+        offInRegistrationView: true,
         keys: [
             { keys: "Hold Space", action: "Enhance" },
             { keys: "X", action: "Switch increase / decrease" },
@@ -209,6 +216,7 @@ export const TOOLS: readonly ToolDef[] = [
         does: "Places the selected grid's fovea and disc edge",
         tip: "Click to place the fovea or the disc edge · drag a point to move it",
         cantAct: (layers) => layers.etdrsTarget.reason,
+        offInRegistrationView: true,
         keys: [
             { keys: "Click", action: "Place the selected point" },
             {
