@@ -4,13 +4,9 @@ The selected item's options under the Layers list: a fixed header, then a scroll
 It owns the delete dialogs: a delete empties the selection and unmounts the body, so a dialog there would go before its "Deleted" state and its close.
 -->
 <script lang="ts">
-    import { IconButton } from "$lib/components/ui/icon-button/index.js";
     import { formAnnotations } from "$lib/data";
-    import type { GlobalContext } from "$lib/data/globalContext.svelte";
     import type { Segmentation } from "$lib/viewer-window/panelSegmentation/segmentationContext.svelte";
-    import { getContext } from "svelte";
     import type { LayersTarget } from "$lib/workspace/workspace.svelte";
-    import TrashCan from "carbon-icons-svelte/lib/TrashCan.svelte";
     import type { FormAnnotationGET } from "../../types/openapi_types";
     import { focusAfterDelete } from "./focusAfterDelete";
     import GridDeleteModal from "./GridDeleteModal.svelte";
@@ -33,27 +29,15 @@ It owns the delete dialogs: a delete empties the selection and unmounts the body
         pointset: "display",
     } as const;
     const uid = $props.id();
-    const globalContext = getContext<GlobalContext>("globalContext");
     const selected = $derived.by(() => {
         const s = target.selection.value;
         return s && KIND_PANEL[s.kind] === panel ? s : null;
     });
-    // Delete shows where today's row shows its Delete icon.
-    const canDelete = $derived.by(() => {
+    // What the pane is for: another item gets a fresh pane, so its save state isn't announced as a change.
+    const shown = $derived.by(() => {
         const s = selected;
-        if (!s) return false;
-        if (s.kind === "line") return true;
-        if (s.kind === "segmentation")
-            return globalContext.canEdit(s.item.segmentation);
-        const annotation = formAnnotations.get(s.id);
-        if (annotation === undefined) return false;
-        // A grid linked from another image is read-only here.
-        if (
-            s.kind === "grid" &&
-            annotation.image_id != target.viewerContext.image.instance.id
-        )
-            return false;
-        return globalContext.canEdit(annotation);
+        if (s?.kind === "segmentation") return s.item;
+        return s?.kind === "line" ? s.line : s?.id;
     });
 
     // The item being deleted, captured when Delete is pressed; it outlives the selection.
@@ -102,47 +86,41 @@ It owns the delete dialogs: a delete empties the selection and unmounts the body
     }
 </script>
 
-{#snippet remove()}
-    <IconButton size="icon-xs" label="Delete" onclick={askDelete}
-        ><TrashCan /></IconButton
-    >
-{/snippet}
-
 {#if !selected}
     <p class="px-4 py-3 text-body-compact-01 text-text-secondary">
         Select a layer to see its options.
     </p>
 {:else}
     <section aria-labelledby="{uid}-name" class="flex min-h-0 flex-1 flex-col">
-        {#if selected.kind === "segmentation"}
-            {#key selected.item}
+        {#key shown}
+            {#if selected.kind === "segmentation"}
                 <SegmentationPane
                     id="{uid}-name"
                     item={selected.item}
-                    remove={canDelete ? remove : undefined}
+                    remove={askDelete}
                 />
-            {/key}
-        {:else if selected.kind === "grid"}
-            <GridPane
-                id="{uid}-name"
-                gridId={selected.id}
-                remove={canDelete ? remove : undefined}
-            />
-        {:else if selected.kind === "pointset"}
-            <PointsetPane
-                id="{uid}-name"
-                pointsetId={selected.id}
-                remove={canDelete ? remove : undefined}
-            />
-        {:else}
-            <LinePane
-                id="{uid}-name"
-                line={selected.line}
-                lines={selected.lines}
-                scale={target.scale}
-                {remove}
-            />
-        {/if}
+            {:else if selected.kind === "grid"}
+                <GridPane
+                    id="{uid}-name"
+                    gridId={selected.id}
+                    remove={askDelete}
+                />
+            {:else if selected.kind === "pointset"}
+                <PointsetPane
+                    id="{uid}-name"
+                    pointsetId={selected.id}
+                    remove={askDelete}
+                />
+            {:else}
+                <LinePane
+                    id="{uid}-name"
+                    line={selected.line}
+                    lines={selected.lines}
+                    scale={target.scale}
+                    remove={askDelete}
+                />
+            {/if}
+        {/key}
     </section>
 {/if}
 {#if deleting?.kind === "segmentation"}
