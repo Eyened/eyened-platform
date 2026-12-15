@@ -7,17 +7,21 @@ import {
 } from "./viewControlsFit";
 
 describe("barState", () => {
-    const bscan = { full: 620, compact: 380 };
+    const bscan = { full: 620, compact: 380, folded: 100 };
 
     it("picks the largest state that fits, at each boundary", () => {
         expect(barState(bscan, 620)).toBe("full");
         expect(barState(bscan, 619)).toBe("compact");
         expect(barState(bscan, 380)).toBe("compact");
         expect(barState(bscan, 379)).toBe("folded");
+        expect(barState(bscan, 100)).toBe("folded");
+        expect(barState(bscan, 99)).toBe("icon");
     });
 
     it("never gives a type without stretch the full state", () => {
-        expect(barState({ full: null, compact: 300 }, 5000)).toBe("compact");
+        expect(barState({ full: null, compact: 300, folded: 100 }, 5000)).toBe(
+            "compact",
+        );
     });
 });
 

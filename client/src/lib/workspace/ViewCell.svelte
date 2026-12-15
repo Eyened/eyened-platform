@@ -38,6 +38,10 @@ One viewer of the registration view: a title line over the viewer. Fixed and Mov
     // The viewport keeps its Hide overlays toggle, so another image here doesn't show them again.
     const hideToggle = $state({ on: false });
     setContext("hideToggle", hideToggle);
+    let hovered = $state(false);
+    let focused = $state(false);
+    // As in the grid; Blend is never the target, so focus in it counts too.
+    setContext("viewportInUse", () => targeted || hovered || focused);
     setContext(
         "registrationViewRole",
         untrack(() => role),
@@ -45,7 +49,14 @@ One viewer of the registration view: a title line over the viewer. Fixed and Mov
     const targeted = $derived(workspace.registrationView?.target === role);
 
     function onfocusin() {
+        focused = true;
         if (role !== "blend") workspace.setViewTarget(role);
+    }
+
+    function onfocusout(e: FocusEvent) {
+        focused = (e.currentTarget as Node).contains(
+            e.relatedTarget as Node | null,
+        );
     }
 
     async function onkeydown(e: KeyboardEvent) {
@@ -70,7 +81,10 @@ One viewer of the registration view: a title line over the viewer. Fixed and Mov
     aria-current={targeted ? "true" : undefined}
     class="cell"
     class:targeted
+    onpointerenter={() => (hovered = true)}
+    onpointerleave={() => (hovered = false)}
     {onfocusin}
+    {onfocusout}
     {onkeydown}
 >
     <p class="title px-2 text-body-compact-01 text-text-primary">

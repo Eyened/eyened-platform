@@ -106,7 +106,7 @@ export class ViewerContext {
     /** The image's starting W/L and stretch; the folded view bar names only what differs from them. */
     readonly defaultWindowLevel: WindowLevel;
     readonly defaultStretch: number;
-    /** False under `layout.hide: ["Rendering"]`: no view bar and no render-mode keys. */
+    /** False under `layout.hide: ["Rendering"]`: the view bar keeps only its states, and there are no render-mode keys. */
     renderControls = true;
     cursorStyle: cursorStyle = $state("default");
     private cursorClaimPriority = 0;
@@ -268,11 +268,6 @@ export class ViewerContext {
     /** True for a volume of more than one slice. */
     get hasSlices(): boolean {
         return this.image.is3D && this.image.depth > 1;
-    }
-
-    /** True when the view bar has anything to show. */
-    get hasViewBar(): boolean {
-        return this.renderControls || this.hasSlices;
     }
 
     /** True for a thumbnail strip tile. */

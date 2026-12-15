@@ -18,6 +18,8 @@ segmentation; without any it is a plain number field. Numbers are shown 1-based;
     import type { ViewerContext } from "./viewerContext.svelte";
 
     const uid = $props.id();
+    /** `quiet`: the bar is out of use, so Lock shows only while it is on. */
+    let { quiet = false }: { quiet?: boolean } = $props();
     const viewerContext = getContext<ViewerContext>("viewerContext");
     const mainViewerContext =
         getContext<MainViewerContext>("mainViewerContext");
@@ -140,10 +142,10 @@ segmentation; without any it is a plain number field. Numbers are shown 1-based;
 
 <!-- The field is as wide as the largest number. -->
 <div
-    class="flex flex-none items-center gap-1 pe-2 text-label-01 whitespace-nowrap text-text-secondary tabular-nums"
+    class="flex flex-none items-center gap-1 pe-2 text-label-01 whitespace-nowrap text-text-secondary tabular-nums @max-[280px]:gap-0.5 @max-[280px]:pe-0"
     style:--digits="{String(depth).length}ch"
 >
-    {word}
+    <span class="@max-[460px]:hidden">{word}</span>
     {#if scans.length > 0}
         <Combobox.Root
             type="single"
@@ -178,7 +180,7 @@ segmentation; without any it is a plain number field. Numbers are shown 1-based;
                                         ) => void,
                                     ),
                             },
-                            "w-[calc(var(--digits)+1.875rem)] pe-6",
+                            "w-[calc(var(--digits)+1.875rem)] pe-6 @max-[280px]:w-[calc(var(--digits)+1.5rem)] @max-[280px]:ps-0",
                         )}
                     {/snippet}
                 </Combobox.Input>
@@ -247,12 +249,16 @@ segmentation; without any it is a plain number field. Numbers are shown 1-based;
                         })}
                         variant="ghost"
                         size="xs"
+                        aria-label="Lock"
                         aria-pressed={locked}
+                        style={quiet && !locked
+                            ? "visibility: hidden"
+                            : undefined}
                         aria-describedby="{uid}-lock"
-                        class="ms-1 px-2 aria-pressed:bg-layer-selected-01 aria-pressed:hover:bg-layer-selected-hover-01"
+                        class="ms-1 px-2 aria-pressed:bg-layer-selected-01 aria-pressed:hover:bg-layer-selected-hover-01 @max-[280px]:ms-0 @max-[280px]:px-0.5"
                     >
                         {#if locked}<Locked />{:else}<Unlocked />{/if}
-                        Lock
+                        <span class="@max-[460px]:hidden">Lock</span>
                     </Button>
                 {/snippet}
             </Tooltip.Trigger>
