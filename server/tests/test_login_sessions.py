@@ -6,12 +6,14 @@ its cookie at logout and replaces it at login.
 from datetime import datetime, timedelta, timezone
 
 import pytest
+import requests
 from fastapi.testclient import TestClient
 from rq.exceptions import NoSuchJobError
 from rq.job import Job
 from sqlalchemy import event, select
 
 from eyened_orm import Creator, LoginSession
+from eyened_orm.importer.image_importer import ImageImporter
 from eyened_orm.utils.db_users import create_user
 
 SUB = "sub-1f2e3d"
@@ -368,6 +370,22 @@ def test_a_script_is_told_its_time_without_activity(
     )
 
     assert response.json()["expires_in"] == seconds
+
+
+def test_the_import_script_gets_the_short_limit(
+    client_anonymous, session, alice, monkeypatch
+):
+    from server.main import app
+
+    # The importer talks to this app instead of a server on the network.
+    monkeypatch.setattr(requests, "Session", lambda: TestClient(app))
+    importer = ImageImporter("alice", "alice-pw", "http://testserver")
+    token = importer._session.cookies["eyened_session"]
+    assert _me(client_anonymous, token) == 200  # control
+
+    _pass_time_without_activity(session, 61 * MINUTE)
+
+    assert _me(client_anonymous, token) == 401
 
 
 def test_nothing_in_the_table_works_as_a_login(client_anonymous, session, alice):
