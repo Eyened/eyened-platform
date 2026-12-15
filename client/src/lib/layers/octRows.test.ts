@@ -225,10 +225,10 @@ describe("the Angio flow row", () => {
         expect(viewer.angioDisplayMode).toBe("overlay");
         await expectNoAxeViolations(container);
 
-        // Hidden overlays hide the flow too.
-        viewer.hideOverlays = true;
+        // The viewport's Hide overlays hides the flow too.
+        viewer.hideToggle.on = true;
         expect(viewer.angioDisplayMode).toBe("structural");
-        viewer.hideOverlays = false;
+        viewer.hideToggle.on = false;
 
         await fireEvent.click(button("Hide angio flow"));
         expect(viewer.angioDisplayMode).toBe("structural");

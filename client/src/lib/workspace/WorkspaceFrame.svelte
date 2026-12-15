@@ -270,7 +270,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
             )
         );
     });
-    const shownPanel = $derived(
+    const shownPanel = $derived.by(() =>
         panel === "display" && !hasDisplay ? "overlays" : panel,
     );
     const TASK_PANELS = (
