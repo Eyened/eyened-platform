@@ -1,6 +1,6 @@
 <!--
 @component
-A pane's save state: an icon and its text, then Retry after a failed save. Not a live region: the header's save state announces.
+A pane's save state: an icon and its text, then Retry after a failed save. Its caller makes it a live region.
 -->
 <script lang="ts">
     import { Button } from "$lib/components/ui/button/index.js";
