@@ -40,7 +40,7 @@ function renderPanel(ws: Workspace, width = 1000, height = 700) {
 const region = () => screen.queryByRole("region", { name: "Magnifier" });
 
 // jsdom lays out nothing, so the panel measures 0 × 0 and the corners sit on the insets.
-// The strip is on: bottom-left is 16 px from the left, 40 px from the bottom; the top corners are 104 + 32 px from the top.
+// The strip is on: bottom-left is 16 px from the left, 40 px from the bottom; the top corners are 80 + 32 px from the top.
 describe("MagnifierPanel", () => {
     it("shows only while on, with no view until the pointer has been over a viewport; ✕ turns it off", async () => {
         const ws = workspaceWith(1);
@@ -69,7 +69,7 @@ describe("MagnifierPanel", () => {
         });
         await fireEvent.click(gripper);
         expect(readMagnifier()).toMatchObject({ corner: 1, x: null, y: null });
-        expect(region()).toHaveStyle({ left: "16px", top: "136px" });
+        expect(region()).toHaveStyle({ left: "16px", top: "112px" });
 
         await fireEvent.pointerDown(gripper, {
             button: 0,
@@ -79,7 +79,7 @@ describe("MagnifierPanel", () => {
         await fireEvent.pointerMove(gripper, { clientX: 560, clientY: 470 });
         await fireEvent.pointerUp(gripper);
         await fireEvent.click(gripper);
-        expect(readMagnifier()).toMatchObject({ x: 76, y: 106 });
+        expect(readMagnifier()).toMatchObject({ x: 76, y: 82 });
 
         await fireEvent.click(gripper);
         expect(readMagnifier()).toMatchObject({ corner: 0, x: null, y: null });
