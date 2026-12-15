@@ -112,6 +112,8 @@ describe("SelectedPane", () => {
     ] as const)("%s: the kind line says %s", async (panel, text, select) => {
         const pane = renderPane(panel, select);
         expect(within(pane).getByText(text)).toBeInTheDocument();
+        // The Cursor edits, so no pane offers a tool.
+        expect(within(pane).queryByText("Edit with")).toBeNull();
         await expectNoAxeViolations(pane);
     });
 

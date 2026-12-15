@@ -164,12 +164,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
             case "circle":
                 return ["circleSize", "scale", "radiusFraction"];
             case "etdrs":
-                return [
-                    "etdrsSlot",
-                    "keepGridSize",
-                    "radiusFraction",
-                    "delete",
-                ];
+                return ["etdrsSlot", "radiusFraction", "delete"];
             case "point":
                 if (point?.id == null) return [];
                 return point.canEdit ? ["pointStep", "delete"] : ["pointStep"];

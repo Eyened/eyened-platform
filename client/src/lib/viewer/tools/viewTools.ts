@@ -4,7 +4,13 @@ import type { ToolId } from "$lib/workspace/tools/registry";
 import { sameSelected, type Selected } from "$lib/layers/layerSelection.svelte";
 import type { Overlay, ViewerEvent } from "../viewer-utils";
 import { CursorPriority, type ViewerContext } from "../viewerContext.svelte";
-import { paintHandles, pickObject, type CanvasObject } from "./canvasObjects";
+import {
+    paintHandles,
+    pickObject,
+    type CanvasObject,
+    type Picked,
+} from "./canvasObjects";
+import type { ObjectMove } from "./moveObject";
 
 /** Zoom factor per pixel of vertical drag. */
 const ZOOM_PER_PX = 1.01;
@@ -22,12 +28,17 @@ export interface CursorTarget {
     select(selected: Selected | null): void;
     /** Selects the mask at an image position; false over none. */
     selectMask(position: Position2D): boolean;
+    /** Selects what was pressed and starts moving it; null when it can't be moved. */
+    startMove(picked: Picked): ObjectMove | null;
 }
 
-/** The Cursor: a drag pans this viewport and a click selects what is under it. Without a target it only pans. */
+/** The Cursor: a drag moves the object under it or else pans this viewport, and a click selects. Without a target it only pans. */
 class CursorTool implements Overlay {
     private last: Position2D | null = null;
     private dragging = false;
+    /** The object under the press, and where the press was in image pixels. */
+    private pressed: { picked: Picked; from: Position2D } | null = null;
+    private move: ObjectMove | null = null;
     /** Where the pointer last was, in viewer pixels. */
     private pointer: Position2D | null = null;
 
@@ -37,6 +48,13 @@ class CursorTool implements Overlay {
         if (!isToolPress(e)) return;
         this.last = e.cursor;
         this.dragging = false;
+        const { target } = this;
+        // What can't be seen can't be moved, so a drag on it pans.
+        const picked =
+            target && !e.viewerContext.hideOverlays
+                ? pickObject(target.objects(), e.cursor, target.selected)
+                : null;
+        this.pressed = picked ? { picked, from: e.position } : null;
     }
 
     pointermove(e: ViewerEvent<PointerEvent>) {
@@ -47,15 +65,37 @@ class CursorTool implements Overlay {
             e.cursor.x - this.last.x,
             e.cursor.y - this.last.y,
         );
-        if (!this.dragging && !shift && moved < CLICK_PX) return;
+        // The keyboard cursor never wobbles, so its first step already drags.
+        const still = e.viewerContext.keyboardCursor.pressed
+            ? moved === 0
+            : moved < CLICK_PX;
+        if (!this.dragging && !shift && still) return;
+        // Only the start of a drag decides whether it moves an object or pans.
+        if (!this.dragging && !shift && this.pressed)
+            this.move = this.target!.startMove(this.pressed.picked);
         this.dragging = true;
         // With Shift down the viewport's own Shift+drag pans.
-        if (!shift) e.viewerContext.pan(this.last, e.cursor);
+        if (!shift) {
+            if (this.move) {
+                const { from } = this.pressed!;
+                this.move.by({
+                    x: e.position.x - from.x,
+                    y: e.position.y - from.y,
+                });
+            } else e.viewerContext.pan(this.last, e.cursor);
+        }
         this.last = e.cursor;
     }
 
     pointerup(e: ViewerEvent<PointerEvent>) {
         if (this.last && !this.dragging) this.click(e);
+        this.drop();
+    }
+
+    /** Ends the press, and a move where it is. */
+    private drop() {
+        this.move?.commit();
+        this.move = null;
         this.last = null;
     }
 
@@ -69,7 +109,12 @@ class CursorTool implements Overlay {
     }
 
     pointercancel() {
-        this.last = null;
+        this.drop();
+    }
+
+    /** The release may never come, so the object is dropped where it is. */
+    blur() {
+        if (this.move) this.drop();
     }
 
     repaint(viewerContext: ViewerContext) {

@@ -1,6 +1,5 @@
 import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
 import { formAnnotations, formSchemasByName } from "$lib/data";
-import type { PointList } from "$lib/forms/pointSchema";
 import type { Registration } from "$lib/registration/registration.svelte";
 import {
     ETDRSGridItemOverlay,
@@ -91,19 +90,6 @@ export function gridBinding(input: {
     if (String(grid.image_id) !== String(input.instanceId))
         return { name, reason: "This grid is on another image." };
     return { name, reason: null };
-}
-
-/** Keep grid size: a moved fovea takes the disc edge along, so the grid's size and direction stay. */
-export function keepGridSize(before: PointList, after: PointList): PointList {
-    const [f0, d0] = before;
-    const [f1, d1] = after;
-    if (!f0 || !f1 || !d0 || !d1) return after;
-    // The disc edge itself moved, or nothing did.
-    if (d1.x !== d0.x || d1.y !== d0.y) return after;
-    const dx = f1.x - f0.x;
-    const dy = f1.y - f0.y;
-    if (dx === 0 && dy === 0) return after;
-    return [f1, { ...d1, x: d1.x + dx, y: d1.y + dy }];
 }
 
 /** One viewport's ETDRS grids: which show, and the selected one. */

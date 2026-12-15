@@ -15,7 +15,6 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
         | "scale"
         | "circleSize"
         | "etdrsSlot"
-        | "keepGridSize"
         | "radiusFraction"
         | "delete"
         | "hide"
@@ -185,28 +184,15 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
             { value: "remove", text: cut, label: cut, tooltip: `${cut}  X` },
         ]}
     />
-{:else if id === "dilateErode" || id === "questionable" || id === "keepGridSize"}
-    {@const name =
-        id === "dilateErode"
-            ? "Dilate / Erode"
-            : id === "questionable"
-              ? "Questionable"
-              : "Keep grid size"}
-    {@const on =
-        id === "dilateErode"
-            ? workspace.dilateErode
-            : id === "questionable"
-              ? workspace.questionable
-              : workspace.keepGridSize}
+{:else if id === "dilateErode" || id === "questionable"}
+    {@const name = id === "dilateErode" ? "Dilate / Erode" : "Questionable"}
+    {@const on = workspace[id]}
     <div class="flex items-center gap-2">
         <Checkbox
             id="{uid}-{id}"
             checked={on}
             onCheckedChange={(next) => {
-                const value = next === true;
-                if (id === "dilateErode") workspace.dilateErode = value;
-                else if (id === "questionable") workspace.questionable = value;
-                else workspace.keepGridSize = value;
+                workspace[id] = next === true;
                 done();
             }}
         />

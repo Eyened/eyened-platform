@@ -1,9 +1,8 @@
 <!--
 @component
-The Selected pane for a pointset: its save state, Use for the eye, then its points per image. Edit with arms Point (P).
+The Selected pane for a pointset: its save state, Use for the eye, then its points per image.
 -->
 <script lang="ts">
-    import EditWith from "./EditWith.svelte";
     import { formAnnotations } from "$lib/data";
     import type { GlobalContext } from "$lib/data/globalContext.svelte";
     import { formAnnotationSavers } from "$lib/saving/formAnnotationSavers";
@@ -92,4 +91,3 @@ The Selected pane for a pointset: its save state, Use for the eye, then its poin
         <p class="text-body-compact-01 text-text-secondary">No points yet</p>
     {/if}
 </div>
-{#if !readOnly}<EditWith tool="point" />{/if}

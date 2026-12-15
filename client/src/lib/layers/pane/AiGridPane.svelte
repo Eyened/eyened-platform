@@ -1,6 +1,6 @@
 <!--
 @component
-The Selected pane for the AI's ETDRS grid: its fovea and disc edge as text. Read-only, so there is no Delete and no Edit with.
+The Selected pane for the AI's ETDRS grid: its fovea and disc edge as text. Read-only, so there is no Delete.
 -->
 <script lang="ts">
     import type { AbstractImage } from "$lib/webgl/abstractImage";

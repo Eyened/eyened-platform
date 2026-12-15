@@ -3,12 +3,7 @@ import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas
 import { formAnnotations, formSchemasByName } from "$lib/data/stores.svelte";
 import type { FormAnnotationGET } from "../../types/openapi_types";
 import { LayerSelection } from "./layerSelection.svelte";
-import {
-    aiGrid,
-    gridBinding,
-    GridLayers,
-    keepGridSize,
-} from "./gridLayers.svelte";
+import { aiGrid, gridBinding, GridLayers } from "./gridLayers.svelte";
 
 const SCHEMA_NAME = BUILTIN_VIEWER_FORM_SCHEMA_NAMES.ETDRS_GRID;
 
@@ -83,25 +78,6 @@ describe("gridBinding", () => {
                 canEdit: () => true,
             }).reason,
         ).toBe("Place ETDRS goes on a fundus or en-face image. Select one.");
-    });
-});
-
-describe("keepGridSize", () => {
-    it("a moved fovea takes the disc edge along; a moved disc edge or a missing point moves nothing else", () => {
-        const f = { x: 10, y: 10 };
-        const d = { x: 40, y: 10 };
-        expect(keepGridSize([f, d], [{ x: 15, y: 20 }, d])).toEqual([
-            { x: 15, y: 20 },
-            { x: 45, y: 20 },
-        ]);
-        expect(keepGridSize([f, d], [f, { x: 50, y: 10 }])).toEqual([
-            f,
-            { x: 50, y: 10 },
-        ]);
-        expect(keepGridSize([null, d], [{ x: 15, y: 20 }, d])).toEqual([
-            { x: 15, y: 20 },
-            d,
-        ]);
     });
 });
 

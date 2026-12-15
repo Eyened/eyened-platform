@@ -29,6 +29,7 @@
     import { PointTool } from "$lib/viewer/tools/PointTool.svelte";
     import { MeasureTool } from "$lib/viewer/tools/Measure.svelte";
     import { canvasObjects } from "$lib/viewer/tools/canvasObjects";
+    import { startMove } from "$lib/viewer/tools/moveObject";
     import {
         createViewTool,
         type CursorTarget,
@@ -38,6 +39,7 @@
     import type { JSONSchema } from "$lib/forms/schemaType";
     import { eyeKey, pointBinding } from "$lib/layers/pointsets";
     import { drawBinding } from "$lib/layers/drawBinding";
+    import { cantMoveReason } from "$lib/layers/selectedObject";
     import { bindRegistrationPointTool } from "./panelRegistration/bindRegistrationPointTool";
     import { bindEtdrsTool } from "./panelETRDS/bindEtdrsTool";
     import { bindDrawTool } from "./panelSegmentation/bindDrawTool";
@@ -203,6 +205,10 @@
                 () => actingTool === "distance",
                 mainViewerContext.selection,
                 mainViewerContext.hidden,
+                () => {
+                    workspace.arm("cursor");
+                    viewerContext.focus();
+                },
             ),
         ),
     );
@@ -317,7 +323,7 @@
         );
     });
 
-    // What a click with the Cursor selects among here.
+    // What the Cursor selects among and moves here.
     const cursorTarget: CursorTarget = {
         get selected() {
             return layers.selection.value;
@@ -334,6 +340,15 @@
                 globalContext.user.id,
                 at,
             ),
+        startMove(picked) {
+            const { selected } = picked.object;
+            cursorTarget.select(selected);
+            const reason = () =>
+                cantMoveReason(selected, layers, globalContext);
+            if (reason() === null) return startMove(picked, layers);
+            workspace.refuse(workspace.viewportOf(viewerContext), reason);
+            return null;
+        },
     };
 
     // The Cursor or the armed view tool acts in every viewport; strip tiles never take it.
@@ -348,6 +363,8 @@
         if (!tool) return;
         const remove = viewerContext.addOverlay(tool);
         return () => {
+            // Another tool or image takes over mid-drag: the object stays where it is, saved.
+            mainViewerContext.move?.commit();
             remove();
             viewerContext.resetCursor();
         };
@@ -477,7 +494,6 @@
             const binding = bindEtdrsTool({
                 viewerContext,
                 gridId: id,
-                keepSize: () => workspace.keepGridSize,
             });
             etdrsTool = binding;
             return () => {

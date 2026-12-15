@@ -13,7 +13,7 @@ import type { Registration } from "../registration/registration.svelte";
 import type { ViewerWindowContext } from "../viewer-window/viewerWindowContext.svelte";
 import { pointArming } from "$lib/forms/pointArming.svelte";
 import { Keymap } from "$lib/workspace/tools/keymap";
-import { isDrawTool } from "$lib/workspace/tools/registry";
+import { isDrawTool, type ToolId } from "$lib/workspace/tools/registry";
 import { ScrollOCT } from "./controls/scrollOCT";
 import { UpdatePosition } from "./controls/updatePosition";
 import { ZoomPan } from "./controls/zoomPan";
@@ -80,6 +80,9 @@ export const CursorPriority = {
 } as const;
 export type CursorPriorityLevel =
     (typeof CursorPriority)[keyof typeof CursorPriority];
+
+/** The tools whose Del removes what is under the pointer; a form's points do too. */
+const DELETES_AT_POINTER: readonly ToolId[] = ["distance", "point", "etdrs"];
 
 /** An en-face projection's eye, and its mode, which stays while the eye is closed. */
 export interface ProjectionState {
@@ -501,18 +504,23 @@ export class ViewerContext {
         return viewport ? view!.cantActReason(viewport) : null;
     }
 
-    /** True for a press or a Space the armed tool can't take here; tells the grader why when the tool would have acted on it. */
+    /** True for a press, a Space, or a Del over hidden overlays, the armed tool can't take here; tells the grader why when the tool would have acted on it. */
     private refuses(
         eventName: EventName,
         { event, modifiers }: ViewerEvent<PointerEvent | KeyboardEvent>,
     ): boolean {
         const { button } = event as PointerEvent;
-        const { code, repeat } = event as KeyboardEvent;
+        const { code, key, repeat } = event as KeyboardEvent;
         // Shift+drag pans.
         const press =
             eventName === "pointerdown" && button === 0 && !modifiers.shift;
         const space = eventName === "keydown" && code === "Space";
-        if ((!press && !space) || this.cantActReason === null) return false;
+        const del =
+            eventName === "keydown" &&
+            (key === "Delete" || key === "Backspace") &&
+            this.hideToggle.on;
+        if ((!press && !space && !del) || this.cantActReason === null)
+            return false;
         const view = this.viewerWindowContext.viewState!;
         // An armed form point field takes the tool's place, and has no use for Space or Alt.
         const tool = pointArming.session ? null : view.armedTool;
@@ -520,8 +528,10 @@ export class ViewerContext {
         const acts = press
             ? // Alt sizes the brush.
               !(draws && modifiers.alt)
-            : // A held Space works at the pointer.
-              (draws || tool === "etdrs") &&
+            : // A held Space and Del work at the pointer.
+              (del
+                  ? tool === null || DELETES_AT_POINTER.includes(tool)
+                  : draws || tool === "etdrs") &&
               this.active &&
               !repeat &&
               !event.ctrlKey &&

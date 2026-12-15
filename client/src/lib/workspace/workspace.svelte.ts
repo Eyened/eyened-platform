@@ -176,8 +176,6 @@ export class Workspace {
     circleSize: CircleSize = $state("C1");
     /** Place ETDRS's slot, 0 Fovea and 1 Disc edge; only the grader changes it. This session only. */
     etdrsSlot: 0 | 1 = $state(0);
-    /** Place ETDRS: a moved fovea takes the disc edge along. This session only. */
-    keepGridSize = $state(false);
     /** The open Layers sections; stored per browser. */
     layerSections: Record<LayerSectionId, boolean> =
         $state.raw(readLayerSections());
