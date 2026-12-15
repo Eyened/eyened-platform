@@ -65,18 +65,13 @@
         end?: Snippet;
     } = $props();
 
-    // ASSUMPTION: words from xlg (82rem); below it the save state is an icon.
+    // Below xlg (82rem) the save state and Task overview are icons.
     const xlg = new MediaQuery("min-width: 82rem");
-    // Below xlg a task header shrinks in place: no product name, short label, icon-only links.
-    const compact = $derived(task !== null && !xlg.current);
     // Below lg (66rem) there is no room for the status tag either; ▾ still names the status.
     const lg = new MediaQuery("min-width: 66rem");
-    // A task header has no room for "N patients open" below cds-max (99rem), so it shows "⚠ N".
+    // A task header has no room for "N patients open" below cds-max (99rem), so it shows "⚠ N pts".
     const cdsMax = new MediaQuery("min-width: 99rem");
     const workspace = getContext<Workspace>("workspace");
-    // No divider beside the save state while it is empty, before the first edit.
-    // ASSUMPTION: "N patients open" alone doesn't bring the divider back.
-    const saveShows = $derived(saveTracker.text !== "");
 
     function toggleStrip() {
         workspace.strip = !workspace.strip;
@@ -94,13 +89,14 @@
 {/snippet}
 
 <header
-    class="flex h-12 min-w-0 items-center gap-1 border-b border-border-subtle-01 bg-background pe-2"
+    class="flex h-12 min-w-0 items-center gap-1 border-b border-border-subtle-01 bg-background pe-2 md:gap-0 lg:gap-1"
     style="grid-area: header"
 >
     {#if narrow}
         {@render start?.()}
-    {:else if !compact}
-        <span class="px-4 text-heading-compact-01 text-text-primary"
+    {:else}
+        <span
+            class="ps-4 pe-2 text-heading-compact-01 text-text-primary lg:pe-4"
             >EyeNED</span
         >
     {/if}
@@ -110,8 +106,8 @@
             {@render divider()}
         {/if}
         {#if task.show.title}
-            {#if narrow || compact}
-                <!-- Below xlg "Set" is dropped from view to fit; ◀ ▶ still say "set". -->
+            {#if !lg.current}
+                <!-- Below lg "Set" is dropped from view to fit; ◀ ▶ still say "set". -->
                 <span class="sr-only">{task.label}</span>
                 <span
                     aria-hidden="true"
@@ -166,7 +162,7 @@
         <!-- Below md the holder waits for the narrow footer. -->
         {#if !narrow}{@render task.holder?.()}{/if}
         {#if !narrow && task.show.overview}
-            {#if compact}
+            {#if !xlg.current}
                 <IconButton
                     label="Task overview, opens in a new tab"
                     tooltip="Task overview"
@@ -194,13 +190,17 @@
         {/if}
     {/if}
     <div class="min-w-0 flex-1"></div>
-    <div class="contents" data-header-slot="patients-open">
-        <PatientsOpen
-            count={patients}
-            compact={task !== null && !cdsMax.current}
-        />
-    </div>
-    <!-- Save state: 4 and 5; "Mark ready and next": 5. -->
+    <!-- Below md, the set's move and status wait for the narrow footer. -->
+    {#if !narrow && task?.status}
+        {@render task.status("header")}
+        <!-- The set's move on one side, the window's controls on the other. -->
+        {@render divider()}
+    {/if}
+    <PatientsOpen
+        count={patients}
+        compact={task !== null && !cdsMax.current}
+        {narrow}
+    />
     <div class="contents" data-header-slot="save-state">
         {#if narrow}
             <!-- The footer's save state isn't live, so this one announces it below md. -->
@@ -209,20 +209,9 @@
             <SaveStateSlot iconOnly={!xlg.current} />
         {/if}
     </div>
-    {#if task}
-        <div class="contents" data-header-slot="mark-ready">
-            <!-- Below md, the set's move and status wait for the narrow footer. -->
-            {#if !narrow && task.status}
-                {#if saveShows}{@render divider()}{/if}
-                {@render task.status("header")}
-            {/if}
-        </div>
-    {/if}
     {#if narrow}
         {@render end?.()}
     {:else}
-        <!-- Beside the set's move, or else beside the save state. -->
-        {#if task?.status || saveShows}{@render divider()}{/if}
         <IconButton
             label="Thumbnail strip"
             aria-pressed={workspace.strip}

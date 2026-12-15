@@ -65,6 +65,8 @@ interface WindowSize {
     md: boolean;
     lg?: boolean;
     xlg: boolean;
+    /** At least cds-max (99rem) wide; narrower when missing. */
+    max?: boolean;
     /** Under about 775 px tall; taller when missing. */
     short?: boolean;
 }
@@ -74,15 +76,17 @@ export function mockWidth(size: WindowSize) {
     const current = { ...size };
     const listeners = new Set<(e: Event) => void>();
     const matches = (query: string) =>
-        query.includes("82rem")
-            ? current.xlg
-            : query.includes("66rem")
-              ? (current.lg ?? current.xlg)
-              : query.includes("42rem")
-                ? current.md
-                : query.includes("48.5rem")
-                  ? (current.short ?? false)
-                  : false;
+        query.includes("99rem")
+            ? (current.max ?? false)
+            : query.includes("82rem")
+              ? current.xlg
+              : query.includes("66rem")
+                ? (current.lg ?? current.xlg)
+                : query.includes("42rem")
+                  ? current.md
+                  : query.includes("48.5rem")
+                    ? (current.short ?? false)
+                    : false;
     const spy = vi.spyOn(window, "matchMedia").mockImplementation(
         (query: string) =>
             ({

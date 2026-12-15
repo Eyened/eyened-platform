@@ -153,6 +153,8 @@ Arrow keys move focus only; Enter, Space or a click applies.
         portalProps={{ disabled: true }}
         class="max-h-[calc(100dvh-4rem)] overflow-y-auto"
         {onfocusout}
+        role="dialog"
+        aria-labelledby="{uid}-layout"
     >
         <h2 id="{uid}-layout" class="mb-1 text-label-01 text-text-secondary">
             Layout

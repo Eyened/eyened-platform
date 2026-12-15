@@ -154,6 +154,7 @@ describe("HolderControl", () => {
             group: "form_1",
             target: { to: "focus", focus: () => {} },
             state: "saving",
+            failed: false,
             flush: () => new Promise<void>(() => {}),
         });
 
