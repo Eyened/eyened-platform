@@ -69,9 +69,9 @@ Objects that touch **no** project are unrestricted for reads: any authenticated 
 
 ## Scope is resolved per request
 
-The JWT carries identity only — the username and the actor id. The admin flag and the role map are read from the database on **every request**.
+A login only says who the user is. The admin flag and the role map are read from the database on **every request**.
 
-This is deliberate: a grant or a revocation takes effect on the user's **next request**, with no re-login and no token expiry to wait out. In the viewer, a refresh is enough.
+This is deliberate: a grant or a revocation takes effect on the user's **next request**, with no re-login. In the viewer, a refresh is enough.
 
 ## A new account has no access
 
@@ -98,12 +98,10 @@ eorm grant --user alice --project "AMD-Study" --role grader
 
 ## Deactivation
 
-`eorm deactivate` refuses the user at scope resolution: they cannot log in, refresh a token, or reach any route that reads or writes project data. Their memberships are kept, so `eorm reactivate` restores exactly what they had.
+`eorm deactivate` locks the user out at once: all their logins end, and they cannot log in again. Their memberships are kept, so `eorm reactivate` restores exactly what they had. They do have to log in again.
 
 :::caution
-Deactivation is **not** an immediate blackout. `GET /api/auth/me` still answers for an unexpired access token the user already holds — it returns their own account details and nothing else, and expires on its own schedule. If an account must be shut immediately, deactivation is not the tool.
-
-It is also not absolute against OIDC: a deactivated password-only account has `EmployeeIdentifier = NULL`, which the OIDC lookup matches on, so with `EYENED_OIDC_CREATE_NEW_ACCOUNTS=true` the same person can sign in under a different username and receive a **new, zero-access** account. The setting defaults to `false`, and an exact username match is refused with 409 rather than linked.
+Deactivation is not absolute against OIDC: a deactivated password-only account has `EmployeeIdentifier = NULL`, which the OIDC lookup matches on, so with `EYENED_OIDC_CREATE_NEW_ACCOUNTS=true` the same person can sign in under a different username and receive a **new, zero-access** account. The setting defaults to `false`, and an exact username match is refused with 409 rather than linked.
 :::
 
 ## Auditing
