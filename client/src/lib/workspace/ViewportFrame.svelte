@@ -40,6 +40,9 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
     const workspace = getContext<Workspace>("workspace");
     // The viewer inside attaches its zoom and reset to this position.
     setContext("viewportPosition", () => position);
+    // The viewport keeps its Hide overlays toggle, so another image here doesn't show them again.
+    const hideToggle = $state({ on: false });
+    setContext("hideToggle", hideToggle);
     const selected = $derived(workspace.selected === position);
     const highlighted = $derived(
         slot.imageId !== null &&

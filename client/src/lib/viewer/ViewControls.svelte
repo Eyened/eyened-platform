@@ -1,6 +1,6 @@
 <!--
 @component
-A viewport's bottom bar: render mode, W/L and, on B-scans, stretch, in the largest state that fits; then, on volumes, the slice field and Lock.
+A viewport's bottom bar: render mode, W/L and, on B-scans, stretch, in the largest state that fits; then Hide overlays and, on volumes, the slice field and Lock.
 -->
 <script lang="ts" module>
     import type { BarWidths } from "./viewControlsFit";
@@ -14,9 +14,12 @@ A viewport's bottom bar: render mode, W/L and, on B-scans, stretch, in the large
     import { Button } from "$lib/components/ui/button/index.js";
     import { Dropdown } from "$lib/components/ui/dropdown/index.js";
     import * as Popover from "$lib/components/ui/popover/index.js";
+    import { IconButton } from "$lib/components/ui/icon-button/index.js";
     import { Slider } from "$lib/components/ui/slider/index.js";
     import { ToggleGroup } from "$lib/components/ui/toggle-group/index.js";
     import ChevronDown from "carbon-icons-svelte/lib/ChevronDown.svelte";
+    import View from "carbon-icons-svelte/lib/View.svelte";
+    import ViewOff from "carbon-icons-svelte/lib/ViewOff.svelte";
     import { getContext, type Snippet } from "svelte";
     import { RENDER_MODE_DIGITS } from "$lib/workspace/tools/keymap";
     import SliceControls from "./SliceControls.svelte";
@@ -259,6 +262,19 @@ A viewport's bottom bar: render mode, W/L and, on B-scans, stretch, in the large
                 {/if}
             </div>
         {/if}
+        <IconButton
+            size="icon-xs"
+            label="Hide overlays"
+            shortcut="Hold H"
+            aria-pressed={viewerContext.hideToggle.on}
+            class="me-2 aria-pressed:bg-layer-selected-01 aria-pressed:hover:bg-layer-selected-hover-01"
+            onclick={() => {
+                viewerContext.hideToggle.on = !viewerContext.hideToggle.on;
+                viewerContext.returnFocus();
+            }}
+        >
+            {#if viewerContext.hideToggle.on}<ViewOff />{:else}<View />{/if}
+        </IconButton>
         {#if viewerContext.hasSlices}
             <SliceControls />
         {/if}

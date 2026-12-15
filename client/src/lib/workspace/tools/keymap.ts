@@ -128,7 +128,7 @@ export class Keymap implements ViewerEventListener {
         }
         const key = event.key.toLowerCase();
         if (key === HIDE_OVERLAYS) {
-            viewerContext.hideOverlays = true;
+            viewerContext.hideHeld = true;
             return;
         }
         // Focus in a viewport selects it, so this is the viewport the key was pressed in. A tile selects none.
@@ -167,6 +167,6 @@ export class Keymap implements ViewerEventListener {
 
     keyup(e: ViewerEvent<KeyboardEvent>) {
         if (e.event.key.toLowerCase() === HIDE_OVERLAYS)
-            e.viewerContext.hideOverlays = false;
+            e.viewerContext.hideHeld = false;
     }
 }
