@@ -24,6 +24,7 @@ from eyened_orm.authz.membership_admin import (
 from eyened_orm.authz.roles import ProjectRole
 from eyened_orm.authz.scope import AccessScope
 from eyened_orm.repositories.creator_repository import CreatorRepository
+from eyened_orm.repositories.login_session_repository import LoginSessionRepository
 from eyened_orm.repositories.project_member_repository import ProjectMemberRepository
 from eyened_orm.repositories.project_repository import ProjectRepository
 from eyened_orm.repositories.task_repository import TaskRepository
@@ -184,5 +185,7 @@ def get_admin_service(
         audit=audit,
         actor=actor,
     )
-    accounts = AccountAdministration(creators, audit=audit, actor=actor)
+    accounts = AccountAdministration(
+        creators, LoginSessionRepository(db), audit=audit, actor=actor
+    )
     return AdminService(creators, projects, members, memberships, accounts, scope=scope)

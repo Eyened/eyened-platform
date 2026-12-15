@@ -174,8 +174,11 @@ class AuthService:
         new_password: str,
         *,
         actor: ActingUser,
+        keep_session: int | None,
     ) -> Creator:
         """Replace the password of the account ``old_password`` authenticates.
+
+        Ends the account's Login sessions, except the one with id ``keep_session``.
 
         Raises:
             UnauthenticatedError: If ``username`` and ``old_password`` do not
@@ -190,6 +193,7 @@ class AuthService:
             creator.PasswordHash = hash_password(new_password)
         creator.Password = None  # Clear old hash if it exists
         self._creators.save(creator)
+        self._login_sessions.delete_for_creator(creator.CreatorID, keep=keep_session)
 
         self._audit.record(
             action="UPDATE",

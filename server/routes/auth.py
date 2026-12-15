@@ -202,6 +202,7 @@ def change_password(
         change_password_data.old_password,
         change_password_data.new_password,
         actor=ActingUser(id=current_user.id, username=current_user.username),
+        keep_session=current_user.session_id,
     )
     return _user_response(creator, auth_service)
 

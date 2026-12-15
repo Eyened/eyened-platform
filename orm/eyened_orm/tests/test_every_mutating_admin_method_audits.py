@@ -26,6 +26,7 @@ from eyened_orm.authz.membership_admin import MembershipAdministration, TaskGran
 from eyened_orm.authz.roles import ProjectRole
 from eyened_orm.repositories import (
     CreatorRepository,
+    LoginSessionRepository,
     ProjectMemberRepository,
     ProjectRepository,
     TaskRepository,
@@ -55,7 +56,10 @@ def seeded(session):
             actor=actor,
         ),
         "account": AccountAdministration(
-            CreatorRepository(session, scope=scope), audit=audit, actor=actor
+            CreatorRepository(session, scope=scope),
+            LoginSessionRepository(session),
+            audit=audit,
+            actor=actor,
         ),
     }
 

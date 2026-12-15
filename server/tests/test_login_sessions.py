@@ -13,6 +13,9 @@ from sqlalchemy import select
 
 from eyened_orm import Creator, LoginSession
 from eyened_orm.utils.db_users import create_user
+from eyened_orm.utils.factories import make_project
+
+from server.services.audit_service import AuditService
 
 SUB = "sub-1f2e3d"
 
@@ -300,3 +303,107 @@ def test_a_session_is_committed_before_the_response_starts(
 
     # SSO makes one request before this one, for the address of the provider.
     assert events[-2:] == ["commit", "response"]
+
+
+_NEW_PASSWORD = "correct horse battery staple"
+
+
+def _change_password(client, headers=None):
+    return client.post(
+        "/auth/change-password",
+        json={"old_password": "alice-pw", "new_password": _NEW_PASSWORD},
+        headers=headers,
+    )
+
+
+@pytest.mark.parametrize("caller", ["browser", "script"])
+def test_changing_your_password_ends_your_other_sessions(
+    client_anonymous, session, alice, caller
+):
+    create_user(session, "bob", "bob-pw")
+    session.commit()
+    browser_token = _password_login(client_anonymous).cookies["eyened_session"]
+    script_token = _script_login(client_anonymous)
+    bob_token = _script_login(client_anonymous, "bob", "bob-pw")
+    if caller == "browser":
+        own, other, headers = browser_token, script_token, None
+    else:
+        own, other, headers = script_token, browser_token, _bearer(script_token)
+    assert _me(client_anonymous, other) == 200  # control
+
+    response = _change_password(client_anonymous, headers)
+
+    assert response.status_code == 200, response.text
+    assert _me(client_anonymous, own) == 200
+    assert _me(client_anonymous, other) == 401
+    assert _me(client_anonymous, bob_token) == 200
+
+
+def test_a_password_change_that_fails_halfway_changes_nothing(
+    client_anonymous, alice, monkeypatch
+):
+    other_token = _script_login(client_anonymous)
+    _password_login(client_anonymous)
+
+    def failing_record(*_args, **_kwargs):
+        raise RuntimeError("no audit row")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(AuditService, "record", failing_record)
+        with pytest.raises(RuntimeError, match="no audit row"):
+            _change_password(client_anonymous)
+
+    assert _me(client_anonymous, other_token) == 200
+    _script_login(client_anonymous)  # the old password still works
+
+
+@pytest.fixture()
+def admin(client_anonymous, session):
+    """The request headers of a logged-in administrator."""
+    create_user(session, "root", "root-pw").IsAdmin = True
+    session.commit()
+    return _bearer(_script_login(client_anonymous, "root", "root-pw"))
+
+
+def test_a_password_reset_ends_all_sessions_of_that_account(
+    client_anonymous, alice, admin
+):
+    tokens = [_script_login(client_anonymous) for _ in range(2)]
+    assert [_me(client_anonymous, token) for token in tokens] == [200, 200]  # control
+
+    response = client_anonymous.put(
+        f"/admin/users/{alice}/password", json={"password": _NEW_PASSWORD}, headers=admin
+    )
+
+    assert response.status_code == 204, response.text
+    assert [_me(client_anonymous, token) for token in tokens] == [401, 401]
+    assert client_anonymous.get("/auth/me", headers=admin).status_code == 200
+
+
+def test_a_reactivated_account_has_to_log_in_again(client_anonymous, alice, admin):
+    token = _script_login(client_anonymous)
+
+    for active in (False, True):
+        response = client_anonymous.put(
+            f"/admin/users/{alice}/active", json={"active": active}, headers=admin
+        )
+        assert response.status_code == 200, response.text
+
+    assert _me(client_anonymous, token) == 401
+    assert _me(client_anonymous, _script_login(client_anonymous)) == 200
+    assert client_anonymous.get("/auth/me", headers=admin).status_code == 200
+
+
+def test_a_membership_change_ends_no_session(client_anonymous, session, alice, admin):
+    project_id = make_project(session, "A").ProjectID
+    session.commit()
+    token = _script_login(client_anonymous)
+
+    response = client_anonymous.put(
+        f"/admin/projects/{project_id}/members/{alice}",
+        json={"role": "grader"},
+        headers=admin,
+    )
+
+    assert response.status_code == 200, response.text
+    assert _me(client_anonymous, token) == 200

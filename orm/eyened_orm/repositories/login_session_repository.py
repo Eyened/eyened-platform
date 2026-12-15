@@ -72,3 +72,15 @@ class LoginSessionRepository:
             self._session.execute(
                 delete(LoginSession).where(LoginSession.LoginSessionID == session_id)
             )
+
+    def delete_for_creator(self, creator_id: int, *, keep: int | None = None) -> None:
+        """End every session of this Account, except the one with id ``keep``.
+
+        Save the Account first: that waits for a login still in progress.
+        """
+        # One DELETE, with no lookup first: a plain SELECT could miss the session
+        # of a login that committed after this transaction's first read.
+        statement = delete(LoginSession).where(LoginSession.CreatorID == creator_id)
+        if keep is not None:
+            statement = statement.where(LoginSession.LoginSessionID != keep)
+        self._session.execute(statement)
