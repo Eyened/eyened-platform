@@ -13,68 +13,74 @@ const CLICK_PX = 4;
 const isToolPress = (e: ViewerEvent<PointerEvent>) =>
     e.event.button === 0 && !e.modifiers.shift;
 
-/** BIR zoom: drag down zooms in, drag up zooms out, about the press point. A click does nothing. */
+/** The Cursor: a drag pans this viewport. */
+class CursorTool implements Overlay {
+    private last: Position2D | null = null;
+
+    pointerdown(e: ViewerEvent<PointerEvent>) {
+        if (isToolPress(e)) this.last = e.cursor;
+    }
+
+    pointermove(e: ViewerEvent<PointerEvent>) {
+        if (!this.last) return;
+        // With Shift down the viewport's own Shift+drag pans.
+        if (!e.modifiers.shift) e.viewerContext.pan(this.last, e.cursor);
+        this.last = e.cursor;
+    }
+
+    pointerup() {
+        this.last = null;
+    }
+
+    pointercancel() {
+        this.last = null;
+    }
+
+    repaint(viewerContext: ViewerContext) {
+        if (this.last)
+            viewerContext.claimCursor("grabbing", CursorPriority.Drag);
+        else viewerContext.claimCursor("grab", CursorPriority.Tool);
+    }
+}
+
+/** BIR zoom: drag down zooms in, drag up zooms out, about the press point. A click centres the clicked point. */
 export class ZoomTool implements Overlay {
     private start: { at: Position2D; transform: Matrix } | null = null;
+    private dragging = false;
 
     pointerdown(e: ViewerEvent<PointerEvent>) {
         if (!isToolPress(e)) return;
         this.start = { at: e.cursor, transform: e.viewerContext.transform };
+        this.dragging = false;
     }
 
     pointermove(e: ViewerEvent<PointerEvent>) {
         if (!this.start) return;
         const { at, transform } = this.start;
+        const moved = Math.hypot(e.cursor.x - at.x, e.cursor.y - at.y);
+        if (!this.dragging && moved < CLICK_PX) return;
+        this.dragging = true;
         const factor = Math.pow(ZOOM_PER_PX, e.cursor.y - at.y);
         e.viewerContext.transform = transform.zoom(at.x, at.y, factor);
     }
 
-    pointerup() {
+    pointerup(e: ViewerEvent<PointerEvent>) {
+        if (this.start && !this.dragging) {
+            const { width, height } = e.viewerContext.viewerSize;
+            e.viewerContext.pan(this.start.at, {
+                x: width / 2,
+                y: height / 2,
+            });
+        }
+        this.start = null;
+    }
+
+    pointercancel() {
         this.start = null;
     }
 
     repaint(viewerContext: ViewerContext) {
         viewerContext.claimCursor("zoom-in", CursorPriority.Tool);
-    }
-}
-
-/** Drag pans; a click centres the clicked point. */
-export class PanTool implements Overlay {
-    private down: Position2D | null = null;
-    private last: Position2D | null = null;
-    private dragging = false;
-
-    pointerdown(e: ViewerEvent<PointerEvent>) {
-        if (!isToolPress(e)) return;
-        this.down = this.last = e.cursor;
-        this.dragging = false;
-    }
-
-    pointermove(e: ViewerEvent<PointerEvent>) {
-        if (!this.down || !this.last) return;
-        const moved = Math.hypot(
-            e.cursor.x - this.down.x,
-            e.cursor.y - this.down.y,
-        );
-        if (!this.dragging && moved < CLICK_PX) return;
-        this.dragging = true;
-        e.viewerContext.pan(this.last, e.cursor);
-        this.last = e.cursor;
-    }
-
-    pointerup(e: ViewerEvent<PointerEvent>) {
-        if (this.down && !this.dragging) {
-            const { width, height } = e.viewerContext.viewerSize;
-            e.viewerContext.pan(this.down, { x: width / 2, y: height / 2 });
-        }
-        this.down = this.last = null;
-        this.dragging = false;
-    }
-
-    repaint(viewerContext: ViewerContext) {
-        if (this.dragging)
-            viewerContext.claimCursor("grabbing", CursorPriority.Drag);
-        else viewerContext.claimCursor("grab", CursorPriority.Tool);
     }
 }
 
@@ -117,13 +123,13 @@ export class NoEditCursor implements Overlay {
     }
 }
 
-/** The overlay for an armed view tool; null for No tool and for tools built elsewhere. */
+/** The overlay for the Cursor or an armed view tool; null for tools built elsewhere. */
 export function createViewTool(id: ToolId | null): Overlay | null {
     switch (id) {
+        case "cursor":
+            return new CursorTool();
         case "zoom":
             return new ZoomTool();
-        case "pan":
-            return new PanTool();
         case "crosshair":
             return new CrosshairTool();
         default:

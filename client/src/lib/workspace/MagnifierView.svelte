@@ -43,7 +43,7 @@ Mount it keyed on the source viewport, with that viewport's view; each mount add
         view.addOverlay(
             unlessHidden(
                 new MagnifierMark(() =>
-                    BRUSHES.includes(workspace.armedTool ?? "")
+                    BRUSHES.includes(workspace.armedTool)
                         ? {
                               radius: workspace.paint[
                                   sizeKey(source.viewerContext.image)

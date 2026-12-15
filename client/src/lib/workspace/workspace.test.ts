@@ -106,19 +106,21 @@ describe("Workspace edits", () => {
 });
 
 describe("Workspace tools", () => {
-    it("a click on the armed tool returns to No tool; Reset view resets the selected viewport and never arms", () => {
+    it("starts on the Cursor; a click on the armed tool returns to it, and Reset view resets the selected viewport and never arms", () => {
         const ws = workspaceWith(2);
         const reset = vi.fn();
         ws.attachViewport(0, { zoomPercent: 100, zoomBy: vi.fn(), reset });
-        ws.toggleTool("pan");
-        expect(ws.armedTool).toBe("pan");
-        ws.toggleTool("pan");
-        expect(ws.armedTool).toBeNull();
+        expect(ws.armedTool).toBe("cursor");
+        ws.toggleTool("zoom");
+        expect(ws.armedTool).toBe("zoom");
+        ws.toggleTool("zoom");
+        expect(ws.armedTool).toBe("cursor");
+        ws.toggleTool("cursor");
+        expect(ws.armedTool).toBe("cursor");
         ws.arm("brush");
         ws.toggleTool("reset");
         expect(reset).toHaveBeenCalledOnce();
         expect(ws.armedTool).toBe("brush");
-        expect(ws.lastPick.Draw).toBe("brush");
     });
 });
 
@@ -127,38 +129,41 @@ describe("Workspace.arm", () => {
         const ws = new Workspace({ hiddenTools: hiddenTools(["Measure"]) });
         ws.arm("distance");
         ws.toggleTool("circle");
-        expect(ws.armedTool).toBeNull();
+        expect(ws.armedTool).toBe("cursor");
         ws.arm("zoom");
         expect(ws.armedTool).toBe("zoom");
     });
-    it("arming P drops an armed form point field, so one click never places two points", () => {
-        const persist = vi.fn();
-        pointArming.arm({ key: "form-point", persist } as never);
-        workspaceWith(1).arm("point");
-        expect(pointArming.session).toBeNull();
-        expect(persist).toHaveBeenCalled();
-    });
+    it.each(["cursor", "point"] as const)(
+        "arming %s saves and drops an armed form point field, so a click only ever does one thing",
+        (tool) => {
+            const persist = vi.fn();
+            pointArming.arm({ key: "form-point", persist } as never);
+            workspaceWith(1).toggleTool(tool);
+            expect(pointArming.session).toBeNull();
+            expect(persist).toHaveBeenCalled();
+        },
+    );
 });
 
 describe("Draw toggles", () => {
-    it("stay on between Draw tools and turn off when a tool outside Draw is armed", () => {
+    it("stay on between Brush, Polygon and Enhance and turn off when another tool is armed", () => {
         const ws = new Workspace();
         ws.arm("brush");
         ws.questionable = true;
         ws.dilateErode = true;
         ws.arm("polygon");
         expect([ws.questionable, ws.dilateErode]).toEqual([true, true]);
-        ws.arm("zoom");
+        ws.arm("point");
         expect([ws.questionable, ws.dilateErode]).toEqual([false, false]);
     });
 
-    it("turn off when the armed Draw tool is toggled back to No tool", () => {
+    it("turn off when the armed Draw tool is toggled back to the Cursor", () => {
         const ws = new Workspace();
         ws.arm("brush");
         ws.questionable = true;
         ws.dilateErode = true;
         ws.toggleTool("brush");
-        expect(ws.armedTool).toBeNull();
+        expect(ws.armedTool).toBe("cursor");
         expect([ws.questionable, ws.dilateErode]).toEqual([false, false]);
     });
 });

@@ -24,7 +24,7 @@ The viewer's keys changed with the new tool palette. Character keys act while an
 | + / − brush radius | `[` `]` |
 | Space hides overlays | Hold H |
 | Right-click erase / delete | Fill \| Erase, Del |
-| Only a second click returns to No tool | The armed tool's key again too |
+| Only a second click puts a tool away | V, the armed tool's key again, or a second click returns to the Cursor |
 | No keyboard route for pointer tools | Enter keyboard cursor: arrows move, Space clicks, hold Space + arrows drags, Esc leaves |
 | Esc resets the view while a region box waits | Esc cancels the region box |
 
@@ -206,6 +206,11 @@ database.
   Grading, `/view` on Layers; the shown panel's icon folds the column. Layers has two tabs:
   Layers (segmentations, ETDRS grids, pointsets, distance lines) and Display (Blend, En-face
   projection, Localizer lines).
+- **The viewer always has a tool armed: the Cursor (V), unless you pick another.** Dragging the
+  image with it pans that viewport, so the Pan tool is gone. A click with Zoom armed centres the
+  clicked point. `/view` and the grading route show the same tools, without the Browse / All tools
+  switch or the ⋯ menu. Tool keys also work while a thumbnail has focus. Picking a tool stops
+  placing a form's points.
 - **Layers rows show colour and name; eye and Delete appear on hover or focus.** A hidden
   layer keeps its crossed eye. Long names keep to one line, with the full name in a tooltip.
 - **The ETDRS radius fraction is in the Place ETDRS and ETDRS circle options bar**, no longer
@@ -226,7 +231,7 @@ database.
   grey + on the Segmentations, ETDRS grids and Pointsets headers is how you create one.
 - **The options bar starts at the window's left edge with the armed tool's icon**, under the
   tool column. Dividers split the tool, its target (or why it can't act) and its options; a
-  **Keys** button at the end lists the armed tool's keys and those that work without a tool,
+  **Keys** button at the end lists the armed tool's keys and those that work with any tool,
   in place of the one-line hint. Dilate / Erode, Questionable and Keep grid size are named
   checkboxes. An armed tool, and the Magnifier while on, show the selected Layers row's look;
   tool tooltips add a line saying what the tool does.

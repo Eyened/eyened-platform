@@ -1,7 +1,7 @@
 <!--
 @component
-Help: every key, in a fixed order (View, Measure, Draw, Place, Viewport, Images, layout and panels, Keyboard cursor).
-Each time it opens, only the armed tool's group is open, scrolled to just under the search field. The search filters in place and counts what matches.
+Help: every key, in a fixed order (Cursor, View, Measure, Make, Viewport, Images, layout and panels, Keyboard cursor).
+Each time it opens, only the armed tool's band is open, scrolled to just under the search field. The search filters in place and counts what matches.
 -->
 <script lang="ts">
     import * as Accordion from "$lib/components/ui/accordion/index.js";
@@ -56,16 +56,15 @@ Each time it opens, only the armed tool's group is open, scrolled to just under 
         const group = untrack(() =>
             armedSection(workspace.armedTool, pointArming.session !== null),
         );
-        open = group ? [group] : [];
+        open = [group];
         // A frame later, so the frame's focus on the panel heading (which scrolls it into view) has happened.
-        if (group)
-            void tick().then(() =>
-                requestAnimationFrame(() =>
-                    document
-                        .getElementById(`${uid}-${slug(group)}`)
-                        ?.scrollIntoView({ block: "start" }),
-                ),
-            );
+        void tick().then(() =>
+            requestAnimationFrame(() =>
+                document
+                    .getElementById(`${uid}-${slug(group)}`)
+                    ?.scrollIntoView({ block: "start" }),
+            ),
+        );
     });
 </script>
 

@@ -258,7 +258,7 @@ export function layersContexts(
     const workspace = {
         catalogue: [image.image_id, ...others.map((i) => i.image_id)],
         arm: vi.fn(),
-        armedTool: null,
+        armedTool: "cursor",
         get etdrsFraction() {
             return fraction.current;
         },

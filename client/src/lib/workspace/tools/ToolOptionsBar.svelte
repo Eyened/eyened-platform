@@ -12,8 +12,9 @@ The tool options bar: the armed tool's icon and name, its target or why it can't
     import KeysPopover from "./KeysPopover.svelte";
     import type { Workspace } from "../workspace.svelte";
     import {
+        ANY_TOOL_KEYS,
+        isDrawTool,
         KEYBOARD_CURSOR_KEYS,
-        NO_TOOL_KEYS,
         toolById,
         type ToolId,
     } from "./registry";
@@ -22,9 +23,7 @@ The tool options bar: the armed tool's icon and name, its target or why it can't
     const workspace = getContext<Workspace>("workspace");
     // Below 42rem there is no rail beside the bar: no tool cell, and the bar may wrap.
     const md = new MediaQuery("min-width: 42rem");
-    const tool = $derived(
-        workspace.armedTool ? toolById(workspace.armedTool) : null,
-    );
+    const tool = $derived(toolById(workspace.armedTool));
     const viewport = $derived(workspace.selectedViewport);
     const layers = $derived(viewport?.layers ?? null);
     // An armed form point field takes the bar: its field and form, or why it can't place on this image.
@@ -42,15 +41,15 @@ The tool options bar: the armed tool's icon and name, its target or why it can't
     const shownTool = $derived(formSession ? toolById("point") : tool);
     // P names its pointset; without one selected, the reason says what to do first.
     const point = $derived(
-        tool?.id === "point" ? (layers?.pointTarget ?? null) : null,
+        tool.id === "point" ? (layers?.pointTarget ?? null) : null,
     );
     // A Draw tool names the selected viewport's current segmentation, or says why it can't draw there.
     const draw = $derived(
-        tool?.group === "Draw" ? (layers?.drawTarget ?? null) : null,
+        isDrawTool(tool.id) ? (layers?.drawTarget ?? null) : null,
     );
     // Place ETDRS names the grid it writes, or says why it can't.
     const etdrs = $derived(
-        tool?.id === "etdrs" ? (layers?.etdrsTarget ?? null) : null,
+        tool.id === "etdrs" ? (layers?.etdrsTarget ?? null) : null,
     );
     const reason = $derived(
         formSession
@@ -58,7 +57,7 @@ The tool options bar: the armed tool's icon and name, its target or why it can't
             : (point?.reason ??
                   draw?.reason ??
                   etdrs?.reason ??
-                  (tool?.id === "circle" && layers && !layers.scale
+                  (tool.id === "circle" && layers && !layers.scale
                       ? "Set the image resolution, or show a grid in ETDRS grids."
                       : null)),
     );
@@ -80,14 +79,14 @@ The tool options bar: the armed tool's icon and name, its target or why it can't
     // On a read-only pointset P only steps through the points, so Keys lists only [ / ].
     const shownKeys = $derived(
         point?.id != null && !point.canEdit
-            ? (shownTool?.keys ?? []).filter((row) => row.keys === "[ / ]")
-            : (shownTool?.keys ?? []),
+            ? shownTool.keys.filter((row) => row.keys === "[ / ]")
+            : shownTool.keys,
     );
-    // The armed tool's keys, or the keyboard cursor's while it is on, then those that work without a tool.
+    // The armed tool's keys, or the keyboard cursor's while it is on, then those that work with any tool.
     const keyLists = $derived([
         ...(cursorOn
             ? [{ title: "Keyboard cursor", rows: KEYBOARD_CURSOR_KEYS }]
-            : shownTool && shownKeys.length > 0
+            : shownKeys.length > 0
               ? [
                     {
                         title: formSession ? "Form points" : shownTool.name,
@@ -95,11 +94,11 @@ The tool options bar: the armed tool's icon and name, its target or why it can't
                     },
                 ]
               : []),
-        { title: "Without a tool", rows: NO_TOOL_KEYS },
+        { title: "With any tool", rows: ANY_TOOL_KEYS },
     ]);
 
     /** Each tool's options, left to right. */
-    function optionsFor(id: ToolId | undefined): OptionId[] {
+    function optionsFor(id: ToolId): OptionId[] {
         switch (id) {
             case "zoom":
                 return ["zoom"];
@@ -134,12 +133,12 @@ The tool options bar: the armed tool's icon and name, its target or why it can't
                 ? []
                 : ["pointStep"]
             : reason
-              ? tool?.id === "circle"
+              ? tool.id === "circle"
                   ? ["scale"]
-                  : tool?.id === "etdrs"
+                  : tool.id === "etdrs"
                     ? ["radiusFraction"]
                     : []
-              : optionsFor(tool?.id).filter(
+              : optionsFor(tool.id).filter(
                     (id) => id !== "size" || layers?.viewerContext.image,
                 ),
     );
@@ -205,23 +204,18 @@ The tool options bar: the armed tool's icon and name, its target or why it can't
             aria-hidden="true"
             class="flex w-12 shrink-0 justify-center self-stretch border-e border-border-subtle-01"
         >
-            {#if shownTool}<span
-                    class="flex w-10 items-center justify-center selected-look"
-                    ><shownTool.icon /></span
-                >{/if}
+            <span class="flex w-10 items-center justify-center selected-look"
+                ><shownTool.icon /></span
+            >
         </span>
     {/if}
     {#if formSession}
         <span class="shrink-0 text-heading-compact-01 text-text-primary"
             >Form points</span
         >
-    {:else if tool}
+    {:else}
         <span class="shrink-0 text-heading-compact-01 text-text-primary"
             >{tool.name}</span
-        >
-    {:else}
-        <span class="shrink-0 text-body-compact-01 text-text-secondary"
-            >No tool armed · pick one in Tools</span
         >
     {/if}
     {#if hasTarget}

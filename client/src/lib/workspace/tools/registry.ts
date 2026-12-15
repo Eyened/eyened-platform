@@ -1,11 +1,11 @@
-/** Every palette tool once: the palette, ⋯, tooltips, keys, the options bar and Help read it. */
+/** Every palette tool once: the palette, tooltips, keys, the options bar and Help read it. */
 
 import AreaCustom from "carbon-icons-svelte/lib/AreaCustom.svelte";
 import CenterCircle from "carbon-icons-svelte/lib/CenterCircle.svelte";
 import CircleDash from "carbon-icons-svelte/lib/CircleDash.svelte";
+import Cursor from "carbon-icons-svelte/lib/Cursor_1.svelte";
 import Location from "carbon-icons-svelte/lib/Location.svelte";
 import MagicWand from "carbon-icons-svelte/lib/MagicWand.svelte";
-import Move from "carbon-icons-svelte/lib/Move.svelte";
 import PaintBrush from "carbon-icons-svelte/lib/PaintBrush.svelte";
 import Ruler from "carbon-icons-svelte/lib/Ruler.svelte";
 import Target from "carbon-icons-svelte/lib/Target.svelte";
@@ -20,8 +20,8 @@ export interface KeyRow {
 }
 
 export type ToolId =
+    | "cursor"
     | "zoom"
-    | "pan"
     | "crosshair"
     | "reset"
     | "distance"
@@ -32,9 +32,8 @@ export type ToolId =
     | "point"
     | "etdrs";
 
-export type ToolGroup = "View" | "Measure" | "Draw" | "Place";
-
-export type ToolMode = "browse" | "all";
+/** The rail's bands, top to bottom. */
+export type ToolGroup = "Cursor" | "View" | "Measure" | "Make";
 
 export interface ToolDef {
     id: ToolId;
@@ -53,25 +52,25 @@ export interface ToolDef {
 
 export const TOOLS: readonly ToolDef[] = [
     {
+        id: "cursor",
+        name: "Cursor",
+        key: "V",
+        group: "Cursor",
+        kind: "modal",
+        icon: Cursor,
+        does: "Drag to pan",
+        keys: [{ keys: "Drag", action: "Pan" }],
+    },
+    {
         id: "zoom",
         name: "Zoom",
         key: "Z",
         group: "View",
         kind: "modal",
         icon: ZoomIn,
-        does: "Drag to zoom in or out",
-        keys: [{ keys: "Drag down / up", action: "Zoom in / out" }],
-    },
-    {
-        id: "pan",
-        name: "Pan",
-        key: "T",
-        group: "View",
-        kind: "modal",
-        icon: Move,
-        does: "Drag to move the image",
+        does: "Drag to zoom in or out, click to centre",
         keys: [
-            { keys: "Drag", action: "Pan" },
+            { keys: "Drag down / up", action: "Zoom in / out" },
             { keys: "Click", action: "Centre there" },
         ],
     },
@@ -124,7 +123,7 @@ export const TOOLS: readonly ToolDef[] = [
         id: "brush",
         name: "Brush",
         key: "B",
-        group: "Draw",
+        group: "Make",
         kind: "modal",
         icon: PaintBrush,
         does: "Paints into or erases from the selected segmentation",
@@ -138,7 +137,7 @@ export const TOOLS: readonly ToolDef[] = [
         id: "polygon",
         name: "Polygon",
         key: "L",
-        group: "Draw",
+        group: "Make",
         kind: "modal",
         icon: AreaCustom,
         does: "Paints or erases an outlined area",
@@ -152,7 +151,7 @@ export const TOOLS: readonly ToolDef[] = [
         id: "enhance",
         name: "Enhance",
         key: "E",
-        group: "Draw",
+        group: "Make",
         kind: "modal",
         icon: MagicWand,
         does: "Raises or lowers values in the selected probability segmentation",
@@ -166,7 +165,7 @@ export const TOOLS: readonly ToolDef[] = [
         id: "point",
         name: "Point",
         key: "P",
-        group: "Place",
+        group: "Make",
         kind: "modal",
         icon: Location,
         does: "Places matching points of the selected pointset",
@@ -182,7 +181,7 @@ export const TOOLS: readonly ToolDef[] = [
         id: "etdrs",
         name: "Place ETDRS grid",
         key: "G",
-        group: "Place",
+        group: "Make",
         kind: "modal",
         icon: Target,
         does: "Places the selected grid's fovea and disc edge",
@@ -199,23 +198,19 @@ export const TOOLS: readonly ToolDef[] = [
 ];
 
 export const GROUPS: readonly ToolGroup[] = [
+    "Cursor",
     "View",
     "Measure",
-    "Draw",
-    "Place",
+    "Make",
 ];
 
-/** Browse, the /view default: the view tools and Distance; the rest sit under ⋯. */
-export const BROWSE: readonly ToolId[] = [
-    "zoom",
-    "pan",
-    "crosshair",
-    "reset",
-    "distance",
-];
+/** The tools that write into the selected segmentation. */
+export function isDrawTool(id: ToolId): boolean {
+    return id === "brush" || id === "polygon" || id === "enhance";
+}
 
-/** Keys that work with no tool armed. */
-export const NO_TOOL_KEYS: readonly KeyRow[] = [
+/** Keys that work with every tool. */
+export const ANY_TOOL_KEYS: readonly KeyRow[] = [
     { keys: "Shift+drag", action: "Pan" },
     { keys: "Wheel", action: "Step slices" },
     { keys: "Shift+wheel", action: "Zoom" },
@@ -243,10 +238,6 @@ export function toolForKey(key: string): ToolDef | undefined {
     return TOOLS.find((t) => t.kind === "modal" && t.key === k);
 }
 
-export function offered(id: ToolId, mode: ToolMode): boolean {
-    return mode === "all" || BROWSE.includes(id);
-}
-
 /** The `layout.hide` name of the Layers section a tool works in; hiding the section hides the tool. */
 const HIDDEN_BY: Partial<Record<ToolId, string>> = {
     distance: "Measure",
@@ -259,7 +250,7 @@ const HIDDEN_BY: Partial<Record<ToolId, string>> = {
     point: "Registration",
 };
 
-/** The tools a task's `layout.hide` takes away: off the rail and ⋯, and their keys do nothing. */
+/** The tools a task's `layout.hide` takes away: off the rail, and their keys do nothing. */
 export function hiddenTools(hide: readonly string[]): ToolId[] {
     return TOOLS.filter((t) => {
         const name = HIDDEN_BY[t.id];

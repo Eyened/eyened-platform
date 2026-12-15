@@ -549,32 +549,18 @@ describe("Right panels", () => {
     });
 });
 
-describe("All tools button", () => {
-    it("on /view it ends the tools, switches Browse and All tools with aria-expanded, and remembers the choice", async () => {
+describe("The rail's tools", () => {
+    it("are the same on /view and the grading route", () => {
         mockWidth({ md: true, xlg: true });
-        const ws = workspaceWith(1);
-        ws.toolMode = "browse";
-        renderFrame(ws);
-        const tools = screen.getByRole("toolbar", { name: "Tools" });
-        const button = within(tools).getAllByRole("button").at(-1);
-        expect(button).toHaveAccessibleName("All tools");
-        expect(button).toHaveAttribute("aria-expanded", "false");
-
-        await fireEvent.click(button!);
-        expect(ws.toolMode).toBe("all");
-        expect(button).toHaveAttribute("aria-expanded", "true");
-        expect(button).toHaveAccessibleName("All tools");
-        expect(localStorage.getItem("eyened:viewer:toolMode")).toBe("all");
-
-        await fireEvent.click(button!);
-        expect(ws.toolMode).toBe("browse");
-        expect(localStorage.getItem("eyened:viewer:toolMode")).toBe("browse");
-    });
-
-    it("isn't there in a task", () => {
-        mockWidth({ md: true, xlg: true });
+        const tools = () =>
+            within(screen.getByRole("toolbar", { name: "Tools" }))
+                .getAllByRole("button")
+                .map((b) => b.getAttribute("aria-label"));
+        renderFrame(workspaceWith(1));
+        const onView = tools();
+        cleanup();
         renderFrame(workspaceWith(1), taskHeader());
-        expect(screen.queryByRole("button", { name: "All tools" })).toBeNull();
+        expect(onView).toEqual(tools());
     });
 });
 

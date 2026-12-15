@@ -1,47 +1,35 @@
 import {
-    BROWSE,
     GROUPS,
     TOOLS,
     type ToolDef,
     type ToolGroup,
     type ToolId,
-    type ToolMode,
 } from "./registry";
 
 export const SLOT_PX = 40;
 export const GAP_PX = 12;
 
-/** A run of slots between two gaps: one job's tools, or ⋯ More tools. */
+/** One band's tools: a run of slots between two gaps. */
 export interface Section {
-    group: ToolGroup | "More";
+    group: ToolGroup;
     tools: ToolDef[];
 }
 
-/** The mode's tools by job, packed in registry order, without the task's hidden tools; ⋯ comes last outside All tools. */
-export function paletteSections(
-    mode: ToolMode,
-    hidden: readonly ToolId[] = [],
-): Section[] {
-    const sections: Section[] = GROUPS.map((group) => ({
+/** The tools by band, in registry order, without the task's hidden tools. */
+export function paletteSections(hidden: readonly ToolId[] = []): Section[] {
+    return GROUPS.map((group) => ({
         group,
-        tools: TOOLS.filter(
-            (t) =>
-                t.group === group &&
-                !hidden.includes(t.id) &&
-                (mode === "all" || BROWSE.includes(t.id)),
-        ),
+        tools: TOOLS.filter((t) => t.group === group && !hidden.includes(t.id)),
     })).filter((s) => s.tools.length > 0);
-    if (mode !== "all") sections.push({ group: "More", tools: [] });
-    return sections;
 }
 
-/** Height the flat palette needs: a slot per tool (⋯ is one) and a gap between sections. */
+/** Height the flat palette needs: a slot per tool and a gap between bands. */
 export function flatHeight(sections: Section[]): number {
-    const slots = sections.reduce((n, s) => n + Math.max(s.tools.length, 1), 0);
+    const slots = sections.reduce((n, s) => n + s.tools.length, 0);
     return slots * SLOT_PX + (sections.length - 1) * GAP_PX;
 }
 
-/** Two layouts, one threshold: flat while every slot fits, else one slot per job. */
+/** Two layouts, one threshold: flat while every slot fits, else one slot per band. */
 export function paletteLayout(
     available: number,
     sections: Section[],

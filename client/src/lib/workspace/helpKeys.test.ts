@@ -13,14 +13,14 @@ describe("searchHelp", () => {
         expect(searchHelp("space").count).toBe(5);
         expect(shape("space")).toEqual([
             [
-                "Draw",
+                "Make",
                 [
                     ["Brush", ["Hold Space"]],
                     ["Enhance", ["Hold Space"]],
+                    ["Place ETDRS grid", ["Hold Space"]],
                 ],
                 [],
             ],
-            ["Place", [["Place ETDRS grid", ["Hold Space"]]], []],
             ["Keyboard cursor", [], ["Space", "Hold Space + arrows"]],
         ]);
     });
@@ -32,10 +32,9 @@ describe("searchHelp", () => {
 });
 
 describe("armedSection", () => {
-    it("is the armed tool's group; an armed form point field is Place; nothing armed opens none", () => {
-        expect(armedSection("brush", false)).toBe("Draw");
-        expect(armedSection("point", false)).toBe("Place");
-        expect(armedSection(null, true)).toBe("Place");
-        expect(armedSection(null, false)).toBeNull();
+    it("is the armed tool's band; an armed form point field is Make, whatever tool is armed", () => {
+        expect(armedSection("cursor", false)).toBe("Cursor");
+        expect(armedSection("point", false)).toBe("Make");
+        expect(armedSection("cursor", true)).toBe("Make");
     });
 });

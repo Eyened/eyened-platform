@@ -67,13 +67,16 @@ function attachSelected(
 describe("Keymap", () => {
     afterEach(() => localStorage.clear());
 
-    it("the armed tool's key again returns to No tool", () => {
+    it("V arms the Cursor, and so does the armed tool's key again", () => {
         const workspace = new Workspace();
         const viewer = viewerOf("colour", { workspace });
         press(viewer, { key: "b", code: "KeyB" });
         expect(workspace.armedTool).toBe("brush");
         press(viewer, { key: "b", code: "KeyB" });
-        expect(workspace.armedTool).toBeNull();
+        expect(workspace.armedTool).toBe("cursor");
+        press(viewer, { key: "z", code: "KeyZ" });
+        press(viewer, { key: "v", code: "KeyV" });
+        expect(workspace.armedTool).toBe("cursor");
     });
 
     it("Esc cancels a waiting region box and keeps the view (#325)", () => {
@@ -107,8 +110,9 @@ describe("Keymap", () => {
         expect(reset).toHaveBeenCalledOnce();
     });
 
-    it("arms a tool by its letter only while a viewport has focus", async () => {
+    it("arms a tool by its letter only while a viewport has focus, not while typing in a field", async () => {
         const workspace = new Workspace();
+        workspace.arm("brush");
         const viewerContext = viewerOf("colour", { workspace });
         const { container } = render(Viewer, {
             context: new Map<string, unknown>([
@@ -116,23 +120,29 @@ describe("Keymap", () => {
                 ["viewerWindowContext", { addViewer: () => () => {} }],
             ]),
         });
-        await fireEvent.keyDown(document.body, { key: "z", code: "KeyZ" });
-        expect(workspace.armedTool).toBeNull();
+        const field = document.body.appendChild(
+            document.createElement("input"),
+        );
+        field.focus();
+        await fireEvent.keyDown(field, { key: "v", code: "KeyV" });
+        expect(workspace.armedTool).toBe("brush");
+        field.remove();
         const viewport = container.querySelector<HTMLElement>(".viewer")!;
         viewport.focus();
-        await fireEvent.keyDown(viewport, { key: "z", code: "KeyZ" });
-        expect(workspace.armedTool).toBe("zoom");
+        await fireEvent.keyDown(viewport, { key: "v", code: "KeyV" });
+        expect(workspace.armedTool).toBe("cursor");
     });
 
-    it("ignores letters with Ctrl, Meta or Alt, and matches either case", () => {
+    it("ignores letters with Ctrl, Meta or Alt, matches either case, and T arms nothing", () => {
         const workspace = new Workspace();
         const viewer = viewerOf("colour", { workspace });
         press(viewer, { key: "z", ctrlKey: true });
-        press(viewer, { key: "t", metaKey: true });
+        press(viewer, { key: "d", metaKey: true });
         press(viewer, { key: "j", altKey: true });
-        expect(workspace.armedTool).toBeNull();
-        press(viewer, { key: "T" });
-        expect(workspace.armedTool).toBe("pan");
+        press(viewer, { key: "t" });
+        expect(workspace.armedTool).toBe("cursor");
+        press(viewer, { key: "J" });
+        expect(workspace.armedTool).toBe("crosshair");
     });
 
     it("picks render presets by the digit's physical key, and skips a mode the image lacks", () => {

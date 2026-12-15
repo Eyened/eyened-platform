@@ -1,6 +1,6 @@
 <!--
 @component
-A short-rail job slot: the button arms the tool it shows; the chevron, or a long press on the button, opens the job's list. Esc or a pick closes the list and returns focus to the chevron.
+A short-rail band slot: the button arms the tool it shows; the chevron, or a long press on the button, opens the band's list. Esc or a pick closes the list and returns focus to the chevron.
 -->
 <script lang="ts">
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
@@ -19,7 +19,7 @@ A short-rail job slot: the button arms the tool it shows; the chevron, or a long
         children,
     }: {
         group: ToolGroup;
-        /** The tool the slot shows: the armed one, else the job's last pick. */
+        /** The tool the slot shows: the armed one, else the band's last pick. */
         tool: ToolDef;
         tabindex: number;
         listTabindex: number;

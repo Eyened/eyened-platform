@@ -121,11 +121,9 @@ describe("ToolOptionsBar", () => {
         ).toBeInTheDocument();
     });
 
-    it("with no tool armed says so; Keys lists the keys that work without a tool and leaves focus on Keys", async () => {
+    it("starts on the Cursor; Keys lists its keys and those that work with any tool, and leaves focus on Keys", async () => {
         render(ToolOptionsBar, { context: workspaceContext(workspaceWith(1)) });
-        expect(
-            screen.getByText("No tool armed · pick one in Tools"),
-        ).toBeInTheDocument();
+        expect(screen.getByText("Cursor")).toBeInTheDocument();
         const keys = screen.getByRole("button", { name: "Keys" });
         keys.focus();
         await fireEvent.click(keys);
@@ -134,7 +132,7 @@ describe("ToolOptionsBar", () => {
             within(dialog)
                 .getAllByRole("heading")
                 .map((h) => h.textContent?.trim()),
-        ).toEqual(["Without a tool"]);
+        ).toEqual(["Cursor", "With any tool"]);
         expect(within(dialog).getByText("Localizer lines")).toBeInTheDocument();
         expect(keys).toHaveFocus();
     });
@@ -150,7 +148,7 @@ describe("ToolOptionsBar", () => {
             within(dialog)
                 .getAllByRole("heading")
                 .map((h) => h.textContent?.trim()),
-        ).toEqual(["Keyboard cursor", "Without a tool"]);
+        ).toEqual(["Keyboard cursor", "With any tool"]);
         expect(within(dialog).getByText("Leave")).toBeInTheDocument();
     });
 
@@ -545,7 +543,7 @@ describe("ToolOptionsBar with a form's point field armed", () => {
             within(dialog)
                 .getAllByRole("heading")
                 .map((h) => h.textContent?.trim()),
-        ).toEqual(["Form points", "Without a tool"]);
+        ).toEqual(["Form points", "With any tool"]);
     });
 
     it("on the right image names the field and its form and shows the stepper", () => {

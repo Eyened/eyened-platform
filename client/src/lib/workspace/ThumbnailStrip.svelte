@@ -1,7 +1,7 @@
 <!--
 @component
 The thumbnail strip: one live tile per catalogue image, in catalogue order, scrolling sideways.
-One tab stop for the tiles (plus that tile's Copy): ← → move between tiles, Home / End go to the ends, Enter or Space loads.
+One tab stop for the tiles (plus that tile's Copy): ← → move between tiles, Home / End go to the ends, Enter or Space loads; the tool letters, X and M act as in a viewport.
 Each tile's Copy public ID bar shows on hover or while focus is inside the tile; its button takes Tab only in the tile that holds the tab stop.
 A click only focuses a tile; a double-click or Enter loads into the selected viewport, or into the registration view's Fixed or Moving while it is open; drag loads onto any viewport. Tiles never write the shared pointer.
 -->
@@ -21,6 +21,7 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
     import { titleText, type ViewportTitle } from "./imageMeta";
     import { STRIP_PX } from "./magnifier";
     import { rovingIndex } from "./rovingIndex";
+    import { windowKey } from "./tools/keymap";
     import type { Workspace } from "./workspace.svelte";
 
     let {
@@ -102,7 +103,11 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
             prev: ["ArrowLeft"],
             next: ["ArrowRight"],
         });
-        if (next === null) return;
+        if (next === null) {
+            if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat)
+                windowKey(workspace, e.key.toLowerCase());
+            return;
+        }
         e.preventDefault();
         focusId = workspace.catalogue[next];
         await tick();

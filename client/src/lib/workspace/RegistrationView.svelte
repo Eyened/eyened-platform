@@ -49,7 +49,7 @@ The registration view, in place of the hidden grid: Fixed and Moving side by sid
         title="Blend · {nameOf(view.fixed)}{view.moving
             ? ` + ${nameOf(view.moving)}`
             : ''}"
-        note="takes no tool; place points in Fixed or Moving"
+        note="place points in Fixed or Moving"
         {viewer}
     />
 </div>

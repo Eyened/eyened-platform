@@ -9,7 +9,7 @@ import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
 import type { WorkspaceView } from "$lib/viewer-window/viewerWindowContext.svelte";
 import { pointArming } from "$lib/forms/pointArming.svelte";
 import { SIZE_STEP, sizeKey } from "../paint";
-import { toolForKey } from "./registry";
+import { isDrawTool, toolForKey } from "./registry";
 
 /** Digits by physical key, so AZERTY works: 1 Original … 0 Blue. */
 export const RENDER_MODE_DIGITS: Record<string, RenderMode> =
@@ -23,15 +23,17 @@ const MAGNIFIER = "m";
 const SWAP = "x";
 const SIZED = ["brush", "enhance"];
 
-/** X: every Draw tool switches between adding and removing; the tool stays armed. */
-function swap(view: WorkspaceView | undefined): void {
-    if (!view) return;
-    if (
-        view.armedTool === "brush" ||
-        view.armedTool === "polygon" ||
-        view.armedTool === "enhance"
-    )
-        view.remove = !view.remove;
+/** The letters that act on the window, not on one viewport: M, X and the tools' own. */
+export function windowKey(view: WorkspaceView, key: string): void {
+    if (key === MAGNIFIER) view.setMagnifier({ on: !view.magnifier.on });
+    else if (key === SWAP) {
+        // X: the Draw tools switch between adding and removing; the tool stays armed.
+        if (isDrawTool(view.armedTool)) view.remove = !view.remove;
+    } else {
+        // A letter does what a click on its button does: the armed tool's key returns to the Cursor.
+        const tool = toolForKey(key);
+        if (tool) view.toggleTool(tool.id);
+    }
 }
 
 /** The selected viewport's segmentation state and slice; keys reach the focused viewport, and focus selects it. */
@@ -129,14 +131,6 @@ export class Keymap implements ViewerEventListener {
                 view?.selectedViewport?.layers?.localizer.toggle();
             return;
         }
-        if (key === MAGNIFIER) {
-            view?.setMagnifier({ on: !view.magnifier.on });
-            return;
-        }
-        if (key === SWAP) {
-            swap(view);
-            return;
-        }
         if (key === "[" || key === "]") {
             const delta = key === "]" ? 1 : -1;
             // An armed form point field steps its own points.
@@ -145,8 +139,8 @@ export class Keymap implements ViewerEventListener {
                 layers?.formPointTool?.step(delta, layers.viewerContext);
                 return;
             }
-            const armed = view?.armedTool;
-            if (!view || !armed) return;
+            if (!view) return;
+            const armed = view.armedTool;
             if (SIZED.includes(armed)) {
                 const size = view.paint[sizeKey(viewerContext.image)];
                 view.setSize(
@@ -161,9 +155,7 @@ export class Keymap implements ViewerEventListener {
             }
             return;
         }
-        // A letter does what a click on its button does: the armed tool's key returns to No tool.
-        const tool = toolForKey(key);
-        if (tool) view?.toggleTool(tool.id);
+        if (view) windowKey(view, key);
     }
 
     keyup(e: ViewerEvent<KeyboardEvent>) {

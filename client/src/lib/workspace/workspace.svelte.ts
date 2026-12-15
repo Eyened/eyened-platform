@@ -54,10 +54,10 @@ import {
     writePaint,
 } from "./workspacePrefs";
 import {
+    isDrawTool,
     toolById,
     type ToolGroup,
     type ToolId,
-    type ToolMode,
 } from "./tools/registry";
 
 export interface WorkspaceOptions {
@@ -71,8 +71,6 @@ export interface WorkspaceOptions {
     magnifier?: MagnifierPrefs;
     /** Brush and Enhance settings; the defaults when missing. */
     paint?: PaintPrefs;
-    /** The palette's mode; All tools when missing. */
-    toolMode?: ToolMode;
     /** Tools the task's `layout.hide` takes away; none when missing. */
     hiddenTools?: readonly ToolId[];
 }
@@ -158,7 +156,7 @@ export class Workspace {
     paint: PaintPrefs = $state.raw({ ...PAINT_DEFAULTS });
     /** X for every Draw tool: Erase and Decrease instead of Paint and Increase. This session only. */
     remove = $state(false);
-    /** Questionable and Dilate / Erode: off again when the target changes or a tool outside Draw is armed. */
+    /** Questionable and Dilate / Erode: off again when the target changes or another kind of tool is armed. */
     questionable = $state(false);
     dilateErode = $state(false);
     /** One ETDRS fraction for the viewer: fovea to disc edge × fraction = 3 mm. This session only. */
@@ -188,16 +186,15 @@ export class Workspace {
     loaded = $state(false);
     /** Text for the polite live region. */
     announcement = $state("");
-    /** The armed palette tool; null is No tool. */
-    armedTool: ToolId | null = $state(null);
-    /** Each job's last picked tool, shown by its slot when the rail is short. */
+    /** The armed palette tool; the Cursor whenever no other is. */
+    armedTool: ToolId = $state("cursor");
+    /** Each band's last picked tool, shown by its slot when the rail is short. */
     lastPick: Record<ToolGroup, ToolId> = $state({
+        Cursor: "cursor",
         View: "zoom",
         Measure: "distance",
-        Draw: "brush",
-        Place: "point",
+        Make: "brush",
     });
-    toolMode: ToolMode = $state("all");
     /** Tools this task hides; they never arm. */
     readonly hiddenTools: readonly ToolId[];
     /** The image a strip tile drag carries, from dragstart to dragend; during dragover the browser shows only its type. */
@@ -248,7 +245,6 @@ export class Workspace {
         this.stripTracking = options.stripTracking ?? true;
         this.magnifier = options.magnifier ?? { ...MAGNIFIER_DEFAULTS };
         this.paint = options.paint ?? { ...PAINT_DEFAULTS };
-        this.toolMode = options.toolMode ?? "all";
         this.hiddenTools = options.hiddenTools ?? [];
     }
 
@@ -430,16 +426,16 @@ export class Workspace {
 
     /** A key or a menu pick: arms a modal tool; Reset view, the one action, resets the selected viewport. */
     arm(id: ToolId): void {
-        // One gate for the palette, ⋯, the keys and Layers' buttons.
+        // One gate for the palette, the keys and Layers' buttons.
         if (this.hiddenTools.includes(id)) return;
         const tool = toolById(id);
         if (tool.kind === "action") {
             this.selectedViewport?.reset();
             return;
         }
-        // One point tool at a time: P and G drop an armed form point field.
-        if (id === "point" || id === "etdrs") pointArming.disarm();
-        if (tool.group !== "Draw") this.resetDrawToggles();
+        // One tool at a time: an armed form point field saves and stops.
+        pointArming.disarm();
+        if (!isDrawTool(id)) this.resetDrawToggles();
         this.armedTool = id;
         this.lastPick = { ...this.lastPick, [tool.group]: id };
     }
@@ -448,12 +444,9 @@ export class Workspace {
         this.highlightedImages = ids;
     }
 
-    /** A palette click: the armed tool again returns to No tool. */
+    /** A palette click: the armed tool again returns to the Cursor. */
     toggleTool(id: ToolId): void {
-        if (this.armedTool === id) {
-            this.armedTool = null;
-            this.resetDrawToggles();
-        } else this.arm(id);
+        this.arm(this.armedTool === id ? "cursor" : id);
     }
 
     /** Opens the registration view and arms P; the grid stays mounted underneath, as with maximise. An empty Moving takes the first strip pick. */

@@ -55,6 +55,25 @@ describe("ThumbnailStrip", () => {
         expect(ws.slots.map((s) => s.imageId)).toEqual(["img01", "img01"]);
     });
 
+    it("on a focused tile the tool letters, X and M act as in a viewport; with Ctrl they don't", async () => {
+        const ws = workspaceWith(2);
+        render(ThumbnailStrip, {
+            props: { tile, titleFor },
+            context: workspaceContext(ws),
+        });
+        const tile1 = titles()[0];
+        await fireEvent.keyDown(tile1, { key: "z", ctrlKey: true });
+        expect(ws.armedTool).toBe("cursor");
+        await fireEvent.keyDown(tile1, { key: "b" });
+        expect(ws.armedTool).toBe("brush");
+        await fireEvent.keyDown(tile1, { key: "x" });
+        expect(ws.remove).toBe(true);
+        await fireEvent.keyDown(tile1, { key: "m" });
+        expect(ws.magnifier.on).toBe(true);
+        await fireEvent.keyDown(tile1, { key: "v" });
+        expect(ws.armedTool).toBe("cursor");
+    });
+
     it("a click without a pointer (screen reader, voice control) loads the tile", async () => {
         const ws = workspaceWith(3, { layout: "2x1" });
         render(ThumbnailStrip, {

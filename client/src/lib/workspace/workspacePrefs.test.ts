@@ -9,7 +9,6 @@ import {
     readLayerSections,
     readPaint,
     readRightWidth,
-    readToolMode,
     readStripTracking,
     startStripOn,
     writeLayerArea,
@@ -36,16 +35,6 @@ describe("startStripOn", () => {
 describe("strip tracking", () => {
     it("starts on", () => {
         expect(readStripTracking()).toBe(true);
-    });
-});
-
-describe("tool mode", () => {
-    it("starts in Browse and ignores a stored value it does not know", () => {
-        expect(readToolMode()).toBe("browse");
-        localStorage.setItem("eyened:viewer:toolMode", "segment");
-        expect(readToolMode()).toBe("browse");
-        localStorage.setItem("eyened:viewer:toolMode", "all");
-        expect(readToolMode()).toBe("all");
     });
 });
 

@@ -36,7 +36,7 @@
     import { bindRegistrationPointTool } from "./panelRegistration/bindRegistrationPointTool";
     import { bindEtdrsTool } from "./panelETRDS/bindEtdrsTool";
     import { bindDrawTool } from "./panelSegmentation/bindDrawTool";
-    import { toolById } from "$lib/workspace/tools/registry";
+    import { isDrawTool } from "$lib/workspace/tools/registry";
     import { gridBinding, GridLayers } from "$lib/layers/gridLayers.svelte";
     import { ViewportBlend } from "$lib/layers/viewportBlend.svelte";
     import { LocalizerLines } from "$lib/layers/localizerLines.svelte";
@@ -73,9 +73,11 @@
     const workspace = getContext<Workspace>("workspace");
     // In the registration view: which of its viewers this is; undefined in the grid.
     const viewRole = getContext<ViewRole | undefined>("registrationViewRole");
-    // The view's Blend takes no tool.
+    // The view's Blend takes only the Cursor.
     const armedTool = $derived(
-        viewRole === "blend" ? null : workspace.armedTool,
+        viewRole === "blend" && workspace.armedTool !== "cursor"
+            ? null
+            : workspace.armedTool,
     );
 
     const mainViewerContext = new MainViewerContext(
@@ -305,8 +307,10 @@
         );
     });
 
-    // The armed view tool acts in every viewport; strip tiles never take it.
+    // The Cursor or the armed view tool acts in every viewport; strip tiles never take it.
+    // A waiting region box and a form's point field take the drags here, so nothing pans or zooms under them.
     $effect(() => {
+        if (segmentationContext.regionToolActive || formPointTool) return;
         const tool = createViewTool(armedTool);
         if (!tool) return;
         const remove = viewerContext.addOverlay(tool);
@@ -361,7 +365,7 @@
     $effect(() => {
         const id = armedTool;
         const editable = drawEditable;
-        if (!id || toolById(id).group !== "Draw") return;
+        if (!id || !isDrawTool(id)) return;
         return untrack(() =>
             bindDrawTool({
                 toolId: id,

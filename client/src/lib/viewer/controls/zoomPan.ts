@@ -41,11 +41,10 @@ export class ZoomPan implements ViewerEventListener {
      */
     pointermove(e: ViewerEvent<PointerEvent>): void {
         const { cursor, modifiers } = e;
-        if (modifiers.shift && this.lastPosition) {
-            const { viewerContext } = e;
-            viewerContext.pan(this.lastPosition, cursor);
-            this.lastPosition = cursor;
-        }
+        if (!this.lastPosition) return;
+        if (modifiers.shift) e.viewerContext.pan(this.lastPosition, cursor);
+        // Kept up to date without Shift too, so pressing it mid-drag doesn't jump.
+        this.lastPosition = cursor;
     }
 
     /**

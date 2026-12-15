@@ -1,7 +1,8 @@
 import {
+    ANY_TOOL_KEYS,
     GROUPS,
     KEYBOARD_CURSOR_KEYS,
-    NO_TOOL_KEYS,
+    toolById,
     TOOLS,
     type KeyRow,
     type ToolGroup,
@@ -40,7 +41,7 @@ const PANEL_KEYS: readonly KeyRow[] = [
     { keys: "Esc", action: "Close Images, Info or Help" },
 ];
 
-/** In the palette's order, then the keys that need no tool. */
+/** In the palette's order, then the keys that work with any tool. */
 export const HELP_SECTIONS: readonly HelpSection[] = [
     ...GROUPS.map((group) => ({
         title: group,
@@ -52,7 +53,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
         })),
         rows: [],
     })),
-    { title: "Viewport", tools: [], rows: NO_TOOL_KEYS },
+    { title: "Viewport", tools: [], rows: ANY_TOOL_KEYS },
     { title: "Images, layout and panels", tools: [], rows: PANEL_KEYS },
     { title: "Keyboard cursor", tools: [], rows: KEYBOARD_CURSOR_KEYS },
 ];
@@ -86,11 +87,10 @@ export function searchHelp(query: string): {
     return { sections, count };
 }
 
-/** The section Help opens on: the armed tool's group; an armed form point field counts as Place. */
+/** The section Help opens on: the armed tool's band; an armed form point field counts as Make. */
 export function armedSection(
-    armed: ToolId | null,
+    armed: ToolId,
     pointFieldArmed: boolean,
-): ToolGroup | null {
-    if (pointFieldArmed) return "Place";
-    return armed ? (TOOLS.find((t) => t.id === armed)?.group ?? null) : null;
+): ToolGroup {
+    return pointFieldArmed ? "Make" : toolById(armed).group;
 }
