@@ -144,6 +144,14 @@ export class SegmentationState {
         this.isDrawing = this.checkpoint();
     }
 
+    /** Puts back the mask as it was before a stroke that writes live; no save and no history step. */
+    async dropStroke() {
+        await this.isDrawing;
+        const data = await this.history.current();
+        if (data) this.mask.importData(data);
+        this.notifySliceChanged();
+    }
+
     async importOther(other: Mask) {
         await this.isDrawing; // wait for previous drawing to finish
         this.ensureInitialCheckpoint();

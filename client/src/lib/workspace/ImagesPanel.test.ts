@@ -231,10 +231,14 @@ describe("ImagesPanel", () => {
             ).toBeInTheDocument();
         });
 
-        it("a failed unlink keeps the row and says so until the next try", async () => {
+        it("an image that has to stay keeps its row, and the notice says why until the next try", async () => {
             const onremove = vi
                 .fn()
-                .mockRejectedValueOnce(new Error("Network down"))
+                .mockRejectedValueOnce(
+                    new Error(
+                        "Its latest changes couldn't be saved, so the image stays open. Try again.",
+                    ),
+                )
                 .mockReturnValue(new Promise(() => {}));
             const { container } = renderPanel(undefined, {
                 onremove,
@@ -244,7 +248,7 @@ describe("ImagesPanel", () => {
             const alert = await screen.findByRole("alert");
             expect(alert).toHaveTextContent("OD · CF F2 couldn't be removed");
             expect(alert).toHaveTextContent(
-                "The set's images couldn't be saved, so the image stays open. Try again.",
+                "Its latest changes couldn't be saved, so the image stays open. Try again.",
             );
             expect(rows()).toHaveLength(3);
             await expectNoAxeViolations(container);

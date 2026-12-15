@@ -198,7 +198,8 @@ database.
 - **Show or remove an image from the Images panel with one click.** The row under the pointer or
   focus has "Show in 5", which shows the image in the selected viewport, and − Remove, which takes
   it out of the window. When the task saves the set's images (`update_subtask_image_links`),
-  Remove also takes the image out of the set, and its tooltip says so. Double-click, Enter and
+  Remove also takes the image out of the set, and its tooltip says so. Remove saves your changes
+  on the image first; if that fails, the image stays open and a notice says why. Double-click, Enter and
   dragging still show an image. "Add images…" now only adds: images already open are ticked, can't
   be unticked and are tagged "Open", and the button counts the new ones ("Add 1 image").
 - **A viewport's title starts with its number, the eye and the modality**, then the patient ID,
@@ -251,6 +252,8 @@ database.
   puts things back and saves nothing), else leaves the keyboard cursor, deselects, goes back to the
   Cursor, or leaves the registration view. After that it does nothing. Reset view has no key any
   more: its button resets the selected viewport's zoom and pan, and keeps the distance lines.
+- **Picking another tool leaves nothing half done**: a distance line without its end goes, and a
+  point you were dragging is saved where it is.
 - **Distance draws one line, then goes back to the Cursor** with the line selected, ready to adjust.
 - **Changes to a line or grid can be undone**, step by step, as strokes can: Ctrl+Z and Ctrl+Shift+Z
   or Ctrl+Y (⌘ on a Mac) act on the selected object, and its Selected pane has Undo and Redo.

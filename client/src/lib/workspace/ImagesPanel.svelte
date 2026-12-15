@@ -38,7 +38,7 @@ The row under the pointer or focus swaps its viewport tag for Show in n and Remo
         instanceFor: (imageId: string) => ImageGET | null;
         onaddimages: () => void;
         onloaded: () => void;
-        /** Takes the image out of the window; it rejects, and the image stays, when the set couldn't be changed. */
+        /** Takes the image out of the window; when the image has to stay, it rejects with the reason to show. */
         onremove: (imageId: string) => Promise<unknown>;
         /** What Remove also takes the image out of ("set 12's images"); null when only the window changes. */
         unlinksFrom: (imageId: string) => string | null;
@@ -131,8 +131,8 @@ The row under the pointer or focus swaps its viewport tag for Show in n and Remo
     }
 
     const removing = new SvelteSet<string>();
-    /** The name of the image whose last Remove failed. */
-    let failure: string | null = $state(null);
+    /** The image whose last Remove failed, and why. */
+    let failure: { name: string; reason: string } | null = $state(null);
 
     async function remove(e: MouseEvent, imageId: string, name: string) {
         // The second click of a double-click lands on the next image's row.
@@ -142,8 +142,8 @@ The row under the pointer or focus swaps its viewport tag for Show in n and Remo
         removing.add(imageId);
         try {
             await onremove(imageId);
-        } catch {
-            failure = name;
+        } catch (e) {
+            failure = { name, reason: (e as Error).message };
             return;
         } finally {
             removing.delete(imageId);
@@ -188,8 +188,8 @@ The row under the pointer or focus swaps its viewport tag for Show in n and Remo
         <!-- Sticky, so it shows also when the row is far down the list. -->
         <div class="sticky top-0 z-10">
             <InlineNotification
-                title="{failure} couldn't be removed"
-                subtitle="The set's images couldn't be saved, so the image stays open. Try again."
+                title="{failure.name} couldn't be removed"
+                subtitle={failure.reason}
                 onclose={() => (failure = null)}
             />
         </div>

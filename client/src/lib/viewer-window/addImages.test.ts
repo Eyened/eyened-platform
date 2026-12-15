@@ -1,6 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "$lib/api/client";
 import { subtasks } from "$lib/data/stores.svelte";
+import { DebouncedSaver } from "$lib/saving/debouncedSaver.svelte";
+import { saveTracker } from "$lib/saving/saveTracker.svelte";
 import type { SubTaskWithImagesGET } from "../../types/openapi_types";
 
 const { goto, toast } = vi.hoisted(() => ({
@@ -166,8 +168,64 @@ describe("removeImage", () => {
             new Error("Network down"),
         );
         const t = target(["a"], SET);
-        await expect(removeImage("a", t)).rejects.toThrow();
+        await expect(removeImage("a", t)).rejects.toThrow(
+            "The set's images couldn't be saved, so the image stays open. Try again.",
+        );
         expect(t.removeInstance).not.toHaveBeenCalled();
+    });
+
+    describe("with an object on it that hasn't saved", () => {
+        const savers: DebouncedSaver<void>[] = [];
+        afterEach(() => {
+            for (const saver of savers.splice(0)) {
+                saver.discard();
+                saver.dispose();
+            }
+        });
+        /** An edit of a grid on an image, still in its delay. */
+        function edit(imageId: string, send: () => Promise<unknown>) {
+            const saver = new DebouncedSaver<void>({
+                kind: "ETDRS grid",
+                group: `grid-${imageId}`,
+                target: {
+                    to: "layers",
+                    section: "etdrs",
+                    imageId,
+                    item: { kind: "grid", id: 1 },
+                },
+                delay: 2000,
+                send,
+            });
+            savers.push(saver);
+            saver.edit();
+            return saver;
+        }
+
+        it("saves it first, then unlinks the image", async () => {
+            serverHas(["a", "b"]);
+            edit("a_proj", async () => order.push("save a"));
+            edit("b", async () => order.push("save b"));
+            const t = target(["a", "b"], SET);
+            await removeImage("a", t);
+            expect(order).toEqual(["save a", "-a"]);
+            expect(t.removeInstance).toHaveBeenCalledWith("a");
+        });
+
+        it("keeps the image, linked and with its failure in the header, when the save fails", async () => {
+            vi.spyOn(console, "error").mockImplementation(() => {});
+            serverHas(["a", "b"]);
+            const saver = edit("a", () => Promise.reject(new Error("offline")));
+            const t = target(["a", "b"], SET);
+            await expect(removeImage("a", t)).rejects.toThrow(
+                "Its latest changes couldn't be saved, so the image stays open. Try again.",
+            );
+            expect(t.removeInstance).not.toHaveBeenCalled();
+            expect(removeSubTaskImage).not.toHaveBeenCalled();
+            expect(saveTracker.failed).toEqual([saver]);
+            // Another image's failure keeps only that image open.
+            await removeImage("b", t);
+            expect(t.removeInstance).toHaveBeenCalledWith("b");
+        });
     });
 
     it("two quick removals unlink one after the other, also after a failure", async () => {

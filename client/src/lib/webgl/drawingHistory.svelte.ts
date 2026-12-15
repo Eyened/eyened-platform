@@ -24,6 +24,14 @@ export class DrawingHistory<T> {
         this.redoStack.length = 0;
     }
 
+    /** The newest checkpoint. */
+    async current(): Promise<DrawingArray | undefined> {
+        const last = this.undoStack.at(-1);
+        return last === undefined
+            ? undefined
+            : this.serializer.deserialize(last);
+    }
+
     async undo(): Promise<DrawingArray | undefined> {
         if (this.undoStack.length > 1) {
             this.redoStack.push(this.undoStack.pop()!);

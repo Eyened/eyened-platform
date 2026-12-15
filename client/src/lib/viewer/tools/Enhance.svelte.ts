@@ -1,4 +1,5 @@
 import { ProbabilityMask } from "$lib/webgl/mask.svelte";
+import type { SegmentationItem } from "$lib/webgl/segmentationItem.svelte";
 import type { ViewerContext } from "../viewerContext.svelte";
 import { BrushTool } from "./Brush";
 
@@ -15,15 +16,19 @@ export class EnhanceTool extends BrushTool {
         const mask = state?.mask;
         // The options bar already says why when the target is not a probability segmentation.
         if (!(mask instanceof ProbabilityMask)) return;
-        // The undo target must be the loaded slice, so wait for the load; a failed load just skips it.
+        // Esc and undo go back to the loaded slice, so nothing is written before it is there; a failed load just skips it.
+        let loaded = false;
         void state?.loaded.then(
-            () => state.ensureInitialCheckpoint(),
+            () => {
+                state.ensureInitialCheckpoint();
+                loaded = true;
+            },
             () => {},
         );
         this.stroke = { mode: this.nextMode(), size: this.size };
         this.setDrawing(true);
         this.drawInterval = setInterval(() => {
-            if (!this.lastPosition || !this.stroke) return;
+            if (!loaded || !this.lastPosition || !this.stroke) return;
             const { rx, ry } = this.imageBrushRadiiToSegmentation(
                 this.lastPosition,
             );
@@ -39,15 +44,17 @@ export class EnhanceTool extends BrushTool {
     }
 
     endDraw(viewerContext: ViewerContext) {
-        this.finish(viewerContext, false);
+        this.finish((item) =>
+            item.draw(viewerContext.index, null as never, {}),
+        );
     }
 
-    /** Enhance writes while held, so Esc commits the stroke and undoes it at once. */
+    /** Enhance writes while held, so Esc puts the pixels back. */
     protected dropStroke(viewerContext: ViewerContext) {
-        this.finish(viewerContext, true);
+        this.finish((item) => item.dropStroke(viewerContext.index));
     }
 
-    private finish(viewerContext: ViewerContext, undo: boolean) {
+    private finish(write: (item: SegmentationItem) => Promise<void>) {
         this.setDrawing(false);
         this.stroke = undefined;
         if (!this.drawInterval) return;
@@ -55,9 +62,7 @@ export class EnhanceTool extends BrushTool {
         this.drawInterval = undefined;
         const item = this.segmentationContext.segmentationItem;
         if (!item) return;
-        const index = viewerContext.index;
-        item.draw(index, null as never, {})
-            .then(() => (undo ? item.undo(index) : undefined))
+        write(item)
             .then(() => this.report(null))
             .catch((error) => {
                 console.error(error);

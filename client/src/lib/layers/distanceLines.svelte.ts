@@ -37,7 +37,7 @@ export class DistanceLines {
     lines: Line[] = $state([]);
     /** The line a Distance lines row points at while it is hovered or focused. */
     highlighted: Line | undefined = $state();
-    /** The line between its first click and its second; Esc drops it. */
+    /** The line between its first click and its second; Esc or another tool drops it. */
     drawing: Line | undefined = $state();
 
     /** A line's place among those on its image or B-scan, from 1, as its row is named. */

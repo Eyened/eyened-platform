@@ -461,6 +461,11 @@ export class Workspace {
         return lines;
     }
 
+    private dropHalfDrawnLines(): void {
+        for (const lines of this.distanceLines.values())
+            if (lines.drawing) lines.remove(lines.drawing);
+    }
+
     /** A key or a menu pick: arms a modal tool; Reset view, the one action, resets the selected viewport. */
     arm(id: ToolId): void {
         // One gate for the palette, the keys and Layers' buttons.
@@ -475,6 +480,7 @@ export class Workspace {
         // One tool at a time: an armed form point field saves and stops.
         pointArming.disarm();
         if (!isDrawTool(id)) this.resetDrawToggles();
+        if (id !== this.armedTool) this.dropHalfDrawnLines();
         this.armedTool = id;
         this.lastPick = { ...this.lastPick, [tool.group]: id };
     }

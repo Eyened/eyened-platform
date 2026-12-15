@@ -595,7 +595,7 @@
         return () => {
             if (formPointTool === tool) formPointTool = undefined;
             stopSync();
-            tool.destroy();
+            // No destroy(): the session holds a point in mid-drag, and disarming saves it.
             remove();
         };
     });

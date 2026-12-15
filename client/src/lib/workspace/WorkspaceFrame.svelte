@@ -95,7 +95,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         /** The image's metadata; for an OCT's `_proj`, its OCT's. */
         instanceFor: (imageId: string) => ImageGET | null;
         onaddimages: () => void;
-        /** Takes an image out of the window; it rejects when the image has to stay. */
+        /** Takes an image out of the window; it rejects with the reason when the image has to stay. */
         onremoveimage: (imageId: string) => Promise<unknown>;
         /** What that also takes the image out of, e.g. "set 12's images"; null when only the window changes. */
         unlinksFrom: (imageId: string) => string | null;

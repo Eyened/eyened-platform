@@ -209,6 +209,10 @@ export class SegmentationItem {
         await segmentationState.draw(drawing, settings);
     }
 
+    async dropStroke(scanNr: number) {
+        await this.segmentationStates.get(scanNr)?.dropStroke();
+    }
+
     async undo(scanNr: number) {
         const segmentationState = this.segmentationStates.get(scanNr);
         if (segmentationState) {

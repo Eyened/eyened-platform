@@ -256,7 +256,7 @@ function activateFeature(
     mainViewerContext.highlightedSegmentationItem = item;
 }
 
-/** I and a click with the Cursor: the selected segmentation's class at a position, else the topmost visible mask there. False over neither. */
+/** I and a click with the Cursor: the selected segmentation's class at a position when it shows, else the topmost visible mask there. False over neither. */
 export function applyFeaturePipette(
     mainViewerContext: MainViewerContext,
     viewerContext: ViewerContext,
@@ -274,7 +274,16 @@ export function applyFeaturePipette(
                 viewerContext,
                 imagePosition,
             );
-            if (featureIndex != null) {
+            if (
+                featureIndex != null &&
+                segmentationContext.shownSegmentations.has(
+                    getSegmentationKey(activeItem.segmentation),
+                ) &&
+                segmentationContext.isFeatureLayerVisible(
+                    activeItem.segmentation,
+                    featureIndex,
+                )
+            ) {
                 activateFeature(mainViewerContext, activeItem, featureIndex);
                 viewerContext.repaint();
                 return true;

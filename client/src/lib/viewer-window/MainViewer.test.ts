@@ -18,7 +18,7 @@ import {
     segmentations,
 } from "$lib/data/stores.svelte";
 import { putFormAnnotationValue } from "$lib/data/helpers";
-import { pointArming } from "$lib/forms/pointArming.svelte";
+import { FormPointSession, pointArming } from "$lib/forms/pointArming.svelte";
 import { BlendStyles } from "$lib/layers/blendStyles";
 import { gridHistories } from "$lib/layers/editHistory.svelte";
 import { Line } from "$lib/layers/distanceLines.svelte";
@@ -447,6 +447,43 @@ describe("a click with the Cursor", () => {
         selection.select(null);
         await click(el, 100, 100);
         expect(selection.segmentationItem()?.segmentation.id).toBe(1);
+    });
+
+    it("a click and I skip the selected mask while its eye or the eye of the class there is closed", async () => {
+        const below = addMask(1, 0, 400);
+        const classes = addMask(
+            2,
+            0,
+            450,
+            { data_representation: "MultiClass" },
+            3,
+        );
+        const { segmentationContext, layers, viewer, el } = renderObjects();
+        segmentationContext.toggleShowSegmentation(below);
+        segmentationContext.toggleShowSegmentation(classes);
+        const { selection } = layers;
+        const selected = () => selection.segmentationItem()?.segmentation.id;
+        const selectClasses = () =>
+            segmentationContext.activateSegmentationItem(
+                segmentationContext.getSegmentationItem(classes),
+            );
+
+        selectClasses();
+        segmentationContext.toggleShowSegmentation(classes);
+        await click(el, 100, 100);
+        expect(selected()).toBe(1);
+
+        selectClasses();
+        segmentationContext.toggleFeatureLayerVisibility(classes, 3);
+        viewer.active = true;
+        viewer.activePanels.add("Segmentation");
+        await fireEvent.keyDown(el, { key: "i", code: "KeyI" });
+        expect(selected()).toBe(1);
+
+        // Only the hidden class is here, so this is empty image.
+        selectClasses();
+        await click(el, 100, 420);
+        expect(selection.value).toBeNull();
     });
 
     it("selects another grader's grid, the AI's and a linked one", async () => {
@@ -1105,6 +1142,99 @@ describe("a drag with the Cursor", () => {
     });
 });
 
+describe("another tool armed in mid-drag", () => {
+    beforeAll(() => {
+        Element.prototype.setPointerCapture ??= () => {};
+        Element.prototype.releasePointerCapture ??= () => {};
+    });
+    beforeEach(() => vi.mocked(putFormAnnotationValue).mockClear());
+    afterEach(() => {
+        pointArming.session = null;
+        formAnnotations.clear();
+        formAnnotationSavers.clear();
+        gridHistories.clear();
+        formSchemasByName.clear();
+    });
+
+    async function dragWithoutRelease(
+        el: HTMLElement,
+        from: number,
+        to: number,
+    ) {
+        const at = (px: number) => ({
+            pointerId: 1,
+            button: 0,
+            clientX: px,
+            clientY: px,
+        });
+        await fireEvent.pointerMove(el, at(from));
+        await fireEvent.pointerDown(el, at(from));
+        await fireEvent.pointerMove(el, at(to));
+    }
+
+    it("saves a grid's point where Place ETDRS grid left it, as one undo step", async () => {
+        addGrid(11, ME);
+        const { layers, workspace, el } = renderObjects();
+        layers.grids.setShown(11, true);
+        layers.grids.setCurrent(11);
+        workspace.arm("etdrs");
+        await tick();
+        await dragWithoutRelease(el, 300, 320);
+        await fireEvent.keyDown(el, { key: "v" });
+        expect(vi.mocked(putFormAnnotationValue).mock.calls).toEqual([
+            [11, { fovea: { x: 320, y: 320 }, disc_edge: { x: 400, y: 300 } }],
+        ]);
+        await fireEvent.pointerUp(el);
+        await fireEvent.keyDown(el, { key: "z", ctrlKey: true });
+        expect(formAnnotations.get(11)!.form_data).toMatchObject({
+            fovea: { x: 300, y: 300 },
+        });
+    });
+
+    it("saves a registration's point where Point left it", async () => {
+        showRegistration();
+        reg(21, ME, { "inst-1": [{ x: 100, y: 100 }] });
+        const { layers, workspace, el } = renderObjects();
+        layers.selection.select({ kind: "pointset", id: 21 });
+        workspace.arm("point");
+        await tick();
+        await dragWithoutRelease(el, 100, 120);
+        await fireEvent.keyDown(el, { key: "v" });
+        expect(vi.mocked(putFormAnnotationValue).mock.calls).toEqual([
+            [21, { "inst-1": [{ x: 120, y: 120 }] }],
+        ]);
+    });
+
+    it("saves a form's point where the field left it", async () => {
+        const { workspace, el } = renderObjects();
+        const save = vi.fn();
+        pointArming.session = new FormPointSession({
+            key: "form:1:lesions",
+            canEdit: true,
+            pointStyle: "circle",
+            radius: 12,
+            color: "red",
+            form: "Lesions #1",
+            analysis: {
+                cardinality: "list",
+                coordinateSpace: "enface2d",
+                addressing: "byImage",
+                sparse: false,
+                enumExtras: [],
+            } as never,
+            initialValue: { "inst-1": [{ x: 100, y: 100 }] },
+            setFieldValue: save,
+        });
+        await tick();
+        await dragWithoutRelease(el, 100, 120);
+        workspace.arm("brush");
+        await tick();
+        expect(save).toHaveBeenLastCalledWith({
+            "inst-1": [{ x: 120, y: 120 }],
+        });
+    });
+});
+
 describe("Distance", () => {
     beforeAll(() => {
         Element.prototype.setPointerCapture ??= () => {};
@@ -1130,6 +1260,25 @@ describe("Distance", () => {
         await click(el, 300, 300);
         expect(layers.distance.lines).toEqual([line]);
         expect(layers.selection.value).toBeNull();
+    });
+
+    it("drops a line without its end when another tool is armed, but not when another viewport is selected", async () => {
+        const { workspace, layers, el } = renderObjects();
+        workspace.arm("distance");
+        await tick();
+        await click(el, 100, 100);
+        workspace.select(1);
+        await tick();
+        expect(layers.distance.lines).toHaveLength(1);
+        expect(layers.distance.drawing).toBe(layers.distance.lines[0]);
+
+        workspace.arm("cursor");
+        expect(layers.distance.lines).toEqual([]);
+        workspace.arm("distance");
+        await tick();
+        await click(el, 300, 300);
+        expect(layers.distance.lines).toHaveLength(1);
+        expect(layers.distance.drawing).toBeDefined();
     });
 });
 

@@ -3,7 +3,9 @@ import { ApiError, isOutOfDeclaration } from "$lib/api/client";
 import type { Condition } from "$lib/browser/browserContext.svelte";
 import { addSubTaskImage, removeSubTaskImage } from "$lib/data/helpers";
 import { instances, subtasks } from "$lib/data/stores.svelte";
+import { saveTracker } from "$lib/saving/saveTracker.svelte";
 import { toast } from "svelte-sonner";
+import { instanceIdFromImageId } from "./viewerViewState";
 
 const NOT_APPLIED = "Earlier changes were saved; the rest were not applied.";
 
@@ -63,17 +65,32 @@ export interface RemoveImageTarget {
 /** The last unlink, so the next one waits for it. */
 let unlinking: Promise<unknown> = Promise.resolve();
 
-/** Unlinks the image from the set when asked, then takes it out of the window; a failed unlink rejects and the image stays. */
+const STAYS = "couldn't be saved, so the image stays open. Try again.";
+
+/** Saves what waits on the image, unlinks it from the set when asked, then takes it out of the window. A failure rejects with the reason to show, and the image stays. */
 export async function removeImage(
     id: string,
     target: RemoveImageTarget,
 ): Promise<void> {
+    // Retry is in the pane of an object on the image, so an unsaved object keeps its image open.
+    const savers = saveTracker.savers.filter(
+        (saver) =>
+            saver.target.to === "layers" &&
+            instanceIdFromImageId(saver.target.imageId) === id,
+    );
+    await Promise.all(savers.map((saver) => saver.flush()));
+    if (savers.some((saver) => saver.failed))
+        throw new Error(`Its latest changes ${STAYS}`);
     const { subTaskId } = target;
     if (subTaskId !== null) {
         // One at a time: each reply is the set's whole image list.
         const unlink = unlinking.then(() => removeSubTaskImage(subTaskId, id));
         unlinking = unlink.catch(() => {});
-        await unlink;
+        try {
+            await unlink;
+        } catch (e) {
+            throw new Error(`The set's images ${STAYS}`, { cause: e });
+        }
     }
     const open = target.removeInstance(id);
     // Not goto: it would move the keyboard focus to the page.

@@ -148,7 +148,12 @@ export class PointTool implements Overlay {
             options.dragThresholdPx ?? CLICK_DRAG_THRESHOLD_PX;
     }
 
-    destroy() {}
+    /** The tool goes away: a point in mid-drag stays where it is, saved. */
+    destroy() {
+        if (!this.persistOnRelease) return;
+        this.persistOnRelease = false;
+        this.onPersist?.(this.points);
+    }
 
     /** Replaces the list and reports it; only with `persist` does it reach the server. The Cursor moves points through it, also while `canEdit` is false. */
     setPoints(next: PointList, opts?: { persist?: boolean }) {
