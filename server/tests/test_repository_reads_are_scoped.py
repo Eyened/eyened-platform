@@ -103,6 +103,7 @@ _UNSCOPED_METHODS = {
     "SubTaskRepository.resolve_image_instance_id": "PublicID -> id resolution only; "
     "returns an int that is unusable without a subtask to attach it to",
     "SubTaskRepository.next_image_index": "returns an integer, not a row",
+    "SubTaskRepository.lock": "re-reads a row a scoped read already returned",
     # Deliberately unscoped: SubTaskImageLink is in neither scoping registry,
     # and registering it as single-project would expose the A-side link of a
     # project-spanning task -- the partial view containment exists to prevent.

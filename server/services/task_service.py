@@ -455,6 +455,8 @@ class SubTaskService:
             entity="SubTask",
             entity_id=subtask_id,
         )
+        # Someone else may have claimed the set since it was read above.
+        self.subtasks.lock(subtask)
         if (
             comments is not None or task_state is not None
         ) and not can_edit_status_and_comments(

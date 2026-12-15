@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import pytest
+from sqlalchemy import update
 
-from eyened_orm import SubTask, Task, TaskDefinition, TaskProject
+from eyened_orm import Creator, SubTask, Task, TaskDefinition, TaskProject
 from eyened_orm.authz.roles import ProjectRole
+from eyened_orm.repositories.task_repository import SubTaskRepository
 from eyened_orm.task import SubTaskState, TaskState
 from eyened_orm.utils.factories import admin_scope, make_creator, make_project, scope_for
 
@@ -194,3 +196,41 @@ def test_who_can_still_change_a_set(
     after = client.get(url).json()
     assert (after["task_state"], after["comments"]) == ("Ready", "changed")
     assert after["creator"]["name"] == holder_after
+
+
+def test_a_grader_who_loses_the_race_for_an_unclaimed_set_changes_nothing(
+    session, client_scoped, worked_example, monkeypatch
+):
+    """Another grader claims the set after this request has read it as unclaimed."""
+    client, set_scope = client_scoped
+    set_scope(
+        scope_for(
+            worked_example["project"],
+            actor_id=worked_example["me"].CreatorID,
+            username="grader-a",
+        )
+    )
+    url = f"/task/{worked_example['task']}/subtask/3"
+    before = client.get(url).json()
+    other_id = session.query(Creator).filter_by(CreatorName="grader-b").one().CreatorID
+    project_ids = SubTaskRepository.project_ids
+
+    def claimed_meanwhile(self, subtask_id):
+        # On the connection, so the set this request has loaded stays unclaimed.
+        session.connection().execute(
+            update(SubTask)
+            .where(SubTask.SubTaskID == subtask_id)
+            .values(CreatorID=other_id)
+        )
+        return project_ids(self, subtask_id)
+
+    with monkeypatch.context() as during_the_patch:
+        during_the_patch.setattr(SubTaskRepository, "project_ids", claimed_meanwhile)
+        resp = client.patch(
+            f"/subtasks/{before['id']}",
+            json={"task_state": "Ready", "comments": "changed"},
+        )
+
+    assert resp.status_code == 403, resp.text
+    # The 403 rolls back the claim made above too: it shares this transaction.
+    assert client.get(url).json() == before
