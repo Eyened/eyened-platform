@@ -145,9 +145,10 @@ class Settings(BaseSettings):
     debug: bool = False
     auth_password_enabled: bool = True
     auth_oidc_enabled: bool = False
-    refresh_token_expire_days: int = 7
-    # Refresh token lifetime when "Keep me logged in" is unticked.
-    refresh_token_short_expire_minutes: int = 60
+    # A Login session ends after this long without activity.
+    session_idle_days: int = 7
+    # The same, when "Keep me logged in" is unticked or a script logged in.
+    session_short_idle_minutes: int = 60
     # A Login session ends this long after login, however active it is (NIST AAL1).
     session_max_age_days: int = 30
     # Give installations that share a hostname different names.

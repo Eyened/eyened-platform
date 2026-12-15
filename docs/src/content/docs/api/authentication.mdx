@@ -23,14 +23,18 @@ Login with username and password.
 
 - `api_client: false` (default) — sets JWT cookies; returns user info.
 - `api_client: true` — returns `access_token`, `refresh_token`, and user info in the JSON body (no cookies).
-- `remember_me: true` (default) — a 7-day refresh token, and cookies that outlive the browser.
-- `remember_me: false` — a 60-minute refresh token, and browser-session cookies.
+- `remember_me: true` (default) — the session ends after 7 days without activity, and the cookie outlives the browser.
+- `remember_me: false` — the session ends after 60 minutes without activity, and the cookie goes when the browser closes.
+
+Every session ends 30 days after login. The limits are settings: `EYENED_API_SESSION_IDLE_DAYS`, `EYENED_API_SESSION_SHORT_IDLE_MINUTES` and `EYENED_API_SESSION_MAX_AGE_DAYS`.
 
 ### POST /api/auth/token
 
-Bearer access token for API clients (no refresh token in response).
+Session token for API clients. Send it as `Authorization: Bearer <token>`.
 
 **Request body:** `{ "username": "string", "password": "string" }`
+
+The session ends after 60 minutes without activity, and 30 days after login. `expires_in` is the limit without activity, in seconds. Each request extends the session, so a token lasts while the script is active.
 
 ### GET /api/auth/me
 

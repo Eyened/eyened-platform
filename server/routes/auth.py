@@ -169,7 +169,7 @@ def get_token(
     return TokenResponse(
         access_token=auth_service.start_session(creator, remember=False),
         token_type="bearer",
-        expires_in=settings.session_max_age_days * 24 * 60 * 60,
+        expires_in=settings.session_short_idle_minutes * 60,
         user=_user_response(creator, auth_service),
     )
 
