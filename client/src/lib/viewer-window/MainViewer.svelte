@@ -562,7 +562,7 @@
     <section
         class="viewer-section"
         bind:this={section}
-        class:has-bar={viewerContext.renderControls}
+        class:has-bar={viewerContext.hasViewBar}
     >
         <Viewer />
         <div class="notices">
@@ -595,7 +595,7 @@
                 {/if}
             {/key}
         </div>
-        {#if image.is3D && image.depth > 1}
+        {#if viewerContext.hasSlices}
             <SliceScrollbar />
         {/if}
         <ViewControls />

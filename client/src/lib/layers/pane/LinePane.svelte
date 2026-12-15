@@ -4,7 +4,6 @@ The Selected pane for a distance line: its length and two points. Lines are not 
 -->
 <script lang="ts">
     import EditWith from "./EditWith.svelte";
-    import type { Snippet } from "svelte";
     import {
         lengthText,
         type DistanceLines,
@@ -25,7 +24,7 @@ The Selected pane for a distance line: its length and two points. Lines are not 
         line: Line;
         lines: DistanceLines;
         scale: Scale | null;
-        remove?: Snippet;
+        remove: () => void;
     } = $props();
     // Numbered among its own image's or B-scan's lines, as the rows are.
     const n = $derived(
@@ -39,8 +38,8 @@ The Selected pane for a distance line: its length and two points. Lines are not 
     ]);
 </script>
 
-<PaneHeader {id} name="Line {n}" type="Distance line" {remove} />
+<PaneHeader {id} name="Line {n}" kind="Distance line" owner="Mine" {remove} />
 <div class="min-h-0 flex-1 overflow-y-auto py-2">
     <PaneFields {rows} />
 </div>
-{#if remove}<EditWith tool="distance" />{/if}
+<EditWith tool="distance" />

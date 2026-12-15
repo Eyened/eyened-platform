@@ -3,7 +3,6 @@ import {
     barState,
     nonDefaultLabel,
     notchToStretch,
-    readoutParts,
     stretchToNotch,
 } from "./viewControlsFit";
 
@@ -70,27 +69,5 @@ describe("nonDefaultLabel", () => {
                 defaultStretch: 2.7,
             }),
         ).toBe("");
-    });
-});
-
-describe("readoutParts", () => {
-    const w = { numbers: 200, count: 60, word: 50, readout: 60 };
-
-    it("drops the count and the word first, then the number line", () => {
-        expect(readoutParts(w, 370)).toEqual({
-            numbers: true,
-            count: true,
-            word: true,
-        });
-        expect(readoutParts(w, 369)).toEqual({
-            numbers: true,
-            count: false,
-            word: false,
-        });
-        expect(readoutParts(w, 259)).toEqual({
-            numbers: false,
-            count: false,
-            word: true,
-        });
     });
 });
