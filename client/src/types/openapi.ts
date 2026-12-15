@@ -156,7 +156,7 @@ export interface paths {
          * @description The authorization URL at the OIDC provider for authentication.
          *
          *     The authorization includes a CSRF token. The CSRF token hash is included in the 'state' parameter along the OIDC
-         *     authorization path, while the original token is returned to the client for safekeeping (as a cookie).
+         *     authorization path, while the original token is set in a cookie.
          *     The client is supposed to provide the token (cookie) again when calling the authenticate endpoint, where it
          *     will be validated.
          *
@@ -2190,10 +2190,6 @@ export interface components {
         OIDCAuthorizationResponse: {
             /** Url */
             url: string;
-            /** Csrf */
-            csrf: string;
-            /** Nonce */
-            nonce: string;
         };
         /** ObjectTagPATCH */
         ObjectTagPATCH: {

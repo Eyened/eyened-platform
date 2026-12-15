@@ -35,18 +35,17 @@ Everything below is read at `up`, so set what applies before you start the stack
 Switch to the development lines (`COMPOSE_FILE=compose.yaml:compose.dev.yaml` and
 `COMPOSE_PROFILES=local-db`, unless you use an external database — see below), then fill the
 secrets. Compose refuses to start while any of the
-first four is empty:
+first three is empty:
 
 | Variable | Value |
 | --- | --- |
-| `EYENED_API_SECRET_KEY` | `openssl rand -hex 32` |
 | `EYENED_REDIS_PASSWORD` | `openssl rand -hex 32` |
 | `MYSQL_ROOT_PASSWORD` | `openssl rand -hex 32` |
 | `EYENED_DATABASE_PASSWORD` | `openssl rand -hex 32` |
 | `EYENED_API_ADMIN_PASSWORD` | A password you will type — this is your login, with `EYENED_API_ADMIN_USERNAME` (default `admin`) |
 
 Compose does start with `EYENED_API_ADMIN_PASSWORD` empty; `init` is what fails, and only on an
-empty database, where it creates that first administrator. Generate the four random ones per
+empty database, where it creates that first administrator. Generate the three random ones per
 deployment — never copy them between stacks — and keep them in `.env`, which is gitignored.
 
 **On a machine shared with other developers**

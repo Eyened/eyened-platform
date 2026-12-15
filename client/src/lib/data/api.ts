@@ -14,7 +14,6 @@ import {
     api,
     isUnauthorizedStatus,
     messageFromApiErrorBody,
-    withAuthRetry,
 } from "../api/client";
 import {
     formAnnotations,
@@ -46,8 +45,7 @@ function handleResponse<T>(
     operation: string,
 ): T {
     if (res.error || isUnauthorizedStatus(res.response.status)) {
-        // Auth errors may surface as status only (fetch retried once at HTTP layer).
-        // withAuthRetry on callers can refresh and run the operation again.
+        // Auth errors may surface as status only.
         const fallback = `Failed to ${operation}: ${res.response.status}`;
         const { message, detail } = messageFromApiErrorBody(
             res.error,
@@ -85,71 +83,59 @@ export type ApiCallResult<T = unknown> = {
 };
 
 /**
- * openapi-fetch call with HTTP-level and app-level auth retry.
+ * openapi-fetch call that throws an ApiError when the request fails.
  */
 export async function apiInvoke<T = unknown>(
     call: () => Promise<ApiCallResult<T>>,
     operation = "request",
 ): Promise<ApiCallResult<T>> {
-    return withAuthRetry(async () => {
-        const res = await call();
-        if (res.error || isUnauthorizedStatus(res.response.status)) {
-            // openapi-fetch parks the parsed error body on `res.error`. Pass it
-            // through: some errors carry a code a component branches on, and
-            // discarding it left the user with "Failed to request: 409".
-            const { message, detail } = messageFromApiErrorBody(
-                res.error,
-                `Failed to ${operation}: ${res.response.status}`,
-            );
-            throw new ApiError(res.response.status, message, detail);
-        }
-        return res;
-    });
+    const res = await call();
+    if (res.error || isUnauthorizedStatus(res.response.status)) {
+        // openapi-fetch parks the parsed error body on `res.error`. Pass it
+        // through: some errors carry a code a component branches on, and
+        // discarding it left the user with "Failed to request: 409".
+        const { message, detail } = messageFromApiErrorBody(
+            res.error,
+            `Failed to ${operation}: ${res.response.status}`,
+        );
+        throw new ApiError(res.response.status, message, detail);
+    }
+    return res;
 }
 
 /** Like apiInvoke but does not treat openapi `error` as failure (e.g. 204 No Content). */
 export async function apiInvokeAllowEmpty<T = unknown>(
     call: () => Promise<ApiCallResult<T>>,
 ): Promise<ApiCallResult<T>> {
-    return withAuthRetry(async () => {
-        const res = await call();
-        if (!res.response.ok) {
-            const { message, detail } = messageFromApiErrorBody(
-                res.error,
-                `Request failed: ${res.response.status}`,
-            );
-            throw new ApiError(res.response.status, message, detail);
-        }
-        return res;
-    });
+    const res = await call();
+    if (!res.response.ok) {
+        const { message, detail } = messageFromApiErrorBody(
+            res.error,
+            `Request failed: ${res.response.status}`,
+        );
+        throw new ApiError(res.response.status, message, detail);
+    }
+    return res;
 }
 
 async function apiGet<T = any>(path: string, options?: any): Promise<T> {
-    return withAuthRetry(async () => {
-        const res = await api.GET(path as any, options);
-        return handleResponse<T>(res, getOperationName(path, "GET"));
-    });
+    const res = await api.GET(path as any, options);
+    return handleResponse<T>(res, getOperationName(path, "GET"));
 }
 
 async function apiPost<T = any>(path: string, options?: any): Promise<T> {
-    return withAuthRetry(async () => {
-        const res = await api.POST(path as any, options);
-        return handleResponse<T>(res, getOperationName(path, "POST"));
-    });
+    const res = await api.POST(path as any, options);
+    return handleResponse<T>(res, getOperationName(path, "POST"));
 }
 
 async function apiPatch<T = any>(path: string, options?: any): Promise<T> {
-    return withAuthRetry(async () => {
-        const res = await api.PATCH(path as any, options);
-        return handleResponse<T>(res, getOperationName(path, "PATCH"));
-    });
+    const res = await api.PATCH(path as any, options);
+    return handleResponse<T>(res, getOperationName(path, "PATCH"));
 }
 
 async function apiDelete(path: string, options?: any): Promise<void> {
-    return withAuthRetry(async () => {
-        const res = await api.DELETE(path as any, options);
-        handleResponse(res, getOperationName(path, "DELETE"));
-    });
+    const res = await api.DELETE(path as any, options);
+    handleResponse(res, getOperationName(path, "DELETE"));
 }
 
 // ===== Fetch Functions =====

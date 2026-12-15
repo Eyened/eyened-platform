@@ -20,3 +20,25 @@ export function stubFetch(routes: Record<string, (body: unknown) => Response>) {
     vi.stubGlobal("fetch", mock);
     return mock;
 }
+
+/** Put the page at `path`; returns the URLs it is sent to, which jsdom would ignore. */
+export function stubLocation(path: string): string[] {
+    const { href, origin, pathname, search } = new URL(
+        path,
+        "http://localhost",
+    );
+    const visits: string[] = [];
+    vi.stubGlobal("location", {
+        // Like a browser, the address stays until the next page has loaded.
+        get href() {
+            return href;
+        },
+        set href(url: string) {
+            visits.push(url);
+        },
+        origin,
+        pathname,
+        search,
+    });
+    return visits;
+}

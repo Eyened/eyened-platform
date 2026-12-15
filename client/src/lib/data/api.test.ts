@@ -11,7 +11,6 @@ vi.mock("../api/client", async (importOriginal) => {
             PATCH: vi.fn(),
             DELETE: vi.fn(),
         },
-        withAuthRetry: async (fn: () => Promise<unknown>) => fn(),
         isUnauthorizedStatus: (status: number) => status === 401,
         fetchApi: vi.fn(),
     };

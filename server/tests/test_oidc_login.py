@@ -41,6 +41,41 @@ def test_an_account_linked_by_sub_logs_in(client_anonymous, session, oidc_provid
     assert body["starred_tags"] == [tag_id]
 
 
+def test_authorize_returns_only_the_url(client_anonymous, oidc_provider):
+    """The CSRF token and nonce travel in their cookies."""
+    body = client_anonymous.get("/auth/oidc/authorize").json()
+
+    assert list(body) == ["url"]
+
+
+def test_a_wrong_csrf_token_is_refused(client_anonymous, session, oidc_provider):
+    """The state of one login does not match the CSRF cookie of another."""
+    _seed(session, "oidc-user", f"oidc:sub:{SUB}")
+    oidc_provider.id_token_claims = oidc_provider.userinfo = {"sub": SUB}
+    other_state = oidc_provider.start_login(client_anonymous)
+    oidc_provider.start_login(client_anonymous)
+
+    response = oidc_provider.finish_login(client_anonymous, other_state)
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "CSRF token validation failed"}
+
+
+def test_a_wrong_nonce_is_refused(client_anonymous, session, oidc_provider):
+    """The ID token of one login does not match the nonce cookie of another."""
+    _seed(session, "oidc-user", f"oidc:sub:{SUB}")
+    oidc_provider.id_token_claims = oidc_provider.userinfo = {"sub": SUB}
+    oidc_provider.start_login(client_anonymous)
+    other_nonce = oidc_provider.nonce
+    state = oidc_provider.start_login(client_anonymous)
+    oidc_provider.nonce = other_nonce
+
+    response = oidc_provider.finish_login(client_anonymous, state)
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Nonce validation failed"}
+
+
 def test_an_id_token_from_another_issuer_is_refused(client_anonymous, session, oidc_provider):
     """OIDC Core 3.1.3.7: ``iss`` must exactly match the provider's issuer."""
     _seed(session, "oidc-user", f"oidc:sub:{SUB}")

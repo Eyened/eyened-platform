@@ -48,15 +48,21 @@ class FakeOidcProvider:
             "userinfo_endpoint": f"{ISSUER}/userinfo",
         }
 
-    def login(self, client, code: str = "the-code"):
-        """Drive /auth/oidc/authorize, then /auth/oidc/authenticate, as the browser does."""
+    def start_login(self, client) -> str:
+        """Drive /auth/oidc/authorize and return the ``state`` the provider sends back."""
         authorize = client.get("/auth/oidc/authorize")
         assert authorize.status_code == 200, authorize.text
         query = parse_qs(urlsplit(authorize.json()["url"]).query)
         self.nonce = query["nonce"][0]
-        return client.post(
-            "/auth/oidc/authenticate", json={"code": code, "state": query["state"][0]}
-        )
+        return query["state"][0]
+
+    def finish_login(self, client, state: str, code: str = "the-code"):
+        """Drive /auth/oidc/authenticate, as the browser does on its return."""
+        return client.post("/auth/oidc/authenticate", json={"code": code, "state": state})
+
+    def login(self, client, code: str = "the-code"):
+        """Drive a whole login."""
+        return self.finish_login(client, self.start_login(client), code)
 
     def _id_token(self) -> str:
         claims = {

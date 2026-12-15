@@ -122,7 +122,6 @@ services:
       EYENED_REDIS_HOST: ${EYENED_REDIS_HOST:-redis}
       EYENED_REDIS_PORT: ${EYENED_REDIS_PORT:-6379}
       EYENED_REDIS_PASSWORD: ${EYENED_REDIS_PASSWORD:?set EYENED_REDIS_PASSWORD in deploy/.env}
-      EYENED_API_SECRET_KEY: ${EYENED_API_SECRET_KEY:?set EYENED_API_SECRET_KEY in deploy/.env}
       EYENED_API_DEBUG: ${EYENED_API_DEBUG:-false}
       # Read by the image's gunicorn CMD, not by the app.
       WORKERS: ${WORKERS:-4}
