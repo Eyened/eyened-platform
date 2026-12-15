@@ -127,3 +127,70 @@ def test_the_set_response_carries_the_next_open_set_and_the_lock(
 
     assert body["next_open_index"] == next_open
     assert body["can_edit_status_and_comments"] is can_edit
+
+
+@pytest.mark.parametrize(
+    "patch",
+    [
+        pytest.param({"task_state": "Ready"}, id="status"),
+        pytest.param({"comments": "changed"}, id="comments"),
+    ],
+)
+def test_a_grader_cannot_change_a_set_another_grader_holds(
+    client_scoped, worked_example, patch
+):
+    client, set_scope = client_scoped
+    set_scope(
+        scope_for(
+            worked_example["project"],
+            actor_id=worked_example["me"].CreatorID,
+            username="grader-a",
+        )
+    )
+    url = f"/task/{worked_example['task']}/subtask/5"
+    before = client.get(url).json()
+
+    resp = client.patch(f"/subtasks/{before['id']}", json=patch)
+
+    assert resp.status_code == 403, resp.text
+    assert client.get(url).json() == before
+
+
+@pytest.mark.parametrize(
+    ("index", "role", "holder_after"),
+    [
+        pytest.param(0, ProjectRole.grader, "grader-a", id="my set"),
+        pytest.param(
+            3, ProjectRole.grader, "grader-a", id="unclaimed: the write claims it"
+        ),
+        pytest.param(
+            5,
+            ProjectRole.project_admin,
+            "grader-b",
+            id="project admin: the holder stays",
+        ),
+    ],
+)
+def test_who_can_still_change_a_set(
+    client_scoped, worked_example, index, role, holder_after
+):
+    client, set_scope = client_scoped
+    set_scope(
+        scope_for(
+            worked_example["project"],
+            role=role,
+            actor_id=worked_example["me"].CreatorID,
+            username="grader-a",
+        )
+    )
+    url = f"/task/{worked_example['task']}/subtask/{index}"
+    set_id = client.get(url).json()["id"]
+
+    resp = client.patch(
+        f"/subtasks/{set_id}", json={"task_state": "Ready", "comments": "changed"}
+    )
+
+    assert resp.status_code == 200, resp.text
+    after = client.get(url).json()
+    assert (after["task_state"], after["comments"]) == ("Ready", "changed")
+    assert after["creator"]["name"] == holder_after

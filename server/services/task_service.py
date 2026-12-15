@@ -428,7 +428,8 @@ class SubTaskService:
     ) -> SubTask:
         """Update a subtask's comments/state (each optional).
 
-        Requires ``grader`` in every project the parent task touches.
+        Requires ``grader`` in every project the parent task touches. On a set
+        someone else holds, comments and state need ``project_admin`` in each.
 
         If ``claim`` is True, explicitly assign the subtask to the actor,
         raising ConflictError if it is already assigned.
@@ -439,7 +440,7 @@ class SubTaskService:
         Raises:
             NotFoundError: If the subtask does not exist.
             NotVisibleError: If the task touches a project the actor lacks.
-            PermissionDeniedError: If the actor is under the floor.
+            PermissionDeniedError: If the actor is under either floor.
             ConflictError: If ``claim`` is True and already assigned, or
                 ``claim`` is False and assigned to a different creator.
         """
@@ -447,12 +448,25 @@ class SubTaskService:
         if subtask is None:
             raise NotFoundError(f"SubTask {subtask_id} not found")
 
+        projects = self._task_projects(subtask_id)
         self.scope.require(
-            self._task_projects(subtask_id),
+            projects,
             ProjectRole.grader,
             entity="SubTask",
             entity_id=subtask_id,
         )
+        if (
+            comments is not None or task_state is not None
+        ) and not can_edit_status_and_comments(
+            self.scope, projects, subtask.CreatorID
+        ):
+            # Always raises here, naming the projects whose role is too low.
+            self.scope.require(
+                projects,
+                ProjectRole.project_admin,
+                entity="SubTask",
+                entity_id=subtask_id,
+            )
 
         before = AuditService.snapshot(
             subtask, "Comments", "TaskState", "CreatorID"
