@@ -84,7 +84,7 @@
                 ? `copy of #${form.form_annotation_reference_id}`
                 : null,
             form.creator?.id === globalContext.user.id
-                ? "yours"
+                ? "Mine"
                 : form.creator
                   ? `${form.creator.name}'s`
                   : null,

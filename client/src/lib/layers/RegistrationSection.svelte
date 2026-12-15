@@ -113,9 +113,11 @@ A row selects the registration P edits and the viewport shows; the one in use is
         count={rows.length}
         {open}
         {ontoggle}
-        empty={canCreate
-            ? "Use + to place matching points on this image and another of this eye."
-            : "Open another image of this eye to add one."}
+        empty={!canCreate
+            ? "Open another image of this eye to add one."
+            : workspace.isArmed("point")
+              ? undefined
+              : "Use + to add one, then Point (P) on this image and another of this eye."}
     >
         {#snippet action()}
             {#if canCreate}

@@ -67,6 +67,10 @@ The section places nothing: a row sets the current grid; New also arms Place ETD
     const aiShown = $derived(grids.isShown(AI_GRID));
     const count = $derived(own.length + linked.length + (ai ? 1 : 0));
 
+    function toggleCurrent(grid: FormAnnotationGET) {
+        grids.setCurrent(grids.currentId === grid.id ? undefined : grid.id);
+    }
+
     async function create() {
         const schemaId = formSchemasByName.get(
             BUILTIN_VIEWER_FORM_SCHEMA_NAMES.ETDRS_GRID,
@@ -105,7 +109,9 @@ The section places nothing: a row sets the current grid; New also arms Place ETD
         {count}
         {open}
         {ontoggle}
-        empty="Use + to place the fovea and disc edge."
+        empty={workspace.isArmed("etdrs")
+            ? undefined
+            : "Use + to add one, then Place ETDRS grid (G)."}
     >
         {#snippet action()}
             <IconButton
@@ -154,12 +160,7 @@ The section places nothing: a row sets the current grid; New also arms Place ETD
                                     grid.id,
                                     !grids.isShown(grid.id),
                                 )}
-                            ontogglecurrent={() =>
-                                grids.setCurrent(
-                                    grids.currentId === grid.id
-                                        ? undefined
-                                        : grid.id,
-                                )}
+                            ontogglecurrent={() => toggleCurrent(grid)}
                             ondelete={(e) => askDelete(grid, e)}
                         />
                     </li>
@@ -178,6 +179,8 @@ The section places nothing: a row sets the current grid; New also arms Place ETD
                             <ETDRSGridItemLinked
                                 formAnnotation={grid}
                                 shown={grids.isShown(grid.id)}
+                                current={grids.currentId === grid.id}
+                                ontogglecurrent={() => toggleCurrent(grid)}
                                 ontoggleshown={() =>
                                     grids.setShown(
                                         grid.id,

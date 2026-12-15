@@ -112,7 +112,7 @@ describe("EtdrsSection", () => {
                 .map((group) => group.getAttribute("aria-label")),
         ).toEqual([
             "AI grid",
-            "ETDRS grid, Grader 5 [11]",
+            "ETDRS grid, Mine [11]",
             "ETDRS grid, Grader 9 [12]",
             "ETDRS grid, Grader 8 [13]",
         ]);
@@ -125,7 +125,7 @@ describe("EtdrsSection", () => {
                 .map((tag) =>
                     tag.closest("[role=group]")?.getAttribute("aria-label"),
                 ),
-        ).toEqual(["ETDRS grid, Grader 5 [11]", "ETDRS grid, Grader 8 [13]"]);
+        ).toEqual(["ETDRS grid, Mine [11]", "ETDRS grid, Grader 8 [13]"]);
         await expectNoAxeViolations(container);
     });
 
@@ -150,7 +150,7 @@ describe("EtdrsSection", () => {
         expect(
             within(
                 screen.getByRole("group", {
-                    name: `ETDRS grid, Grader ${ME} [11]`,
+                    name: "ETDRS grid, Mine [11]",
                 }),
             ).queryByText("Scale"),
         ).toBeNull();
@@ -160,7 +160,7 @@ describe("EtdrsSection", () => {
         formAnnotations.set(11, grid(11, ME));
         const { viewerContext, grids } = renderSection();
         const name = () =>
-            screen.getByRole("button", { name: "ETDRS grid, Grader 5" });
+            screen.getByRole("button", { name: "ETDRS grid, Mine" });
         await fireEvent.click(name());
         expect(grids.isShown(11)).toBe(false);
         expect(name()).toHaveAttribute("aria-pressed", "true");
@@ -170,6 +170,21 @@ describe("EtdrsSection", () => {
         ).toBeUndefined();
         await fireEvent.click(name());
         expect(name()).toHaveAttribute("aria-pressed", "false");
+    });
+
+    it("a linked grid's name selects it; the row keeps no Delete, though it's your own", async () => {
+        formAnnotations.set(13, grid(13, ME, "inst-2"));
+        const { grids } = renderSection({ linked: ["inst-2"] });
+        const row = within(
+            screen.getByRole("group", { name: "ETDRS grid, Mine [13]" }),
+        );
+        const name = row.getByRole("button", { name: "ETDRS grid, Mine" });
+        expect(name).toHaveTextContent(/^Mine$/);
+        expect(name).toHaveAttribute("aria-pressed", "false");
+        await fireEvent.click(name);
+        expect(grids.currentId).toBe(13);
+        expect(name).toHaveAttribute("aria-pressed", "true");
+        expect(row.queryByRole("button", { name: "Delete" })).toBeNull();
     });
 
     it("New opens a closed section, hides every grid, creates one in this task, makes it current and arms Place ETDRS at Fovea", async () => {
@@ -212,8 +227,8 @@ describe("EtdrsSection", () => {
         expect(workspace.arm).toHaveBeenCalledWith("etdrs");
         expect(workspace.etdrsSlot).toBe(0);
         const name = within(
-            screen.getByRole("group", { name: "ETDRS grid, Grader 5 [99]" }),
-        ).getByRole("button", { name: "ETDRS grid, Grader 5" });
+            screen.getByRole("group", { name: "ETDRS grid, Mine [99]" }),
+        ).getByRole("button", { name: "ETDRS grid, Mine" });
         await vi.waitFor(() => expect(name).toHaveFocus());
     });
 
@@ -233,14 +248,14 @@ describe("EtdrsSection", () => {
         await fireEvent.click(
             within(
                 screen.getByRole("group", {
-                    name: "ETDRS grid, Grader 5 [11]",
+                    name: "ETDRS grid, Mine [11]",
                 }),
             ).getByRole("button", { name: "Delete" }),
         );
         const dialog = await screen.findByRole("dialog");
         expect(within(dialog).getByText("Delete grid")).toBeInTheDocument();
         expect(
-            within(dialog).getByText("ETDRS grid · Grader 5 [11]"),
+            within(dialog).getByText("ETDRS grid · Mine [11]"),
         ).toBeInTheDocument();
         expect(deleteFormAnnotation).not.toHaveBeenCalled();
         await fireEvent.click(

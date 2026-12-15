@@ -165,11 +165,8 @@ describe("SegmentationsSection", () => {
         );
     });
 
-    it("an image without segmentations says to use +, which opens New with focus in the feature combo box", async () => {
+    it("on an image without segmentations, + opens New with focus in the feature combo box", async () => {
         renderSection();
-        expect(
-            screen.getByText("Use + to draw on this image."),
-        ).toBeInTheDocument();
         expect(screen.queryByRole("switch", { name: "Area" })).toBeNull();
         await fireEvent.click(
             screen.getByRole("button", { name: "New segmentation" }),
