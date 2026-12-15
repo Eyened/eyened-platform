@@ -12,6 +12,7 @@
         items,
         label,
         describedby,
+        equalWidth = false,
         class: className,
     }: {
         value: string;
@@ -25,6 +26,8 @@
         label: string;
         /** The id of the element that describes the group. */
         describedby?: string;
+        /** Every option as wide as the widest, as Carbon's content switcher. */
+        equalWidth?: boolean;
         class?: string;
     } = $props();
 
@@ -55,6 +58,7 @@
     }}
     class={cn(
         "flex border border-border-strong-01 in-dialog:border-border-strong-02 in-layer-02:border-border-strong-03",
+        equalWidth && "grid auto-cols-fr grid-flow-col",
         className,
     )}
 >

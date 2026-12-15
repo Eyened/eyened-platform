@@ -9,7 +9,7 @@
     import type { ResolvedPathname } from "$app/types";
     import type { HTMLButtonAttributes } from "svelte/elements";
 
-    // Carbon IconButton: ghost, secondary or primary, 40 px (`icon-xs` 24 px); `label` is both the tooltip and the accessible name, `shortcut` follows it in the tooltip.
+    // Carbon IconButton: ghost, secondary, tertiary (`outline`) or primary, 40 px (`icon-xs` 24 px); `label` is both the tooltip and the accessible name, `shortcut` follows it in the tooltip.
     // Its own Provider (Carbon's 100 ms enter delay) so it works outside Main.
     // closeOnClick=false keeps the tooltip open after a click, for Carbon's "Copied!" feedback.
     let {
@@ -26,7 +26,7 @@
     }: Omit<HTMLButtonAttributes, "aria-label" | "children"> & {
         label: string;
         size?: "icon" | "icon-xs";
-        variant?: "ghost" | "secondary" | "primary";
+        variant?: "ghost" | "secondary" | "outline" | "primary";
         children: Snippet;
         closeOnClick?: boolean;
         shortcut?: string;

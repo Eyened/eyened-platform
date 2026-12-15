@@ -1,6 +1,6 @@
 <!--
 @component
-One options-bar control by id. The bar shows it in its row, or in ⋯ when the row is short; it works the same in both.
+One options-bar control by id. The bar shows it in its row, or in More when the row is short; it works the same in both.
 -->
 <script lang="ts" module>
     export type OptionId =
@@ -30,14 +30,17 @@ One options-bar control by id. The bar shows it in its row, or in ⋯ when the r
         CIRCLE_SIZES,
         type CircleSize,
     } from "$lib/viewer/overlays/etdrsCircles";
+    import Add from "carbon-icons-svelte/lib/Add.svelte";
     import ChevronLeft from "carbon-icons-svelte/lib/ChevronLeft.svelte";
     import ChevronRight from "carbon-icons-svelte/lib/ChevronRight.svelte";
+    import { Dropdown } from "$lib/components/ui/dropdown/index.js";
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
     import { Slider } from "$lib/components/ui/slider/index.js";
     import { ToggleGroup } from "$lib/components/ui/toggle-group/index.js";
-    import ZoomIn from "carbon-icons-svelte/lib/ZoomIn.svelte";
-    import ZoomOut from "carbon-icons-svelte/lib/ZoomOut.svelte";
-    import { getContext } from "svelte";
+    import { Tag } from "$lib/components/ui/tag/index.js";
+    import Subtract from "carbon-icons-svelte/lib/Subtract.svelte";
+    import TrashCan from "carbon-icons-svelte/lib/TrashCan.svelte";
+    import { getContext, tick } from "svelte";
     import { pointArming } from "$lib/forms/pointArming.svelte";
     import { SIZE_MAX, SIZE_MIN, sizeKey } from "../paint";
     import type { ViewportHandle, Workspace } from "../workspace.svelte";
@@ -65,18 +68,8 @@ One options-bar control by id. The bar shows it in its row, or in ⋯ when the r
     const image = $derived(layers?.viewerContext.image);
     const size = $derived(image ? workspace.paint[sizeKey(image)] : null);
 
-    // The bar's Delete: the selected distance line, Place ETDRS's slot point, or P's current point.
+    // The bar's Delete: Place ETDRS's slot point, or P's current point.
     const remove = $derived.by(() => {
-        if (workspace.armedTool === "distance") {
-            const distance = layers?.distance;
-            const line = layers?.selection.line();
-            // Only a line on the shown B-scan, so Delete never removes one the grader can't see.
-            return distance &&
-                line &&
-                line.index === layers?.viewerContext.index
-                ? () => distance.remove(line)
-                : null;
-        }
         const points =
             workspace.armedTool === "etdrs"
                 ? layers?.etdrsTool
@@ -88,28 +81,52 @@ One options-bar control by id. The bar shows it in its row, or in ⋯ when the r
     function done() {
         layers?.viewerContext.returnFocus();
     }
+
+    /** A pick by mouse leaves focus in the list, which is going: it returns to the field, then as after any click. */
+    async function sizeListClosed() {
+        await tick();
+        const at = document.activeElement;
+        const field = document.getElementById(`${uid}-circle-size`);
+        // Focus went somewhere else: leave it there.
+        if (
+            at !== field &&
+            at !== document.body &&
+            !at?.closest('[role="listbox"]')
+        )
+            return;
+        field?.focus();
+        done();
+    }
 </script>
+
+{#snippet label(text: string, title?: string)}
+    <span class="text-label-01 text-text-secondary" aria-hidden="true" {title}
+        >{text}</span
+    >
+{/snippet}
 
 {#if id === "zoom"}
     <div role="group" aria-label="Zoom" class="flex items-center">
         <IconButton
+            variant="outline"
             size="icon-xs"
             label="Zoom out"
             disabled={!viewport}
             onclick={() => viewport?.zoomBy(1 / ZOOM_STEP)}
         >
-            <ZoomOut />
+            <Subtract />
         </IconButton>
         <span class="w-12 text-center text-body-compact-01 text-text-primary"
-            >{viewport ? `${viewport.zoomPercent}%` : "–"}</span
+            >{viewport ? `${viewport.zoomPercent} %` : "–"}</span
         >
         <IconButton
+            variant="outline"
             size="icon-xs"
             label="Zoom in"
             disabled={!viewport}
             onclick={() => viewport?.zoomBy(ZOOM_STEP)}
         >
-            <ZoomIn />
+            <Add />
         </IconButton>
     </div>
 {:else if id === "size" && image && size !== null}
@@ -135,6 +152,7 @@ One options-bar control by id. The bar shows it in its row, or in ⋯ when the r
     {@const [add, cut] =
         id === "paintErase" ? ["Paint", "Erase"] : ["Increase", "Decrease"]}
     <ToggleGroup
+        equalWidth
         label="{add} or {cut.toLowerCase()}"
         value={workspace.remove ? "remove" : "add"}
         onchange={(value) => {
@@ -200,29 +218,36 @@ One options-bar control by id. The bar shows it in its row, or in ⋯ when the r
         >
     </div>
 {:else if id === "scale" && layers}
-    <ScalePopover
-        {layers}
-        empty={workspace.armedTool === "circle"
-            ? "No scale"
-            : "No scale · lengths in px"}
-    />
+    <div class="flex items-center gap-2">
+        {@render label("Scale")}
+        <ScalePopover
+            {layers}
+            empty={workspace.armedTool === "circle"
+                ? "No scale"
+                : "No scale · lengths in px"}
+        />
+        <Tag>this image</Tag>
+    </div>
 {:else if id === "circleSize"}
-    <ToggleGroup
-        label="ETDRS circle size"
-        value={workspace.circleSize}
-        onchange={(value) => {
-            workspace.circleSize = value as CircleSize;
-            done();
-        }}
-        items={CIRCLE_SIZES.map((size) => ({
-            value: size,
-            text: size,
-            label: size,
-            tooltip: `${size}  [ ]`,
-        }))}
-    />
+    <div class="flex items-center gap-2">
+        {@render label("Size", "Size  [ ]")}
+        <div class="w-24">
+            <Dropdown
+                id="{uid}-circle-size"
+                labelText="Size"
+                hideLabel
+                size="xs"
+                portal={false}
+                items={CIRCLE_SIZES.map((size) => ({ id: size, text: size }))}
+                selectedId={workspace.circleSize}
+                onselect={(id) => (workspace.circleSize = id as CircleSize)}
+                onclose={sizeListClosed}
+            />
+        </div>
+    </div>
 {:else if id === "etdrsSlot"}
     <ToggleGroup
+        equalWidth
         label="Point to place"
         value={String(workspace.etdrsSlot)}
         onchange={(value) => {
@@ -242,9 +267,7 @@ One options-bar control by id. The bar shows it in its row, or in ⋯ when the r
 {:else if id === "radiusFraction"}
     <!-- One fraction for the viewer: fovea to disc edge × fraction = 3 mm. -->
     <div class="flex items-center gap-2">
-        <span class="text-label-01 text-text-secondary" aria-hidden="true"
-            >Radius fraction</span
-        >
+        {@render label("Radius fraction")}
         <CommitNumberInput
             labelText="Radius fraction"
             hideLabel
@@ -255,24 +278,26 @@ One options-bar control by id. The bar shows it in its row, or in ⋯ when the r
             max={1}
             oncommit={(v) => (workspace.etdrsFraction = v)}
         />
+        <Tag>every grid</Tag>
     </div>
 {:else if id === "delete"}
     <!-- aria-disabled, not disabled, so focus stays on the button once nothing is left to delete. -->
     <Button
-        variant="ghost"
-        size="sm"
+        variant="danger-outline"
+        size="xs"
         aria-disabled={!remove}
         onclick={() => {
             if (!remove) return;
             remove();
             done();
-        }}>Delete</Button
+        }}>Delete<TrashCan /></Button
     >
 {:else if id === "pointStep" && stepper && layers}
     {@const points = stepper}
     {@const viewer = layers.viewerContext}
     <div role="group" aria-label="Points" class="flex items-center gap-1">
         <IconButton
+            variant="outline"
             size="icon-xs"
             label="Previous point"
             shortcut="["
@@ -288,6 +313,7 @@ One options-bar control by id. The bar shows it in its row, or in ⋯ when the r
                 .points.length}</span
         >
         <IconButton
+            variant="outline"
             size="icon-xs"
             label="Next point"
             shortcut="]"

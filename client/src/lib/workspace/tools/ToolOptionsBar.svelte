@@ -1,6 +1,6 @@
 <!--
 @component
-The tool options bar: the armed tool's icon, then two rows. Row 1 holds every control: the tool's name, its target (the viewport number, then what it writes into), its options, ⋯, then Keys, which lists the keys without a button. Row 2 is one line of text that wraps: why the tool can't act, what it waits for, or a tip. When row 1 is short the segmentation name cuts with …, then trailing options move into ⋯ one at a time, last first; Keys never folds. A form's armed point field takes the bar instead of the armed tool.
+The tool options bar: the armed tool's icon, then two rows. Row 1 holds every control: the tool's name, its target (the viewport number, then what it writes into), its options, More, then Keys, which lists the keys without a button. Row 2 is one line of text that wraps: why the tool can't act, what it waits for, or a tip. When row 1 is short, options move into More one at a time, last first, then the target cuts with … to 120 px; the viewport number, Scale and Keys always show. Row 1 is a toolbar with one Tab stop. A form's armed point field takes the bar instead of the armed tool.
 -->
 <script lang="ts">
     import { getContext, tick, untrack } from "svelte";
@@ -8,7 +8,10 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     import { pointArming } from "$lib/forms/pointArming.svelte";
     import InformationFilled from "carbon-icons-svelte/lib/InformationFilled.svelte";
     import WarningFilled from "carbon-icons-svelte/lib/WarningFilled.svelte";
-    import OverflowMenu from "../OverflowMenu.svelte";
+    import { Button } from "$lib/components/ui/button/index.js";
+    import OverflowMenuHorizontal from "carbon-icons-svelte/lib/OverflowMenuHorizontal.svelte";
+    import { rovingIndex } from "../rovingIndex";
+    import BarPopover from "./BarPopover.svelte";
     import KeysPopover from "./KeysPopover.svelte";
     import type { Workspace } from "../workspace.svelte";
     import {
@@ -108,7 +111,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
             case "enhance":
                 return ["size", "increaseDecrease", "hardness", "pressure"];
             case "distance":
-                return ["scale", "delete"];
+                return ["scale"];
             case "circle":
                 return ["circleSize", "scale", "radiusFraction"];
             case "etdrs":
@@ -142,37 +145,173 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                 ),
     );
 
-    let bar: HTMLElement | undefined = $state();
+    /** The target's text that cuts with … when the row is full. */
+    const targetText = $derived.by(() => {
+        if (formSession)
+            return [formSession.label, formSession.form]
+                .filter(Boolean)
+                .join(" · ");
+        if (draw?.name) return draw.name.segmentation;
+        if (etdrs?.name) return etdrs.name;
+        if (point && point.id !== null && !point.reason)
+            return `Registration ${point.id}${point.canEdit ? "" : " · read-only"}`;
+        return null;
+    });
 
-    // A popover can't open from inside ⋯ (it closes ⋯), and Fovea | Disc edge is Place ETDRS's main control, so these never fold.
+    let bar: HTMLElement | undefined = $state();
+    let row: HTMLElement | undefined = $state();
+    let targetEl: HTMLElement | undefined = $state();
+
+    // The scale has to stay in sight, and Fovea | Disc edge is Place ETDRS's method, so these never fold.
     const PINNED: OptionId[] = ["scale", "etdrsSlot"];
+    const optionIds = $derived(options.join());
     const foldable = $derived(options.filter((id) => !PINNED.includes(id)));
-    /** How many trailing foldable options sit in ⋯. */
+    /** How many trailing foldable options sit in More. */
     let folds = $state(0);
+    /** The width in px the target may cut to once every foldable option is in More; null while it stays whole. */
+    let targetMin: number | null = $state(null);
+    let moreOpen = $state(false);
     const folded = $derived(foldable.slice(foldable.length - folds));
     const shown = $derived(options.filter((id) => !folded.includes(id)));
 
+    /** Row 1's controls in order, without those inside its popovers and lists. */
+    function controls(): HTMLElement[] {
+        if (!row) return [];
+        return [
+            ...row.querySelectorAll<HTMLElement>(
+                ':is(button:enabled, input, [role="slider"])',
+            ),
+        ].filter((el) => !el.closest('[role="dialog"], [role="listbox"]'));
+    }
+
+    const stopName = (el: Element) =>
+        el.closest<HTMLElement>("[data-stop]")?.dataset.stop ?? "";
+
+    /** Names a control by its option (or More or Keys) and its place there, since folding replaces its element. A control inside a popover is named as the popover's button. */
+    function keyOf(el: Element): string {
+        const name = stopName(el);
+        const i = controls()
+            .filter((c) => stopName(c) === name)
+            .indexOf(el as HTMLElement);
+        return `${name}:${Math.max(i, 0)}`;
+    }
+
+    /** The control a key names now: itself, More when it has folded away, else the first in the row. */
+    function controlFor(key: string): HTMLElement | undefined {
+        const all = controls();
+        const [name, i] = key.split(":");
+        return (
+            all.filter((c) => stopName(c) === name)[Number(i)] ??
+            (folded.includes(name as OptionId)
+                ? all.find((c) => stopName(c) === "more")
+                : undefined) ??
+            all[0]
+        );
+    }
+
+    // Row 1 is one Tab stop. The controls set their own tabindex, so it is set here after every change in the row.
+    let tabStop = "";
+    function setTabStop() {
+        const stop = controlFor(tabStop);
+        for (const el of controls()) {
+            const tabIndex = el === stop ? 0 : -1;
+            if (el.tabIndex !== tabIndex) el.tabIndex = tabIndex;
+        }
+    }
+    $effect(() => {
+        if (!row) return;
+        setTabStop();
+        const observer = new MutationObserver(setTabStop);
+        observer.observe(row, {
+            childList: true,
+            subtree: true,
+            attributeFilter: ["tabindex", "disabled"],
+        });
+        return () => observer.disconnect();
+    });
+
+    function onfocusin(e: FocusEvent) {
+        const el = e.target as HTMLElement;
+        if (!controls().includes(el)) return;
+        tabStop = keyOf(el);
+        setTabStop();
+    }
+
+    // Before the control sees the key: sliders, number fields and toggle groups have their own use for ←/→, Home and End.
+    function onkeydowncapture(e: KeyboardEvent) {
+        if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+        const el = e.target as HTMLElement;
+        // An open list keeps its keys; focus stays on its field meanwhile.
+        if (el.matches('[aria-haspopup="listbox"][aria-expanded="true"]'))
+            return;
+        const all = controls();
+        const i = all.indexOf(el);
+        if (i < 0) return;
+        const next = rovingIndex(e.key, i, all.length, {
+            prev: ["ArrowLeft"],
+            next: ["ArrowRight"],
+        });
+        if (next === null) return;
+        e.preventDefault();
+        e.stopPropagation();
+        all[next].focus();
+    }
+
+    /** The control that had focus when the row began to change. */
+    let held: string | null = null;
+    function holdFocus() {
+        const el = document.activeElement;
+        if (el && row?.contains(el)) held ??= keyOf(el);
+    }
+    function restoreFocus() {
+        if (held !== null && document.activeElement === document.body)
+            controlFor(held)?.focus();
+        held = null;
+    }
+
     let fitting = 0;
-    /** Starts with nothing folded, then moves the last option in the row into ⋯ until the row fits. */
+    let fitAfterMore = false;
+    /** Starts with nothing folded, then moves the last option in the row into More until the row fits; with none left to fold, the target cuts. */
     async function fit() {
         const el = bar;
         if (!el) return;
         // A newer fit replaces this one.
         const run = ++fitting;
-        folds = 0;
-        await tick();
-        while (folds < foldable.length && el.scrollWidth > el.clientWidth) {
-            if (run !== fitting) return;
-            folds += 1;
+        holdFocus();
+        // Unfolding would take the controls out of an open More, so that waits until it closes.
+        fitAfterMore = moreOpen;
+        if (!moreOpen) {
+            folds = 0;
+            targetMin = null;
             await tick();
         }
+        while (run === fitting && el.scrollWidth > el.clientWidth) {
+            if (folds < foldable.length) folds += 1;
+            else if (targetMin === null && targetEl)
+                targetMin = Math.min(
+                    120,
+                    Math.ceil(targetEl.getBoundingClientRect().width),
+                );
+            else break;
+            await tick();
+        }
+        if (run === fitting) restoreFocus();
     }
+
+    // Other options: More closes, and the focused control is noted before it goes.
+    $effect.pre(() => {
+        void optionIds;
+        untrack(() => {
+            holdFocus();
+            moreOpen = false;
+        });
+    });
 
     // Fits again when the bar resizes or what it shows changes.
     $effect(() => {
-        void options;
-        void draw?.name;
-        void etdrs?.name;
+        void optionIds;
+        void targetText;
+        void fullName;
         void layers?.scale;
         void place;
         if (!bar) return;
@@ -181,6 +320,9 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         observer.observe(bar);
         return () => observer.disconnect();
     });
+    $effect(() => {
+        if (!moreOpen && fitAfterMore) untrack(() => void fit());
+    });
 </script>
 
 {#snippet divider()}
@@ -188,14 +330,6 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         aria-hidden="true"
         class="my-2.5 w-px shrink-0 self-stretch bg-border-subtle-01"
     ></span>
-{/snippet}
-
-{#snippet target(text: string)}
-    <!-- Cuts with …, like the segmentation name. -->
-    <span
-        class="min-w-8 truncate text-body-compact-01 text-text-primary"
-        title={text}>{text}</span
-    >
 {/snippet}
 
 {#snippet message(text: string, kind: "warning" | "info")}
@@ -226,8 +360,13 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     {/if}
     <div class="min-w-0 flex-1">
         <div
+            bind:this={row}
+            role="toolbar"
+            aria-label="Tool options"
             class="flex min-h-8 items-center gap-3 ps-4 pe-2 whitespace-nowrap"
             class:flex-wrap={!md.current}
+            {onfocusin}
+            {onkeydowncapture}
         >
             <span class="sr-only">Armed tool: {shownName}</span>
             <span
@@ -251,26 +390,29 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                             <span class="sr-only">Viewport {place}</span>
                         {:else}{place}{/if}
                     </span>
-                    {#if formSession}
-                        {@render target(
-                            [formSession.label, formSession.form]
-                                .filter(Boolean)
-                                .join(" · "),
-                        )}
-                    {:else if draw?.name}
-                        <!-- The segmentation name cuts with …; the class stays whole. -->
-                        {#if draw.color}
+                    {#if targetText}
+                        {#if draw?.name && draw.color}
                             <span
                                 aria-hidden="true"
                                 class="size-3 shrink-0 rounded-full"
                                 style:background-color={draw.color}
                             ></span>
                         {/if}
+                        <!-- Below 42rem the row wraps, so the target cuts at once. -->
                         <span
-                            class="min-w-8 truncate text-body-compact-01 text-text-primary"
-                            title={fullName}>{draw.name.segmentation}</span
+                            bind:this={targetEl}
+                            class={[
+                                "truncate text-body-compact-01 text-text-primary",
+                                targetMin === null &&
+                                    (md.current ? "shrink-0" : "min-w-8"),
+                            ]}
+                            style:min-width={targetMin === null
+                                ? undefined
+                                : `${targetMin}px`}
+                            title={fullName || targetText}>{targetText}</span
                         >
-                        {#if draw.name.feature}
+                        {#if draw?.name?.feature}
+                            <!-- The class stays whole. -->
                             <span aria-hidden="true" class="text-text-secondary"
                                 >›</span
                             >
@@ -279,14 +421,6 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                                 title={fullName}>{draw.name.feature}</span
                             >
                         {/if}
-                    {:else if etdrs?.name}
-                        {@render target(etdrs.name)}
-                    {:else if point && point.id !== null && !point.reason}
-                        <span class="text-body-compact-01 text-text-primary"
-                            >Registration {point.id}{point.canEdit
-                                ? ""
-                                : " · read-only"}</span
-                        >
                     {/if}
                 </span>
             {/if}
@@ -294,23 +428,35 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                 {@render divider()}
             {/if}
             {#each shown as id (id)}
-                <span data-option={id} class="flex shrink-0 items-center"
+                <span
+                    data-option={id}
+                    data-stop={id}
+                    class="flex shrink-0 items-center"
                     ><ToolOption {id} {viewport} /></span
                 >
             {/each}
             {#if folded.length}
-                <OverflowMenu label="More" size="icon-xs">
-                    {#each folded as id (id)}
-                        <div
-                            data-option={id}
-                            class="flex items-center px-2 py-1"
-                        >
-                            <ToolOption {id} {viewport} />
-                        </div>
-                    {/each}
-                </OverflowMenu>
+                <span data-stop="more" class="flex shrink-0">
+                    <BarPopover
+                        label="More"
+                        align="end"
+                        bind:open={moreOpen}
+                        class="flex w-auto flex-col items-start gap-2 whitespace-nowrap"
+                    >
+                        {#snippet trigger(props)}
+                            <Button {...props} variant="outline" size="xs"
+                                >More<OverflowMenuHorizontal /></Button
+                            >
+                        {/snippet}
+                        {#each folded as id (id)}
+                            <div data-option={id} class="flex items-center">
+                                <ToolOption {id} {viewport} />
+                            </div>
+                        {/each}
+                    </BarPopover>
+                </span>
             {/if}
-            <div class="ms-auto flex shrink-0">
+            <div data-stop="keys" class="ms-auto flex shrink-0">
                 <KeysPopover lists={keyLists} iconOnly={!md.current} />
             </div>
         </div>

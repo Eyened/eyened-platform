@@ -66,6 +66,18 @@ const STORED: Scale = {
     pick: { kind: "stored" },
 };
 
+/** What the ETDRS circle's bar reads, on an image with a scale. */
+const CIRCLE_LAYERS = {
+    scale: STORED,
+    mainViewerContext: NO_BOX,
+    viewerContext: {
+        image: { image_id: "inst-1", resolution: { x: 11.2, y: 11.2 } },
+        keyboardCursor: { on: false },
+        returnFocus: vi.fn(),
+    },
+    grids: { list: () => [], scaleGrids: () => [] },
+};
+
 /** Arms a tool with one selected viewport whose layers handle carries `layers`. */
 function armWith(tool: ToolId, layers: object) {
     const ws = workspaceWith(1);
@@ -102,7 +114,7 @@ describe("ToolOptionsBar", () => {
             context: workspaceContext(ws),
         });
         expect(screen.getByText("Zoom")).toBeInTheDocument();
-        expect(screen.getByText("150%")).toBeInTheDocument();
+        expect(screen.getByText("150 %")).toBeInTheDocument();
         await fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
         expect(zoomBy).toHaveBeenLastCalledWith(1.25);
         await fireEvent.click(screen.getByRole("button", { name: "Zoom out" }));
@@ -270,11 +282,12 @@ describe("ToolOptionsBar", () => {
         expect(screen.queryByText("Paint")).toBeNull();
     });
 
-    it("Distance and the ETDRS circle name the scale and its source; without one, Distance measures in px and the circle says why, keeping the scale button", () => {
+    it("Distance and the ETDRS circle name the scale and its source, tagged this image; without one, Distance measures in px and the circle says why, keeping the scale button", () => {
         armWith("distance", { scale: STORED, distance: new DistanceLines() });
         expect(
             screen.getByRole("button", { name: /11\.20 µm\/px · stored/ }),
         ).toBeInTheDocument();
+        expect(screen.getByText("this image")).toBeInTheDocument();
         cleanup();
         armWith("distance", { scale: null, distance: new DistanceLines() });
         expect(
@@ -288,21 +301,46 @@ describe("ToolOptionsBar", () => {
         expect(
             screen.getByRole("button", { name: /No scale/ }),
         ).toBeInTheDocument();
-        expect(screen.queryByRole("radio", { name: "C1" })).toBeNull();
+        expect(screen.getByText("this image")).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: /^Size/ })).toBeNull();
     });
 
-    it("Distance's Delete removes the selected line and is off when there is none", async () => {
+    it("Distance's bar has no Delete, with a line selected too", () => {
         const distance = new DistanceLines();
         const line = new Line({ x: 0, y: 0 }, { x: 3, y: 4 }, 0);
         distance.add(line);
-        distance.add(new Line({ x: 0, y: 0 }, { x: 6, y: 8 }, 0));
         const selection = new LayerSelection();
         selection.select({ kind: "line", line, lines: distance });
-        armWith("distance", { distance, selection, scale: null });
-        const remove = screen.getByRole("button", { name: "Delete" });
-        await fireEvent.click(remove);
-        expect(distance.lines.map((l) => l.end.x)).toEqual([6]);
-        expect(remove).toHaveAttribute("aria-disabled", "true");
+        armWith("distance", { distance, selection, scale: STORED });
+        expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+    });
+
+    it("the ETDRS circle's size is a list that follows the size and sets it", async () => {
+        const ws = workspaceWith(1);
+        ws.attachViewport(0, {
+            zoomPercent: 100,
+            zoomBy: vi.fn(),
+            reset: vi.fn(),
+            layers: CIRCLE_LAYERS as never,
+        });
+        ws.arm("circle");
+        const { container } = render(ToolOptionsBar, {
+            context: workspaceContext(ws),
+        });
+        const list = screen.getByRole("button", { name: /^Size/ });
+        expect(list).toHaveTextContent("C1");
+        ws.circleSize = "I2";
+        await tick();
+        expect(list).toHaveTextContent("I2");
+        await fireEvent.keyDown(list, { key: "Enter" });
+        expect(
+            (await screen.findAllByRole("option")).map((o) =>
+                o.textContent?.trim(),
+            ),
+        ).toEqual(["C0", "C1", "C2", "I1", "I2", "O1", "O2"]);
+        await fireEvent.pointerUp(screen.getByRole("option", { name: "O1" }));
+        expect(ws.circleSize).toBe("O1");
+        await expectNoAxeViolations(container);
     });
 
     it("Place ETDRS names the grid, or says why it can't write it in place of the options", () => {
@@ -324,6 +362,7 @@ describe("ToolOptionsBar", () => {
             etdrsTarget: { name: "Your grid 7", reason: null },
         });
         const field = screen.getByLabelText("Radius fraction");
+        expect(screen.getByText("every grid")).toBeInTheDocument();
         await fireEvent.input(field, { target: { value: "0.9" } });
         await fireEvent.change(field);
         expect(field).toHaveValue(0.9);
@@ -346,6 +385,7 @@ describe("ToolOptionsBar", () => {
 
         armWith("circle", { scale: STORED });
         expect(screen.getByLabelText("Radius fraction")).toBeInTheDocument();
+        expect(screen.getByText("every grid")).toBeInTheDocument();
     });
 
     it("Point steps through the registration's points: Point – / 3, then Point 1 / 3", async () => {
@@ -570,7 +610,7 @@ describe("ToolOptionsBar when short", () => {
     /** The options in the bar's row, not those in More. */
     function rowOptions(bar: Element) {
         return [...bar.querySelectorAll("[data-option]")].filter(
-            (el) => !el.closest("[data-slot=overflow-menu]"),
+            (el) => !el.closest("[role=dialog]"),
         );
     }
 
@@ -599,8 +639,63 @@ describe("ToolOptionsBar when short", () => {
         const ws = workspaceWith(1);
         drawViewport(ws, target);
         ws.arm("brush");
-        return render(ToolOptionsBar, { context: workspaceContext(ws) });
+        return {
+            ws,
+            ...render(ToolOptionsBar, { context: workspaceContext(ws) }),
+        };
     }
+
+    /** The circle's bar so short that only Scale stays in the row. */
+    function renderShortCircle() {
+        barWidth(150);
+        const ws = workspaceWith(1);
+        ws.attachViewport(0, {
+            zoomPercent: 100,
+            zoomBy: vi.fn(),
+            reset: vi.fn(),
+            layers: CIRCLE_LAYERS as never,
+        });
+        ws.arm("circle");
+        return {
+            ws,
+            ...render(ToolOptionsBar, { context: workspaceContext(ws) }),
+        };
+    }
+
+    async function openMore() {
+        const more = await screen.findByRole("button", { name: "More" });
+        more.focus();
+        await fireEvent.click(more);
+        return {
+            more,
+            popover: await screen.findByRole("dialog", { name: "More" }),
+        };
+    }
+
+    /** Lets a test fire the bar's resize observer. */
+    function mockResize() {
+        const callbacks = new Set<(entries: never[]) => void>();
+        vi.stubGlobal(
+            "ResizeObserver",
+            class {
+                constructor(private callback: (entries: never[]) => void) {}
+                observe() {
+                    callbacks.add(this.callback);
+                }
+                unobserve() {}
+                disconnect() {
+                    callbacks.delete(this.callback);
+                }
+            },
+        );
+        return async (px: number) => {
+            barWidth(px);
+            for (const callback of [...callbacks]) callback([]);
+            // Each fold takes a tick.
+            for (let i = 0; i < 12; i++) await tick();
+        };
+    }
+    afterEach(() => vi.unstubAllGlobals());
 
     it("folds settings from the right into More, Paint | Erase last", async () => {
         const { container } = renderBrush(350);
@@ -656,6 +751,270 @@ describe("ToolOptionsBar when short", () => {
         await vi.waitFor(() =>
             expect(inRow(circle.container)).toEqual(["scale"]),
         );
+    });
+
+    it("the target keeps its whole width until every setting is in More, then cuts to no less than 120 px", async () => {
+        vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({
+            width: 300,
+        } as DOMRect);
+        const { container, unmount } = renderBrush(150);
+        await vi.waitFor(() =>
+            expect(inRow(container)).toEqual(["paintErase"]),
+        );
+        expect(screen.getByText("AMD grading")).toHaveClass("shrink-0");
+        unmount();
+
+        const { container: shorter } = renderBrush(-50);
+        await vi.waitFor(() =>
+            expect(screen.getByText("AMD grading")).toHaveStyle({
+                minWidth: "120px",
+            }),
+        );
+        expect(inRow(shorter)).toEqual([]);
+        expect(screen.getByText("AMD grading")).not.toHaveClass("shrink-0");
+        expect(screen.getByText("Drusen")).toHaveClass("shrink-0");
+    });
+
+    it("More is a button that opens a popover whose controls keep their own keys", async () => {
+        const { ws, container } = renderBrush(150);
+        const { more, popover } = await openMore();
+        expect(more).toHaveFocus();
+        expect(screen.queryByRole("menu")).toBeNull();
+        await fireEvent.click(
+            within(popover).getByRole("checkbox", { name: "Questionable" }),
+        );
+        expect(ws.questionable).toBe(true);
+        const slider = within(popover).getByRole("slider", { name: "Size" });
+        const before = Number(slider.getAttribute("aria-valuenow"));
+        await fireEvent.keyDown(slider, { key: "ArrowRight" });
+        expect(Number(slider.getAttribute("aria-valuenow"))).toBeGreaterThan(
+            before,
+        );
+        await expectNoAxeViolations(container);
+        await fireEvent.keyDown(slider, { key: "Escape" });
+        await vi.waitFor(() =>
+            expect(screen.queryByRole("dialog", { name: "More" })).toBeNull(),
+        );
+        expect(more).toHaveFocus();
+    });
+
+    it("the circle's size can be picked inside More by mouse, and by keyboard, where Esc closes the list before More", async () => {
+        const { ws } = renderShortCircle();
+        const { more, popover } = await openMore();
+        const list = within(popover).getByRole("button", { name: /^Size/ });
+        await fireEvent.pointerDown(list, { button: 0 });
+        // A browser moves focus to the list on the press.
+        (await screen.findByRole("listbox")).focus();
+        await fireEvent.pointerUp(screen.getByRole("option", { name: "C2" }));
+        expect(ws.circleSize).toBe("C2");
+        await vi.waitFor(() => expect(list).toHaveFocus());
+        expect(popover).toBeInTheDocument();
+
+        await fireEvent.keyDown(list, { key: "Enter" });
+        await screen.findByRole("listbox");
+        await fireEvent.keyDown(list, { key: "ArrowDown" });
+        await fireEvent.keyDown(list, { key: "Enter" });
+        expect(ws.circleSize).toBe("I1");
+
+        await fireEvent.keyDown(list, { key: "Enter" });
+        await screen.findByRole("listbox");
+        await fireEvent.keyDown(list, { key: "Escape" });
+        await vi.waitFor(() =>
+            expect(screen.queryByRole("listbox")).toBeNull(),
+        );
+        expect(popover).toBeInTheDocument();
+        await fireEvent.keyDown(list, { key: "Escape" });
+        await vi.waitFor(() => expect(popover).not.toBeInTheDocument());
+        expect(more).toHaveFocus();
+    });
+
+    it("a resize while More is open leaves it open with the same control focused, and it folds again once closed", async () => {
+        const resize = mockResize();
+        const { container } = renderBrush(150);
+        const { popover } = await openMore();
+        const slider = within(popover).getByRole("slider", { name: "Size" });
+        slider.focus();
+        await resize(1000);
+        expect(slider).toHaveFocus();
+        await fireEvent.keyDown(slider, { key: "Escape" });
+        await vi.waitFor(() =>
+            expect(inRow(container)).toEqual([
+                "paintErase",
+                "size",
+                "dilateErode",
+                "questionable",
+            ]),
+        );
+        expect(screen.queryByRole("button", { name: "More" })).toBeNull();
+        // More has gone, so focus is on a control that is still in the row.
+        expect(tabStops()).toEqual([document.activeElement]);
+    });
+
+    it("a control that folds away hands its focus and the Tab stop to More", async () => {
+        const resize = mockResize();
+        renderBrush(1000);
+        const questionable = screen.getByRole("checkbox", {
+            name: "Questionable",
+        });
+        questionable.focus();
+        await tick();
+        expect(tabStops()).toEqual([questionable]);
+        await resize(150);
+        const more = screen.getByRole("button", { name: "More" });
+        expect(more).toHaveFocus();
+        expect(tabStops()).toEqual([more]);
+    });
+});
+
+/** Row 1's controls that Tab reaches, popovers left out. */
+function tabStops() {
+    const row = within(screen.getByRole("toolbar"));
+    return ["button", "radio", "checkbox", "slider", "spinbutton"]
+        .flatMap((role) => row.queryAllByRole(role))
+        .filter((el) => el.tabIndex === 0 && !el.closest("[role=dialog]"));
+}
+
+describe("ToolOptionsBar's toolbar", () => {
+    const press = (key: string) =>
+        fireEvent.keyDown(document.activeElement!, { key });
+
+    it("is one Tab stop: ←/→ move through every control, segments too, without choosing, and Home and End go to the ends", async () => {
+        const ws = workspaceWith(1);
+        drawViewport(ws, EDITABLE);
+        ws.arm("brush");
+        const { container } = render(ToolOptionsBar, {
+            context: workspaceContext(ws),
+        });
+        await tick();
+        const paint = screen.getByRole("radio", { name: "Paint" });
+        const erase = screen.getByRole("radio", { name: "Erase" });
+        const slider = screen.getByRole("slider", { name: "Size" });
+        const dilate = screen.getByRole("checkbox", { name: "Dilate / Erode" });
+        const keys = screen.getByRole("button", { name: "Keys" });
+        expect(tabStops()).toEqual([paint]);
+
+        paint.focus();
+        await press("ArrowRight");
+        expect(erase).toHaveFocus();
+        expect(tabStops()).toEqual([erase]);
+        expect(ws.remove).toBe(false);
+        await press("Enter");
+        expect(ws.remove).toBe(true);
+
+        await press("ArrowRight");
+        expect(slider).toHaveFocus();
+        const size = Number(slider.getAttribute("aria-valuenow"));
+        await press("ArrowUp");
+        expect(Number(slider.getAttribute("aria-valuenow"))).toBeGreaterThan(
+            size,
+        );
+        await press("ArrowDown");
+        await press("ArrowRight");
+        expect(dilate).toHaveFocus();
+        expect(Number(slider.getAttribute("aria-valuenow"))).toBe(size);
+
+        await press("End");
+        expect(keys).toHaveFocus();
+        await press("ArrowRight");
+        expect(keys).toHaveFocus();
+        await press("Home");
+        expect(paint).toHaveFocus();
+        expect(tabStops()).toEqual([paint]);
+        await expectNoAxeViolations(container);
+    });
+
+    it("←/→ leave a number field, and leave an open Keys list, which closes", async () => {
+        armWith("etdrs", {
+            etdrsTarget: { name: "Your grid 7", reason: null },
+        });
+        const field = screen.getByLabelText("Radius fraction");
+        const remove = screen.getByRole("button", { name: "Delete" });
+        const keys = screen.getByRole("button", { name: "Keys" });
+        field.focus();
+        await press("ArrowRight");
+        expect(remove).toHaveFocus();
+        expect(field).toHaveValue(0.85);
+
+        await press("ArrowRight");
+        await fireEvent.click(keys);
+        await screen.findByRole("dialog", { name: "Keys" });
+        expect(keys).toHaveFocus();
+        await press("ArrowLeft");
+        expect(remove).toHaveFocus();
+        await vi.waitFor(() =>
+            expect(screen.queryByRole("dialog", { name: "Keys" })).toBeNull(),
+        );
+        expect(remove).toHaveFocus();
+    });
+
+    it("an open size list keeps its own keys", async () => {
+        armWith("circle", CIRCLE_LAYERS);
+        const list = screen.getByRole("button", { name: /^Size/ });
+        list.focus();
+        await press("Enter");
+        await screen.findByRole("listbox");
+        await press("End");
+        expect(list).toHaveFocus();
+        await press("Enter");
+        expect(list).toHaveTextContent("O2");
+    });
+
+    it("after a tool change the Tab stop and the focus are on a control of the new tool", async () => {
+        const ws = workspaceWith(1);
+        ws.attachViewport(0, {
+            zoomPercent: 100,
+            zoomBy: vi.fn(),
+            reset: vi.fn(),
+            layers: {
+                ...CIRCLE_LAYERS,
+                etdrsTarget: { name: "Your grid 7", reason: null },
+            } as never,
+        });
+        ws.arm("etdrs");
+        render(ToolOptionsBar, { context: workspaceContext(ws) });
+        screen.getByRole("button", { name: "Delete" }).focus();
+        ws.arm("zoom");
+        const zoomOut = await screen.findByRole("button", { name: "Zoom out" });
+        await vi.waitFor(() => expect(zoomOut).toHaveFocus());
+        expect(tabStops()).toEqual([zoomOut]);
+    });
+
+    it("Scale is a non-modal dialog: focus moves in, Esc returns it to the trigger, and moving on closes it", async () => {
+        armWith("circle", CIRCLE_LAYERS);
+        const trigger = screen.getByRole("button", { name: /^Scale: 11\.20/ });
+        trigger.focus();
+        await fireEvent.click(trigger);
+        const dialog = await screen.findByRole("dialog", {
+            name: "Scale for this image",
+        });
+        expect(dialog).not.toHaveAttribute("aria-modal", "true");
+        // jsdom has no layout, so bits-ui finds no control and focuses the dialog itself.
+        await vi.waitFor(() =>
+            expect(dialog.contains(document.activeElement)).toBe(true),
+        );
+        // Inside, the arrows belong to the radio buttons.
+        const stored = within(dialog).getByRole("radio", { name: /^Stored/ });
+        stored.focus();
+        await press("ArrowRight");
+        expect(stored).toHaveFocus();
+        await press("Escape");
+        await vi.waitFor(() => expect(dialog).not.toBeInTheDocument());
+        expect(trigger).toHaveFocus();
+
+        await fireEvent.click(trigger);
+        const again = await screen.findByRole("dialog", {
+            name: "Scale for this image",
+        });
+        await vi.waitFor(() =>
+            expect(again.contains(document.activeElement)).toBe(true),
+        );
+        const outside = document.body.appendChild(
+            document.createElement("button"),
+        );
+        outside.focus();
+        await vi.waitFor(() => expect(again).not.toBeInTheDocument());
+        expect(outside).toHaveFocus();
+        outside.remove();
     });
 });
 

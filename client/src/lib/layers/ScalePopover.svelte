@@ -1,17 +1,16 @@
 <!--
 @component
-The scale button for Distance and the ETDRS circle: the value and its source, and a popover to pick the source for this image.
+The scale control for Distance and the ETDRS circle: a button that looks like the bar's lists and shows the value and its source, and a popover to pick the source for this image.
 -->
 <script lang="ts">
-    import { Button } from "$lib/components/ui/button/index.js";
-    import * as Popover from "$lib/components/ui/popover/index.js";
     import { RadioButton } from "$lib/components/ui/radio-button/index.js";
+    import * as Select from "$lib/components/ui/select/index.js";
     import type { GlobalContext } from "$lib/data/globalContext.svelte";
+    import BarPopover from "$lib/workspace/tools/BarPopover.svelte";
     import type {
         LayersTarget,
         Workspace,
     } from "$lib/workspace/workspace.svelte";
-    import ChevronDown from "carbon-icons-svelte/lib/ChevronDown.svelte";
     import { getContext } from "svelte";
     import CommitNumberInput from "./CommitNumberInput.svelte";
     import { AI_GRID } from "./gridLayers.svelte";
@@ -34,7 +33,6 @@ The scale button for Distance and the ETDRS circle: the value and its source, an
     const uid = $props.id();
     const workspace = getContext<Workspace>("workspace");
     const globalContext = getContext<GlobalContext>("globalContext");
-    let open = $state(false);
     const image = $derived(layers.viewerContext.image);
     const scale = $derived(layers.scale);
     const label = $derived(scale ? scaleText(scale) : empty);
@@ -87,97 +85,89 @@ The scale button for Distance and the ETDRS circle: the value and its source, an
     }
 </script>
 
-<Popover.Root bind:open>
-    <Popover.Trigger>
-        {#snippet child({ props })}
-            <Button
-                {...props}
-                variant="ghost"
-                size="sm"
-                class="tabular-nums"
-                aria-label="Scale: {label}">{label} <ChevronDown /></Button
-            >
-        {/snippet}
-    </Popover.Trigger>
-    <Popover.Content
-        align="start"
-        aria-label="Scale for this image"
-        class="flex w-80 flex-col gap-2 p-4"
-    >
-        <fieldset class="flex flex-col gap-2">
-            <legend class="mb-2 text-heading-compact-01 text-text-primary"
-                >Scale for this image</legend
-            >
-            {#if stored}
+<BarPopover
+    label="Scale for this image"
+    moveFocus
+    class="flex w-80 flex-col gap-2 p-4"
+>
+    {#snippet trigger(props)}
+        <Select.Field
+            {...props}
+            class="h-6 w-auto tabular-nums"
+            aria-label="Scale: {label}">{label}</Select.Field
+        >
+    {/snippet}
+
+    <fieldset class="flex flex-col gap-2">
+        <legend class="mb-2 text-heading-compact-01 text-text-primary"
+            >Scale for this image</legend
+        >
+        {#if stored}
+            <RadioButton
+                name={uid}
+                value="stored"
+                labelText="Stored resolution · {perPixel(stored.x, stored.y)}"
+                checked={selected === "stored"}
+                onchange={() => choose({ kind: "stored" })}
+            />
+        {:else}
+            <p class="text-body-compact-01 text-text-secondary">
+                Stored resolution — none
+            </p>
+        {/if}
+        {#each grids as grid (grid.key)}
+            {#if grid.value || selected === `grid:${grid.key}`}
                 <RadioButton
                     name={uid}
-                    value="stored"
-                    labelText="Stored resolution · {perPixel(
-                        stored.x,
-                        stored.y,
-                    )}"
-                    checked={selected === "stored"}
-                    onchange={() => choose({ kind: "stored" })}
+                    value="grid:{grid.key}"
+                    labelText="{grid.name} · {grid.value
+                        ? perPixel(grid.value, grid.value)
+                        : 'needs both points'}"
+                    checked={selected === `grid:${grid.key}`}
+                    onchange={() => choose({ kind: "grid", key: grid.key })}
                 />
             {:else}
                 <p class="text-body-compact-01 text-text-secondary">
-                    Stored resolution — none
+                    {grid.name} · needs both points
                 </p>
             {/if}
-            {#each grids as grid (grid.key)}
-                {#if grid.value || selected === `grid:${grid.key}`}
-                    <RadioButton
-                        name={uid}
-                        value="grid:{grid.key}"
-                        labelText="{grid.name} · {grid.value
-                            ? perPixel(grid.value, grid.value)
-                            : 'needs both points'}"
-                        checked={selected === `grid:${grid.key}`}
-                        onchange={() => choose({ kind: "grid", key: grid.key })}
-                    />
-                {:else}
-                    <p class="text-body-compact-01 text-text-secondary">
-                        {grid.name} · needs both points
-                    </p>
-                {/if}
-            {/each}
-            <RadioButton
-                name={uid}
-                value="typed"
-                labelText="Typed"
-                checked={selected === "typed"}
-                onchange={() => choose({ kind: "typed", ...typed })}
+        {/each}
+        <RadioButton
+            name={uid}
+            value="typed"
+            labelText="Typed"
+            checked={selected === "typed"}
+            onchange={() => choose({ kind: "typed", ...typed })}
+        />
+        <div class="flex flex-col gap-2 ps-7">
+            <CommitNumberInput
+                labelText="X (µm/px)"
+                value={typed.x}
+                step={0.1}
+                oncommit={(x) =>
+                    choose({
+                        kind: "typed",
+                        x,
+                        y: typed.y > 0 ? typed.y : x,
+                    })}
             />
-            <div class="flex flex-col gap-2 ps-7">
-                <CommitNumberInput
-                    labelText="X (µm/px)"
-                    value={typed.x}
-                    step={0.1}
-                    oncommit={(x) =>
-                        choose({
-                            kind: "typed",
-                            x,
-                            y: typed.y > 0 ? typed.y : x,
-                        })}
-                />
-                <CommitNumberInput
-                    labelText="Y (µm/px)"
-                    value={typed.y}
-                    step={0.1}
-                    oncommit={(y) =>
-                        choose({
-                            kind: "typed",
-                            x: typed.x > 0 ? typed.x : y,
-                            y,
-                        })}
-                />
-            </div>
-        </fieldset>
-        <p
-            class="border-t border-border-subtle-01 pt-2 text-helper-text-01 text-text-secondary"
-        >
-            From a grid: fovea to disc edge × {workspace.etdrsFraction} = 3 mm. Fraction
-            is set in ETDRS grids.
-        </p>
-    </Popover.Content>
-</Popover.Root>
+            <CommitNumberInput
+                labelText="Y (µm/px)"
+                value={typed.y}
+                step={0.1}
+                oncommit={(y) =>
+                    choose({
+                        kind: "typed",
+                        x: typed.x > 0 ? typed.x : y,
+                        y,
+                    })}
+            />
+        </div>
+    </fieldset>
+    <p
+        class="border-t border-border-subtle-01 pt-2 text-helper-text-01 text-text-secondary"
+    >
+        From a grid: fovea to disc edge × {workspace.etdrsFraction} = 3 mm. Fraction
+        is set in ETDRS grids.
+    </p>
+</BarPopover>

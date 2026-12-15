@@ -1,6 +1,6 @@
 <!--
 @component
-A ⋯ disclosure: the button shows or hides a list that can hold buttons, sliders and toggle groups, in Tab order. Esc closes it and returns focus to the button; focus moving outside it closes it too.
+A ⋯ disclosure: the button shows or hides a list of buttons, in Tab order. Esc closes it and returns focus to the button; focus moving outside it closes it too.
 -->
 <script lang="ts">
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
@@ -19,7 +19,7 @@ A ⋯ disclosure: the button shows or hides a list that can hold buttons, slider
         children: Snippet<[close: () => void]>;
     } = $props();
 
-    // ASSUMPTION: a disclosure, not Carbon's overflow menu: its list holds buttons and, in the options bar, sliders.
+    // ASSUMPTION: a disclosure, not Carbon's overflow menu: its list holds plain buttons.
     const uid = $props.id();
     let open = $state(false);
     let root: HTMLElement | undefined = $state();
