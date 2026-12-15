@@ -7613,32 +7613,15 @@
         "title": "ImageStorageGET",
         "description": "One on-disk (or object-store) file belonging to an ImageInstance."
       },
-      "ImportOptions": {
-        "properties": {
-          "include_stack_trace": {
-            "type": "boolean",
-            "title": "Include Stack Trace",
-            "description": "If True, include stack trace in the error response",
-            "default": false
-          }
-        },
-        "type": "object",
-        "title": "ImportOptions",
-        "description": "Options for the import process"
-      },
       "ImportRequest": {
         "properties": {
           "data": {
             "$ref": "#/components/schemas/ImportRow"
-          },
-          "options": {
-            "$ref": "#/components/schemas/ImportOptions"
           }
         },
         "type": "object",
         "required": [
-          "data",
-          "options"
+          "data"
         ],
         "title": "ImportRequest"
       },
@@ -7674,17 +7657,6 @@
               }
             ],
             "title": "Error"
-          },
-          "stack_trace": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Stack Trace"
           }
         },
         "type": "object",

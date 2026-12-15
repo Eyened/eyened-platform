@@ -15,7 +15,9 @@ The API **registers** images that already exist on a storage backend — it does
 
 Import a single flat `ImportRow`.
 
-**Request body:** `{ "data": { …ImportRow… }, "options": { "include_stack_trace": false } }`
+**Request body:** `{ "data": { …ImportRow… } }`
+
+**Response:** `{ "success", "message", "data", "error" }`. A failed import returns `"success": false` with a general `error`; the server log has the error type and where it happened.
 
 Field reference: **[Import metadata fields](/eyened-platform/import_metadata_fields)**.
 

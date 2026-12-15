@@ -1,4 +1,6 @@
+import pytest
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
 from eyened_orm import AuditLog, ImageInstance
 from eyened_orm.importer import import_run as import_run_module
@@ -33,7 +35,7 @@ def test_import_single_image_success_relies_on_get_db_commit_and_audits(client, 
     """A successful import creates the ImageInstance and records exactly one
     Import/INSERT AuditLog row via AuditService -- committed by get_db, not by
     the handler (no mid-handler session.commit())."""
-    response = client.post("/import/image", json={"data": _import_row(), "options": {}})
+    response = client.post("/import/image", json={"data": _import_row()})
 
     assert response.status_code == 200, response.text
     body = response.json()
@@ -77,7 +79,7 @@ def test_import_single_image_failure_rolls_back_and_creates_no_rows(
 
     response = client.post(
         "/import/image",
-        json={"data": _import_row(series_instance_uid="test-series-fail"), "options": {}},
+        json={"data": _import_row(series_instance_uid="test-series-fail")},
     )
 
     assert response.status_code == 200, response.text
@@ -86,3 +88,46 @@ def test_import_single_image_failure_rolls_back_and_creates_no_rows(
     after = session.scalar(select(func.count()).select_from(ImageInstance))
     assert after == before
     assert session.query(AuditLog).filter_by(Entity="Import").count() == 0
+
+
+@pytest.fixture
+def import_hits_database_error(monkeypatch):
+    """Applying the import fails with an error whose text holds row values."""
+    error = IntegrityError(
+        "INSERT INTO Patient (PatientIdentifier) VALUES (%s)",
+        ("test-patient",),
+        Exception("Duplicate entry 'test-patient'"),
+    )
+
+    def _fail(self, session):
+        raise error
+
+    monkeypatch.setattr(import_run_module.ImportUpdate, "apply", _fail)
+
+
+def test_import_single_image_failure_returns_a_generic_error(
+    client, import_hits_database_error
+):
+    # Older clients still send this option; it must be accepted and ignored.
+    response = client.post(
+        "/import/image",
+        json={"data": _import_row(), "options": {"include_stack_trace": True}},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        "success": False,
+        "message": "Import failed",
+        "data": None,
+        "error": "The image could not be imported. See the server log for details.",
+    }
+
+
+def test_import_single_image_failure_logs_type_and_location_without_row_values(
+    client, import_hits_database_error, caplog
+):
+    client.post("/import/image", json={"data": _import_row()})
+
+    assert "IntegrityError" in caplog.text
+    assert "in import_single_image" in caplog.text
+    assert "test-patient" not in caplog.text
