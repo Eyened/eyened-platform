@@ -1,20 +1,18 @@
 import createClient from "openapi-fetch";
 import type { paths } from "../../types/openapi";
-import { authClient } from "../../auth";
 import { isPublicPath } from "../publicPaths";
-// Token refresh state - prevents multiple simultaneous refresh attempts
-let refreshPromise: Promise<void> | null = null;
 
-// Redirect to login when authentication fails permanently
+let redirecting = false;
+
+/** Go to the login page, with this page as the way back. */
 function redirectToLogin() {
-    // Only redirect if not already on a public page
-    if (
-        typeof window !== "undefined" &&
-        !isPublicPath(window.location.pathname)
-    ) {
-        const currentUrl = encodeURIComponent(window.location.href);
-        window.location.href = `/users/login?next=${currentUrl}`;
-    }
+    if (redirecting || isPublicPath(window.location.pathname)) return;
+    // Several requests can fail together. The pause ends, so a user who stays
+    // on the page ("Leave site?") is sent again by a later request.
+    redirecting = true;
+    setTimeout(() => (redirecting = false), 1000);
+    const currentUrl = encodeURIComponent(window.location.href);
+    window.location.href = `/users/login?next=${currentUrl}`;
 }
 
 function withCredentials(init?: RequestInit): RequestInit {
@@ -24,57 +22,16 @@ function withCredentials(init?: RequestInit): RequestInit {
     };
 }
 
-async function fetchWithCredentials(
+// A 401 means the login session has ended.
+async function fetchWithLoginRedirect(
     input: RequestInfo | URL,
     init?: RequestInit,
 ): Promise<Response> {
-    return fetch(input, withCredentials(init));
-}
-
-// Handle token refresh with deduplication
-async function handleTokenRefresh(): Promise<void> {
-    // If already refreshing, wait for the existing promise
-    const existingPromise = refreshPromise;
-    if (existingPromise) {
-        try {
-            await existingPromise;
-            return;
-        } catch {
-            // If previous refresh failed, check if we still have the same promise
-            // If so, we'll start a new one below; if not, another request already started it
-            if (refreshPromise === existingPromise) {
-                refreshPromise = null;
-            } else if (refreshPromise) {
-                // Another request started a new refresh, wait for it
-                await refreshPromise;
-                return;
-            }
-        }
+    const response = await fetch(input, withCredentials(init));
+    if (isUnauthorizedStatus(response.status)) {
+        redirectToLogin();
     }
-
-    // Start a new refresh - create promise and assign atomically
-    const promise = (async () => {
-        try {
-            await authClient.refresh();
-        } catch (error) {
-            // If refresh fails, authentication is invalid - redirect to login
-            redirectToLogin();
-            throw error;
-        }
-    })();
-
-    // Set the promise atomically - if multiple requests arrive here simultaneously,
-    // they'll all use the same promise
-    refreshPromise = promise;
-
-    try {
-        await promise;
-    } finally {
-        // Only clear if this is still the current promise (not overwritten by another refresh)
-        if (refreshPromise === promise) {
-            refreshPromise = null;
-        }
-    }
+    return response;
 }
 
 export class ApiError extends Error {
@@ -171,81 +128,14 @@ export async function apiErrorFromResponse(
 }
 
 // 401 only: the API answers every auth failure with 401, and 403 means a
-// valid session was refused the action -- refreshing cannot change that.
+// valid session was refused the action.
 export function isUnauthorizedStatus(status: number): boolean {
     return status === 401;
 }
 
-/** Retry an API operation once after refreshing tokens (covers edge cases after HTTP-level retry). */
-export async function withAuthRetry<T>(
-    operation: () => Promise<T>,
-): Promise<T> {
-    try {
-        return await operation();
-    } catch (error) {
-        if (
-            !(error instanceof ApiError) ||
-            !isUnauthorizedStatus(error.status)
-        ) {
-            throw error;
-        }
-        await handleTokenRefresh();
-        return await operation();
-    }
-}
-
-// Custom fetch wrapper that handles 401 responses by refreshing tokens
-async function fetchWithAuthRetry(
-    input: RequestInfo | URL,
-    init?: RequestInit,
-): Promise<Response> {
-    // Ensure credentials are included
-    const requestInit = withCredentials(init);
-
-    // Extract URL for checking
-    const url =
-        typeof input === "string"
-            ? input
-            : input instanceof URL
-              ? input.href
-              : input instanceof Request
-                ? input.url
-                : String(input);
-
-    // Don't retry refresh endpoint itself (avoid infinite loop)
-    const isRefreshEndpoint = url.includes("/auth/refresh");
-
-    // Make the initial request
-    let response = await fetch(input, requestInit);
-
-    // If we get a 401, try to refresh token and retry once
-    if (isUnauthorizedStatus(response.status) && !isRefreshEndpoint) {
-        try {
-            // Attempt to refresh the token
-            await handleTokenRefresh();
-
-            // Retry the original request with the new token (cookies are automatically included)
-            response = await fetch(input, requestInit);
-
-            // If retry still returns 401, the refresh didn't help or token is invalid
-            // This shouldn't happen if refresh succeeded, but handle it gracefully
-            if (isUnauthorizedStatus(response.status)) {
-                // Authentication failed even after refresh - redirect to login
-                redirectToLogin();
-            }
-        } catch (_error) {
-            // If refresh fails, handleTokenRefresh already redirected to login
-            // Return the original 401 response
-            return response;
-        }
-    }
-
-    return response;
-}
-
 export const api = createClient<paths>({
     baseUrl: "/api",
-    fetch: fetchWithAuthRetry,
+    fetch: fetchWithLoginRedirect,
 });
 
 type QueryRecordValue = string | number | boolean | null | undefined;
@@ -254,7 +144,8 @@ type QueryRecord = Record<string, QueryRecordValue | Array<QueryRecordValue>>;
 
 export interface FetchApiOptions extends RequestInit {
     query?: URLSearchParams | QueryRecord;
-    skipAuthRetry?: boolean;
+    /** Leave a 401 to the caller instead of going to the login page. */
+    skipLoginRedirect?: boolean;
 }
 
 function buildQueryString(query?: URLSearchParams | QueryRecord): string {
@@ -306,23 +197,12 @@ export async function fetchApi(
     path: string,
     options: FetchApiOptions = {},
 ): Promise<Response> {
-    const { query, skipAuthRetry, ...init } = options;
+    const { query, skipLoginRedirect, ...init } = options;
     const basePath = normalizePath(path);
     const queryString = buildQueryString(query);
     const url = `${basePath}${queryString}`;
 
-    if (skipAuthRetry) {
-        return fetchWithCredentials(url, init);
-    }
-
-    return withAuthRetry(async () => {
-        const response = await fetchWithAuthRetry(url, init);
-        if (isUnauthorizedStatus(response.status)) {
-            throw new ApiError(
-                response.status,
-                `Request failed: ${response.status}`,
-            );
-        }
-        return response;
-    });
+    return skipLoginRedirect
+        ? fetch(url, withCredentials(init))
+        : fetchWithLoginRedirect(url, init);
 }

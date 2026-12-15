@@ -33,7 +33,9 @@ class AuthClient {
     }
 
     async me(): Promise<UserResponse | null> {
-        const response = await fetchApi(`${this.baseUrl}/me`);
+        const response = await fetchApi(`${this.baseUrl}/me`, {
+            skipLoginRedirect: true,
+        });
         if (response.status === 401) {
             return null;
         }
@@ -54,7 +56,7 @@ class AuthClient {
             headers: {
                 "Content-Type": "application/json",
             },
-            skipAuthRetry: true,
+            skipLoginRedirect: true,
             body: JSON.stringify({
                 username,
                 password,
@@ -72,7 +74,7 @@ class AuthClient {
     async logout(): Promise<void> {
         const response = await fetchApi(`${this.baseUrl}/logout`, {
             method: "POST",
-            skipAuthRetry: true,
+            skipLoginRedirect: true,
         });
 
         if (!response.ok) {
@@ -89,7 +91,7 @@ class AuthClient {
             headers: {
                 "Content-Type": "application/json",
             },
-            skipAuthRetry: true,
+            skipLoginRedirect: true,
             body: JSON.stringify({
                 old_password: oldPassword,
                 new_password: newPassword,
@@ -109,7 +111,7 @@ class AuthClient {
             headers: {
                 "Content-Type": "application/json",
             },
-            skipAuthRetry: true,
+            skipLoginRedirect: true,
             body: JSON.stringify({
                 username,
                 password,
@@ -124,22 +126,9 @@ class AuthClient {
         return response.json();
     }
 
-    async refresh(): Promise<UserResponse> {
-        const response = await fetchApi(`${this.baseUrl}/refresh`, {
-            method: "POST",
-            skipAuthRetry: true,
-        });
-
-        if (!response.ok) {
-            throw new Error("Token refresh failed");
-        }
-
-        return response.json();
-    }
-
     async options(): Promise<AuthOptionsResponse> {
         const response = await fetchApi(`${this.baseUrl}/options`, {
-            skipAuthRetry: true,
+            skipLoginRedirect: true,
         });
 
         if (!response.ok) {
@@ -156,7 +145,7 @@ class AuthClient {
             queryParams.append("next", nextUrl);
         }
         const response = await fetchApi(`${this.baseUrl}/oidc/authorize`, {
-            skipAuthRetry: true,
+            skipLoginRedirect: true,
             query: queryParams,
         });
 
@@ -170,7 +159,7 @@ class AuthClient {
     async OIDCAuthenticate(code: string, state: string): Promise<UserResponse> {
         const response = await fetchApi(`${this.baseUrl}/oidc/authenticate`, {
             method: "POST",
-            skipAuthRetry: true,
+            skipLoginRedirect: true,
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
                 code: code,
