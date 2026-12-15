@@ -4,12 +4,13 @@ Most tests keep a copy of a token and send that, because the test browser drops
 its cookie at logout and replaces it at login.
 """
 from datetime import timedelta
+from hashlib import pbkdf2_hmac
 
 import pytest
 from fastapi.testclient import TestClient
 from rq.exceptions import NoSuchJobError
 from rq.job import Job
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from eyened_orm import Creator, LoginSession
 from eyened_orm.utils.db_users import create_user
@@ -407,3 +408,73 @@ def test_a_membership_change_ends_no_session(client_anonymous, session, alice, a
 
     assert response.status_code == 200, response.text
     assert _me(client_anonymous, token) == 200
+
+
+def _change_during_login(monkeypatch, session, login, **columns):
+    """Change alice's row after her login is checked, before her session starts."""
+    import server.routes.auth as routes
+    import server.services.auth_service as service
+
+    module, name = {
+        "sso": (routes, "check_oidc_login"),
+        "legacy": (service, "pbkdf2_hmac"),
+    }.get(login, (service, "verify_password"))
+    check = getattr(module, name)
+
+    def check_then_change(*args, **kwargs):
+        result = check(*args, **kwargs)
+        # On the table, so that the loaded Creator keeps its old values, as it
+        # does when the change comes from another connection.
+        session.execute(
+            update(Creator.__table__)
+            .where(Creator.__table__.c.CreatorName == "alice")
+            .values(**columns)
+        )
+        return result
+
+    monkeypatch.setattr(module, name, check_then_change)
+
+
+_RESET = {"PasswordHash": "another-hash", "Password": None}
+
+
+@pytest.mark.parametrize(
+    "login, change, status_code",
+    [
+        ("password", _RESET, 401),
+        ("password", {"Inactive": True}, 401),
+        ("script", _RESET, 401),
+        ("legacy", _RESET, 401),
+        ("legacy", {"Inactive": True}, 401),
+        ("change-password", _RESET, 401),
+        # SSO doesn't use the password, so a reset doesn't concern it.
+        ("sso", _RESET, 200),
+        ("sso", {"Inactive": True}, 401),
+    ],
+)
+def test_a_login_is_refused_when_the_account_changes_during_it(
+    client_anonymous, session, alice, oidc_provider, monkeypatch, login, change, status_code
+):
+    if login == "legacy":
+        creator = session.get(Creator, alice)
+        creator.PasswordHash = None
+        creator.Password = pbkdf2_hmac("sha256", b"alice-pw", b"6f4b661212", 10000)
+        session.commit()
+    headers = None
+    if login == "change-password":
+        headers = _bearer(_script_login(client_anonymous))
+    _change_during_login(monkeypatch, session, login, **change)
+
+    if login == "sso":
+        oidc_provider.id_token_claims = oidc_provider.userinfo = {"sub": SUB}
+        response = oidc_provider.login(client_anonymous)
+    elif login == "change-password":
+        response = _change_password(client_anonymous, headers)
+    else:
+        response = client_anonymous.post(
+            "/auth/token" if login == "script" else "/auth/login",
+            json={"username": "alice", "password": "alice-pw"},
+        )
+
+    assert response.status_code == status_code, response.text
+    assert ("eyened_session" in response.cookies) == (status_code == 200)

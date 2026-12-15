@@ -92,7 +92,9 @@ class AuthService:
                 # Migrate to new hash. Flushed here; get_db commits it at the
                 # request boundary.
                 with password_hash_capacity():
-                    creator.PasswordHash = hash_password(password)
+                    new_hash = hash_password(password)
+                self._lock_account(creator, same_password=True)
+                creator.PasswordHash = new_hash
                 creator.Password = None
                 self._creators.save(creator)
                 self._audit.record(
@@ -106,14 +108,41 @@ class AuthService:
 
         raise UnauthenticatedError(_INVALID_CREDENTIALS)
 
+    def _lock_account(self, creator: Creator, *, same_password: bool) -> None:
+        """Lock the account's row and refuse if it changed since ``creator`` was read.
+
+        A password reset or deactivation then comes fully before this request,
+        or waits for it and ends the session it started. Take no hashing slot
+        after this: a reset holds one while it waits for the row.
+        """
+        now = self._creators.lock_login_state(creator.CreatorID)
+        if (
+            now is None
+            or now.Inactive
+            or (same_password and now.PasswordHash != creator.PasswordHash)
+        ):
+            raise UnauthenticatedError(_INVALID_CREDENTIALS)
+
     def start_session(
-        self, creator: Creator, *, remember: bool, replaces: str | None = None
+        self,
+        creator: Creator,
+        *,
+        remember: bool,
+        by_password: bool,
+        replaces: str | None = None,
     ) -> str:
         """Start a Login session for an authenticated account and return its token.
 
-        ``replaces`` is the token this browser already had; its session ends.
-        The caller's request boundary (get_db) commits both.
+        ``by_password`` says the login used the account's password, so it must
+        still be the same one. ``replaces`` is the token this browser already
+        had; its session ends. The caller's request boundary (get_db) commits both.
+
+        Raises:
+            UnauthenticatedError: If the account was deactivated, or its password
+                changed, since the login was checked.
         """
+        # First, so that logins and resets take their locks in the same order.
+        self._lock_account(creator, same_password=by_password)
         if replaces:
             self._login_sessions.delete_by_token(replaces)
         token = secrets.token_urlsafe(32)
@@ -190,7 +219,9 @@ class AuthService:
         check_new_password(new_password, username=creator.CreatorName)
 
         with password_hash_capacity():
-            creator.PasswordHash = hash_password(new_password)
+            new_hash = hash_password(new_password)
+        self._lock_account(creator, same_password=True)
+        creator.PasswordHash = new_hash
         creator.Password = None  # Clear old hash if it exists
         self._creators.save(creator)
         self._login_sessions.delete_for_creator(creator.CreatorID, keep=keep_session)
