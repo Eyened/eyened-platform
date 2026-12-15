@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import Row, select
 from sqlalchemy.orm import Session
 
 from eyened_orm import Creator
@@ -16,6 +16,17 @@ class CreatorRepository:
 
     def get_by_id(self, creator_id: int) -> Creator | None:
         return self._session.get(Creator, creator_id)
+
+    def lock_login_state(self, creator_id: int) -> Row | None:
+        """Inactive and PasswordHash as committed now, locked until this transaction ends.
+
+        Reads columns, because a Creator that is already loaded keeps its old values.
+        """
+        return self._session.execute(
+            select(Creator.Inactive, Creator.PasswordHash)
+            .where(Creator.CreatorID == creator_id)
+            .with_for_update()
+        ).one_or_none()
 
     def get_by_name(self, name: str) -> Creator | None:
         return self._session.scalars(

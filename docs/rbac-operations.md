@@ -120,7 +120,7 @@ test_user loop above for RBAC work.
 | `eorm grant-all` | Once, in step 6 of the v2026.09.0 upgrade guide |
 | `eorm set-admin --user U --on/--off` | Set or clear administrator status on an existing account |
 | `eorm set-password --user U` | Set an existing user's password -- including an account (OIDC-provisioned, an AI model, attribution-only) that was never meant to log in by password at all |
-| `eorm deactivate --user U` / `eorm reactivate --user U` | Revoke every project; memberships are kept. Not an absolute lockout -- see the accepted risks |
+| `eorm deactivate --user U` / `eorm reactivate --user U` | End all logins and refuse new ones; memberships are kept. Not absolute against OIDC -- see the accepted risks |
 
 ## Accepted risks
 
@@ -155,15 +155,6 @@ test_user loop above for RBAC work.
   ```
 
   `eorm revoke --user <U> --all` removes anyone who should not be there.
-- **Deactivation revokes access, it does not black out the account.** A
-  deactivated user cannot log in, cannot refresh a token, and cannot change
-  their password; `get_access_scope` refuses them with a 401, so every route
-  that reads or writes project data is closed to them on the next request even
-  with a valid token. What still answers is `GET /auth/me`, for an unexpired
-  access token they already hold -- it resolves the token without re-reading
-  `Inactive`. It returns their own account details and nothing else, and the
-  token expires on its own schedule. If you need the account shut immediately
-  rather than on expiry, deactivation is not the tool.
 - **Deactivation is not absolute against OIDC.** A deactivated password-only
   account has `EmployeeIdentifier = NULL`, and the OIDC existing-account lookup
   matches on that column, so such an account is invisible to it. With

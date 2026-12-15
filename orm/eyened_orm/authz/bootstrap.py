@@ -62,7 +62,8 @@ def ensure_admin(
     **left alone** for an existing one -- re-running ``init-admin`` without a
     password must not lock the account out. A password it would set must pass
     ``check_new_password``; one that already verifies is left alone, so a
-    short existing password keeps working. ``reactivate`` is opt-in so a
+    short existing password keeps working. Replacing a password ends all of the
+    account's Login sessions. ``reactivate`` is opt-in so a
     routine bootstrap cannot silently undo a deliberate deactivation.
     """
     creator = session.scalars(
@@ -111,4 +112,9 @@ def ensure_admin(
         creator.Inactive = False
         outcome = BootstrapOutcome.reactivated
     session.flush()
+    if password_reset:
+        # Imported here: the repositories import eyened_orm, which imports this module.
+        from ..repositories.login_session_repository import LoginSessionRepository
+
+        LoginSessionRepository(session).delete_for_creator(creator.CreatorID)
     return creator, outcome

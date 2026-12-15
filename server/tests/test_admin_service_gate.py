@@ -14,6 +14,7 @@ from eyened_orm.authz.actor import ActingAdmin
 from eyened_orm.authz.errors import PermissionDeniedError
 from eyened_orm.authz.membership_admin import MembershipAdministration
 from eyened_orm.repositories.creator_repository import CreatorRepository
+from eyened_orm.repositories.login_session_repository import LoginSessionRepository
 from eyened_orm.repositories.project_member_repository import ProjectMemberRepository
 from eyened_orm.repositories.project_repository import ProjectRepository
 from eyened_orm.repositories.task_repository import TaskRepository
@@ -35,7 +36,9 @@ def _build(session, scope):
         audit=audit,
         actor=actor,
     )
-    accounts = AccountAdministration(creators, audit=audit, actor=actor)
+    accounts = AccountAdministration(
+        creators, LoginSessionRepository(session), audit=audit, actor=actor
+    )
     return AdminService(creators, projects, members, memberships, accounts, scope=scope)
 
 

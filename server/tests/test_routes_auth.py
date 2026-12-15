@@ -1,10 +1,12 @@
+from datetime import timedelta
 from hashlib import pbkdf2_hmac
 from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import select
 
-from eyened_orm import AuditLog, Creator, CreatorTagLink
+from eyened_orm import AuditLog, Creator, CreatorTagLink, LoginSession
+from eyened_orm.repositories.login_session_repository import LoginSessionRepository
 from eyened_orm.tag import TagType
 from eyened_orm.utils.db_users import hash_password
 from eyened_orm.utils.factories import make_tag
@@ -32,6 +34,13 @@ def test_login_with_legacy_password_migrates_hash_and_audits_once(
     session.add(creator)
     session.commit()
     creator_id = creator.CreatorID
+    LoginSessionRepository(session).add(
+        "earlier-login",
+        creator_id=creator_id,
+        remember=True,
+        max_age=timedelta(days=30),
+    )
+    session.commit()
 
     original_commit = session.commit
     commit_calls = []
@@ -65,6 +74,9 @@ def test_login_with_legacy_password_migrates_hash_and_audits_once(
     # Exactly one commit -- get_db's request-boundary commit. A second commit here
     # would mean AuthService.authenticate is still committing mid-handler.
     assert commit_calls == [1]
+
+    # The password is the same, so the earlier session is still there beside the new one.
+    assert session.query(LoginSession).filter_by(CreatorID=creator_id).count() == 2
 
 
 def test_change_password_persists_new_password_and_invalidates_old(

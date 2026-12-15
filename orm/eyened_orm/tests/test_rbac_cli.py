@@ -757,3 +757,43 @@ def test_end_all_sessions_ends_every_accounts_logins(session, stub_database, ali
     again = CliRunner().invoke(eorm, ["end-all-sessions"])
     assert again.exit_code == 0, again.output
     assert "Login sessions ended: 0" in again.output
+
+
+_NEW_PASSWORD = "rotated horse battery staple"
+
+
+@pytest.mark.parametrize(
+    "command, args, still_logged_in",
+    [
+        (set_password_cmd, ["--user", "alice", "--password", _NEW_PASSWORD], ["bob"]),
+        (deactivate_cmd, ["--user", "alice"], ["bob"]),
+        (init_admin, ["--username", "alice", "--password", _NEW_PASSWORD], ["bob"]),
+        # Only the administrator flag changes.
+        (init_admin, ["--username", "alice", "--password", "alice-pw"], ["alice", "bob"]),
+    ],
+    ids=["set-password", "deactivate", "init-admin", "init-admin-same-password"],
+)
+def test_a_command_that_locks_an_account_out_ends_only_its_sessions(
+    session, stub_database, command, args, still_logged_in
+):
+    for name in ("alice", "bob"):
+        creator = create_user(session, name, f"{name}-pw")
+        LoginSessionRepository(session).add(
+            f"{name}-token",
+            creator_id=creator.CreatorID,
+            remember=True,
+            max_age=timedelta(days=30),
+        )
+    session.commit()
+
+    result = CliRunner().invoke(command, args)
+
+    assert result.exit_code == 0, result.output
+    assert (
+        session.scalars(
+            select(Creator.CreatorName)
+            .join(LoginSession, LoginSession.CreatorID == Creator.CreatorID)
+            .order_by(Creator.CreatorName)
+        ).all()
+        == still_logged_in
+    )

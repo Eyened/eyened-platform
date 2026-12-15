@@ -188,12 +188,14 @@ Only the value in the `creator.EmployeeIdentifier` field matters for OIDC authen
 
 ## Locking an account out
 
-`eorm deactivate --user U` refuses the account at scope resolution: it cannot log in, cannot refresh a token, and every route that reads or writes project data closes to it on its **next request**, even with a valid token. Memberships are kept, so `eorm reactivate` restores exactly what it had. A `Creator` row is never deleted — deactivation is the retirement path.
+There are two ways to lock an account out. Both work from the account's page in **Admin** and with `eorm`, and both end all of the account's logins **at once**:
 
-Two limits are worth knowing:
+- **Reset the password** (`eorm set-password --user U`) when someone else may know it. The person logs in again with the new password. An account linked to SSO can still log in through the provider; deactivate it to stop that too.
+- **Deactivate the account** (`eorm deactivate --user U`) when the person must no longer have access. They cannot log in, with a password or with SSO. Memberships are kept, so `eorm reactivate` restores exactly what the account had, but the person has to log in again. A `Creator` row is never deleted — deactivation is the retirement path.
 
-- **It is not instantaneous for `GET /api/auth/me`.** That route resolves the token without re-reading the account's status, so an unexpired access token the user already holds still returns their own account details until it expires on its own schedule. One other authenticated route answers the same way — `GET /api/import/status/{task_id}`, which reports a queued job's bare status and carries no project data. Everything that reads or writes project data resolves the scope fresh and closes.
-- **It is not absolute against OIDC.** A deactivated password-only account has `EmployeeIdentifier = NULL`, which no OIDC login matches, so with `EYENED_OIDC_CREATE_NEW_ACCOUNTS=true` the same person can sign in through the provider under a different username and receive a **new** account. That new account holds no memberships, so it reaches no project data until someone grants it; an exact username match is refused with 409 rather than linked.
+People who change their own password stay logged in where they changed it. Their other logins end.
+
+Deactivation is not absolute against OIDC. A deactivated password-only account has `EmployeeIdentifier = NULL`, which no OIDC login matches, so with `EYENED_OIDC_CREATE_NEW_ACCOUNTS=true` the same person can sign in through the provider under a different username and receive a **new** account. That new account holds no memberships, so it reaches no project data until someone grants it; an exact username match is refused with 409 rather than linked.
 
 To make everyone log in again, run [`eorm end-all-sessions`](/eyened-platform/orm/cli#accounts). It ends every login, including those of scripts, and takes effect on the next request.
 

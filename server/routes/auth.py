@@ -19,6 +19,7 @@ from fastapi.params import Query
 
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from ..config import get_oidc_metadata, settings
 from ..db import get_db
@@ -151,7 +152,10 @@ def login(
     creator = auth_service.authenticate(user_data.username, user_data.password)
 
     token = auth_service.start_session(
-        creator, remember=user_data.remember_me, replaces=cookie_token
+        creator,
+        remember=user_data.remember_me,
+        by_password=True,
+        replaces=cookie_token,
     )
     _set_session_cookie(response, token, remember=user_data.remember_me)
 
@@ -167,7 +171,9 @@ def get_token(
     creator = auth_service.authenticate(user_data.username, user_data.password)
 
     return TokenResponse(
-        access_token=auth_service.start_session(creator, remember=False),
+        access_token=auth_service.start_session(
+            creator, remember=False, by_password=True
+        ),
         token_type="bearer",
         expires_in=settings.session_short_idle_minutes * 60,
         user=_user_response(creator, auth_service),
@@ -200,6 +206,7 @@ def change_password(
         change_password_data.old_password,
         change_password_data.new_password,
         actor=ActingUser(id=current_user.id, username=current_user.username),
+        keep_session=current_user.session_id,
     )
     return _user_response(creator, auth_service)
 
@@ -573,14 +580,22 @@ async def oidc_authenticate(response: Response, auth: OIDCAuthenticationRequest,
     check_oidc_claims(claims)
 
     # Check claims with Creator database
-    creator = check_oidc_login(claims, session)
+    # In a thread, like start_session below: both can wait for a lock on the
+    # account, and the request that holds it needs the event loop to finish.
+    creator = await run_in_threadpool(check_oidc_login, claims, session)
     logger.info(f"OIDC authenticated session for CreatorID={creator.CreatorID}")
 
     response.delete_cookie(key="oidc_csrf_token")
     response.delete_cookie(key="oidc_nonce")
 
     # SSO has no "Keep me logged in" box, so it always counts as ticked.
-    token = auth_service.start_session(creator, remember=True, replaces=cookie_token)
+    token = await run_in_threadpool(
+        auth_service.start_session,
+        creator,
+        remember=True,
+        by_password=False,
+        replaces=cookie_token,
+    )
     _set_session_cookie(response, token, remember=True)
 
     return _user_response(creator, auth_service)
