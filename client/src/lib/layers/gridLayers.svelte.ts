@@ -48,6 +48,17 @@ export function gridName(grid: FormAnnotationGET, me: number): string {
     return `${authorName(grid, me)} · grid ${grid.id}`;
 }
 
+/** A grid's name in its own list: "Mine", or the grader's name, with the number when they have several among `grids`. */
+export function gridRowName(
+    grid: FormAnnotationGET,
+    grids: readonly FormAnnotationGET[],
+    me: number,
+): string {
+    const several =
+        grids.filter((g) => g.creator.id === grid.creator.id).length > 1;
+    return several ? gridName(grid, me) : authorName(grid, me);
+}
+
 /** The grid Place ETDRS writes in a viewport, or why it can't. */
 export interface GridTarget {
     name: string | null;
@@ -138,6 +149,28 @@ export class GridLayers {
     /** The keys of the grids shown in this viewport. */
     shownKeys(): GridKey[] {
         return [...this.shown.keys()];
+    }
+
+    /** Sizes every grid in this viewport. */
+    get radiusFraction(): number {
+        return this.settings.radiusFraction;
+    }
+
+    /** The grids shown in this viewport, with their points in this image's pixels. */
+    shownGrids(): ScaleGrid[] {
+        return this.shownKeys().flatMap((key) => {
+            const { image } = this.viewerContext;
+            const grid =
+                key === AI_GRID ? aiGrid(image) : formAnnotations.get(key);
+            if (!grid) return [];
+            const points = gridPointsIn(
+                this.registration,
+                String(grid.image_id),
+                grid.form_data as GridData | null,
+                image.image_id,
+            );
+            return [{ key, ...points }];
+        });
     }
 
     /** Each listed grid, then the AI grid, with its points in this image's pixels. */

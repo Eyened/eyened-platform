@@ -187,6 +187,32 @@ describe("EtdrsSection", () => {
         expect(row.queryByRole("button", { name: "Delete" })).toBeNull();
     });
 
+    it("names a grid by its owner alone, and by number too when the owner has several", () => {
+        formAnnotations.set(11, grid(11, ME));
+        formAnnotations.set(12, grid(12, 9));
+        formAnnotations.set(13, grid(13, ME, "inst-2"));
+        renderSection({ linked: ["inst-2"] });
+        const name = (label: string) =>
+            within(screen.getByRole("group", { name: label })).getByRole(
+                "button",
+                { name: /^ETDRS grid/ },
+            ).textContent;
+        expect(name("ETDRS grid, Mine [11]")).toBe("Mine · grid 11");
+        expect(name("ETDRS grid, Mine [13]")).toBe("Mine · grid 13");
+        expect(name("ETDRS grid, Grader 9 [12]")).toBe("Grader 9");
+    });
+
+    it("the AI grid's name selects it, like any grid's", async () => {
+        const { selection } = renderSection({ cfKeypoints: KEYPOINTS });
+        const name = screen.getByRole("button", { name: "AI grid" });
+        expect(name).toHaveAttribute("aria-pressed", "false");
+        await fireEvent.click(name);
+        expect(selection.value).toEqual({ kind: "aiGrid" });
+        expect(name).toHaveAttribute("aria-pressed", "true");
+        await fireEvent.click(name);
+        expect(selection.value).toBeNull();
+    });
+
     it("New opens a closed section, hides every grid, creates one in this task, makes it current and arms Place ETDRS at Fovea", async () => {
         formAnnotations.set(11, grid(11, ME));
         const ontoggle = vi.fn();
@@ -226,9 +252,10 @@ describe("EtdrsSection", () => {
         ]).toEqual([false, false, true]);
         expect(workspace.arm).toHaveBeenCalledWith("etdrs");
         expect(workspace.etdrsSlot).toBe(0);
+        // Your second grid here, so the rows say which is which.
         const name = within(
             screen.getByRole("group", { name: "ETDRS grid, Mine [99]" }),
-        ).getByRole("button", { name: "ETDRS grid, Mine" });
+        ).getByRole("button", { name: "ETDRS grid, Mine · grid 99" });
         await vi.waitFor(() => expect(name).toHaveFocus());
     });
 

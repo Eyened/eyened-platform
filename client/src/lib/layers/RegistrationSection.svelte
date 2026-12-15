@@ -1,7 +1,7 @@
 <!--
 @component
 Display › Registration · OD / OS for the selected viewport: this eye's registrations with points on this image, created on it, or in use.
-A row selects the registration P edits and the viewport shows; the one in use is set in its Selected pane. › opens the registration view.
+A row selects the registration P edits and the viewport shows; its eye hides the points here. The one in use is set in its Selected pane. › opens the registration view.
 -->
 <script lang="ts">
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
@@ -16,6 +16,9 @@ A row selects the registration P edits and the viewport shows; the one in use is
     import type { Workspace } from "$lib/workspace/workspace.svelte";
     import Add from "carbon-icons-svelte/lib/Add.svelte";
     import ChevronRight from "carbon-icons-svelte/lib/ChevronRight.svelte";
+    import View from "carbon-icons-svelte/lib/View.svelte";
+    import ViewOff from "carbon-icons-svelte/lib/ViewOff.svelte";
+    import { toggleInSet } from "$lib/utils";
     import { getContext, tick } from "svelte";
     import type { FormAnnotationGET } from "../../types/openapi_types";
     import LayerRow from "./LayerRow.svelte";
@@ -36,12 +39,15 @@ A row selects the registration P edits and the viewport shows; the one in use is
     const workspace = getContext<Workspace>("workspace");
     const viewerContext = getContext<ViewerContext>("viewerContext");
     const { instance } = viewerContext.image;
-    const { selection } = getContext<MainViewerContext>("mainViewerContext");
+    const { selection, hidden } =
+        getContext<MainViewerContext>("mainViewerContext");
     const win = viewerContext.viewerWindowContext;
     const pointsets = win.pointsets;
     const eye = eyeKey(instance);
 
     const inUseId = $derived(pointsets.currentId(eye));
+    // This viewport shows the selected registration's points, else those of the one in use.
+    const hereId = $derived(selection.pointsetId() ?? inUseId);
     const rows = $derived(eyeRegistrationRows(instance, inUseId));
 
     const loaded = $derived(loadedEyeImages(workspace.catalogue, win, eye));
@@ -166,6 +172,19 @@ A row selects the registration P edits and the viewport shows; the one in use is
                                     >{/if}
                             {/snippet}
                             {#snippet icons()}
+                                {#if row.id === hereId}
+                                    {@const shown = !hidden.has(row.id)}
+                                    <IconButton
+                                        size="icon-xs"
+                                        label={shown ? "Hide" : "Show"}
+                                        data-sticky="true"
+                                        onclick={() =>
+                                            toggleInSet(hidden, row.id)}
+                                    >
+                                        {#if shown}<View />{:else}<ViewOff
+                                            />{/if}
+                                    </IconButton>
+                                {/if}
                                 <!-- Shows at rest, with the eye the other exception to icons on hover. -->
                                 <IconButton
                                     size="icon-xs"

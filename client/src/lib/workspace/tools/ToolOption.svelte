@@ -18,7 +18,17 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
         | "keepGridSize"
         | "radiusFraction"
         | "delete"
+        | "hide"
+        | "options"
         | "pointStep";
+
+    /** What the Cursor's bar does with the selected object. */
+    export interface ObjectActions {
+        shown: boolean;
+        toggleShown: () => void;
+        remove: () => void;
+        options: () => void;
+    }
 </script>
 
 <script lang="ts">
@@ -39,14 +49,25 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
     import { ToggleGroup } from "$lib/components/ui/toggle-group/index.js";
     import { Tag } from "$lib/components/ui/tag/index.js";
     import Subtract from "carbon-icons-svelte/lib/Subtract.svelte";
+    import SettingsAdjust from "carbon-icons-svelte/lib/SettingsAdjust.svelte";
     import TrashCan from "carbon-icons-svelte/lib/TrashCan.svelte";
+    import View from "carbon-icons-svelte/lib/View.svelte";
+    import ViewOff from "carbon-icons-svelte/lib/ViewOff.svelte";
     import { getContext, tick } from "svelte";
     import { pointArming } from "$lib/forms/pointArming.svelte";
     import { SIZE_MAX, SIZE_MIN, sizeKey } from "../paint";
     import type { ViewportHandle, Workspace } from "../workspace.svelte";
 
-    let { id, viewport }: { id: OptionId; viewport: ViewportHandle | null } =
-        $props();
+    let {
+        id,
+        viewport,
+        object = null,
+    }: {
+        id: OptionId;
+        viewport: ViewportHandle | null;
+        /** The Cursor's selected object; null with another tool. */
+        object?: ObjectActions | null;
+    } = $props();
     const uid = $props.id();
 
     const ZOOM_STEP = 1.25;
@@ -280,6 +301,25 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
         />
         <Tag class="shrink-0">every grid</Tag>
     </div>
+{:else if id === "hide" && object}
+    <Button
+        variant="outline"
+        size="xs"
+        onclick={() => {
+            object.toggleShown();
+            done();
+        }}
+        >{object.shown ? "Hide" : "Show"}{#if object.shown}<ViewOff
+            />{:else}<View />{/if}</Button
+    >
+{:else if id === "options" && object}
+    <Button variant="outline" size="xs" onclick={object.options}
+        >Options<SettingsAdjust /></Button
+    >
+{:else if id === "delete" && object}
+    <Button variant="danger-outline" size="xs" onclick={object.remove}
+        >Delete<TrashCan /></Button
+    >
 {:else if id === "delete"}
     <!-- aria-disabled, not disabled, so focus stays on the button once nothing is left to delete. -->
     <Button

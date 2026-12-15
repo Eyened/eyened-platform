@@ -6,6 +6,7 @@ import {
     waitFor,
     within,
 } from "@testing-library/svelte";
+import { tick } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
 import { formAnnotations, formSchemasByName } from "$lib/data/stores.svelte";
@@ -85,6 +86,26 @@ describe("RegistrationSection", () => {
         expect(
             screen.getByRole("button", { name: "Registration [12]" }),
         ).toHaveAttribute("aria-pressed", "true");
+    });
+
+    it("the registration this viewport shows has an eye: the selected one, else the one in use", async () => {
+        reg(12, 9, { "inst-1": [pt] });
+        reg(13, ME, { "inst-1": [pt] });
+        const { win, selection, mainViewerContext } = renderSection();
+        win.pointsets.setCurrent(EYE, 13);
+        await tick();
+        const eye = (id: number, name: string) =>
+            within(
+                screen.getByRole("group", { name: `Registration [${id}]` }),
+            ).queryByRole("button", { name });
+        expect(eye(12, "Hide")).toBeNull();
+        await fireEvent.click(eye(13, "Hide")!);
+        expect(mainViewerContext.hidden.has(13)).toBe(true);
+        expect(eye(13, "Show")).toBeInTheDocument();
+        selection.select({ kind: "pointset", id: 12 });
+        await tick();
+        expect(eye(12, "Hide")).toBeInTheDocument();
+        expect(eye(13, "Show")).toBeNull();
     });
 
     it("New creates on this image, selects it, puts it in use and arms P; a failed New says so and arms nothing", async () => {

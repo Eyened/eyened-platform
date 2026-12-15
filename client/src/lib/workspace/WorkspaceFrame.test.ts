@@ -6,7 +6,7 @@ import {
     waitFor,
     within,
 } from "@testing-library/svelte";
-import { createRawSnippet } from "svelte";
+import { createRawSnippet, tick } from "svelte";
 import {
     afterEach,
     beforeAll,
@@ -16,6 +16,8 @@ import {
     it,
     vi,
 } from "vitest";
+import { Line } from "$lib/layers/distanceLines.svelte";
+import { layersContexts } from "$lib/layers/testContexts";
 import { DebouncedSaver } from "$lib/saving/debouncedSaver.svelte";
 import { saveTracker } from "$lib/saving/saveTracker.svelte";
 import {
@@ -66,6 +68,7 @@ function renderFrame(
     ws: Workspace,
     task: TaskHeader | null = null,
     extra: Record<string, unknown> = {},
+    context = workspaceContext(ws),
 ) {
     return render(WorkspaceFrame, {
         props: {
@@ -78,7 +81,7 @@ function renderFrame(
             task,
             ...extra,
         },
-        context: workspaceContext(ws),
+        context,
     });
 }
 
@@ -942,5 +945,73 @@ describe("below md, the Grading footer", () => {
                 }),
         });
         expect(screen.getByText("2 patients open")).toBeInTheDocument();
+    });
+});
+
+describe("the Cursor's bar, Options", () => {
+    /** The viewer on Grading, with a distance line selected in viewport 1. */
+    async function withLine() {
+        const ws = workspaceWith(1);
+        const layers = Object.assign(layersContexts("img01"), {
+            localizer: { locators: () => [] },
+            projectionSources: [],
+            scale: null,
+        });
+        Object.assign(layers.viewerContext, {
+            keyboardCursor: { on: false },
+            returnFocus: vi.fn(),
+        });
+        const line = new Line({ x: 0, y: 0 }, { x: 30, y: 40 }, 0);
+        layers.distance.add(line);
+        const context = workspaceContext(ws);
+        context.set("globalContext", layers.globalContext);
+        ws.attachViewport(0, {
+            zoomPercent: 100,
+            zoomBy: vi.fn(),
+            reset: vi.fn(),
+            layers: layers as never,
+        });
+        renderFrame(ws, taskHeader(), {}, context);
+        layers.selection.select({ kind: "line", line, lines: layers.distance });
+        await tick();
+        return ws;
+    }
+
+    it("selecting leaves the right panel as it is; Options shows the object's pane and opens its section", async () => {
+        mockWidth({ md: true, xlg: true });
+        const ws = await withLine();
+        ws.setLayerSection("distance", false);
+        expect(screen.getByRole("region", { name: "Grading" })).toBeVisible();
+
+        const options = screen.getByRole("button", { name: "Options" });
+        options.focus();
+        await fireEvent.keyDown(options, { key: "Enter" });
+        await fireEvent.click(options);
+        const panel = screen.getByRole("region", { name: "Overlays" });
+        expect(panel).toBeVisible();
+        expect(screen.getByRole("heading", { name: "Line 1" })).toBeVisible();
+        expect(
+            within(panel).getByRole("group", { name: "Line 1" }),
+        ).toBeVisible();
+        // A keyboard user lands in the pane.
+        await waitFor(() =>
+            expect(
+                document
+                    .querySelector("[data-slot=selected-pane]")!
+                    .contains(document.activeElement),
+            ).toBe(true),
+        );
+    });
+
+    it("below md it opens the right column over the canvas; Esc goes back to Options", async () => {
+        mockWidth({ md: false, xlg: false });
+        await withLine();
+        const options = screen.getByRole("button", { name: "Options" });
+        options.focus();
+        await fireEvent.click(options);
+        expect(screen.getByRole("heading", { name: "Line 1" })).toBeVisible();
+        await waitFor(() => expect(document.activeElement).not.toBe(options));
+        await fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+        await waitFor(() => expect(options).toHaveFocus());
     });
 });

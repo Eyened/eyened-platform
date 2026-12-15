@@ -25,11 +25,20 @@ export class MeasureTool implements Overlay {
         private readonly scale: () => Scale | null,
         private readonly armed: () => boolean,
         private readonly selection: LayerSelection,
+        /** The lines whose eye is closed in this viewport. */
+        private readonly hidden: { has(line: Line): boolean },
     ) {}
 
+    /** The lines this viewport shows: those on its image or B-scan whose eye is open. */
+    private shownLines(viewerContext: ViewerContext): Line[] {
+        return this.store.lines.filter(
+            (line) =>
+                line.index === viewerContext.index && !this.hidden.has(line),
+        );
+    }
+
     private findHit(cursor: Position2D, viewerContext: ViewerContext) {
-        for (const line of this.store.lines) {
-            if (line.index !== viewerContext.index) continue;
+        for (const line of this.shownLines(viewerContext)) {
             for (const point of line) {
                 const pt = viewerContext.imageToViewerCoordinates(point);
                 if (Math.hypot(pt.x - cursor.x, pt.y - cursor.y) < radius)
@@ -107,10 +116,8 @@ export class MeasureTool implements Overlay {
 
     repaint(viewerContext: ViewerContext, _renderTarget: RenderTarget) {
         viewerContext.context2D.textAlign = "center";
-        for (const line of this.store.lines) {
-            if (line.index === viewerContext.index)
-                this.paintLine(line, viewerContext);
-        }
+        for (const line of this.shownLines(viewerContext))
+            this.paintLine(line, viewerContext);
         if (!this.armed()) return;
         if (this.hover)
             viewerContext.claimCursor("pointer", CursorPriority.Hover);

@@ -85,6 +85,25 @@ describe("PointTool", () => {
         vi.mocked(toast.warning).mockClear();
     });
 
+    it("hits a small point within 12 px, and the nearer of two points", () => {
+        const tool = new PointTool({ radius: 4 });
+        tool.points = [
+            { x: 10, y: 10 },
+            { x: 24, y: 10 },
+        ];
+        const viewer = mockViewer();
+        const press = (x: number) => {
+            tool.pointerdown(pointerEvent(viewer, { x, y: 10 }));
+            tool.pointerup(pointerEvent(viewer, { x, y: 10 }));
+            return tool.current;
+        };
+        expect(press(35)).toBe(1);
+        expect(press(19)).toBe(1);
+        expect(press(15)).toBe(0);
+        expect(tool.points).toHaveLength(2);
+        expect(press(37)).toBe(2);
+    });
+
     it("places a point on left click and persists on pointerup", () => {
         const onChange = vi.fn();
         const onPersist = vi.fn();

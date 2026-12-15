@@ -7,7 +7,7 @@ import { CursorOverlay } from "./CursorOverlay";
 
 vi.mock("$lib/webgl/imageRenderer", () => ({ BaseImageRenderer: class {} }));
 
-/** Repaints the overlay with the crosshair on a slice; returns how many crosshairs were stroked. */
+/** Repaints the overlay with the crosshair on a slice; returns how many strokes it took: two for each cross, the casing and the line. */
 function strokes(viewer: ViewerContext, index: number): number {
     vi.mocked(
         viewer.viewerWindowContext.registration.getPosition,
@@ -20,6 +20,7 @@ function strokes(viewer: ViewerContext, index: number): number {
         save: vi.fn(),
         restore: vi.fn(),
         setLineDash: vi.fn(),
+        getLineDash: () => [],
         getTransform: () => ({ a: 1 }),
         lineWidth: 0,
         strokeStyle: "",
@@ -34,7 +35,7 @@ describe("CursorOverlay", () => {
         const workspace = new Workspace();
         const viewer = viewerOf("bscan", { workspace });
         workspace.setLocked("img-bscan", true);
-        expect(strokes(viewer, 64)).toBe(1);
+        expect(strokes(viewer, 64)).toBe(2);
         expect(strokes(viewer, 70)).toBe(0);
     });
 
@@ -44,7 +45,7 @@ describe("CursorOverlay", () => {
         viewer.active = true;
         expect(strokes(viewer, 0)).toBe(0);
         workspace.arm("crosshair");
-        expect(strokes(viewer, 0)).toBe(1);
+        expect(strokes(viewer, 0)).toBe(2);
     });
 
     it("draws the keyboard cursor's cross while it is on, with any tool", () => {
@@ -61,7 +62,6 @@ describe("CursorOverlay", () => {
         workspace.arm("point");
         expect(strokes(viewer, 0)).toBe(0);
         viewer.keyboardCursor.on = true;
-        // Two strokes: the casing, then the white line.
         expect(strokes(viewer, 0)).toBe(2);
         workspace.arm("brush");
         expect(strokes(viewer, 0)).toBe(2);
@@ -71,7 +71,7 @@ describe("CursorOverlay", () => {
     it("draws none on a strip tile while Crosshair tracking is off", () => {
         const workspace = new Workspace();
         const tile = viewerOf("grey", { workspace, tile: true });
-        expect(strokes(tile, 0)).toBe(1);
+        expect(strokes(tile, 0)).toBe(2);
         workspace.stripTracking = false;
         expect(strokes(tile, 0)).toBe(0);
     });

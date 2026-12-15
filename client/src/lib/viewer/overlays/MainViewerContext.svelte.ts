@@ -1,3 +1,4 @@
+import type { Line } from "$lib/layers/distanceLines.svelte";
 import { LayerSelection } from "$lib/layers/layerSelection.svelte";
 import { toggleInSet, type Color } from "$lib/utils";
 import {
@@ -38,6 +39,8 @@ export class MainViewerContext implements Overlay {
     public highlightedSegmentationItem: SegmentationItem | undefined =
         $state(undefined);
     public readonly selection = new LayerSelection();
+    /** The lines, and the registrations by id, whose eye is closed in this viewport. */
+    public readonly hidden = new SvelteSet<Line | number>();
     public readonly segmentationContext: SegmentationContext;
 
     constructor(

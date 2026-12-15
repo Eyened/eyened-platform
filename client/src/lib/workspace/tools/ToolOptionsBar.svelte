@@ -20,8 +20,27 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         toolById,
         type ToolId,
     } from "./registry";
-    import ToolOption, { type OptionId } from "./ToolOption.svelte";
+    import ToolOption, {
+        type ObjectActions,
+        type OptionId,
+    } from "./ToolOption.svelte";
+    import type { GlobalContext } from "$lib/data/globalContext.svelte";
+    import DeleteSelected from "$lib/layers/DeleteSelected.svelte";
+    import type { Selected } from "$lib/layers/layerSelection.svelte";
+    import {
+        canEditSelected,
+        isSelectedShown,
+        selectedName,
+        toggleSelectedShown,
+    } from "$lib/layers/selectedObject";
 
+    let {
+        onoptions = () => {},
+    }: {
+        /** Opens the Selected pane on the Cursor's selected object. */
+        onoptions?: (selected: Selected) => void;
+    } = $props();
+    const globalContext = getContext<GlobalContext>("globalContext");
     const workspace = getContext<Workspace>("workspace");
     // Below 42rem there is no rail beside the bar: no tool cell, and row 1 always wraps.
     const md = new MediaQuery("min-width: 42rem");
@@ -48,11 +67,33 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     const etdrs = $derived(
         tool.id === "etdrs" ? (layers?.etdrsTarget ?? null) : null,
     );
+    // The Cursor names the selected viewport's selection and acts on it.
+    const object = $derived(
+        tool.id === "cursor" && !formSession
+            ? (layers?.selection.value ?? null)
+            : null,
+    );
+    let deleter: DeleteSelected | undefined = $state();
+    const objectActions = $derived.by((): ObjectActions | null => {
+        const s = object;
+        const at = layers;
+        if (!s || !at) return null;
+        return {
+            shown: isSelectedShown(s, at),
+            toggleShown: () => toggleSelectedShown(s, at),
+            // The bar's buttons go with the object, so focus goes to the image.
+            remove: () => deleter?.ask(s, at, () => at.viewerContext.focus()),
+            options: () => onoptions(s),
+        };
+    });
     const reason = $derived(workspace.cantActReason());
     const warning = $derived(workspace.warning);
-    // The Cursor and Cross-hair have nothing that belongs to the selected viewport, so they name none.
+    // Cross-hair, and the Cursor with nothing selected, have nothing that belongs to the selected viewport, so they name none.
     const place = $derived.by(() => {
-        if (!formSession && (tool.id === "cursor" || tool.id === "crosshair"))
+        if (
+            !formSession &&
+            ((tool.id === "cursor" && !object) || tool.id === "crosshair")
+        )
             return null;
         const view = workspace.registrationView;
         if (view) return view.target === "fixed" ? "Fixed" : "Moving";
@@ -105,6 +146,11 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     /** Each tool's options, left to right. */
     function optionsFor(id: ToolId): OptionId[] {
         switch (id) {
+            case "cursor":
+                if (!object || !layers) return [];
+                return canEditSelected(object, layers, globalContext)
+                    ? ["hide", "delete", "options"]
+                    : ["hide", "options"];
             case "zoom":
                 return ["zoom"];
             case "brush":
@@ -154,6 +200,8 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
             return [formSession.label, formSession.form]
                 .filter(Boolean)
                 .join(" · ");
+        if (object && layers)
+            return selectedName(object, layers, globalContext.user.id);
         if (draw?.name) return draw.name.segmentation;
         if (etdrs?.name) return etdrs.name;
         if (point && point.id !== null && !point.reason)
@@ -355,6 +403,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     }}
 />
 
+<DeleteSelected bind:this={deleter} />
 <div bind:this={bar} data-slot="tool-options" class="flex h-full min-w-0">
     {#if md.current}
         <!-- The armed tool's icon under the rail, in its armed look; the name follows as text. -->
@@ -441,7 +490,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                     data-option={id}
                     data-stop={id}
                     class="flex shrink-0 items-center"
-                    ><ToolOption {id} {viewport} /></span
+                    ><ToolOption {id} {viewport} object={objectActions} /></span
                 >
             {/each}
             {#if folded.length}
@@ -459,7 +508,11 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                         {/snippet}
                         {#each folded as id (id)}
                             <div data-option={id} class="flex items-center">
-                                <ToolOption {id} {viewport} />
+                                <ToolOption
+                                    {id}
+                                    {viewport}
+                                    object={objectActions}
+                                />
                             </div>
                         {/each}
                     </BarPopover>

@@ -18,7 +18,14 @@ The section places nothing: a row sets the current grid; New also arms Place ETD
     import { getContext, tick } from "svelte";
     import type { Workspace } from "$lib/workspace/workspace.svelte";
     import type { FormAnnotationGET } from "../../types/openapi_types";
-    import { AI_GRID, aiGrid, type GridLayers } from "./gridLayers.svelte";
+    import type { GlobalContext } from "$lib/data/globalContext.svelte";
+    import type { MainViewerContext } from "$lib/viewer/overlays/MainViewerContext.svelte";
+    import {
+        AI_GRID,
+        aiGrid,
+        gridRowName,
+        type GridLayers,
+    } from "./gridLayers.svelte";
     import GridDeleteModal from "./GridDeleteModal.svelte";
     import LayerRow from "./LayerRow.svelte";
     import LayerSection from "./LayerSection.svelte";
@@ -45,6 +52,8 @@ The section places nothing: a row sets the current grid; New also arms Place ETD
     const taskContext = getContext<TaskContext | undefined>("taskContext");
     const viewerContext = getContext<ViewerContext>("viewerContext");
     const workspace = getContext<Workspace>("workspace");
+    const globalContext = getContext<GlobalContext>("globalContext");
+    const { selection } = getContext<MainViewerContext>("mainViewerContext");
     const { instance } = viewerContext.image;
     let section: HTMLElement | undefined = $state();
 
@@ -64,6 +73,9 @@ The section places nothing: a row sets the current grid; New also arms Place ETD
     const own = $derived(all.filter((g) => g.image_id == instance.id));
     const linked = $derived(all.filter((g) => g.image_id != instance.id));
     const ai = $derived(aiGrid(viewerContext.image));
+    const aiCurrent = $derived(selection.value?.kind === "aiGrid");
+    const nameOf = (grid: FormAnnotationGET) =>
+        gridRowName(grid, all, globalContext.user.id);
     const aiShown = $derived(grids.isShown(AI_GRID));
     const count = $derived(own.length + linked.length + (ai ? 1 : 0));
 
@@ -128,7 +140,12 @@ The section places nothing: a row sets the current grid; New also arms Place ETD
                         <LayerRow
                             label="AI grid"
                             name="AI grid"
+                            selected={aiCurrent}
                             visible={aiShown}
+                            onselect={() =>
+                                selection.select(
+                                    aiCurrent ? null : { kind: "aiGrid" },
+                                )}
                         >
                             {#snippet tags()}
                                 <Tag>AI</Tag>
@@ -152,6 +169,7 @@ The section places nothing: a row sets the current grid; New also arms Place ETD
                     <li>
                         <ETDRSGridItem
                             formAnnotation={grid}
+                            name={nameOf(grid)}
                             shown={grids.isShown(grid.id)}
                             current={grids.currentId === grid.id}
                             scale={scaleKey === grid.id}
@@ -178,6 +196,7 @@ The section places nothing: a row sets the current grid; New also arms Place ETD
                         <li>
                             <ETDRSGridItemLinked
                                 formAnnotation={grid}
+                                name={nameOf(grid)}
                                 shown={grids.isShown(grid.id)}
                                 current={grids.currentId === grid.id}
                                 ontogglecurrent={() => toggleCurrent(grid)}

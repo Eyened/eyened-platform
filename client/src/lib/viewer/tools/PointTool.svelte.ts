@@ -19,6 +19,7 @@ import type { RenderTarget } from "$lib/webgl/types";
 import type { Overlay, ToolName, ViewerEvent } from "../viewer-utils";
 import { CursorPriority, type ViewerContext } from "../viewerContext.svelte";
 import { cased, casedText } from "../overlays/casing";
+import { MIN_HIT_PX, type Handle } from "./canvasObjects";
 
 const defaultStroke = "rgba(0, 255, 0, 1)";
 const fillStyle = "rgba(255, 255, 255, 0.6)";
@@ -560,25 +561,41 @@ export class PointTool implements Overlay {
         ctx.fill();
     }
 
+    /** The nearest point under the cursor. */
     private findHit(
         cursor: Position2D,
         viewerContext: ViewerContext,
     ): number | undefined {
-        for (let i = 0; i < this.points.length; i++) {
-            const value = this.points[i];
-            if (!value) continue;
-            if (!this.visibleOnSlice(value, viewerContext)) continue;
-            const pt = viewerContext.imageToViewerCoordinates(value);
-            const dx = pt.x - cursor.x;
-            const dy = pt.y - cursor.y;
-            if (this.hit(dx, dy)) return i;
+        let nearest: number | undefined;
+        let least = Infinity;
+        for (const { index, at, reach } of this.handles(viewerContext)) {
+            const d = Math.hypot(at.x - cursor.x, at.y - cursor.y);
+            if (d >= reach || d >= least) continue;
+            least = d;
+            nearest = index;
         }
+        return nearest;
     }
 
-    private hit(dx: number, dy: number) {
-        if (this.pointStyle === "rect") {
-            return Math.abs(dx) < this.radius && Math.abs(dy) < this.radius;
-        }
-        return dx * dx + dy * dy < this.radius * this.radius;
+    /** A square marker is hit up to its corners. */
+    private get markerReach(): number {
+        return this.pointStyle === "rect"
+            ? this.radius * Math.SQRT2
+            : this.radius;
+    }
+
+    /** The points drawn in this viewport, for the Cursor to pick. */
+    handles(viewerContext: ViewerContext): Handle[] {
+        return this.points.flatMap((point, index) =>
+            point && this.visibleOnSlice(point, viewerContext)
+                ? [
+                      {
+                          index,
+                          at: viewerContext.imageToViewerCoordinates(point),
+                          reach: Math.max(MIN_HIT_PX, this.markerReach),
+                      },
+                  ]
+                : [],
+        );
     }
 }

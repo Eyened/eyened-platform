@@ -442,6 +442,11 @@ export class ViewerContext {
             document.activeElement?.closest("[role=dialog]")
         )
             return;
+        this.focus();
+    }
+
+    /** Moves focus to this viewport's image. */
+    focus() {
         this.canvas2D.parentElement?.focus();
     }
 

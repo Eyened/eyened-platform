@@ -19,6 +19,7 @@ One ETDRS grid on this image in Layers: Mine or the creator's name (sets or unse
 
     let {
         formAnnotation,
+        name,
         shown,
         current,
         scale,
@@ -27,6 +28,8 @@ One ETDRS grid on this image in Layers: Mine or the creator's name (sets or unse
         ondelete,
     }: {
         formAnnotation: FormAnnotationGET;
+        /** The owner, with the grid's number when they have several here. */
+        name: string;
         shown: boolean;
         current: boolean;
         /** This grid gives the image's scale. */
@@ -53,8 +56,8 @@ One ETDRS grid on this image in Layers: Mine or the creator's name (sets or unse
 
 <LayerRow
     label="ETDRS grid, {author} [{formAnnotation.id}]"
-    name={author}
-    nameLabel="ETDRS grid, {author}"
+    {name}
+    nameLabel="ETDRS grid, {name}"
     tooltip="ETDRS grid, {author} [{formAnnotation.id}]"
     selected={current}
     visible={shown}

@@ -18,11 +18,30 @@ import {
 import type { DrawTarget } from "$lib/layers/drawBinding";
 import type { Workspace } from "../workspace.svelte";
 import { DistanceLines, Line } from "$lib/layers/distanceLines.svelte";
-import { LayerSelection } from "$lib/layers/layerSelection.svelte";
+import {
+    LayerSelection,
+    type Selected,
+} from "$lib/layers/layerSelection.svelte";
+import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
+import {
+    formAnnotations,
+    formSchemasByName,
+    modelSegmentations,
+    segmentations,
+} from "$lib/data/stores.svelte";
+import {
+    graderSegmentation,
+    layersContexts,
+    ME,
+    modelSegmentation,
+    reg,
+} from "$lib/layers/testContexts";
 import type { Scale } from "$lib/layers/imageScale";
 import { PointTool } from "$lib/viewer/tools/PointTool.svelte";
 import type { ToolId } from "./registry";
 import ToolOptionsBar from "./ToolOptionsBar.svelte";
+
+const GRID_SCHEMA = BUILTIN_VIEWER_FORM_SCHEMA_NAMES.ETDRS_GRID;
 
 const EDITABLE: DrawTarget = {
     name: { segmentation: "AMD grading", feature: "Drusen" },
@@ -51,6 +70,7 @@ function drawViewport(ws: Workspace, drawTarget: DrawTarget, cursor = false) {
                 keyboardCursor: { on: cursor },
             },
             mainViewerContext: { segmentationContext },
+            selection: new LayerSelection(),
         } as never,
     });
     return segmentationContext;
@@ -129,6 +149,7 @@ describe("ToolOptionsBar", () => {
             zoomBy: vi.fn(),
             reset: vi.fn(),
             layers: {
+                selection: new LayerSelection(),
                 mainViewerContext: NO_BOX,
                 viewerContext: { keyboardCursor: { on: true } },
             } as never,
@@ -179,6 +200,7 @@ describe("ToolOptionsBar", () => {
                 zoomBy: vi.fn(),
                 reset: vi.fn(),
                 layers: {
+                    selection: new LayerSelection(),
                     pointTarget,
                     mainViewerContext: NO_BOX,
                     viewerContext: { keyboardCursor: { on: false } },
@@ -209,6 +231,7 @@ describe("ToolOptionsBar", () => {
             zoomBy: vi.fn(),
             reset: vi.fn(),
             layers: {
+                selection: new LayerSelection(),
                 pointTarget: { id: 640, canEdit: false, reason: null },
                 mainViewerContext: NO_BOX,
                 viewerContext: { keyboardCursor: { on: false } },
@@ -238,6 +261,7 @@ describe("ToolOptionsBar", () => {
             zoomBy: vi.fn(),
             reset: vi.fn(),
             layers: {
+                selection: new LayerSelection(),
                 pointTarget: {
                     id: null,
                     canEdit: false,
@@ -424,6 +448,7 @@ describe("ToolOptionsBar", () => {
             zoomBy: vi.fn(),
             reset: vi.fn(),
             layers: {
+                selection: new LayerSelection(),
                 etdrsTarget: { name: "Mine · grid 7", reason: null },
                 mainViewerContext: NO_BOX,
                 viewerContext: {
@@ -726,6 +751,7 @@ describe("ToolOptionsBar when short", () => {
                 zoomBy: vi.fn(),
                 reset: vi.fn(),
                 layers: {
+                    selection: new LayerSelection(),
                     mainViewerContext: NO_BOX,
                     viewerContext: { keyboardCursor: { on: false } },
                     ...layers,
@@ -995,6 +1021,7 @@ describe("ToolOptionsBar's toolbar", () => {
             zoomBy: vi.fn(),
             reset: vi.fn(),
             layers: {
+                selection: new LayerSelection(),
                 ...CIRCLE_LAYERS,
                 etdrsTarget: { name: "Mine · grid 7", reason: null },
             } as never,
@@ -1064,6 +1091,7 @@ describe("ToolOptionsBar with a form's point field armed", () => {
             zoomBy: vi.fn(),
             reset: vi.fn(),
             layers: {
+                selection: new LayerSelection(),
                 mainViewerContext: NO_BOX,
                 viewerContext: {
                     image: { is3D },
@@ -1131,5 +1159,175 @@ describe("ToolOptionsBar with a form's point field armed", () => {
             "Lesion points · AMD lesion points #9101",
         );
         expect(screen.queryByText("Drusen")).not.toBeInTheDocument();
+    });
+});
+
+describe("the Cursor's bar with an object selected", () => {
+    const KEYPOINTS = { fovea_xy: [10, 11], disc_edge_xy: [20, 21] };
+    let scene: ReturnType<typeof cursorOn>;
+
+    /** One viewport with a mask of mine and the model's, three grids, two registrations and a line. */
+    function cursorOn(onoptions = vi.fn()) {
+        formSchemasByName.set(GRID_SCHEMA, {
+            id: 3,
+            name: GRID_SCHEMA,
+        } as never);
+        const grid = (id: number, creatorId: number, imageId = "inst-1") =>
+            reg(id, creatorId, {}, { form_schema_id: 3, image_id: imageId });
+        grid(11, ME);
+        grid(12, 9);
+        grid(13, ME, "inst-2");
+        reg(21, ME, {});
+        reg(22, 9, {});
+        const mine = graderSegmentation(1, ME, "Drusen");
+        const model = modelSegmentation(2, "Vessels");
+        segmentations.set(1, mine);
+        modelSegmentations.set(2, model);
+        const layers = layersContexts("inst-1", {
+            cfKeypoints: KEYPOINTS,
+            linked: ["inst-2"],
+        });
+        Object.assign(layers.viewerContext, {
+            keyboardCursor: { on: false },
+            returnFocus: vi.fn(),
+            focus: vi.fn(),
+        });
+        const line = new Line({ x: 0, y: 0 }, { x: 30, y: 40 }, 0);
+        layers.distance.add(new Line({ x: 0, y: 0 }, { x: 5, y: 5 }, 0));
+        layers.distance.add(line);
+        const ws = workspaceWith(1);
+        ws.attachViewport(0, {
+            zoomPercent: 100,
+            zoomBy: vi.fn(),
+            reset: vi.fn(),
+            layers: layers as never,
+        });
+        const context = workspaceContext(ws);
+        context.set("globalContext", layers.globalContext);
+        const view = render(ToolOptionsBar, { props: { onoptions }, context });
+        const { segmentationContext, distance } = layers;
+        const select = async (selected: Selected) => {
+            layers.selection.select(selected);
+            await tick();
+        };
+        const mask = (s: typeof mine | typeof model): Selected => ({
+            kind: "segmentation",
+            item: segmentationContext.getSegmentationItem(s),
+        });
+        return {
+            ...layers,
+            ...view,
+            onoptions,
+            line,
+            select,
+            objects: {
+                mine: mask(mine),
+                model: mask(model),
+                line: { kind: "line", line, lines: distance },
+                grid: { kind: "grid", id: 11 },
+                colleague: { kind: "grid", id: 12 },
+                linked: { kind: "grid", id: 13 },
+                ai: { kind: "aiGrid" },
+                registration: { kind: "pointset", id: 21 },
+                theirs: { kind: "pointset", id: 22 },
+            } satisfies Record<string, Selected> as Record<string, Selected>,
+        };
+    }
+    const button = (name: string) => screen.queryByRole("button", { name });
+    const actions = () =>
+        ["Hide", "Show", "Delete", "Options"].filter((name) => button(name));
+
+    beforeEach(() => {
+        scene = cursorOn();
+    });
+    afterEach(() => {
+        formAnnotations.clear();
+        formSchemasByName.delete(GRID_SCHEMA);
+        segmentations.clear();
+        modelSegmentations.clear();
+    });
+
+    it.each([
+        ["mine", "Drusen", true],
+        ["model", "Vessels", false],
+        ["line", "Line 2", true],
+        ["grid", "Mine · grid 11", true],
+        ["colleague", "Grader 9", false],
+        ["linked", "Mine · grid 13", false],
+        ["ai", "AI grid", false],
+        ["registration", "Registration [21]", true],
+        ["theirs", "Registration [22]", false],
+    ])(
+        "names the viewport and the %s's row, %s, with Hide, Delete if it can be changed, and Options",
+        async (key, name, editable) => {
+            const { select, objects } = scene;
+            await select(objects[key]);
+            expect(screen.getByText("Viewport 1")).toBeInTheDocument();
+            expect(screen.getByText(name)).toBeInTheDocument();
+            expect(
+                actions().filter((a) => a !== "Hide" && a !== "Show"),
+            ).toEqual(editable ? ["Delete", "Options"] : ["Options"]);
+        },
+    );
+
+    it.each(["mine", "model", "line", "grid", "ai", "registration"])(
+        "Hide closes the %s's eye, then shows it again; the selection stays",
+        async (key) => {
+            const { select, objects, selection } = scene;
+            const { hidden, segmentationContext } = scene.mainViewerContext;
+            const eyeOpen = () =>
+                ({
+                    mine: segmentationContext.visibleGraderSegmentations.length,
+                    model: segmentationContext.visibleModelSegmentations.length,
+                    line: !hidden.has(scene.line),
+                    grid: scene.grids.isShown(11),
+                    ai: scene.grids.isShown("ai"),
+                    registration: !hidden.has(21),
+                })[key];
+            for (const s of segmentations.values())
+                segmentationContext.toggleShowSegmentation(s);
+            for (const s of modelSegmentations.values())
+                segmentationContext.toggleShowSegmentation(s);
+            scene.grids.setShown(11, true);
+            scene.grids.setShown("ai", true);
+            await select(objects[key]);
+            expect(eyeOpen()).toBeTruthy();
+            await fireEvent.click(button("Hide")!);
+            expect(eyeOpen()).toBeFalsy();
+            expect(selection.value).toEqual(objects[key]);
+            await fireEvent.click(button("Show")!);
+            expect(eyeOpen()).toBeTruthy();
+        },
+    );
+
+    it("Delete removes a line at once and asks first for a grid; focus goes to the image", async () => {
+        const { select, objects, distance, line, viewerContext } = scene;
+        const { focus } = viewerContext as unknown as {
+            focus: ReturnType<typeof vi.fn>;
+        };
+        await select(objects.line);
+        await fireEvent.click(button("Delete")!);
+        expect(distance.lines).not.toContain(line);
+        expect(focus).toHaveBeenCalledOnce();
+        expect(button("Delete")).toBeNull();
+
+        await select(objects.grid);
+        await fireEvent.click(button("Delete")!);
+        const dialog = await screen.findByRole("dialog");
+        expect(within(dialog).getByText("Delete grid")).toBeInTheDocument();
+        expect(formAnnotations.has(11)).toBe(true);
+    });
+
+    it("Options asks for the object's pane", async () => {
+        const { select, objects, onoptions } = scene;
+        await select(objects.grid);
+        await fireEvent.click(button("Options")!);
+        expect(onoptions).toHaveBeenCalledWith(objects.grid);
+    });
+
+    it("has no axe violations", async () => {
+        const { select, objects, container } = scene;
+        await select(objects.grid);
+        await expectNoAxeViolations(container);
     });
 });

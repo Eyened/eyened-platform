@@ -208,28 +208,55 @@ function hasIndependentMaskAtPixel(
     );
 }
 
-function pickIndependentSegmentationAtImagePosition(
+/** The topmost visible mask at a position, with the class there when it has classes. */
+function pickSegmentationAtImagePosition(
     segmentationContext: SegmentationContext,
     viewerContext: ViewerContext,
     userId: number,
     imagePosition: Position2D,
-): SegmentationItem | null {
+): { item: SegmentationItem; featureIndex?: number } | null {
     for (const segmentation of getVisibleSegmentationsTopmostFirst(
         segmentationContext,
         userId,
     )) {
-        const rep = segmentation.data_representation;
-        if (!isIndependentMaskRep(rep)) continue;
-
         const item = segmentationContext.getSegmentationItem(segmentation);
-        if (!hasIndependentMaskAtPixel(item, viewerContext, imagePosition)) {
-            continue;
-        }
-        return item;
+        if (isMultiFeatureRep(segmentation.data_representation)) {
+            const featureIndex = sampleFeatureIndexAtImagePosition(
+                item,
+                viewerContext,
+                imagePosition,
+            );
+            if (
+                featureIndex !== null &&
+                segmentationContext.isFeatureLayerVisible(
+                    segmentation,
+                    featureIndex,
+                )
+            )
+                return { item, featureIndex };
+        } else if (
+            hasIndependentMaskAtPixel(item, viewerContext, imagePosition)
+        )
+            return { item };
     }
     return null;
 }
 
+/** Makes a class of a segmentation the one to paint, and highlights it. */
+function activateFeature(
+    mainViewerContext: MainViewerContext,
+    item: SegmentationItem,
+    featureIndex: number,
+): void {
+    mainViewerContext.segmentationContext.activeIndices =
+        item.segmentation.data_representation === "MultiLabel"
+            ? [featureIndex]
+            : featureIndex;
+    mainViewerContext.highlightedFeatureIndex = featureIndex;
+    mainViewerContext.highlightedSegmentationItem = item;
+}
+
+/** I and a click with the Cursor: the selected segmentation's class at a position, else the topmost visible mask there. False over neither. */
 export function applyFeaturePipette(
     mainViewerContext: MainViewerContext,
     viewerContext: ViewerContext,
@@ -248,17 +275,14 @@ export function applyFeaturePipette(
                 imagePosition,
             );
             if (featureIndex != null) {
-                segmentationContext.activeIndices =
-                    rep === "MultiLabel" ? [featureIndex] : featureIndex;
-                mainViewerContext.highlightedFeatureIndex = featureIndex;
-                mainViewerContext.highlightedSegmentationItem = activeItem;
+                activateFeature(mainViewerContext, activeItem, featureIndex);
                 viewerContext.repaint();
                 return true;
             }
         }
     }
 
-    const picked = pickIndependentSegmentationAtImagePosition(
+    const picked = pickSegmentationAtImagePosition(
         segmentationContext,
         viewerContext,
         userId,
@@ -266,9 +290,12 @@ export function applyFeaturePipette(
     );
     if (!picked) return false;
 
-    segmentationContext.activateSegmentationItem(picked);
-    mainViewerContext.highlightedSegmentationItem = picked;
+    const { item, featureIndex } = picked;
+    segmentationContext.activateSegmentationItem(item);
+    mainViewerContext.highlightedSegmentationItem = item;
     mainViewerContext.highlightedFeatureIndex = undefined;
+    if (featureIndex !== undefined)
+        activateFeature(mainViewerContext, item, featureIndex);
     viewerContext.repaint();
     return true;
 }
