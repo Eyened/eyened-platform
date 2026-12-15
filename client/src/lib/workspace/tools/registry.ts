@@ -51,6 +51,8 @@ export interface ToolDef {
     tip?: string;
     /** Why the tool can't act in a viewport while it is armed, or null when it can; a tool without this always can. The options bar, the pointer and the viewport's note all show it. Read it through `Workspace.cantActReason`. */
     cantAct?: (layers: LayersTarget) => string | null;
+    /** Set on a tool that places or paints: what it does, after "Show them to". The viewport's Hide overlays refuses it. */
+    needsOverlaysTo?: string;
     /** The registration view has no use for this tool, so it can't be armed there. Read it through `Workspace.cantArmReason`. */
     offInRegistrationView?: true;
     /** The Keys popover's rows for keys and gestures that have no button; empty when there are none. */
@@ -118,6 +120,7 @@ export const TOOLS: readonly ToolDef[] = [
         icon: Ruler,
         does: "Measures a straight line",
         tip: "Click the start of a line, then its end · drag an end to move it",
+        needsOverlaysTo: "measure",
         offInRegistrationView: true,
         keys: [
             { keys: "Click, then click", action: "Start, then end of a line" },
@@ -135,6 +138,7 @@ export const TOOLS: readonly ToolDef[] = [
         icon: WatsonHealthCircleMeasurement,
         does: "Shows an ETDRS circle at the pointer in every viewport of this eye",
         tip: "Move the pointer over an image to see the circle in every viewport of this eye",
+        needsOverlaysTo: "measure",
         cantAct: (layers) =>
             layers.scale ? null : "This image has no scale. Pick one in Scale.",
         offInRegistrationView: true,
@@ -149,6 +153,7 @@ export const TOOLS: readonly ToolDef[] = [
         icon: PaintBrush,
         does: "Paints into or erases from the selected segmentation",
         tip: "Drag to paint or erase · hold Space to do it at the pointer · Alt+wheel changes the size",
+        needsOverlaysTo: "paint",
         cantAct: cantDraw,
         offInRegistrationView: true,
         keys: [
@@ -166,6 +171,7 @@ export const TOOLS: readonly ToolDef[] = [
         icon: AreaCustom,
         does: "Paints or erases an outlined area",
         tip: "Drag round an area to paint or erase it",
+        needsOverlaysTo: "paint",
         cantAct: cantDraw,
         offInRegistrationView: true,
         keys: [
@@ -183,6 +189,7 @@ export const TOOLS: readonly ToolDef[] = [
         icon: MagicWand,
         does: "Raises or lowers values in the selected probability segmentation",
         tip: "Drag to raise or lower the values · Alt+wheel changes the size",
+        needsOverlaysTo: "paint",
         cantAct: cantDraw,
         offInRegistrationView: true,
         keys: [
@@ -200,6 +207,7 @@ export const TOOLS: readonly ToolDef[] = [
         icon: Location,
         does: "Places matching points of the selected pointset",
         tip: "Click to place a point · drag a point to move it",
+        needsOverlaysTo: "place points",
         cantAct: (layers) => layers.pointTarget.reason,
         keys: [
             { keys: "Click", action: "Place a point" },
@@ -218,6 +226,7 @@ export const TOOLS: readonly ToolDef[] = [
         icon: Target,
         does: "Places the selected grid's fovea and disc edge",
         tip: "Click to place the fovea or the disc edge · drag a point to move it",
+        needsOverlaysTo: "place a grid",
         cantAct: (layers) => layers.etdrsTarget.reason,
         offInRegistrationView: true,
         keys: [
