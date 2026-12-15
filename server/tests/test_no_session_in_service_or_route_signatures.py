@@ -44,9 +44,8 @@ Exemptions, and what would remove them:
   ``(session)`` signature. They are part of the already-declared AuditService
   audit-sink exception: an earlier ``_ALLOWED`` named only
   ``AuditService.__init__``, which was a clerical gap, not a design decision.
-- Two auth resolvers read/write ``Creator`` directly ahead of any scope:
-  ``check_oidc_login`` (``routes/auth.py``) and ``get_current_user``
-  (``services/current_user.py``). The password half -- ``check_login``,
+- One auth resolver reads/writes ``Creator`` directly ahead of any scope:
+  ``check_oidc_login`` (``routes/auth.py``). The password half -- ``check_login``,
   ``CurrentUser.get_creator``, ``creator_to_response``'s read -- moved into
   ``AuthService`` and its exemptions closed.
 - One route handler, ``oidc_authenticate``, holds ``session`` only to forward
@@ -101,12 +100,7 @@ def _is_di_factory(name: str) -> bool:
 # does not inherit auth.py's exemptions by basename collision. See module
 # docstring for the full rationale of each group below.
 _SIGNATURE_ALLOWED: dict[tuple[str, str], str] = {
-    # Auth resolvers that read/write Creator directly, ahead of any scope.
-    ("services/current_user.py", "get_current_user"): (
-        "auth resolver -- the dev-bypass branch reads and promotes Creator "
-        "pre-scope. What would remove it: moving that bootstrap out of the "
-        "request path"
-    ),
+    # Auth resolver that reads/writes Creator directly, ahead of any scope.
     ("routes/auth.py", "check_oidc_login"): (
         "auth resolver -- finds/creates Creator from OIDC claims. What would "
         "remove it: extracting it into AuthService, once a test harness pins "
@@ -215,15 +209,10 @@ _DB_METHODS = {
     "add", "add_all", "delete", "merge", "flush", "commit", "rollback", "refresh",
 }
 
-# The two auth resolvers, get_access_scope and import_single_image are the only
+# check_oidc_login, get_access_scope and import_single_image are the only
 # functions in scope that call session.<method>()/db.<method>() directly. The
 # one forwarding handler passes `session` as a plain argument, so needs no entry.
 _DB_ACCESS_ALLOWED: dict[tuple[str, str], str] = {
-    ("services/current_user.py", "get_current_user"): (
-        "auth resolver -- the dev-bypass branch reads and promotes Creator "
-        "pre-scope. What would remove it: moving that bootstrap out of the "
-        "request path"
-    ),
     ("routes/auth.py", "check_oidc_login"): (
         "auth resolver -- finds/creates Creator from OIDC claims. What would "
         "remove it: extracting it into AuthService, once a test harness pins "
@@ -234,7 +223,7 @@ _DB_ACCESS_ALLOWED: dict[tuple[str, str], str] = {
     ("routes/import_api.py", "import_single_image"): "human decision: import_api.py is slated for deprecation; calls session.rollback() on the caught-failure path",
     ("services/access_scope.py", "get_access_scope"): (
         "scope resolver -- reads Creator (IsAdmin/Inactive) before any scope "
-        "exists, the same case as the auth resolvers above. What would remove "
+        "exists, the same case as the auth resolver above. What would remove "
         "it: a CreatorRepository read, which would need an unbounded "
         "AccessScope.trusted() inside the scope resolver -- a worse trade"
     ),

@@ -188,9 +188,6 @@ async def is_authenticated(
     jwt_token: str = Cookie(None),
 ) -> bool:
     """Return True if a valid access token is present (header or cookie)."""
-    if settings.public_auth_disabled:
-        return True
-
     if authorization and authorization.startswith("Bearer "):
         payload = _try_decode_token(authorization[7:])
         if payload and payload.get("type") == "access":

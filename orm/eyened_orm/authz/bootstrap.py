@@ -2,9 +2,6 @@
 
 There is no administrator today: ``Creator.Role`` is NULL on all 74 rows and
 the ``init_admin`` referenced at ``server/routes/auth.py`` was never written.
-This is doubly load-bearing -- it also gates everyday local development, where
-``EYENED_API_PUBLIC_AUTH_DISABLED=true`` resolves the ``admin_username``
-account, which is a data superuser *only if that account is an administrator*.
 """
 from __future__ import annotations
 

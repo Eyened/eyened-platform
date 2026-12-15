@@ -143,13 +143,6 @@ class Settings(BaseSettings):
         frozen=True, extra="forbid", env_prefix="EYENED_API_"
     )
     debug: bool = False
-    public_auth_disabled: bool = False
-    # Names the account the dev-auth bypass logs in as, and the account
-    # `eorm bootstrap` creates on an empty database; compose.yaml passes the
-    # same value to init and server. The password is not configured here: the
-    # dev bypass never posts credentials, so the server has no use for it.
-    # `eorm bootstrap` and `eorm init-admin` read EYENED_API_ADMIN_PASSWORD.
-    admin_username: str = Field(default="admin", min_length=1)
     auth_password_enabled: bool = True
     auth_oidc_enabled: bool = False
     secret_key: SecretStr = ""

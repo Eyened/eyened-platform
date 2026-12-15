@@ -122,9 +122,8 @@ def client_scoped(session, monkeypatch):
 def client_anonymous(session, monkeypatch):
     """TestClient with NO auth override, for routes that must reject anonymity.
 
-    The DB still has to be bound: get_current_user takes
-    ``session: Session = Depends(get_db)`` and FastAPI resolves that
-    sub-dependency *before* the auth check runs, so a bare TestClient(app_api)
+    The DB still has to be bound: a route can resolve ``Depends(get_db)``
+    *before* its auth check runs, so a bare TestClient(app_api)
     would open a real connection against whatever server.db.database points at
     rather than failing cleanly at the credential.
     """

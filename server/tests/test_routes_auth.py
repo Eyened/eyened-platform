@@ -200,120 +200,17 @@ def test_check_oidc_login_migrates_non_subject_identifier_but_does_not_commit(se
     assert reloaded.EmployeeIdentifier == "oidc:email:old@example.com"
 
 
-def test_dev_bypass_promotes_the_configured_account_to_administrator(
-    session, monkeypatch
+def test_a_request_without_a_login_is_refused_whatever_the_environment_says(
+    client_anonymous, monkeypatch
 ):
-    """Otherwise a pre-cutover dump shows a developer an empty platform."""
-    from fastapi.testclient import TestClient
-
-    import server.db as server_db
+    """EYENED_API_PUBLIC_AUTH_DISABLED is not a setting, so setting it does nothing."""
     from server.config import Settings
-    from server.main import app_api
-    from server.tests.conftest import _SessionBoundDatabase
 
-    monkeypatch.setattr(server_db, "database", _SessionBoundDatabase(session))
-    monkeypatch.setattr(
-        # get_current_user moved to server/services/current_user.py (to delete
-        # the services -> routes import edge); it reads `settings` from that
-        # module's namespace, so this is the target that must be patched.
-        "server.services.current_user.settings",
-        Settings(public_auth_disabled=True, admin_username="devadmin"),
-    )
+    monkeypatch.setenv("EYENED_API_PUBLIC_AUTH_DISABLED", "true")
+    # Settings are read once at import, so read them again with the variable set.
+    monkeypatch.setattr("server.services.current_user.settings", Settings())
 
-    with TestClient(app_api) as client:
-        resp = client.get("/auth/me")
-
-    assert resp.status_code == 200
-    assert resp.json()["username"] == "devadmin"
-
-    from eyened_orm import Creator
-    from sqlalchemy import select
-
-    creator = session.scalars(
-        select(Creator).where(Creator.CreatorName == "devadmin")
-    ).first()
-    assert creator.IsAdmin is True
-
-
-def test_dev_bypass_works_without_configuring_a_password(session, monkeypatch):
-    """The dev bypass never authenticates with a password, so a deployment
-    that configures only ``admin_username`` (the common case -- password
-    login for the bootstrapped account is optional) must still work. Without
-    this test, a future change that makes ``get_current_user`` unconditionally
-    reach for a password would 500 every such dev-bypass request and nothing
-    here would catch it.
-    """
-    from fastapi.testclient import TestClient
-
-    import server.db as server_db
-    from server.config import Settings
-    from server.main import app_api
-    from server.tests.conftest import _SessionBoundDatabase
-
-    monkeypatch.setattr(server_db, "database", _SessionBoundDatabase(session))
-    monkeypatch.setattr(
-        # get_current_user moved to server/services/current_user.py (to delete
-        # the services -> routes import edge); it reads `settings` from that
-        # module's namespace, so this is the target that must be patched.
-        "server.services.current_user.settings",
-        Settings(public_auth_disabled=True, admin_username="devadmin"),
-    )
-
-    with TestClient(app_api) as client:
-        assert client.get("/auth/me").status_code == 200
-
-
-def test_dev_bypass_never_forwards_a_password_to_ensure_admin(session, monkeypatch):
-    """The dev bypass calls ``ensure_admin`` for its promote-to-admin side
-    effect, not to authenticate -- it must pass no password. ``Settings`` has
-    no password field to leak, but ``get_current_user`` could still pass a
-    literal string through; if it did, every single dev-bypass request would
-    silently overwrite whatever password an operator set on this account
-    (e.g. via ``eorm init-admin --password``), because ``server/db.py``'s
-    ``get_db`` commits the session. This seeds an account with a known
-    password, makes a bypass request, and asserts the original password
-    still verifies -- it fails against a version of ``get_current_user``
-    that forwards any password to ``ensure_admin``.
-    """
-    from fastapi.testclient import TestClient
-    from sqlalchemy import select
-
-    import server.db as server_db
-    from eyened_orm import Creator
-    from eyened_orm.utils.db_users import hash_password, verify_password
-    from server.config import Settings
-    from server.main import app_api
-    from server.tests.conftest import _SessionBoundDatabase
-
-    creator = Creator(
-        CreatorName="devadmin",
-        IsHuman=True,
-        IsAdmin=True,
-        Inactive=False,
-        PasswordHash=hash_password("operator-set-password"),
-    )
-    session.add(creator)
-    session.flush()
-
-    monkeypatch.setattr(server_db, "database", _SessionBoundDatabase(session))
-    monkeypatch.setattr(
-        # get_current_user moved to server/services/current_user.py (to delete
-        # the services -> routes import edge); it reads `settings` from that
-        # module's namespace, so this is the target that must be patched.
-        "server.services.current_user.settings",
-        Settings(
-            public_auth_disabled=True,
-            admin_username="devadmin",
-        ),
-    )
-
-    with TestClient(app_api) as client:
-        assert client.get("/auth/me").status_code == 200
-
-    reloaded = session.scalars(
-        select(Creator).where(Creator.CreatorName == "devadmin")
-    ).first()
-    assert verify_password("operator-set-password", reloaded.PasswordHash)
+    assert client_anonymous.get("/auth/me").status_code == 401
 
 
 def _seed_deactivatable_account(session):

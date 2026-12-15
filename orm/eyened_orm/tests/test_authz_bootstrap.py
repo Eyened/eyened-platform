@@ -30,7 +30,7 @@ def test_is_idempotent(session):
 
 
 def test_a_none_password_disables_password_login_rather_than_erroring(session):
-    """The dev bypass never posts credentials, so a password is optional."""
+    """An administrator who logs in with SSO needs no password."""
     creator, _ = ensure_admin(session, "root", None)
     assert creator.PasswordHash is not None
     assert verify_password("anything", creator.PasswordHash) is False
