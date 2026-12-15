@@ -65,7 +65,7 @@ interface WindowSize {
     md: boolean;
     lg?: boolean;
     xlg: boolean;
-    /** Under about 660 px tall; taller when missing. */
+    /** Under about 775 px tall; taller when missing. */
     short?: boolean;
 }
 
@@ -80,7 +80,7 @@ export function mockWidth(size: WindowSize) {
               ? (current.lg ?? current.xlg)
               : query.includes("42rem")
                 ? current.md
-                : query.includes("41.25rem")
+                : query.includes("48.5rem")
                   ? (current.short ?? false)
                   : false;
     const spy = vi.spyOn(window, "matchMedia").mockImplementation(
