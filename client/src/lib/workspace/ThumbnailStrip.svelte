@@ -104,7 +104,6 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
         // The browser would drag a picture of the button, which is transparent.
         const id = strip?.children[i]?.querySelector(".copy-bar");
         if (id) e.dataTransfer.setDragImage(id, 0, 0);
-        workspace.draggedImageId = imageId;
     }
 
     // Enter and Space load here, since a click only focuses.
@@ -172,8 +171,6 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
                                         onkeydown(e, i),
                                     ondragstart: (e: DragEvent) =>
                                         ondragstart(e, imageId, i),
-                                    ondragend: () =>
-                                        (workspace.draggedImageId = null),
                                 })}
                                 type="button"
                                 draggable="true"

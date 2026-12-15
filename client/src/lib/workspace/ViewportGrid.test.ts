@@ -22,8 +22,13 @@ const viewer = createRawSnippet((imageId: () => string) => ({
     render: () => `<div tabindex="0" data-testid="viewer-${imageId()}"></div>`,
 }));
 const titleFor = (imageId: string) => ({
+    eye: "OD",
+    modality: "CF F1",
+    twin: "#2",
     patient: "P-000417",
-    rest: `OD · CF F1 · 2023-05-04 · ${imageId}`,
+    date: "2023-05-04",
+    demographics: "F · 72 y",
+    device: imageId,
 });
 
 function renderGrid(ws: Workspace) {
@@ -78,7 +83,7 @@ describe("ViewportGrid", () => {
         const ws = workspaceWith(3, { layout: "2x2" });
         const { container } = renderGrid(ws);
         const first = screen.getByRole("group", {
-            name: "Viewport 1: P-000417 OD · CF F1 · 2023-05-04 · img01",
+            name: "Viewport 1: OD · CF F1 #2 · P-000417 · 2023-05-04 · F · 72 y · img01",
         });
         expect(first).toHaveAttribute("aria-current", "true");
         expect(
@@ -88,6 +93,23 @@ describe("ViewportGrid", () => {
         expect(maximise.map((b) => b.tabIndex)).toEqual([0, -1, -1, -1]);
         expect(screen.getAllByRole("separator")).toHaveLength(2);
         await expectNoAxeViolations(container);
+    });
+
+    it("starts each title bar with the viewport's number, then eye, modality, patient ID, date, sex and age, and device; the tooltip has the full title", async () => {
+        renderGrid(workspaceWith(2, { layout: "2x1" }));
+        const second = screen.getByRole("group", { name: /^Viewport 2:/ });
+        const title = within(second).getByText("OD").closest(".title-text")!;
+        expect(title).toHaveTextContent(
+            /^2 ?OD · CF F1 #2 · P-000417 · 2023-05-04 · F · 72 y · img02$/,
+        );
+        await fireEvent.pointerMove(title);
+        await waitFor(() =>
+            expect(
+                document.querySelector('[data-slot="tooltip-content"]'),
+            ).toHaveTextContent(
+                "OD · CF F1 #2 · P-000417 · 2023-05-04 · F · 72 y · img02",
+            ),
+        );
     });
 
     it("empties a viewport on close and offers to choose an image", async () => {
@@ -156,36 +178,30 @@ describe("ViewportGrid", () => {
         ).toContainElement(document.activeElement as HTMLElement);
     });
 
-    it("maximises into a strip on the same frame nodes, without splitters", async () => {
-        const ws = workspaceWith(4, { layout: "2x2" });
-        ws.strip = false;
-        renderGrid(ws);
-        const second = screen.getByRole("group", { name: /^Viewport 2:/ });
-        await fireEvent.click(
-            screen.getAllByRole("button", { name: "Maximise" })[0],
-        );
-        expect(screen.getByRole("group", { name: /^Viewport 2:/ })).toBe(
-            second,
-        );
-        expect(second).toHaveAttribute("data-mode", "tile");
-        expect(screen.queryAllByRole("separator")).toHaveLength(0);
-        await fireEvent.click(second);
-        expect(ws.maximised).toBe(1);
-    });
+    it.each([true, false])(
+        "maximise hides the other viewports and the splitters without rebuilding a viewer, thumbnail strip on: %s",
+        async (strip) => {
+            const ws = workspaceWith(4, { layout: "2x2" });
+            ws.strip = strip;
+            renderGrid(ws);
+            const viewers = ["img01", "img02", "img03", "img04"].map((id) =>
+                screen.getByTestId(`viewer-${id}`),
+            );
+            await fireEvent.click(
+                screen.getAllByRole("button", { name: "Maximise" })[0],
+            );
+            expect(viewers.every((v) => v.isConnected)).toBe(true);
+            expect(viewers[0]).toBeVisible();
+            for (const other of viewers.slice(1))
+                expect(other).not.toBeVisible();
+            expect(screen.queryAllByRole("separator")).toHaveLength(0);
 
-    it("with the thumbnail strip on, maximise hides the other viewports without rebuilding them", async () => {
-        const ws = workspaceWith(4, { layout: "2x2" });
-        renderGrid(ws);
-        const second = screen.getByRole("group", { name: /^Viewport 2:/ });
-        await fireEvent.click(
-            screen.getAllByRole("button", { name: "Maximise" })[0],
-        );
-        expect(second.isConnected).toBe(true);
-        expect(second).toHaveAttribute("data-mode", "hidden");
-        expect(
-            screen.getByRole("group", { name: /^Viewport 1:/ }),
-        ).toHaveAttribute("data-mode", "big");
-    });
+            await fireEvent.click(
+                screen.getByRole("button", { name: "Maximise" }),
+            );
+            for (const v of viewers) expect(v).toBeVisible();
+        },
+    );
 
     it("Page Down leaves the registration view; Esc does not", async () => {
         const ws = workspaceWith(2);
