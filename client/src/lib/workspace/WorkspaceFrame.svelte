@@ -300,7 +300,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         if (position !== -1) {
             workspace.select(position);
             // Another maximised viewport would hide this one.
-            if (workspace.maximised !== null) workspace.setMaximised(position);
+            if (workspace.maximised !== null) workspace.maximised = position;
         }
         const layers =
             position !== -1 ? workspace.selectedViewport?.layers : undefined;
