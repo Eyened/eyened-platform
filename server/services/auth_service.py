@@ -16,6 +16,8 @@ branches have a test harness of their own.
 """
 from __future__ import annotations
 
+import secrets
+from datetime import timedelta
 from hashlib import pbkdf2_hmac
 
 from fastapi import Depends
@@ -24,9 +26,11 @@ from sqlalchemy.orm import Session
 from eyened_orm import Creator
 from eyened_orm.authz.scope import AccessScope
 from eyened_orm.repositories.creator_repository import CreatorRepository
+from eyened_orm.repositories.login_session_repository import LoginSessionRepository
 from eyened_orm.repositories.tag_repository import TagRepository
 from eyened_orm.utils.db_users import build_user, check_new_password, hash_password, verify_password
 
+from ..config import settings
 from ..db import get_db
 from .acting_user import ActingUser
 from .audit_service import AuditService, get_audit_service
@@ -46,11 +50,13 @@ class AuthService:
         self,
         creators: CreatorRepository,
         tags: TagRepository,
+        login_sessions: LoginSessionRepository,
         *,
         audit: AuditService,
     ) -> None:
         self._creators = creators
         self._tags = tags
+        self._login_sessions = login_sessions
         self._audit = audit
 
     def authenticate(self, username: str, password: str) -> Creator:
@@ -99,6 +105,29 @@ class AuthService:
                 return creator
 
         raise UnauthenticatedError(_INVALID_CREDENTIALS)
+
+    def start_session(
+        self, creator: Creator, *, remember: bool, replaces: str | None = None
+    ) -> str:
+        """Start a Login session for an authenticated account and return its token.
+
+        ``replaces`` is the token this browser already had; its session ends.
+        The caller's request boundary (get_db) commits both.
+        """
+        if replaces:
+            self._login_sessions.delete_by_token(replaces)
+        token = secrets.token_urlsafe(32)
+        self._login_sessions.add(
+            token,
+            creator_id=creator.CreatorID,
+            remember=remember,
+            max_age=timedelta(days=settings.session_max_age_days),
+        )
+        return token
+
+    def end_session(self, token: str) -> None:
+        """End the Login session of this token, if there is one."""
+        self._login_sessions.delete_by_token(token)
 
     def get_creator(self, creator_id: int) -> Creator | None:
         """The account with this id, or None. A seam for routes, which may not hold a repository."""
@@ -177,11 +206,12 @@ def get_auth_service(db: Session = Depends(get_db)) -> AuthService:
 
     Resolves no ``AccessScope``: ``get_access_scope`` depends on
     ``get_current_user``, so depending on it here would make logging in require
-    a login. The ``trusted()`` scope is built once, for both repositories.
+    a login. The ``trusted()`` scope is built once, for both scoped repositories.
     """
     scope = AccessScope.trusted()
     return AuthService(
         CreatorRepository(db, scope=scope),
         TagRepository(db, scope=scope),
+        LoginSessionRepository(db),
         audit=get_audit_service(db),
     )

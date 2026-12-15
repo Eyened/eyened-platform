@@ -395,24 +395,7 @@ def one_project(session):
 
 
 @pytest.fixture()
-def signed_jwts(monkeypatch):
-    """Give JWT issuance/verification a usable HMAC key.
-
-    Default test settings leave Settings.secret_key empty, which HS256
-    signing rejects; any auth test that hits a route issuing or verifying a
-    JWT (login, refresh, oidc/authenticate, ...) needs this.
-    """
-    from server.config import Settings
-
-    monkeypatch.setattr(
-        Settings,
-        "secret_key_value",
-        property(lambda self: "test-secret-key-0123456789abcdef"),
-    )
-
-
-@pytest.fixture()
-def oidc_provider(monkeypatch, signed_jwts):
+def oidc_provider(monkeypatch):
     """A SURFconext-shaped fake OIDC provider behind the server's HTTP clients.
 
     OIDC login is on and points at it. Change its attributes to shape a login,
@@ -420,10 +403,16 @@ def oidc_provider(monkeypatch, signed_jwts):
     """
     import httpxyz
 
-    from server.config import get_oidc_metadata
+    from server.config import Settings, get_oidc_metadata
     from server.tests.fake_oidc_provider import FakeOidcProvider
 
     provider = FakeOidcProvider()
+    # The CSRF token and nonce hashes include the key, which is unset in tests.
+    monkeypatch.setattr(
+        Settings,
+        "secret_key_value",
+        property(lambda self: "test-secret-key-0123456789abcdef"),
+    )
     _patch_oidc_settings(monkeypatch)
     monkeypatch.setattr(httpxyz, "Client", provider.sync_client)
     monkeypatch.setattr(httpxyz, "AsyncClient", provider.async_client)

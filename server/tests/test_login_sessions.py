@@ -1,0 +1,302 @@
+"""Login sessions, tested as a browser or a script sees them.
+
+Most tests keep a copy of a token and send that, because the test browser drops
+its cookie at logout and replaces it at login.
+"""
+from datetime import timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from rq.exceptions import NoSuchJobError
+from rq.job import Job
+from sqlalchemy import select
+
+from eyened_orm import Creator, LoginSession
+from eyened_orm.utils.db_users import create_user
+
+SUB = "sub-1f2e3d"
+
+
+@pytest.fixture()
+def alice(session):
+    """A password account that is also linked to the fake SSO provider."""
+    creator = create_user(
+        session, "alice", "alice-pw", employee_identifier=f"oidc:sub:{SUB}"
+    )
+    creator_id = creator.CreatorID
+    session.commit()
+    return creator_id
+
+
+def _password_login(client, **body):
+    response = client.post(
+        "/auth/login", json={"username": "alice", "password": "alice-pw", **body}
+    )
+    assert response.status_code == 200, response.text
+    return response
+
+
+def _sso_login(client, oidc_provider):
+    oidc_provider.id_token_claims = oidc_provider.userinfo = {"sub": SUB}
+    response = oidc_provider.login(client)
+    assert response.status_code == 200, response.text
+    return response
+
+
+def _script_login(client, username="alice", password="alice-pw"):
+    """Log in as a script does; return the token."""
+    response = client.post(
+        "/auth/token", json={"username": username, "password": password}
+    )
+    assert response.status_code == 200, response.text
+    return response.json()["access_token"]
+
+
+def _bearer(token):
+    return {"Authorization": f"Bearer {token}"}
+
+
+def _me(client, token):
+    """Status of a request that carries this copy of a token."""
+    return client.get("/auth/me", headers=_bearer(token)).status_code
+
+
+def _use_environment(monkeypatch, **variables):
+    """Run the server with these environment variables set."""
+    from server.config import Settings
+
+    for name, value in variables.items():
+        monkeypatch.setenv(name, value)
+    # Settings are read once at import, so read them again with the variables set.
+    for module in ("routes.auth", "services.auth_service", "services.current_user"):
+        monkeypatch.setattr(f"server.{module}.settings", Settings())
+
+
+def test_logout_ends_only_the_session_of_this_browser(client_anonymous, alice):
+    browser_token = _password_login(client_anonymous).cookies["eyened_session"]
+    other_token = _script_login(client_anonymous)
+    assert _me(client_anonymous, browser_token) == 200  # control
+
+    response = client_anonymous.post("/auth/logout")
+
+    assert response.status_code == 200
+    assert "eyened_session" not in client_anonymous.cookies
+    assert _me(client_anonymous, browser_token) == 401
+    assert _me(client_anonymous, other_token) == 200
+
+
+def test_logout_with_a_header_ends_the_session_in_the_header(client_anonymous, alice):
+    browser_token = _password_login(client_anonymous).cookies["eyened_session"]
+    script_token = _script_login(client_anonymous)
+
+    response = client_anonymous.post("/auth/logout", headers=_bearer(script_token))
+
+    assert response.status_code == 200
+    assert _me(client_anonymous, script_token) == 401
+    assert _me(client_anonymous, browser_token) == 200
+
+
+@pytest.mark.parametrize("cookie", [None, "not-a-session"], ids=["no-cookie", "unknown"])
+def test_logout_without_a_session_still_clears_the_cookie(client_anonymous, cookie):
+    if cookie:
+        client_anonymous.cookies.set("eyened_session", cookie)
+
+    response = client_anonymous.post("/auth/logout")
+
+    assert response.status_code == 200
+    [set_cookie] = response.headers.get_list("set-cookie")
+    assert set_cookie.startswith('eyened_session="";')
+    assert "Max-Age=0" in set_cookie
+
+
+def test_the_header_is_read_before_the_cookie(client_anonymous, session, alice):
+    create_user(session, "bob", "bob-pw")
+    session.commit()
+    _password_login(client_anonymous)
+    bob = _bearer(_script_login(client_anonymous, "bob", "bob-pw"))
+
+    assert client_anonymous.get("/auth/me").json()["username"] == "alice"
+    assert client_anonymous.get("/auth/me", headers=bob).json()["username"] == "bob"
+    # A header that is no login is refused, whatever the cookie holds.
+    assert _me(client_anonymous, "not-a-session") == 401
+
+
+# 2592000 seconds is 30 days. Without Max-Age the cookie goes when the browser closes.
+@pytest.mark.parametrize(
+    "login, lifetime",
+    [("ticked", {"Max-Age=2592000"}), ("sso", {"Max-Age=2592000"}), ("unticked", set())],
+)
+@pytest.mark.parametrize("secure", [False, True], ids=["http", "https"])
+def test_a_login_sets_one_session_cookie(
+    client_anonymous, alice, oidc_provider, monkeypatch, login, lifetime, secure
+):
+    if secure:
+        import server.routes.auth as auth
+
+        # Settings is frozen: replace the module's object rather than patch a field.
+        monkeypatch.setattr(
+            auth, "settings", auth.settings.model_copy(update={"cookie_secure": True})
+        )
+        client_anonymous.base_url = "https://testserver"
+
+    if login == "sso":
+        response = _sso_login(client_anonymous, oidc_provider)
+    else:
+        response = _password_login(client_anonymous, remember_me=login == "ticked")
+
+    # SSO also clears its own two short-lived cookies.
+    [cookie] = [
+        header
+        for header in response.headers.get_list("set-cookie")
+        if not header.startswith("oidc_")
+    ]
+    name_and_value, *attributes = cookie.split("; ")
+    assert name_and_value.startswith("eyened_session=")
+    assert set(attributes) == {
+        "HttpOnly",
+        "Path=/",
+        "SameSite=strict",
+        *lifetime,
+        *({"Secure"} if secure else ()),
+    }
+
+
+@pytest.mark.parametrize("login", ["password", "sso"])
+def test_a_new_login_ends_the_one_this_browser_had(
+    client_anonymous, alice, oidc_provider, login
+):
+    old_token = _password_login(client_anonymous).cookies["eyened_session"]
+    other_token = _script_login(client_anonymous)
+    assert _me(client_anonymous, old_token) == 200  # control
+
+    if login == "password":
+        _password_login(client_anonymous)
+    else:
+        _sso_login(client_anonymous, oidc_provider)
+
+    assert _me(client_anonymous, old_token) == 401
+    assert _me(client_anonymous, other_token) == 200
+    assert client_anonymous.get("/auth/me").status_code == 200
+
+
+def test_a_refused_login_leaves_the_current_one(client_anonymous, alice):
+    _password_login(client_anonymous)
+
+    refused = client_anonymous.post(
+        "/auth/login", json={"username": "alice", "password": "wrong"}
+    )
+
+    assert refused.status_code == 401
+    assert client_anonymous.get("/auth/me").status_code == 200
+
+
+@pytest.mark.parametrize(
+    "max_age_days, days_since_login, status_code",
+    [(None, 29, 200), (None, 31, 401), ("10", 9, 200), ("10", 11, 401)],
+)
+def test_a_session_ends_a_fixed_time_after_login(
+    client_anonymous, session, alice, monkeypatch, max_age_days, days_since_login, status_code
+):
+    """30 days, or what EYENED_API_SESSION_MAX_AGE_DAYS says."""
+    if max_age_days:
+        _use_environment(monkeypatch, EYENED_API_SESSION_MAX_AGE_DAYS=max_age_days)
+    token = _script_login(client_anonymous)
+
+    session.scalars(select(LoginSession)).one().EndDate -= timedelta(days=days_since_login)
+    session.commit()
+
+    assert _me(client_anonymous, token) == status_code
+
+
+def test_nothing_in_the_table_works_as_a_login(client_anonymous, session, alice):
+    token = _script_login(client_anonymous)
+    assert _me(client_anonymous, token) == 200  # control
+
+    row = session.execute(select(LoginSession.__table__)).one()
+
+    assert row.CreatorID == alice  # control: this is the session's row
+    for value in row:
+        assert _me(client_anonymous, value) == 401, value
+
+
+def test_a_deleted_account_takes_its_sessions_with_it(client_anonymous, session, alice):
+    token = _script_login(client_anonymous)
+    assert _me(client_anonymous, token) == 200  # control
+
+    session.delete(session.get(Creator, alice))
+    session.commit()
+
+    assert _me(client_anonymous, token) == 401
+    assert session.scalars(select(LoginSession)).all() == []
+
+
+def test_the_import_status_route_refuses_a_deactivated_account(
+    client_anonymous, session, alice, monkeypatch
+):
+    """The one route besides /auth/me that reads no project access."""
+
+    def no_such_job(*_args, **_kwargs):
+        raise NoSuchJobError
+
+    monkeypatch.setattr(Job, "fetch", no_such_job)  # no Redis in tests
+    headers = _bearer(_script_login(client_anonymous))
+    url = "/import/status/any-id"
+    assert client_anonymous.get(url, headers=headers).status_code == 200  # control
+
+    session.get(Creator, alice).Inactive = True
+    session.commit()
+
+    assert client_anonymous.get(url, headers=headers).status_code == 401
+
+
+@pytest.mark.parametrize("route", ["data", "thumbnail"])
+def test_the_image_routes_refuse_a_request_without_a_login(client_anonymous, route):
+    assert client_anonymous.get(f"/images/any-id/{route}").status_code == 401
+
+
+def test_the_cookie_name_follows_its_setting(client_anonymous, alice, monkeypatch):
+    _use_environment(monkeypatch, EYENED_API_SESSION_COOKIE_NAME="second_installation")
+
+    first_token = _password_login(client_anonymous).cookies["second_installation"]
+    assert client_anonymous.get("/auth/me").status_code == 200
+
+    second_token = _password_login(client_anonymous).cookies["second_installation"]
+    assert _me(client_anonymous, first_token) == 401
+
+    client_anonymous.post("/auth/logout")
+    assert _me(client_anonymous, second_token) == 401
+    assert list(client_anonymous.cookies) == []
+
+
+@pytest.mark.parametrize("login", ["password", "script", "sso"])
+def test_a_session_is_committed_before_the_response_starts(
+    client_anonymous, session, alice, oidc_provider, monkeypatch, login
+):
+    """The next request, on another connection, has to find the session."""
+    events = []
+    commit = session.commit
+
+    def recording_commit():
+        commit()
+        events.append("commit")
+
+    async def recording_app(scope, receive, send):
+        async def recording_send(message):
+            if message["type"] == "http.response.start":
+                events.append("response")
+            await send(message)
+
+        await client_anonymous.app(scope, receive, recording_send)
+
+    monkeypatch.setattr(session, "commit", recording_commit)
+    browser = TestClient(recording_app)
+
+    if login == "password":
+        _password_login(browser)
+    elif login == "script":
+        _script_login(browser)
+    else:
+        _sso_login(browser, oidc_provider)
+
+    # SSO makes one request before this one, for the address of the provider.
+    assert events[-2:] == ["commit", "response"]

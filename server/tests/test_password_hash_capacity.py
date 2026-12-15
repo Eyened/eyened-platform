@@ -65,7 +65,7 @@ def test_the_gate_can_fail():
     assert _max_concurrent(ungated, limit * 4) > limit
 
 
-def test_login_holds_a_hashing_slot(client, session, monkeypatch, signed_jwts):
+def test_login_holds_a_hashing_slot(client, session, monkeypatch):
     """The gate is wired into the login path, not merely defined beside it."""
     session.add(
         Creator(

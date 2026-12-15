@@ -1,8 +1,6 @@
-from datetime import datetime, timedelta, timezone
 from hashlib import pbkdf2_hmac
 from types import SimpleNamespace
 
-import jwt
 import pytest
 from sqlalchemy import select
 
@@ -12,11 +10,7 @@ from eyened_orm.utils.db_users import hash_password
 from eyened_orm.utils.factories import make_tag
 
 from server.config import settings
-from server.routes.auth import (
-    create_access_token,
-    generate_secure_token,
-    validate_secure_token,
-)
+from server.routes.auth import generate_secure_token, validate_secure_token
 
 
 def test_generate_verify_secure_token():
@@ -36,7 +30,7 @@ def _legacy_hash(password: str) -> bytes:
 
 
 def test_login_with_legacy_password_migrates_hash_and_audits_once(
-    client, session, signed_jwts
+    client, session
 ):
     """Legacy-hash login migrates PasswordHash/clears Password and records exactly
     one AuditLog UPDATE row for Creator -- committed only at the request boundary
@@ -85,41 +79,8 @@ def test_login_with_legacy_password_migrates_hash_and_audits_once(
     assert commit_calls == [1]
 
 
-def test_refresh_with_valid_token_returns_the_user(
-    client, session, signed_jwts
-):
-    """A valid refresh-token cookie yields 200 with the refreshed user's info."""
-    from server.routes.auth import create_refresh_token
-
-    creator = Creator(CreatorName="refresh-user", IsHuman=True)
-    session.add(creator)
-    session.commit()
-    refresh_cookie = create_refresh_token(creator.CreatorID)
-
-    client.cookies.set("refresh_token", refresh_cookie)
-    response = client.post("/auth/refresh")
-
-    assert response.status_code == 200, response.text
-    assert response.json()["username"] == "refresh-user"
-
-
-def test_refresh_without_cookie_returns_401(client):
-    """No refresh-token cookie hits the endpoint's explicit 401 branch."""
-    response = client.post("/auth/refresh")
-
-    assert response.status_code == 401
-
-
-def test_refresh_with_garbage_token_returns_401(client):
-    """An unparseable refresh-token cookie is caught by the endpoint's blanket 401."""
-    client.cookies.set("refresh_token", "not-a-jwt")
-    response = client.post("/auth/refresh")
-
-    assert response.status_code == 401
-
-
 def test_change_password_persists_new_password_and_invalidates_old(
-    client, session, signed_jwts
+    client, session
 ):
     """POST /auth/change-password persists the new password to the request
     boundary (not mid-handler): a follow-up /auth/login succeeds with the new
@@ -246,32 +207,21 @@ def _seed_deactivatable_account(session):
 
 
 def test_a_deactivated_account_cannot_authenticate(
-    client_anonymous, session, signed_jwts
+    client_anonymous, session
 ):
     """v0.3: "A deactivated user cannot authenticate and holds no access."
 
-    Six lines of the same probe, run twice against the same account -- once
+    The same probe, run twice against the same account -- once
     active, once deactivated -- through the real ``get_current_user`` and
     ``get_access_scope`` (this is why the fixture is ``client_anonymous``: the
     ``client`` fixture overrides both and the probe would prove nothing).
 
     The active half is not decoration. Every 401 below must mean "deactivated";
     with no positive control a route that is simply broken, or a password that
-    never verified, produces exactly the same six 401s.
-
-    ``GET /auth/me`` is pinned at 200 in *both* halves on purpose. It is
-    decided entirely by the signature on an already-issued access token --
-    ``get_current_user`` makes no database read on the header path -- so the
-    fix to ``AuthService.authenticate``/``/auth/refresh``/``check_oidc_login`` does not and
-    should not move it. Pinning it states that residual rather than leaving it
-    unmeasured: a deactivated holder of an unexpired token can still read back
-    their own username until it expires, and reaches no data with it.
+    never verified, produces exactly the same 401s.
     """
-    from server.routes.auth import create_access_token, create_refresh_token
-
     creator_id, patient_id = _seed_deactivatable_account(session)
-    bearer = {"Authorization": f"Bearer {create_access_token(creator_id, 'revoked')}"}
-    client_anonymous.cookies.set("refresh_token", create_refresh_token(creator_id))
+    bearer = _bearer(client_anonymous, "revoked")
 
     # --- active: the probe's positive control -------------------------------
     assert client_anonymous.get(f"/patients/{patient_id}", headers=bearer).status_code == 200
@@ -287,7 +237,6 @@ def test_a_deactivated_account_cannot_authenticate(
         json={"old_password": "pw0", "new_password": "correct horse battery staple"},
         headers=bearer,
     ).status_code == 200
-    assert client_anonymous.post("/auth/refresh").status_code == 200
 
     session.get(Creator, creator_id).Inactive = True
     session.commit()
@@ -300,13 +249,12 @@ def test_a_deactivated_account_cannot_authenticate(
     assert client_anonymous.post(
         "/auth/token", json={"username": "revoked", "password": "correct horse battery staple"}
     ).status_code == 401
-    assert client_anonymous.get("/auth/me", headers=bearer).status_code == 200
+    assert client_anonymous.get("/auth/me", headers=bearer).status_code == 401
     assert client_anonymous.post(
         "/auth/change-password",
         json={"old_password": "correct horse battery staple", "new_password": "pw2"},
         headers=bearer,
     ).status_code == 401
-    assert client_anonymous.post("/auth/refresh").status_code == 401
 
     # The refusal must not have been a silent success: the password the
     # deactivated call tried to set must not be the one on the row.
@@ -348,21 +296,6 @@ def test_registering_a_taken_username_is_a_409_not_a_500(client, session):
     assert session.query(Creator).filter_by(CreatorName="newcomer").count() == 1
 
 
-def test_the_access_token_no_longer_carries_a_role_claim(signed_jwts):
-    """Only one thing in the system is called 'role', and it is not the token."""
-    import jwt
-
-    from server.config import settings
-    from server.routes.auth import create_access_token
-
-    payload = jwt.decode(
-        create_access_token(1, "alice"),
-        settings.secret_key_value,
-        algorithms=[settings.jwt_algorithm],
-    )
-    assert "role" not in payload
-
-
 def _seed_user(session, name, *, password="pw0", is_admin=False):
     """A password account, committed; its id is read before the commit expires it."""
     creator = Creator(
@@ -378,33 +311,29 @@ def _seed_user(session, name, *, password="pw0", is_admin=False):
     return creator_id
 
 
-def _bearer(creator_id, username):
-    """An Authorization header carrying a real access token for this account."""
-    return {"Authorization": f"Bearer {create_access_token(creator_id, username)}"}
+def _bearer(client, username, password="pw0"):
+    """Log in as a script does; return the Authorization header with the token."""
+    response = client.post(
+        "/auth/token", json={"username": username, "password": password}
+    )
+    assert response.status_code == 200, response.text
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
 
 def test_me_reports_is_admin_for_an_administrator_and_for_everyone_else(
-    client_anonymous, session, signed_jwts
+    client_anonymous, session
 ):
     """/auth/me's is_admin is true for an administrator and false for a non-administrator."""
-    admin_id = _seed_user(session, "an-admin", is_admin=True)
-    member_id = _seed_user(session, "a-member")
+    _seed_user(session, "an-admin", is_admin=True)
+    _seed_user(session, "a-member")
 
-    as_admin = client_anonymous.get("/auth/me", headers=_bearer(admin_id, "an-admin"))
-    as_member = client_anonymous.get("/auth/me", headers=_bearer(member_id, "a-member"))
+    as_admin = client_anonymous.get("/auth/me", headers=_bearer(client_anonymous, "an-admin"))
+    as_member = client_anonymous.get("/auth/me", headers=_bearer(client_anonymous, "a-member"))
 
     assert as_admin.status_code == 200, as_admin.text
     assert as_member.status_code == 200, as_member.text
     # control: both directions at once, so a hard-coded value fails one of them
     assert (as_admin.json()["is_admin"], as_member.json()["is_admin"]) == (True, False)
-
-
-def test_me_is_401_for_a_token_whose_account_no_longer_exists(client_anonymous, signed_jwts):
-    """/auth/me is 401, not 500, for a validly signed token naming a missing Creator."""
-    resp = client_anonymous.get("/auth/me", headers=_bearer(999_999, "gone"))
-
-    assert resp.status_code == 401, resp.text
-    assert resp.json()["detail"] == "Authentication required"
 
 
 def _audit_ids(session):
@@ -421,15 +350,8 @@ def _new_audit_rows(session, before):
     ]
 
 
-def _decode(token):
-    """The claims of a token this process signed."""
-    return jwt.decode(
-        token, settings.secret_key_value, algorithms=[settings.jwt_algorithm]
-    )
-
-
 def test_me_returns_the_callers_starred_tags_and_no_one_elses(
-    client_anonymous, session, signed_jwts
+    client_anonymous, session
 ):
     """/auth/me's starred_tags are exactly the caller's stars."""
     alice_id = _seed_user(session, "alice")
@@ -448,14 +370,14 @@ def test_me_returns_the_callers_starred_tags_and_no_one_elses(
     )
     session.commit()
 
-    response = client_anonymous.get("/auth/me", headers=_bearer(alice_id, "alice"))
+    response = client_anonymous.get("/auth/me", headers=_bearer(client_anonymous, "alice"))
 
     assert response.status_code == 200, response.text
     assert sorted(response.json()["starred_tags"]) == sorted([tag_ids[0], tag_ids[2]])
 
 
 def test_unknown_deactivated_and_wrong_password_logins_get_one_answer(
-    client_anonymous, session, signed_jwts
+    client_anonymous, session
 ):
     """An unknown user, a deactivated account and a wrong password are indistinguishable 401s."""
     _seed_user(session, "active")
@@ -477,10 +399,10 @@ def test_unknown_deactivated_and_wrong_password_logins_get_one_answer(
     assert login("active", "wrong") == refused
 
 
-def test_token_returns_the_user_and_a_token_minted_for_them(
-    client_anonymous, session, signed_jwts
+def test_token_returns_the_user_and_a_token_that_logs_them_in(
+    client_anonymous, session
 ):
-    """/auth/token returns the authenticated user and an access token minted for them."""
+    """/auth/token returns the authenticated user and a token for their session."""
     creator_id = _seed_user(session, "token-user")
 
     response = client_anonymous.post(
@@ -490,22 +412,26 @@ def test_token_returns_the_user_and_a_token_minted_for_them(
     assert response.status_code == 200, response.text
     body = response.json()
     assert (body["user"]["id"], body["user"]["username"]) == (creator_id, "token-user")
-    # control: the token's claims name this user, so a token for anyone else fails
-    claims = _decode(body["access_token"])
-    assert (claims["type"], claims["sub"]) == ("access", str(creator_id))
+    assert set(body) == {"access_token", "token_type", "expires_in", "user"}
+    assert body["token_type"] == "bearer"
+    me = client_anonymous.get(
+        "/auth/me", headers={"Authorization": f"Bearer {body['access_token']}"}
+    )
+    assert me.json()["id"] == creator_id
 
 
 def test_change_password_writes_one_audit_row_attributed_to_the_caller(
-    client_anonymous, session, signed_jwts
+    client_anonymous, session
 ):
     """A password change adds exactly one Creator UPDATE row naming the caller as actor."""
     creator_id = _seed_user(session, "changer", password="old")
+    bearer = _bearer(client_anonymous, "changer", password="old")
     before = _audit_ids(session)
 
     response = client_anonymous.post(
         "/auth/change-password",
         json={"old_password": "old", "new_password": "correct horse battery staple"},
-        headers=_bearer(creator_id, "changer"),
+        headers=bearer,
     )
 
     assert response.status_code == 200, response.text
@@ -533,14 +459,14 @@ def test_register_refuses_a_weak_password(client_anonymous, session):
 
 
 def test_change_password_refuses_a_weak_password(
-    client_anonymous, session, signed_jwts
+    client_anonymous, session
 ):
-    creator_id = _seed_user(session, "changer")
+    _seed_user(session, "changer")
 
     response = client_anonymous.post(
         "/auth/change-password",
         json={"old_password": "pw0", "new_password": "short"},
-        headers=_bearer(creator_id, "changer"),
+        headers=_bearer(client_anonymous, "changer"),
     )
 
     assert response.status_code == 400, response.text
@@ -570,7 +496,7 @@ def test_register_writes_one_audit_row_on_the_auth_register_trusted_path(
 
 
 def test_registering_then_authenticating_with_the_same_password_succeeds(
-    client_anonymous, signed_jwts
+    client_anonymous
 ):
     """A password set by /auth/register authenticates through /auth/token."""
     register = client_anonymous.post(
@@ -592,60 +518,12 @@ def test_registering_then_authenticating_with_the_same_password_succeeds(
     assert wrong.status_code == 401, wrong.text
 
 
-@pytest.mark.parametrize(
-    "claims, detail",
-    [
-        ({"type": "access", "sub": "1"}, "Invalid token type"),
-        ({"type": "refresh", "sub": "not-an-id"}, "Invalid refresh token"),
-    ],
-    ids=["access-token-as-refresh", "non-numeric-subject"],
-)
-def test_refresh_rejects_a_well_signed_token_it_cannot_use(
-    client_anonymous, claims, detail, signed_jwts
-):
-    """A validly signed refresh cookie with the wrong type or a non-numeric subject is a 401."""
-    token = jwt.encode(
-        {**claims, "exp": datetime.now(timezone.utc) + timedelta(minutes=5)},
-        settings.secret_key_value,
-        algorithm=settings.jwt_algorithm,
-    )
-    client_anonymous.cookies.set(settings.refresh_cookie_name, token)
-
-    response = client_anonymous.post("/auth/refresh")
-
-    assert response.status_code == 401
-    # control: each branch has its own detail, so reaching a different 401 fails
-    assert response.json() == {"detail": detail}
-
-
-def test_login_marks_both_auth_cookies_secure_when_cookie_secure_is_on(
-    client_anonymous, session, signed_jwts, monkeypatch
-):
-    """With cookie_secure on, both login cookies carry the Secure attribute."""
-    import server.routes.auth as auth_routes
-
-    # Settings is frozen: replace the module's object rather than patch a field.
-    monkeypatch.setattr(
-        auth_routes, "settings", settings.model_copy(update={"cookie_secure": True})
-    )
-    _seed_user(session, "secure-user")
-
-    response = client_anonymous.post(
-        "/auth/login", json={"username": "secure-user", "password": "pw0"}
-    )
-
-    assert response.status_code == 200, response.text
-    set_cookies = response.headers.get_list("set-cookie")
-    assert len(set_cookies) == 2
-    assert all("; Secure" in cookie for cookie in set_cookies)
-
-
 @pytest.mark.parametrize("route", ["/auth/login", "/auth/token"])
 @pytest.mark.parametrize(
     "password_enabled, expected_status", [(False, 403), (True, 200)], ids=["off", "on"]
 )
 def test_password_login_follows_the_password_enabled_setting(
-    client_anonymous, session, signed_jwts, monkeypatch, route, password_enabled, expected_status
+    client_anonymous, session, monkeypatch, route, password_enabled, expected_status
 ):
     """With password login off, correct credentials are refused; on, they log in."""
     import server.routes.auth as auth_routes
@@ -693,138 +571,3 @@ def test_sign_up_follows_the_password_enabled_setting(
         assert session.scalar(
             select(Creator).where(Creator.CreatorName == "gated-newcomer")
         ) is None
-
-
-def _cookie_max_ages(response):
-    """Each session cookie's Max-Age in seconds, or None for a browser-session cookie."""
-    ages = {}
-    for header in response.headers.get_list("set-cookie"):
-        name = header.split("=", 1)[0]
-        attrs = dict(
-            part.strip().partition("=")[::2] for part in header.split(";")[1:]
-        )
-        ages[name] = int(attrs["Max-Age"]) if "Max-Age" in attrs else None
-    return ages
-
-
-def _refresh_token_lifetime(response):
-    """Seconds between the issued refresh token's iat and exp."""
-    claims = jwt.decode(
-        response.cookies[settings.refresh_cookie_name],
-        settings.secret_key_value,
-        algorithms=[settings.jwt_algorithm],
-    )
-    return claims["exp"] - claims["iat"]
-
-
-# Unticked: browser-session cookies and a 60-minute refresh token. Ticked: a
-# 30-minute access cookie and a 7-day refresh cookie and token, as before.
-UNTICKED = ({"jwt_token": None, "refresh_token": None}, 60 * 60)
-TICKED = ({"jwt_token": 30 * 60, "refresh_token": 7 * 24 * 60 * 60}, 7 * 24 * 60 * 60)
-
-
-@pytest.mark.parametrize(
-    "remember_me, expected", [(False, UNTICKED), (True, TICKED)], ids=["unticked", "ticked"]
-)
-def test_keep_me_logged_in_sets_the_session_lifetime(
-    client_anonymous, session, signed_jwts, remember_me, expected
-):
-    """The "Keep me logged in" choice decides the cookie and refresh token lifetimes."""
-    _seed_user(session, "session-user")
-
-    response = client_anonymous.post(
-        "/auth/login",
-        json={"username": "session-user", "password": "pw0", "remember_me": remember_me},
-    )
-
-    assert response.status_code == 200, response.text
-    assert (_cookie_max_ages(response), _refresh_token_lifetime(response)) == expected
-
-
-@pytest.mark.parametrize(
-    "remember_me, expected", [(False, UNTICKED), (True, TICKED)], ids=["unticked", "ticked"]
-)
-def test_a_refresh_keeps_the_keep_me_logged_in_choice(
-    client_anonymous, session, signed_jwts, remember_me, expected
-):
-    """A refresh issues cookies and a refresh token with the lifetimes the login chose."""
-    _seed_user(session, "refreshing-user")
-    login = client_anonymous.post(
-        "/auth/login",
-        json={"username": "refreshing-user", "password": "pw0", "remember_me": remember_me},
-    )
-    assert login.status_code == 200, login.text
-
-    response = client_anonymous.post("/auth/refresh")
-
-    assert response.status_code == 200, response.text
-    assert (_cookie_max_ages(response), _refresh_token_lifetime(response)) == expected
-
-
-def test_a_refresh_token_from_before_the_remember_claim_refreshes_as_ticked(
-    client_anonymous, session, signed_jwts
-):
-    """A refresh token minted without the remember claim keeps the long session."""
-    creator_id = _seed_user(session, "pre-release-user")
-    now = datetime.now(timezone.utc)
-    pre_release_token = jwt.encode(
-        {"sub": str(creator_id), "type": "refresh", "iat": now, "exp": now + timedelta(days=7)},
-        settings.secret_key_value,
-        algorithm=settings.jwt_algorithm,
-    )
-    client_anonymous.cookies.set(settings.refresh_cookie_name, pre_release_token)
-
-    response = client_anonymous.post("/auth/refresh")
-
-    assert response.status_code == 200, response.text
-    assert (_cookie_max_ages(response), _refresh_token_lifetime(response)) == TICKED
-
-
-def _refresh_token_cookie(creator_id, **claims):
-    """A refresh token cookie value for creator_id, valid for 7 more days."""
-    now = datetime.now(timezone.utc)
-    return jwt.encode(
-        {"sub": str(creator_id), "type": "refresh", "iat": now, "exp": now + timedelta(days=7), **claims},
-        settings.secret_key_value,
-        algorithm=settings.jwt_algorithm,
-    )
-
-
-@pytest.mark.parametrize(
-    "days_since_login, status_code", [(31, 401), (29, 200)], ids=["past-the-cap", "within-the-cap"]
-)
-def test_a_refresh_more_than_30_days_after_login_is_refused(
-    client_anonymous, session, signed_jwts, days_since_login, status_code
-):
-    """The session ends 30 days after login, however often it was refreshed."""
-    creator_id = _seed_user(session, "capped-user")
-    login_time = datetime.now(timezone.utc) - timedelta(days=days_since_login)
-    client_anonymous.cookies.set(
-        settings.refresh_cookie_name,
-        _refresh_token_cookie(creator_id, auth_time=int(login_time.timestamp())),
-    )
-
-    response = client_anonymous.post("/auth/refresh")
-
-    assert response.status_code == status_code, response.text
-
-
-def test_a_refresh_token_without_a_login_time_counts_from_its_iat(
-    client_anonymous, session, signed_jwts
-):
-    """A pre-release refresh token refreshes, and its iat becomes the login time carried forward."""
-    creator_id = _seed_user(session, "pre-cap-user")
-    issued_at = int((datetime.now(timezone.utc) - timedelta(days=3)).timestamp())
-    client_anonymous.cookies.set(
-        settings.refresh_cookie_name, _refresh_token_cookie(creator_id, iat=issued_at)
-    )
-
-    response = client_anonymous.post("/auth/refresh")
-
-    assert response.status_code == 200, response.text
-    claims = jwt.decode(
-        response.cookies[settings.refresh_cookie_name],
-        settings.secret_key_value,
-        algorithms=[settings.jwt_algorithm],
-    )
-    assert claims["auth_time"] == issued_at

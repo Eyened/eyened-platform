@@ -16,17 +16,6 @@ from eyened_orm.utils.factories import (
 
 
 @pytest.fixture()
-def client_authed(client):
-    """Pixel routes also require ``is_authenticated`` (JWT), not only CurrentUser."""
-    from server.main import app_api
-    from server.routes.auth import is_authenticated
-
-    app_api.dependency_overrides[is_authenticated] = lambda: True
-    yield client
-    app_api.dependency_overrides.pop(is_authenticated, None)
-
-
-@pytest.fixture()
 def octa_dual_image(session):
     """One ImageInstance with a structural DICOM and an angio_flow DICOM."""
     backend = make_storage_backend(session, "octa-backend")
@@ -80,34 +69,34 @@ def test_image_get_lists_storages_primary_first(client, octa_dual_image):
     assert storages[1]["role"] == "angio_flow"
 
 
-def test_data_default_redirects_primary(client_authed, octa_dual_image):
+def test_data_default_redirects_primary(client, octa_dual_image):
     public_id = octa_dual_image["public_id"]
-    resp = client_authed.get(f"/images/{public_id}/data")
+    resp = client.get(f"/images/{public_id}/data")
     assert resp.status_code == 200
     assert resp.headers["X-Accel-Redirect"] == "/data/octa-backend/octa/struct.dcm"
 
 
-def test_data_storage_id_redirects_angio_flow(client_authed, octa_dual_image):
+def test_data_storage_id_redirects_angio_flow(client, octa_dual_image):
     public_id = octa_dual_image["public_id"]
     flow_id = octa_dual_image["flow_id"]
-    resp = client_authed.get(
+    resp = client.get(
         f"/images/{public_id}/data", params={"storage_id": flow_id}
     )
     assert resp.status_code == 200
     assert resp.headers["X-Accel-Redirect"] == "/data/octa-backend/octa/flow.dcm"
 
 
-def test_data_unknown_storage_id_is_422(client_authed, octa_dual_image):
+def test_data_unknown_storage_id_is_422(client, octa_dual_image):
     public_id = octa_dual_image["public_id"]
-    resp = client_authed.get(
+    resp = client.get(
         f"/images/{public_id}/data", params={"storage_id": 999_999}
     )
     assert resp.status_code == 422
 
 
-def test_data_storage_id_from_another_image_is_422(client_authed, octa_dual_image):
+def test_data_storage_id_from_another_image_is_422(client, octa_dual_image):
     public_id = octa_dual_image["public_id"]
-    resp = client_authed.get(
+    resp = client.get(
         f"/images/{public_id}/data",
         params={"storage_id": octa_dual_image["foreign_storage_id"]},
     )

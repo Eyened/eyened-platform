@@ -8,14 +8,13 @@ from urllib.parse import quote, unquote, urlencode
 
 import httpxyz
 import jwt
-from datetime import datetime, timedelta, timezone
 from jwt.algorithms import AllowedRSAKeys, RSAAlgorithm
 
 from eyened_orm import Creator
 from eyened_orm.authz.scope import AccessScope
 from eyened_orm.repositories.creator_repository import CreatorRepository
 from eyened_orm.utils.db_users import create_user
-from fastapi import APIRouter, Depends, HTTPException, Header, status, Response, Cookie
+from fastapi import APIRouter, Depends, HTTPException, status, Response, Cookie
 from fastapi.params import Query
 
 from pydantic import BaseModel
@@ -34,8 +33,9 @@ from ..services.auth_service import AuthService, get_auth_service
 # ``dependency_overrides`` keys on.
 from ..services.current_user import (  # noqa: F401
     CurrentUser,
+    get_cookie_token,
     get_current_user,
-    verify_token,
+    get_session_token,
 )
 
 logger = logging.getLogger(__name__)
@@ -57,7 +57,6 @@ class UserLogin(BaseModel):
 class TokenLoginRequest(BaseModel):
     username: str
     password: str
-    api_client: bool = False
     # ASSUMPTION: a caller that omits it keeps today's long session.
     remember_me: bool = True
 
@@ -82,10 +81,6 @@ class ChangePasswordRequest(BaseModel):
     new_password: str
 
 
-class RefreshTokenRequest(BaseModel):
-    refresh_token: str
-
-
 class AuthOptionsResponse(BaseModel):
     password_enabled: bool
     oidc_enabled: bool
@@ -103,104 +98,19 @@ class OIDCAuthenticationRequest(BaseModel):
     state: str
 
 
-# JWT utilities
-def create_access_token(user_id: int, username: str) -> str:
-    """Create a JWT access token."""
-    payload = {
-        "sub": str(user_id),  # Convert to string
-        "username": username,
-        "type": "access",
-        "exp": datetime.now(timezone.utc)
-        + timedelta(minutes=settings.access_token_expire_minutes),
-        "iat": datetime.now(timezone.utc),
-    }
-    return jwt.encode(
-        payload, settings.secret_key_value, algorithm=settings.jwt_algorithm
-    )
+def _set_session_cookie(response: Response, token: str, *, remember: bool) -> None:
+    """Set the session cookie, the same for every way of logging in.
 
-
-def create_refresh_token(
-    user_id: int, remember: bool = True, auth_time: int | None = None
-) -> str:
-    """Create a JWT refresh token; ``remember`` picks its lifetime and is carried in it.
-
-    ``auth_time`` is the login time in epoch seconds; omitted, the login is now.
-    """
-    now = datetime.now(timezone.utc)
-    if auth_time is None:
-        auth_time = int(now.timestamp())
-    if remember:
-        lifetime = timedelta(days=settings.refresh_token_expire_days)
-    else:
-        lifetime = timedelta(minutes=settings.refresh_token_short_expire_minutes)
-    payload = {
-        "sub": str(user_id),  # Convert to string
-        "type": "refresh",
-        "remember": remember,
-        "auth_time": auth_time,
-        "exp": now + lifetime,
-        "iat": now,
-    }
-    return jwt.encode(
-        payload, settings.secret_key_value, algorithm=settings.jwt_algorithm
-    )
-
-
-def _set_session_cookies(
-    response: Response, access_token: str, refresh_token: str, remember: bool
-) -> None:
-    """Set the access and refresh cookies, the same for every way of logging in.
-
-    Unremembered, both are browser-session cookies: no lifetime of their own.
+    Unremembered, it goes when the browser closes.
     """
     response.set_cookie(
-        key=settings.jwt_cookie_name,
-        value=access_token,
+        key=settings.session_cookie_name,
+        value=token,
         httponly=True,
-        max_age=settings.access_token_expire_minutes * 60 if remember else None,
+        max_age=settings.session_max_age_days * 24 * 60 * 60 if remember else None,
         secure=settings.cookie_secure,
         samesite="strict",
         path="/",
-    )
-    response.set_cookie(
-        key=settings.refresh_cookie_name,
-        value=refresh_token,
-        httponly=True,
-        max_age=settings.refresh_token_expire_days * 24 * 60 * 60 if remember else None,
-        secure=settings.cookie_secure,
-        samesite="strict",
-        path="/",
-    )
-
-
-def _try_decode_token(token: str) -> dict | None:
-    """Decode JWT safely; return None when invalid."""
-    try:
-        return jwt.decode(
-            token, settings.secret_key_value, algorithms=[settings.jwt_algorithm]
-        )
-    except Exception:
-        return None
-
-
-async def is_authenticated(
-    authorization: str = Header(None),
-    jwt_token: str = Cookie(None),
-) -> bool:
-    """Return True if a valid access token is present (header or cookie)."""
-    if authorization and authorization.startswith("Bearer "):
-        payload = _try_decode_token(authorization[7:])
-        if payload and payload.get("type") == "access":
-            return True
-
-    if jwt_token:
-        payload = _try_decode_token(jwt_token)
-        if payload and payload.get("type") == "access":
-            return True
-
-    raise HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Authentication required",
     )
 
 
@@ -233,30 +143,19 @@ def _refuse_if_password_login_disabled() -> None:
 # API endpoints
 @router.post("/auth/login", response_model=UserResponse)
 def login(
-    user_data: TokenLoginRequest,  # Changed from UserLogin to TokenLoginRequest
+    user_data: TokenLoginRequest,
     response: Response,
+    cookie_token: str | None = Depends(get_cookie_token),
     auth_service: AuthService = Depends(get_auth_service),
 ):
-    """Login with username and password, return user info and set JWT cookies or return token."""
+    """Login with username and password, set the session cookie and return user info."""
     _refuse_if_password_login_disabled()
     creator = auth_service.authenticate(user_data.username, user_data.password)
 
-    # Create both tokens
-    access_token = create_access_token(creator.CreatorID, creator.CreatorName)
-    refresh_token = create_refresh_token(creator.CreatorID, user_data.remember_me)
-
-    # If API client, return token in response body
-    if user_data.api_client:
-        return {
-            "user": _user_response(creator, auth_service),
-            "access_token": access_token,
-            "refresh_token": refresh_token,
-            "token_type": "bearer",
-            "expires_in": settings.access_token_expire_minutes * 60,
-        }
-
-    # Otherwise, set cookies (existing behavior)
-    _set_session_cookies(response, access_token, refresh_token, user_data.remember_me)
+    token = auth_service.start_session(
+        creator, remember=user_data.remember_me, replaces=cookie_token
+    )
+    _set_session_cookie(response, token, remember=user_data.remember_me)
 
     return _user_response(creator, auth_service)
 
@@ -265,16 +164,14 @@ def login(
 def get_token(
     user_data: UserLogin, auth_service: AuthService = Depends(get_auth_service)
 ):
-    """Get access token for API clients."""
+    """Get a session token for API clients."""
     _refuse_if_password_login_disabled()
     creator = auth_service.authenticate(user_data.username, user_data.password)
 
-    access_token = create_access_token(creator.CreatorID, creator.CreatorName)
-
     return TokenResponse(
-        access_token=access_token,
+        access_token=auth_service.start_session(creator, remember=False),
         token_type="bearer",
-        expires_in=settings.access_token_expire_minutes * 60,
+        expires_in=settings.session_max_age_days * 24 * 60 * 60,
         user=_user_response(creator, auth_service),
     )
 
@@ -320,66 +217,16 @@ def register_user(
     return _user_response(new_user, auth_service)
 
 
-@router.post("/auth/refresh", response_model=UserResponse)
-def refresh_token(
+@router.post("/auth/logout")
+def logout(
     response: Response,
-    refresh_token: str = Cookie(None),
+    token: str | None = Depends(get_session_token),
     auth_service: AuthService = Depends(get_auth_service),
 ):
-    """Refresh access token and extend refresh token for active users."""
-    if not refresh_token:
-        raise HTTPException(status_code=401, detail="Refresh token required")
-
-    try:
-        payload = verify_token(refresh_token)
-        if payload.get("type") != "refresh":
-            raise HTTPException(status_code=401, detail="Invalid token type")
-
-        # Get user from database. int() mirrors get_current_user's handling of
-        # the same claim; a malformed sub can't arise from a token this process
-        # signed itself, and if it ever did, the ValueError falls through to the
-        # blanket `except Exception` below -- same 401 outcome as before.
-        creator = auth_service.get_creator(int(payload["sub"]))
-        if not creator or creator.Inactive:
-            # A deactivated account must not be able to renew its session
-            # indefinitely off a refresh token minted while it was still
-            # active. Same 401 either way: whether the account was deleted or
-            # revoked is not the holder's business.
-            raise HTTPException(status_code=401, detail="User not found")
-
-        # Create new access token
-        new_access_token = create_access_token(creator.CreatorID, creator.CreatorName)
-
-        # The login's choice is copied forward. Tokens issued before the claim
-        # existed count as ticked, so nobody is logged out by the release.
-        remember = payload.get("remember", True)
-
-        # The session ends a fixed time after login, however often it is
-        # refreshed. Tokens issued before the claim existed count from iat.
-        auth_time = payload.get("auth_time", payload["iat"])
-        session_age = datetime.now(timezone.utc) - datetime.fromtimestamp(auth_time, timezone.utc)
-        if session_age > timedelta(days=settings.session_max_age_days):
-            raise HTTPException(status_code=401, detail="Session expired")
-
-        # Create NEW refresh token (extends session for active users)
-        new_refresh_token = create_refresh_token(creator.CreatorID, remember, auth_time)
-
-        _set_session_cookies(response, new_access_token, new_refresh_token, remember)
-
-        return _user_response(creator, auth_service)
-
-    except HTTPException:
-        raise
-    except Exception:
-        raise HTTPException(status_code=401, detail="Invalid refresh token")
-
-
-# Update logout to clear both cookies
-@router.post("/auth/logout")
-def logout(response: Response):
-    """Logout and clear both JWT cookies."""
-    response.delete_cookie(settings.jwt_cookie_name)
-    response.delete_cookie(settings.refresh_cookie_name)
+    """End the request's session and clear the cookie."""
+    if token:
+        auth_service.end_session(token)
+    response.delete_cookie(settings.session_cookie_name)
     return {"message": "Logged out successfully"}
 
 
@@ -679,7 +526,7 @@ def check_oidc_login(id_claims: dict[str, str], session: Session) -> Creator:
     return creator
 
 @router.post("/auth/oidc/authenticate")
-async def oidc_authenticate(response: Response, auth: OIDCAuthenticationRequest, oidc_csrf_token: str = Cookie(None), oidc_nonce: str = Cookie(None), session: Session = Depends(get_db), auth_service: AuthService = Depends(get_auth_service)) -> UserResponse:
+async def oidc_authenticate(response: Response, auth: OIDCAuthenticationRequest, oidc_csrf_token: str = Cookie(None), oidc_nonce: str = Cookie(None), cookie_token: str | None = Depends(get_cookie_token), session: Session = Depends(get_db), auth_service: AuthService = Depends(get_auth_service)) -> UserResponse:
     """Handle OIDC authentication using the code from the authorization URL."""
     # Unpack state
     try:
@@ -741,10 +588,8 @@ async def oidc_authenticate(response: Response, auth: OIDCAuthenticationRequest,
     response.delete_cookie(key="oidc_csrf_token")
     response.delete_cookie(key="oidc_nonce")
 
-    access_token = create_access_token(creator.CreatorID, creator.CreatorName)
-    # ASSUMPTION: SSO has no "Keep me logged in" box, so it always counts as ticked.
-    refresh_token = create_refresh_token(creator.CreatorID, remember=True)
-
-    _set_session_cookies(response, access_token, refresh_token, remember=True)
+    # SSO has no "Keep me logged in" box, so it always counts as ticked.
+    token = auth_service.start_session(creator, remember=True, replaces=cookie_token)
+    _set_session_cookie(response, token, remember=True)
 
     return _user_response(creator, auth_service)

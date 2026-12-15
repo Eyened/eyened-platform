@@ -10,7 +10,7 @@ from ..services.image_instance_service import (
     ImageInstanceService,
     get_image_instance_service,
 )
-from .auth import CurrentUser, get_current_user, is_authenticated
+from .auth import CurrentUser, get_current_user
 
 router = APIRouter()
 
@@ -79,7 +79,6 @@ def get_public_image_data(
     index: Optional[int] = None,
     meta: bool = False,
     storage_id: Optional[int] = None,
-    _: bool = Depends(is_authenticated),
     service: ImageInstanceService = Depends(get_image_instance_service),
 ):
     """Redirect to the stored image data for an instance (by PublicID).
@@ -103,7 +102,6 @@ def get_public_image_data(
 def get_public_image_thumbnail(
     image_id: str,
     size: int = 144,
-    _: bool = Depends(is_authenticated),
     service: ImageInstanceService = Depends(get_image_instance_service),
 ):
     """Redirect to the stored thumbnail for an instance (by PublicID)."""

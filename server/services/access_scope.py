@@ -27,8 +27,8 @@ def get_access_scope(
 ) -> AccessScope:
     """The actor's admin flag and project-role map, read fresh from the database.
 
-    Not from the JWT: a scope baked into a token would linger until expiry,
-    which defeats a system whose stated job is revoking access on request.
+    Not stored with the Login session: a stored scope would linger until the
+    session ends, so a changed role would not apply on the next request.
     """
     creator = db.get(Creator, current_user.id)
     if creator is None or creator.Inactive:

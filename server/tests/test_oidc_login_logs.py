@@ -163,3 +163,5 @@ def test_oidc_login_logs_no_identity_data(
     log = "\n".join(r.getMessage() for r in caplog.records if r.name != "eyened.audit")
     leaked = [value for value in SECRETS if value in log]
     assert leaked == []
+    if path.status == 200:
+        assert response.cookies["eyened_session"] not in log

@@ -119,6 +119,10 @@ _SIGNATURE_ALLOWED: dict[tuple[str, str], str] = {
     # R1: import_api.py is slated for deprecation (see module docstring); only
     # import_single_image holds a Session, for ImportRun.apply().
     ("routes/import_api.py", "import_single_image"): "human decision: import_api.py is slated for deprecation; holds Session for ImportRun.apply()",
+    ("services/current_user.py", "get_current_user"): (
+        "login resolver -- builds LoginSessionRepository to look up the request's "
+        "Login session, ahead of any scope; the composition root for that one read"
+    ),
     ("services/access_scope.py", "get_access_scope"): (
         "scope resolver -- the composition-root dependency that builds the "
         "request's AccessScope; holds a Session like the get_*_service factories, "
