@@ -19,7 +19,7 @@ import pytest
 from click.testing import CliRunner
 from sqlalchemy import select
 
-from eyened_orm import AuditLog, Creator, ProjectMember, TaskProject
+from eyened_orm import AuditLog, Creator, LoginSession, ProjectMember, TaskProject
 from eyened_orm.authz.bootstrap import ensure_admin
 from eyened_orm.authz.roles import ProjectRole
 from eyened_orm.cli import eorm
@@ -732,19 +732,20 @@ def test_revoke_all_rows_name_the_command_that_ran(session, stub_database, alice
 def test_end_all_sessions_ends_every_accounts_logins(session, stub_database, alice):
     bob = make_creator(session, "bob")
     sessions = LoginSessionRepository(session)
-    logins = {"token-a": alice.CreatorID, "token-b": bob.CreatorID}
-    for token, creator_id in logins.items():
+    for token, creator in (("token-a", alice), ("token-b", bob)):
         sessions.add(
-            token, creator_id=creator_id, remember=True, max_age=timedelta(days=30)
+            token,
+            creator_id=creator.CreatorID,
+            remember=True,
+            max_age=timedelta(days=30),
         )
     session.commit()
-    assert all(sessions.get_valid(token) for token in logins)  # control
 
     result = CliRunner().invoke(eorm, ["end-all-sessions"])
 
     assert result.exit_code == 0, result.output
     assert "Login sessions ended: 2" in result.output
-    assert not any(sessions.get_valid(token) for token in logins)
+    assert session.scalars(select(LoginSession)).all() == []
     row = session.scalars(select(AuditLog)).one()
     assert (row.TrustedPath, row.Action, row.Entity) == (
         "eorm end-all-sessions",
