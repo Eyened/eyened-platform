@@ -81,7 +81,9 @@ Without a label only a ghost ▾ is left, showing the selected item. Other attri
         <Button
             {...mainProps}
             size="sm"
-            class={fullWidth ? "max-w-none min-w-0 flex-1" : "min-w-31.75"}
+            class={fullWidth
+                ? "max-w-none min-w-0 flex-1"
+                : "min-w-0 shrink py-0.5 pr-3.75"}
             aria-disabled={pending || undefined}
             onclick={() => onclick?.()}
         >
@@ -93,7 +95,7 @@ Without a label only a ghost ▾ is left, showing the selected item. Other attri
                     live={false}
                 />
             {:else}
-                <span class={fullWidth ? "min-w-0 break-words" : "truncate"}
+                <span class={fullWidth ? "min-w-0 break-words" : undefined}
                     >{label}</span
                 >
             {/if}

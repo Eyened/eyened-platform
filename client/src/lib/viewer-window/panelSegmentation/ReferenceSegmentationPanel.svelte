@@ -1,10 +1,9 @@
 <script lang="ts">
     import { Button } from "$lib/components/ui/button/index.js";
-    import * as Field from "$lib/components/ui/field/index.js";
-    import { Toggle } from "$lib/components/ui/toggle/index.js";
     import { updateSegmentation } from "$lib/data/api";
     import type { GlobalContext } from "$lib/data/globalContext.svelte";
     import { segmentations } from "$lib/data/stores.svelte";
+    import PaneToggle from "$lib/layers/pane/PaneToggle.svelte";
     import SegmentationPickerModal from "$lib/layers/SegmentationPickerModal.svelte";
     import type { MainViewerContext } from "$lib/viewer/overlays/MainViewerContext.svelte";
     import type { SegmentationItem } from "$lib/webgl/segmentationItem.svelte";
@@ -53,7 +52,6 @@
                     s.data_representation === "DualBitMask"),
         ),
     );
-    const masking = $derived(mainViewerContext.isMaskingApplied(segmentation));
 
     function setReference(other: Segmentation) {
         return updateSegmentation(segmentation.id, {
@@ -103,20 +101,12 @@
             </div>
         {/if}
         {#if referenceId !== null}
-            <Field.Field orientation="horizontal">
-                <Toggle
-                    id="{uid}-mask"
-                    bind:checked={
-                        () => masking,
-                        () => mainViewerContext.toggleMasking(segmentationItem)
-                    }
-                />
-                <Field.Label
-                    for="{uid}-mask"
-                    class="text-body-compact-01 text-text-primary"
-                    >Mask with reference</Field.Label
-                >
-            </Field.Field>
+            <PaneToggle
+                label="Mask with reference"
+                checked={mainViewerContext.isMaskingApplied(segmentation)}
+                onchange={() =>
+                    mainViewerContext.toggleMasking(segmentationItem)}
+            />
         {/if}
     </section>
     <SegmentationPickerModal

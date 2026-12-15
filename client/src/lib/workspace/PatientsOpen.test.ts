@@ -10,12 +10,12 @@ describe("PatientsOpen", () => {
         expect(screen.getByRole("status")).toBeEmptyDOMElement();
     });
 
-    it("below xlg shows the warning and the count, with the words in the status region and the button's name", () => {
+    it("from md to xlg shows the warning and the count with a short word, with the words in the status region and the button's name", () => {
         mockWidth({ md: true, xlg: false });
         render(PatientsOpen, { props: { count: 2 } });
         expect(screen.getByRole("status")).toHaveTextContent("2 patients open");
         expect(
             screen.getByRole("button", { name: "2 patients open" }),
-        ).toHaveTextContent(/^2$/);
+        ).toHaveTextContent(/^2 pts$/);
     });
 });

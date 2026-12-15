@@ -45,16 +45,18 @@ describe("SegmentationItem", () => {
         expect(name).toHaveAttribute("aria-pressed", "false");
     });
 
-    it("right-click on the eye shows only this segmentation", async () => {
+    it("right-click on the eye changes nothing; a click shows and hides", async () => {
         const { segmentationContext } = renderRow();
+        const shown = () => [...segmentationContext.shownSegmentations];
+        const before = shown();
         await fireEvent.contextMenu(
             screen.getByRole("button", { name: "Show" }),
         );
-        expect([...segmentationContext.shownSegmentations]).toEqual([
-            "grader_segmentation_1",
-        ]);
+        expect(shown()).toEqual(before);
+        await fireEvent.click(screen.getByRole("button", { name: "Show" }));
+        expect(shown()).toContain("grader_segmentation_1");
         await fireEvent.click(screen.getByRole("button", { name: "Hide" }));
-        expect(segmentationContext.shownSegmentations.size).toBe(0);
+        expect(shown()).toEqual(before);
     });
 
     it("Delete hands the segmentation to the section, and the row passes axe", async () => {

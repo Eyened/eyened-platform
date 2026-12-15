@@ -63,11 +63,6 @@ One segmentation row in Layers: color, the name (selects it) and the type letter
         segmentationItem.isEmptyForSlice(viewerContext.index),
     );
 
-    function showOnly(e: MouseEvent) {
-        e.preventDefault();
-        segmentationContext.showOnlySegmentation(segmentation);
-    }
-
     function toggleActive() {
         segmentationContext.toggleActive(segmentationItem);
         if (
@@ -121,7 +116,6 @@ One segmentation row in Layers: color, the name (selects it) and the type letter
             data-sticky="true"
             onclick={() =>
                 segmentationContext.toggleShowSegmentation(segmentation)}
-            oncontextmenu={showOnly}
         >
             {#if visible}<View />{:else}<ViewOff />{/if}
         </IconButton>
