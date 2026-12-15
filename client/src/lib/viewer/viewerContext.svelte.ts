@@ -11,7 +11,9 @@ import { SvelteSet } from "svelte/reactivity";
 import type { ImageGET } from "../../types/openapi_types";
 import type { Registration } from "../registration/registration.svelte";
 import type { ViewerWindowContext } from "../viewer-window/viewerWindowContext.svelte";
+import { pointArming } from "$lib/forms/pointArming.svelte";
 import { Keymap } from "$lib/workspace/tools/keymap";
+import { isDrawTool } from "$lib/workspace/tools/registry";
 import { ScrollOCT } from "./controls/scrollOCT";
 import { UpdatePosition } from "./controls/updatePosition";
 import { ZoomPan } from "./controls/zoomPan";
@@ -83,6 +85,8 @@ export class ViewerContext {
     // perhaps the typing should be improved here
     // using the same interface for repaint (Overlay) and controls (ViewerEventListener)
     private overlays = new Map<symbol, ViewerEventListener | Overlay>();
+
+    private readonly zoomPan = new ZoomPan();
 
     hideOverlays: boolean = $state(false);
     renderMode: RenderMode = $state("Original");
@@ -215,7 +219,7 @@ export class ViewerContext {
             this.addOverlay(new ScrollOCT());
         }
         this.addOverlay(new UpdatePosition());
-        this.addOverlay(new ZoomPan());
+        this.addOverlay(this.zoomPan);
         this.addOverlay(new CursorOverlay());
         this.addOverlay(new Keymap());
 
@@ -451,8 +455,48 @@ export class ViewerContext {
         return this.imageViewerTransform.inverse.apply(cursor);
     }
 
+    /** Why the armed tool can't act in this viewport; null when it can, and always for a strip tile. */
+    private get cantActReason(): string | null {
+        const view = this.viewerWindowContext.viewState;
+        const viewport = view?.viewportOf(this);
+        return viewport ? view!.cantActReason(viewport) : null;
+    }
+
+    /** True for a press or a Space the armed tool can't take here; tells the grader why when the tool would have acted on it. */
+    private refuses(
+        eventName: EventName,
+        { event, modifiers }: ViewerEvent<PointerEvent | KeyboardEvent>,
+    ): boolean {
+        const { button } = event as PointerEvent;
+        const { code, repeat } = event as KeyboardEvent;
+        // Shift+drag pans.
+        const press =
+            eventName === "pointerdown" && button === 0 && !modifiers.shift;
+        const space = eventName === "keydown" && code === "Space";
+        if ((!press && !space) || this.cantActReason === null) return false;
+        const view = this.viewerWindowContext.viewState!;
+        // An armed form point field takes the tool's place, and has no use for Space or Alt.
+        const tool = pointArming.session ? null : view.armedTool;
+        const draws = tool !== null && isDrawTool(tool);
+        const acts = press
+            ? // Alt sizes the brush.
+              !(draws && modifiers.alt)
+            : // A held Space works at the pointer.
+              (draws || tool === "etdrs") &&
+              this.active &&
+              !repeat &&
+              !event.ctrlKey &&
+              !event.metaKey &&
+              !event.altKey;
+        if (acts) view.refuse(view.viewportOf(this), () => this.cantActReason);
+        return true;
+    }
+
     forwardEvent(eventName: EventName, event: ViewerEvent<any>) {
+        const refused = this.refuses(eventName, event);
         for (const overlay of this.overlays.values()) {
+            // Shift pressed during a refused drag still pans.
+            if (refused && overlay !== this.zoomPan) continue;
             if (eventName in overlay) {
                 overlay[eventName]!.bind(overlay)(event);
             }
@@ -533,6 +577,9 @@ export class ViewerContext {
                 overlay.repaint?.(this, renderTarget);
             }
         }
+        // Last, so it also wins from a brush outline that hides the pointer.
+        if (this.cantActReason !== null)
+            this.claimCursor("not-allowed", CursorPriority.Hide);
         this.applyCursor(this.cursorStyle);
     }
 }

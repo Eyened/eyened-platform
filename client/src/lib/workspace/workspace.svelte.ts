@@ -141,6 +141,14 @@ export interface RegistrationView {
     mode: "overlay" | "checker" | "flicker";
 }
 
+/** A press or key that was refused. It stands while `reason` still gives the same text. */
+export interface Refusal {
+    readonly text: string;
+    readonly reason: () => string | null;
+}
+
+const stands = (refusal: Refusal) => refusal.reason() === refusal.text;
+
 /** The state of one viewer window: the catalogue, the slots and how they page. Positions are 0-based. */
 export class Workspace {
     /** Open images, sorted by `arrange`. */
@@ -226,6 +234,11 @@ export class Workspace {
                 : this.selected,
         ) ?? null,
     );
+
+    /** The last refusal, until the grader's next action. */
+    private refusal: Refusal | null = $state.raw(null);
+    /** Each viewport's last refusal, until its note has faded. */
+    private readonly notes = new SvelteMap<ViewportHandle, Refusal>();
 
     private nextId = 1;
     /** True once the grader (or the URL) named a layout; only then is it carried to the next set. */
@@ -322,6 +335,7 @@ export class Workspace {
     }
 
     select(position: number): void {
+        if (position !== this.selected) this.endRefusal();
         this.selected = position;
     }
 
@@ -434,6 +448,8 @@ export class Workspace {
             this.selectedViewport?.reset();
             return;
         }
+        this.endRefusal();
+        this.notes.clear();
         // One tool at a time: an armed form point field saves and stops.
         pointArming.disarm();
         if (!isDrawTool(id)) this.resetDrawToggles();
@@ -448,12 +464,13 @@ export class Workspace {
             : null;
     }
 
-    /** Why the armed tool can't act in a viewport, the selected one by default; null when it can or the viewport is empty. An armed form point field takes the tool's place. */
+    /** Why the armed tool can't act in a viewport, the selected one by default; null when it can, the viewport is empty, or it is the registration view's Blend, which takes only the Cursor. An armed form point field takes the tool's place. */
     cantActReason(
         viewport: ViewportHandle | null = this.selectedViewport,
     ): string | null {
         const layers = viewport?.layers;
-        if (!layers) return null;
+        if (!layers || viewport === this.handleAt(VIEW_POSITIONS.blend))
+            return null;
         // A waiting region box takes the drag, whatever tool is armed.
         if (layers.mainViewerContext.segmentationContext.regionToolActive)
             return null;
@@ -466,6 +483,53 @@ export class Workspace {
             return gate.ok ? null : gate.message;
         }
         return toolById(this.armedTool).cantAct?.(layers) ?? null;
+    }
+
+    /** Refuses a press or a key: a note in the viewport, if there is one, and a warning on the options bar's second row. */
+    refuse(viewport: ViewportHandle | null, reason: () => string | null): void {
+        const text = reason();
+        if (text === null) return;
+        const refusal = { text, reason };
+        this.refusal = refusal;
+        if (viewport) this.notes.set(viewport, refusal);
+    }
+
+    /** The grader's next press or key: the options bar drops the last refusal. */
+    endRefusal(): void {
+        this.refusal = null;
+    }
+
+    /** The refusal a viewport's note shows; null when it has none or its reason no longer holds. */
+    noteIn(viewport: ViewportHandle): Refusal | null {
+        const note = this.notes.get(viewport);
+        return note && stands(note) ? note : null;
+    }
+
+    /** Ends a viewport's note, unless a newer one took its place. */
+    endNote(viewport: ViewportHandle, note: Refusal): void {
+        if (this.notes.get(viewport) === note) this.notes.delete(viewport);
+    }
+
+    /** The options bar's warning: the last refusal, why the armed tool can't act in the selected viewport, or why not in the one under the pointer. */
+    get warning(): string | null {
+        if (this.refusal && stands(this.refusal)) return this.refusal.text;
+        return this.cantActReason() ?? this.warningUnderPointer();
+    }
+
+    private warningUnderPointer(): string | null {
+        const selected = this.selectedViewport;
+        for (const [position, viewport] of this.viewports) {
+            const viewer = viewport.layers?.viewerContext;
+            if (viewport === selected || !viewer?.active) continue;
+            const reason = this.cantActReason(viewport);
+            if (reason === null) continue;
+            // The registration view's Fixed and Moving have no number, so they give their own reason.
+            const here = selected?.layers?.viewerContext.image.image_id;
+            return position >= 0 && here && here !== viewer.image.image_id
+                ? `Viewport ${position + 1} shows another image`
+                : reason;
+        }
+        return null;
     }
 
     highlight(ids: readonly string[]): void {
@@ -501,8 +565,9 @@ export class Workspace {
 
     setViewTarget(target: RegistrationView["target"]): void {
         const view = this.registrationView;
-        if (view && view.target !== target)
-            this.registrationView = { ...view, target };
+        if (!view || view.target === target) return;
+        this.endRefusal();
+        this.registrationView = { ...view, target };
     }
 
     setViewMode(mode: RegistrationView["mode"]): void {
@@ -569,6 +634,14 @@ export class Workspace {
     /** The handle of the viewport at a position; null while it is empty. */
     handleAt(position: number): ViewportHandle | null {
         return this.viewports.get(position) ?? null;
+    }
+
+    /** The handle of the viewport a viewer is in; null for a strip tile's viewer. */
+    viewportOf(viewerContext: ViewerContext): ViewportHandle | null {
+        for (const viewport of this.viewports.values())
+            if (viewport.layers?.viewerContext === viewerContext)
+                return viewport;
+        return null;
     }
 
     urlState(): WorkspaceUrlState {

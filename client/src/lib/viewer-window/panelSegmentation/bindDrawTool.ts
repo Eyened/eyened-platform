@@ -3,28 +3,19 @@ import { EnhanceTool } from "$lib/viewer/tools/Enhance.svelte";
 import { PolygonTool } from "$lib/viewer/tools/Polygon";
 import type { PaintView } from "$lib/viewer/tools/segmentation";
 import { SetBrushRadiusTool } from "$lib/viewer/tools/setBrushRadius";
-import { NoEditCursor } from "$lib/viewer/tools/viewTools";
 import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
 import type { ToolId } from "$lib/workspace/tools/registry";
 import type { SegmentationContext } from "./segmentationContext.svelte";
 
-/** Mounts the armed Draw tool on one viewer, or the "can't edit" cursor. The returned function writes any stroke in progress and removes them. */
+/** Mounts the armed Draw tool on one viewer. The returned function writes any stroke in progress and removes them. */
 export function bindDrawTool(input: {
     toolId: ToolId;
-    editable: boolean;
     viewerContext: ViewerContext;
     segmentationContext: SegmentationContext;
     workspace: PaintView;
     report: (message: string | null) => void;
 }): () => void {
     const { toolId, viewerContext, workspace } = input;
-    if (!input.editable) {
-        const remove = viewerContext.addOverlay(new NoEditCursor());
-        return () => {
-            remove();
-            viewerContext.resetCursor();
-        };
-    }
     const deps = {
         viewerContext,
         segmentationContext: input.segmentationContext,

@@ -133,8 +133,8 @@ describe("pointBinding", () => {
         });
     });
 
-    it("hidden by the task or on a 3D image, nothing shows and nothing is asked", () => {
-        const none = { id: null, canEdit: false, reason: null };
+    it("hidden by the task, nothing shows and nothing is asked; on a B-scan it says where points go", () => {
+        const none = { id: null, canEdit: false };
         expect(
             pointBinding({
                 ...base,
@@ -142,10 +142,13 @@ describe("pointBinding", () => {
                 selected: mine,
                 inUse: mine,
             }),
-        ).toEqual(none);
+        ).toEqual({ ...none, reason: null });
         expect(
             pointBinding({ ...base, is2D: false, selected: mine, inUse: mine }),
-        ).toEqual(none);
+        ).toEqual({
+            ...none,
+            reason: "Registration points go on a fundus or en-face image. Select one.",
+        });
     });
 });
 

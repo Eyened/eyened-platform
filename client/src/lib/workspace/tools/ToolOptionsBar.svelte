@@ -6,11 +6,10 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     import { getContext, tick, untrack } from "svelte";
     import { MediaQuery } from "svelte/reactivity";
     import { pointArming } from "$lib/forms/pointArming.svelte";
-    import InformationFilled from "carbon-icons-svelte/lib/InformationFilled.svelte";
-    import WarningFilled from "carbon-icons-svelte/lib/WarningFilled.svelte";
     import { Button } from "$lib/components/ui/button/index.js";
     import OverflowMenuHorizontal from "carbon-icons-svelte/lib/OverflowMenuHorizontal.svelte";
     import { rovingIndex } from "../rovingIndex";
+    import BarMessage from "./BarMessage.svelte";
     import BarPopover from "./BarPopover.svelte";
     import KeysPopover from "./KeysPopover.svelte";
     import type { Workspace } from "../workspace.svelte";
@@ -50,6 +49,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         tool.id === "etdrs" ? (layers?.etdrsTarget ?? null) : null,
     );
     const reason = $derived(workspace.cantActReason());
+    const warning = $derived(workspace.warning);
     // The Cursor and Cross-hair have nothing that belongs to the selected viewport, so they name none.
     const place = $derived.by(() => {
         if (!formSession && (tool.id === "cursor" || tool.id === "crosshair"))
@@ -335,19 +335,13 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     ></span>
 {/snippet}
 
-{#snippet message(text: string, kind: "warning" | "info")}
-    {@const Icon = kind === "warning" ? WarningFilled : InformationFilled}
-    <p
-        class={[
-            "flex min-h-8 items-start gap-2 border-l-3 px-4 py-1.75 text-body-compact-01 whitespace-normal text-text-primary",
-            kind === "warning"
-                ? "border-l-support-warning bg-notification-background-warning [&>svg]:text-support-warning"
-                : "border-l-support-info bg-notification-background-info [&>svg]:text-support-info",
-        ]}
-    >
-        <Icon aria-hidden="true" class="mt-px shrink-0" />{text}
-    </p>
-{/snippet}
+<!-- Before anything else sees them, so a press or key that is refused itself sets the new refusal after this. -->
+<svelte:window
+    onpointerdowncapture={() => workspace.endRefusal()}
+    onkeydowncapture={(e) => {
+        if (!e.repeat) workspace.endRefusal();
+    }}
+/>
 
 <div bind:this={bar} data-slot="tool-options" class="flex h-full min-w-0">
     {#if md.current}
@@ -465,13 +459,13 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         </div>
         <!-- Always mounted, so screen readers announce a new warning or instruction. A tip stays outside: arming a tool doesn't read it out. -->
         <div role="status">
-            {#if reason}
-                {@render message(reason, "warning")}
+            {#if warning}
+                <BarMessage kind="warning" text={warning} />
             {:else if instruction}
-                {@render message(instruction, "info")}
+                <BarMessage kind="info" text={instruction} />
             {/if}
         </div>
-        {#if !reason && !instruction}
+        {#if !warning && !instruction}
             <p
                 class="min-h-8 px-4 py-1.75 text-body-compact-01 whitespace-normal text-text-secondary"
             >

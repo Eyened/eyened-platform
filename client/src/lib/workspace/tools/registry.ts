@@ -49,7 +49,7 @@ export interface ToolDef {
     does: string;
     /** The options bar's second row while the tool can act: what it can do at any time. An action has none. */
     tip?: string;
-    /** Why the tool can't act in a viewport while it is armed, or null when it can; a tool without this always can. Read it through `Workspace.cantActReason`. */
+    /** Why the tool can't act in a viewport while it is armed, or null when it can; a tool without this always can. The options bar, the pointer and the viewport's note all show it. Read it through `Workspace.cantActReason`. */
     cantAct?: (layers: LayersTarget) => string | null;
     /** The registration view has no use for this tool, so it can't be armed there. Read it through `Workspace.cantArmReason`. */
     offInRegistrationView?: true;

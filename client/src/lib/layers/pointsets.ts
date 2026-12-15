@@ -236,7 +236,7 @@ export interface PointTarget {
     id: number | null;
     /** P may move its points. */
     canEdit: boolean;
-    /** Why P can't place here; null when it can, or when P does not apply. */
+    /** Why P can't place here; null when it can, or when the task hides P. */
     reason: string | null;
 }
 
@@ -249,8 +249,13 @@ export function pointBinding(input: {
     inUse: FormAnnotationGET | null;
     canEdit: (annotation: FormAnnotationGET) => boolean;
 }): PointTarget {
-    if (input.hidden || !input.is2D)
-        return { id: null, canEdit: false, reason: null };
+    if (input.hidden) return { id: null, canEdit: false, reason: null };
+    if (!input.is2D)
+        return {
+            id: null,
+            canEdit: false,
+            reason: "Registration points go on a fundus or en-face image. Select one.",
+        };
     const shown = input.selected ?? input.inUse;
     return {
         id: shown?.id ?? null,

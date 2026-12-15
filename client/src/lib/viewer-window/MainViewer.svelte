@@ -27,7 +27,7 @@
     import { pointArming } from "$lib/forms/pointArming.svelte";
     import { PointTool } from "$lib/viewer/tools/PointTool.svelte";
     import { MeasureTool } from "$lib/viewer/tools/Measure.svelte";
-    import { createViewTool, NoEditCursor } from "$lib/viewer/tools/viewTools";
+    import { createViewTool } from "$lib/viewer/tools/viewTools";
     import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
     import { formAnnotations, formSchemasByName } from "$lib/data";
     import type { JSONSchema } from "$lib/forms/schemaType";
@@ -36,6 +36,7 @@
     import { bindRegistrationPointTool } from "./panelRegistration/bindRegistrationPointTool";
     import { bindEtdrsTool } from "./panelETRDS/bindEtdrsTool";
     import { bindDrawTool } from "./panelSegmentation/bindDrawTool";
+    import BarMessage from "$lib/workspace/tools/BarMessage.svelte";
     import { isDrawTool } from "$lib/workspace/tools/registry";
     import { gridBinding, GridLayers } from "$lib/layers/gridLayers.svelte";
     import { ViewportBlend } from "$lib/layers/viewportBlend.svelte";
@@ -361,15 +362,13 @@
     const drawEditable = $derived(
         drawTarget.reason === null && !segmentationContext.regionToolActive,
     );
-    // The armed Draw tool acts in every viewport that can take it; the others show "can't edit".
+    // The armed Draw tool acts in every viewport that can take it.
     $effect(() => {
         const id = armedTool;
-        const editable = drawEditable;
-        if (!id || !isDrawTool(id)) return;
+        if (!id || !isDrawTool(id) || !drawEditable) return;
         return untrack(() =>
             bindDrawTool({
                 toolId: id,
-                editable,
                 viewerContext,
                 segmentationContext,
                 workspace,
@@ -412,15 +411,6 @@
         const binding = pointTool;
         if (binding) untrack(() => binding.sync(formData));
     });
-    // While P is armed, a viewport that cannot take points says so.
-    $effect(() => {
-        if (armedTool !== "point" || pointEditable) return;
-        const remove = viewerContext.addOverlay(new NoEditCursor());
-        return () => {
-            remove();
-            viewerContext.resetCursor();
-        };
-    });
 
     // Built whatever tool is armed, so the options bar names the grid as soon as G is picked.
     const etdrsTarget = $derived(
@@ -440,18 +430,12 @@
         etdrsTarget.reason === null ? grids.currentId : undefined,
     );
     let etdrsTool = $state.raw<ReturnType<typeof bindEtdrsTool>>();
-    // Place ETDRS acts in every viewport that can take it; the others show "can't edit".
+    // Place ETDRS acts in every viewport that can take it.
     $effect(() => {
         if (armedTool !== "etdrs") return;
         const id = etdrsWritable;
+        if (id === undefined) return;
         return untrack(() => {
-            if (id === undefined) {
-                const remove = viewerContext.addOverlay(new NoEditCursor());
-                return () => {
-                    remove();
-                    viewerContext.resetCursor();
-                };
-            }
             const binding = bindEtdrsTool({
                 viewerContext,
                 gridId: id,
@@ -549,6 +533,22 @@
             remove();
         };
     });
+    /** How long a refusal's note shows, its fade included. */
+    const NOTE_MS = 4000;
+    const viewport = $derived(workspace.viewportOf(viewerContext));
+    const note = $derived(viewport && workspace.noteIn(viewport));
+    $effect(() => {
+        const at = viewport;
+        const shown = note;
+        if (!at || !shown) return;
+        const end = () => workspace.endNote(at, shown);
+        const timer = setTimeout(end, NOTE_MS);
+        // A note that went because its reason did never comes back.
+        return () => {
+            clearTimeout(timer);
+            end();
+        };
+    });
     let section: HTMLElement | undefined = $state();
     // Closing the notice unmounts its button; focus goes back to this viewport's image.
     function closeDrawFailed() {
@@ -565,21 +565,36 @@
         class:has-bar={viewerContext.renderControls}
     >
         <Viewer />
-        {#if blend.viewportLine}
-            <p class="viewport-line text-helper-text-01">
-                {blend.viewportLine}
-            </p>
-        {/if}
-        {#if segmentationContext.drawFailed}
-            <!-- A failed stroke shows where it happened, whichever panel is open. -->
-            <div class="draw-failed" class:below-line={!!blend.viewportLine}>
-                <InlineNotification
-                    title={segmentationContext.drawFailed}
-                    subtitle="Try again."
-                    onclose={closeDrawFailed}
-                />
-            </div>
-        {/if}
+        <div class="notices">
+            {#if blend.viewportLine}
+                <p class="viewport-line text-helper-text-01">
+                    {blend.viewportLine}
+                </p>
+            {/if}
+            {#if segmentationContext.drawFailed}
+                <!-- A failed stroke shows where it happened, whichever panel is open. -->
+                <div class="draw-failed">
+                    <InlineNotification
+                        title={segmentationContext.drawFailed}
+                        subtitle="Try again."
+                        onclose={closeDrawFailed}
+                    />
+                </div>
+            {/if}
+            {#key note}
+                {#if note}
+                    <!-- Hidden from screen readers: the options bar announces the same text. -->
+                    <div
+                        data-slot="refusal-note"
+                        aria-hidden="true"
+                        class="refusal-note"
+                        style:animation-duration="{NOTE_MS}ms"
+                    >
+                        <BarMessage kind="warning" text={note.text} />
+                    </div>
+                {/if}
+            {/key}
+        </div>
         {#if image.is3D && image.depth > 1}
             <SliceScrollbar />
         {/if}
@@ -606,26 +621,40 @@
     .viewer-section.has-bar {
         padding-bottom: 2rem;
     }
-    /* Says why the blend shows only this image; never takes the pointer. */
-    .viewport-line {
+    /* The viewport's messages from its top left, one under the other; the image under them still takes the pointer. */
+    .notices {
         position: absolute;
         top: 0.5rem;
-        left: 0.5rem;
-        z-index: 1;
+        inset-inline: 0.5rem;
+        z-index: 2;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.5rem;
         pointer-events: none;
+    }
+    /* Says why the blend shows only this image. */
+    .viewport-line {
         padding: 0.25rem 0.5rem;
         background: var(--color-background);
         color: var(--color-text-primary);
     }
     /* Covers the top of the image until closed or until a stroke works. */
     .draw-failed {
-        position: absolute;
-        top: 0.5rem;
-        inset-inline: 0.5rem;
-        z-index: 2;
+        align-self: stretch;
+        pointer-events: auto;
     }
-    /* Below the blend line (0.5rem + its 24 px), so it hides neither. */
-    .draw-failed.below-line {
-        top: 2.5rem;
+    .refusal-note {
+        max-width: 100%;
+        animation: refusal-fade linear forwards;
+    }
+    @keyframes refusal-fade {
+        from,
+        94% {
+            opacity: 1;
+        }
+        to {
+            opacity: 0;
+        }
     }
 </style>

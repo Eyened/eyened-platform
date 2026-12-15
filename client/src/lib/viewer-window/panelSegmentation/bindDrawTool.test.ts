@@ -71,12 +71,14 @@ function setup(toolId: DrawId, editable = true, kind: ImageKind = "colour") {
         layers: {
             viewerContext,
             mainViewerContext: { segmentationContext },
+            drawTarget: {
+                reason: editable ? null : "Select a segmentation to draw",
+            },
         } as never,
     });
     workspace.arm(toolId);
     bindDrawTool({
         toolId,
-        editable,
         viewerContext,
         segmentationContext,
         workspace,

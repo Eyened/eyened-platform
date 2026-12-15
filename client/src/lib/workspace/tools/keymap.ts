@@ -23,8 +23,12 @@ const MAGNIFIER = "m";
 const SWAP = "x";
 const SIZED = ["brush", "enhance"];
 
-/** The letters that act on the window, not on one viewport: M, X and the tools' own. */
-export function windowKey(view: WorkspaceView, key: string): void {
+/** The letters that act on the window, not on one viewport: M, X and the tools' own. `viewport` is the one the key was pressed in; from a strip tile it is the selected one. */
+export function windowKey(
+    view: WorkspaceView,
+    key: string,
+    viewport = view.selectedViewport,
+): void {
     if (key === MAGNIFIER) view.setMagnifier({ on: !view.magnifier.on });
     else if (key === SWAP) {
         // X: the Draw tools switch between adding and removing; the tool stays armed.
@@ -32,7 +36,9 @@ export function windowKey(view: WorkspaceView, key: string): void {
     } else {
         // A letter does what a click on its button does: the armed tool's key returns to the Cursor.
         const tool = toolForKey(key);
-        if (tool) view.toggleTool(tool.id);
+        if (!tool || view.hiddenTools.includes(tool.id)) return;
+        if (view.cantArmReason(tool.id) === null) view.toggleTool(tool.id);
+        else view.refuse(viewport, () => view.cantArmReason(tool.id));
     }
 }
 
@@ -155,7 +161,8 @@ export class Keymap implements ViewerEventListener {
             }
             return;
         }
-        if (view) windowKey(view, key);
+        if (view)
+            windowKey(view, key, view.viewportOf(viewerContext) ?? undefined);
     }
 
     keyup(e: ViewerEvent<KeyboardEvent>) {
