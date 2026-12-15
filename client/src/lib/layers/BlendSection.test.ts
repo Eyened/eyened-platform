@@ -42,7 +42,6 @@ function renderBlend({
         ctx.win as never,
         () => ctx.workspace.catalogue,
         cap,
-        false,
     );
     const view = render(BlendSection, {
         props: { blend, open: true, ontoggle: vi.fn() },

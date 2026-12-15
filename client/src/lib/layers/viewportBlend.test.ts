@@ -66,7 +66,7 @@ function registration(id: number, form_data: Record<string, unknown>) {
     formAnnotations.set(id, { id, form_data } as never);
 }
 
-function setup(images = [A, B, C], { cap = 16, hidden = false } = {}) {
+function setup(images = [A, B, C], { cap = 16 } = {}) {
     const win = {
         pointsets: new PointsetState(),
         blendStyles: new BlendStyles(),
@@ -83,7 +83,6 @@ function setup(images = [A, B, C], { cap = 16, hidden = false } = {}) {
         win as never,
         () => images.map((i) => i.image_id),
         cap,
-        hidden,
     );
     return { win, blend };
 }
@@ -230,13 +229,7 @@ describe("ViewportBlend", () => {
     it("keeps styles per image and role: an image starts red where it is this image and cyan where it is the other, and a change survives Off", () => {
         registration(12, { a: tri, b: tri });
         const { win, blend } = setup();
-        const there = new ViewportBlend(
-            B,
-            win as never,
-            () => ["a", "b"],
-            16,
-            false,
-        );
+        const there = new ViewportBlend(B, win as never, () => ["a", "b"], 16);
         win.pointsets.setCurrent(EYE, 12);
         blend.setMode("overlay");
         there.setMode("overlay");
@@ -272,16 +265,5 @@ describe("ViewportBlend", () => {
             rest: " · series · showing CF · 2020-06-03",
             twin: "",
         });
-    });
-
-    it("offers the Overlay drop only for an image with pairs in the current registration, and never when Registration is hidden", () => {
-        registration(12, { a: tri, b: [tri[0]], c: [null] });
-        const shown = setup();
-        shown.win.pointsets.setCurrent(EYE, 12);
-        expect(shown.blend.canOverlay("b")).toBe(true);
-        expect(shown.blend.canOverlay("c")).toBe(false);
-        const hidden = setup([A, B, C], { hidden: true });
-        hidden.win.pointsets.setCurrent(EYE, 12);
-        expect(hidden.blend.canOverlay("b")).toBe(false);
     });
 });
