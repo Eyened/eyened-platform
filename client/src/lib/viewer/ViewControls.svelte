@@ -1,6 +1,6 @@
 <!--
 @component
-A viewport's bottom bar: render mode, W/L and, on B-scans, stretch. It shows the largest state that fits.
+A viewport's bottom bar: render mode, W/L and, on B-scans, stretch, in the largest state that fits; then Hide overlays, which never folds.
 -->
 <script lang="ts" module>
     import type { BarWidths } from "./viewControlsFit";
@@ -12,11 +12,14 @@ A viewport's bottom bar: render mode, W/L and, on B-scans, stretch. It shows the
 
 <script lang="ts">
     import { Button } from "$lib/components/ui/button/index.js";
+    import { IconButton } from "$lib/components/ui/icon-button/index.js";
     import { Dropdown } from "$lib/components/ui/dropdown/index.js";
     import * as Popover from "$lib/components/ui/popover/index.js";
     import { Slider } from "$lib/components/ui/slider/index.js";
     import { ToggleGroup } from "$lib/components/ui/toggle-group/index.js";
     import ChevronDown from "carbon-icons-svelte/lib/ChevronDown.svelte";
+    import View from "carbon-icons-svelte/lib/View.svelte";
+    import ViewOff from "carbon-icons-svelte/lib/ViewOff.svelte";
     import { getContext, type Snippet } from "svelte";
     import { RENDER_MODE_DIGITS } from "$lib/workspace/tools/keymap";
     import {
@@ -216,37 +219,51 @@ A viewport's bottom bar: render mode, W/L and, on B-scans, stretch. It shows the
         aria-label="View controls"
         class="bar viewport-overlay"
         bind:this={barElement}
-        bind:clientWidth={available}
     >
-        {#if !widths}
-            <div class="measure" inert aria-hidden="true">
-                {#if hasStretch}
-                    <div class="row" data-row="full" bind:this={fullRow}>
-                        {@render everyControl()}
+        <div class="fit" bind:clientWidth={available}>
+            {#if !widths}
+                <div class="measure" inert aria-hidden="true">
+                    {#if hasStretch}
+                        <div class="row" data-row="full" bind:this={fullRow}>
+                            {@render everyControl()}
+                        </div>
+                    {/if}
+                    <div class="row" data-row="compact" bind:this={compactRow}>
+                        {@render modeControl()}
+                        {@render windowLevelControl()}
+                        {@render stretchPopover()}
                     </div>
-                {/if}
-                <div class="row" data-row="compact" bind:this={compactRow}>
+                </div>
+            {:else if shown === "full"}
+                <div class="row">{@render everyControl()}</div>
+            {:else if shown === "compact"}
+                <div class="row">
                     {@render modeControl()}
                     {@render windowLevelControl()}
                     {@render stretchPopover()}
                 </div>
-            </div>
-        {:else if shown === "full"}
-            <div class="row">{@render everyControl()}</div>
-        {:else if shown === "compact"}
-            <div class="row">
-                {@render modeControl()}
-                {@render windowLevelControl()}
-                {@render stretchPopover()}
-            </div>
-        {:else}
-            <div class="row folded">
-                {@render popover("View", everyControl, true)}
-                <span class="value truncate" title={foldedLabel}
-                    >{foldedLabel}</span
-                >
-            </div>
-        {/if}
+            {:else}
+                <div class="row folded">
+                    {@render popover("View", everyControl, true)}
+                    <span class="value truncate" title={foldedLabel}
+                        >{foldedLabel}</span
+                    >
+                </div>
+            {/if}
+        </div>
+        <IconButton
+            size="icon-xs"
+            label="Hide overlays"
+            shortcut="Hold H"
+            aria-pressed={viewerContext.hideToggle.on}
+            class="me-2 aria-pressed:bg-layer-selected-01 aria-pressed:hover:bg-layer-selected-hover-01"
+            onclick={() => {
+                viewerContext.hideToggle.on = !viewerContext.hideToggle.on;
+                viewerContext.returnFocus();
+            }}
+        >
+            {#if viewerContext.hideToggle.on}<ViewOff />{:else}<View />{/if}
+        </IconButton>
     </div>
 {/if}
 
@@ -255,9 +272,16 @@ A viewport's bottom bar: render mode, W/L and, on B-scans, stretch. It shows the
         position: absolute;
         inset: auto 0 0 0;
         z-index: 1;
+        display: flex;
+        align-items: center;
         height: 2rem;
         overflow: hidden;
         background: var(--color-background);
+    }
+    .fit {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
     }
     .row {
         display: flex;

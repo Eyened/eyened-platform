@@ -88,7 +88,10 @@ export class ViewerContext {
 
     private readonly zoomPan = new ZoomPan();
 
-    hideOverlays: boolean = $state(false);
+    /** The view bar's Hide overlays toggle; a viewport passes its own, which outlasts this viewer. */
+    hideToggle: { on: boolean } = $state({ on: false });
+    /** True while H is held. */
+    hideHeld = $state(false);
     renderMode: RenderMode = $state("Original");
     enfaceProjectionMode: EnfaceProjectionMode = $state("off");
     /** Per-OCT enface overlay mode for non-_proj top-row images. */
@@ -402,6 +405,11 @@ export class ViewerContext {
         this.transform = source.transform
             .pan(source.imageToViewerCoordinates({ x, y }), centre)
             .zoom(centre.x, centre.y, factor);
+    }
+
+    /** No overlay draws here: the toggle is on or H is held. */
+    get hideOverlays(): boolean {
+        return this.hideToggle.on || this.hideHeld;
     }
 
     get aspectRatio() {
