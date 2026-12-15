@@ -270,7 +270,7 @@
     "/auth/oidc/authorize": {
       "get": {
         "summary": "Get Oidc Authorization Url",
-        "description": "The authorization URL at the OIDC provider for authentication.\n\nThe authorization includes a CSRF token. The CSRF token hash is included in the 'state' parameter along the OIDC\nauthorization path, while the original token is returned to the client for safekeeping (as a cookie).\nThe client is supposed to provide the token (cookie) again when calling the authenticate endpoint, where it\nwill be validated.\n\nA similar flow is set for the 'nonce', which is returned from the OIDC authentication response in the ID token,\nwhich is also validated.",
+        "description": "The authorization URL at the OIDC provider for authentication.\n\nThe authorization includes a CSRF token. The CSRF token hash is included in the 'state' parameter along the OIDC\nauthorization path, while the original token is set in a cookie.\nThe client is supposed to provide the token (cookie) again when calling the authenticate endpoint, where it\nwill be validated.\n\nA similar flow is set for the 'nonce', which is returned from the OIDC authentication response in the ID token,\nwhich is also validated.",
         "operationId": "get_oidc_authorization_url_auth_oidc_authorize_get",
         "parameters": [
           {
@@ -7446,21 +7446,11 @@
           "url": {
             "type": "string",
             "title": "Url"
-          },
-          "csrf": {
-            "type": "string",
-            "title": "Csrf"
-          },
-          "nonce": {
-            "type": "string",
-            "title": "Nonce"
           }
         },
         "type": "object",
         "required": [
-          "url",
-          "csrf",
-          "nonce"
+          "url"
         ],
         "title": "OIDCAuthorizationResponse"
       },

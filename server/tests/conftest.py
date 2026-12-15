@@ -403,16 +403,10 @@ def oidc_provider(monkeypatch):
     """
     import httpxyz
 
-    from server.config import Settings, get_oidc_metadata
+    from server.config import get_oidc_metadata
     from server.tests.fake_oidc_provider import FakeOidcProvider
 
     provider = FakeOidcProvider()
-    # The CSRF token and nonce hashes include the key, which is unset in tests.
-    monkeypatch.setattr(
-        Settings,
-        "secret_key_value",
-        property(lambda self: "test-secret-key-0123456789abcdef"),
-    )
     _patch_oidc_settings(monkeypatch)
     monkeypatch.setattr(httpxyz, "Client", provider.sync_client)
     monkeypatch.setattr(httpxyz, "AsyncClient", provider.async_client)

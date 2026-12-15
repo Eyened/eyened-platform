@@ -89,8 +89,6 @@ class AuthOptionsResponse(BaseModel):
 
 class OIDCAuthorizationResponse(BaseModel):
     url: str
-    csrf: str
-    nonce: str
 
 
 class OIDCAuthenticationRequest(BaseModel):
@@ -246,25 +244,23 @@ def get_auth_options():
         oidc_provider_name=settings.oidc.provider_name,
     )
 
-def generate_secure_token(secret_key: str) -> tuple[str, str]:
+def generate_secure_token() -> tuple[str, str]:
     """
     Generate a secure token suitable for CSRF-like use.
 
-    Two corresponding values are created: a random token and a hashed token, which includes the application's secret key.
+    Two corresponding values are created: a random token and its hash.
 
     Returns:
         A tuple containing the token, and the hashed token.
     """
     # Optional: make the length of a secure token configurable
     token = secrets.token_hex(64)
-    hash_data = f"{token}{secret_key}".encode("utf-8")
-    hashed_token = hashlib.sha256(hash_data).hexdigest()
+    hashed_token = hashlib.sha256(token.encode("utf-8")).hexdigest()
     return token, hashed_token
 
-def validate_secure_token(token: str, hashed: str, secret_key: str) -> bool:
+def validate_secure_token(token: str, hashed: str) -> bool:
     """Validate a secure token against a corresponding hash."""
-    hash_data = f"{token}{secret_key}".encode("utf-8")
-    hashed_token = hashlib.sha256(hash_data).hexdigest()
+    hashed_token = hashlib.sha256(token.encode("utf-8")).hexdigest()
     return secrets.compare_digest(hashed, hashed_token)
 
 @router.get("/auth/oidc/authorize")
@@ -273,21 +269,21 @@ def get_oidc_authorization_url(response: Response, next_: Annotated[str, Query(a
     The authorization URL at the OIDC provider for authentication.
 
     The authorization includes a CSRF token. The CSRF token hash is included in the 'state' parameter along the OIDC
-    authorization path, while the original token is returned to the client for safekeeping (as a cookie).
+    authorization path, while the original token is set in a cookie.
     The client is supposed to provide the token (cookie) again when calling the authenticate endpoint, where it
     will be validated.
 
     A similar flow is set for the 'nonce', which is returned from the OIDC authentication response in the ID token,
     which is also validated.
     """
-    csrf_token, csrf_token_hash = generate_secure_token(settings.secret_key_value)
+    csrf_token, csrf_token_hash = generate_secure_token()
     state = quote(json.dumps({
         "next": next_,
         "csrf": csrf_token_hash,
     }))
 
     url = _oidc_metadata().authorization_endpoint
-    nonce, nonce_hash = generate_secure_token(settings.secret_key_value)
+    nonce, nonce_hash = generate_secure_token()
     # Optional: make the scope configurable
     params = {
         "response_type": "code",
@@ -300,8 +296,7 @@ def get_oidc_authorization_url(response: Response, next_: Annotated[str, Query(a
     }
 
     authorization_url = f"{url}?{urlencode(params)}"
-    # OIDC authentication is always interactive and requires a browser, so cookies should be enough,
-    # but we include the csrf and nonce values in the response anyway.
+    # OIDC authentication is always interactive and requires a browser, so the cookies are enough.
     cookie_age = 60 * 15 # 15 minutes
     response.set_cookie(
         key="oidc_csrf_token",
@@ -321,11 +316,7 @@ def get_oidc_authorization_url(response: Response, next_: Annotated[str, Query(a
         samesite="strict",
         path="/",
     )
-    return OIDCAuthorizationResponse(
-        url=authorization_url,
-        csrf=csrf_token,
-        nonce=nonce_hash,
-    )
+    return OIDCAuthorizationResponse(url=authorization_url)
 
 
 async def get_oidc_public_key(id_token: str) -> AllowedRSAKeys:
@@ -381,7 +372,7 @@ async def validate_id_token(id_token: str, nonce_hash: str) -> dict[str, Any]:
     if not nonce_hash:
         logger.warning("Nonce hash not found in cookie")
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Nonce validation failed")
-    if not validate_secure_token(nonce, nonce_hash, settings.secret_key_value):
+    if not validate_secure_token(nonce, nonce_hash):
         logger.warning("Nonce validation failed")
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Nonce validation failed")
 
@@ -544,7 +535,7 @@ async def oidc_authenticate(response: Response, auth: OIDCAuthenticationRequest,
     if not csrf_hash:
         logger.warning(f"No OIDC CSRF token hash found in authentication state")
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="CSRF token validation failed")
-    if not validate_secure_token(csrf_token, csrf_hash, settings.secret_key_value):
+    if not validate_secure_token(csrf_token, csrf_hash):
         logger.warning(f"OIDC CSRF token validation failed")
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="CSRF token validation failed")
 

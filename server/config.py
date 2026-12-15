@@ -145,9 +145,6 @@ class Settings(BaseSettings):
     debug: bool = False
     auth_password_enabled: bool = True
     auth_oidc_enabled: bool = False
-    secret_key: SecretStr = ""
-    jwt_algorithm: str = "HS256"
-    access_token_expire_minutes: int = 30
     refresh_token_expire_days: int = 7
     # Refresh token lifetime when "Keep me logged in" is unticked.
     refresh_token_short_expire_minutes: int = 60
@@ -226,10 +223,6 @@ class Settings(BaseSettings):
     oidc: OIDCSettings = Field(default_factory=OIDCSettings)
 
     zarr_store: str = "/storage/segmentations.zarr"
-
-    @property
-    def secret_key_value(self) -> str:
-        return str(self.secret_key.get_secret_value())
 
 
 settings = Settings()
