@@ -1,9 +1,10 @@
 <!--
 @component
-One right-rail panel of layers (Segmentations, Overlays or Display): its heading, the selected viewport's name, then the panel's sections that apply to its image. A panel with rows to select has the Selected pane under them.
+One right-rail panel of layers (Segmentations, Overlays or Display): a heading that names the panel and its viewport, then the panel's sections that apply to its image. A panel with rows to select has the Selected pane under them.
 While the registration view is open, Display shows its controls instead.
 -->
 <script lang="ts">
+    import * as Tooltip from "$lib/components/ui/tooltip/index.js";
     import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
     import {
         CLIENT_DEFAULTS,
@@ -27,18 +28,18 @@ While the registration view is open, Display shows its controls instead.
 
     let {
         panel,
-        title,
-        subtitle,
+        name,
+        reach,
         shown,
         titleId,
     }: {
         panel: LayerPanel;
-        title: string;
-        /** "Viewport n · title". */
-        subtitle: string;
+        name: string;
+        /** The viewport the panel follows ("Viewport n") and the image it shows. */
+        reach: { where: string; image: string };
         /** True while the panel is on screen. */
         shown: boolean;
-        /** The heading's id, which names the panel's region. */
+        /** The heading's id; opening the panel focuses it. */
         titleId: string;
     } = $props();
 
@@ -106,16 +107,25 @@ While the registration view is open, Display shows its controls instead.
 {#if panel === "display" && workspace.registrationView}
     <RegistrationViewPanel {titleId} />
 {:else}
-    <h2
-        id={titleId}
-        tabindex="-1"
-        class="px-4 pt-3 pb-2 text-heading-compact-01 text-text-primary"
-    >
-        {title}
-    </h2>
-    <p class="px-4 pb-2 text-helper-text-01 text-text-secondary">
-        {subtitle}
-    </p>
+    <Tooltip.Provider delayDuration={100} ignoreNonKeyboardFocus>
+        <Tooltip.Root>
+            <Tooltip.Trigger id={titleId}>
+                {#snippet child({ props })}
+                    <h2
+                        {...props}
+                        tabindex="-1"
+                        aria-label="{name} · {reach.where} · {reach.image}"
+                        class="px-4 pt-3 pb-2 text-heading-compact-01 text-text-primary"
+                    >
+                        {name} · {reach.where}
+                    </h2>
+                {/snippet}
+            </Tooltip.Trigger>
+            <Tooltip.Content side="left"
+                >{reach.where} · {reach.image}</Tooltip.Content
+            >
+        </Tooltip.Root>
+    </Tooltip.Provider>
     {#if noLayers}
         <p class="px-4 text-body-compact-01 text-text-secondary">No layers</p>
     {/if}

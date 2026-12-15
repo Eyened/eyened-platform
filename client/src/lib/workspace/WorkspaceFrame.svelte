@@ -2,7 +2,7 @@
 @component
 The viewer's region grid: header, left icon column and panel, tool options bar, canvas, pager and right column.
 Below md there are no icon columns: a menu button opens the left column's content and a header button the right column's, both over the canvas.
-The right column shows one panel at a time: Segmentations, Overlays, Display, or Grading (Forms without a task); the route picks the first.
+The right column shows one panel at a time: Segmentations, Overlays, Display, or, below a divider, Grading (Forms without a task); the route picks the first.
 -->
 <script lang="ts">
     import { Button } from "$lib/components/ui/button/index.js";
@@ -197,27 +197,32 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
                 .filter((id) => id !== undefined),
         ).size,
     );
-    const layersSubtitle = $derived.by(() => {
+    /** What a right panel follows, and the image there; the panel's title names both. */
+    interface Reach {
+        where: string;
+        image: string;
+    }
+    const selectedReach = $derived.by((): Reach => {
         const position = workspace.selected;
         const imageId = workspace.slots[position]?.imageId ?? null;
         const title = imageId ? titleFor(imageId) : null;
-        const what = title
+        const image = title
             ? titleText({ ...title, demographics: "" })
             : imageId || !workspace.loaded
               ? "Loading…"
               : "Empty";
-        return `Viewport ${position + 1} · ${what}`;
+        return { where: `Viewport ${position + 1}`, image };
     });
     // While the registration view is open, the layers panels show its targeted viewer.
-    const viewSubtitle = $derived.by(() => {
+    const viewReach = $derived.by((): Reach | null => {
         const view = workspace.registrationView;
         if (!view) return null;
         const imageId = view[view.target];
         const title = imageId ? titleFor(imageId) : null;
-        const what = title
+        const image = title
             ? titleText({ ...title, demographics: "" })
             : "Empty";
-        return `${view.target === "fixed" ? "Fixed" : "Moving"} · ${what}`;
+        return { where: view.target === "fixed" ? "Fixed" : "Moving", image };
     });
     let opener: HTMLElement | null = null;
     /** Where focus was before a docked left panel opened; right-panel icons don't change it. */
@@ -588,6 +593,10 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
 
 {#snippet panelSwitch(side: "left" | "top")}
     {#each RIGHT_PANELS as item (item.id)}
+        {#if side === "left" && item.id === "forms" && RIGHT_PANELS.length > 1}
+            <!-- Grading and Forms follow the set or the window, the panels above it the selected viewport. -->
+            <hr class="my-2 border-border-subtle-01" />
+        {/if}
         <IconButton
             label={panelName(item.id)}
             {side}
@@ -724,7 +733,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
                 {:else if panel.id === "info"}
                     <InfoPanel
                         {instanceFor}
-                        subtitle={layersSubtitle}
+                        subtitle="{selectedReach.where} · {selectedReach.image}"
                         shown={leftShown === "info"}
                     />
                 {:else if panel.id === "help"}
@@ -808,17 +817,18 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
                 </div>
             {/if}
             {#each LAYER_PANELS as id (id)}
+                <!-- Named by its short name: the heading also holds the viewport and the image. -->
                 <section
                     id="{uid}-{id}"
-                    aria-labelledby="{uid}-{id}-title"
+                    aria-label={LAYER_NAMES[id]}
                     hidden={panel !== id}
                 >
                     <!-- Only the shown panel is mounted, so focus after Delete finds its own list. -->
                     {#if panel === id}
                         <LayersPanel
                             panel={id}
-                            title={LAYER_NAMES[id]}
-                            subtitle={viewSubtitle ?? layersSubtitle}
+                            name={LAYER_NAMES[id]}
+                            reach={viewReach ?? selectedReach}
                             shown={rightShown}
                             titleId="{uid}-{id}-title"
                         />
@@ -827,7 +837,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
             {/each}
             <section
                 id="{uid}-forms"
-                aria-labelledby="{uid}-forms-title"
+                aria-label={formsName}
                 hidden={panel !== "forms"}
             >
                 <h2
@@ -835,7 +845,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
                     tabindex="-1"
                     class="px-4 pt-3 pb-2 text-heading-compact-01 text-text-primary"
                 >
-                    {formsName}
+                    {formsName}{#if task?.show.title}{` · ${task.label}`}{/if}
                 </h2>
                 {@render forms?.()}
                 {#if footer && task}

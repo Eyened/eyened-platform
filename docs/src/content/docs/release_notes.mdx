@@ -202,10 +202,14 @@ database.
 - **The viewer says when it can't run.** Without WebGL 2 it shows a message instead of a blank
   page. When the browser drops the graphics context, it shows "The viewer stopped" with a Reload
   page button; before, that message never appeared.
-- **The right column shows Layers or Grading, one at a time.** The grade route opens on
-  Grading, `/view` on Layers; the shown panel's icon folds the column. Layers has two tabs:
-  Layers (segmentations, ETDRS grids, pointsets, distance lines) and Display (Blend, En-face
-  projection, Localizer lines).
+- **The right column shows one panel at a time**: Segmentations, Overlays (ETDRS grids and
+  distance lines), Display, or, below a divider, Grading (Forms on `/view`). The grade route
+  opens on Grading, `/view` on Segmentations; the shown panel's icon folds the column. Each
+  title says what its panel follows, such as "Segmentations · Viewport 5" or "Grading · Set 12
+  of 240"; point at it for the image.
+- **Your own work is called Mine** in every list and pane, ETDRS grids and forms included.
+  Segmentation colours have a ring, so dark ones stay visible. A grid linked from a registered
+  image can be selected, but not changed there.
 - **The viewer always has a tool armed: the Cursor (V), unless you pick another.** Dragging the
   image with it pans that viewport, so the Pan tool is gone. A click with Zoom armed centres the
   clicked point. `/view` and the grading route show the same tools, without the Browse / All tools
@@ -227,8 +231,9 @@ database.
   Scale. Display › Registration · OD / OS picks the registration Blend and the shown points
   use; it is tagged In use.
 - **The Layers list is compact.** Rows and headers are 24 px; each level steps in with its own
-  chevron and a guide line under the open one. An empty type shows one hint, and the
-  grey + on the Segmentations, ETDRS grids and Pointsets headers is how you create one.
+  chevron and a guide line under the open one. An empty type shows one hint that
+  names its tool, gone while that tool is armed. The grey + on the Segmentations, ETDRS grids
+  and Registration headers is how you create one.
 - **The options bar starts at the window's left edge with the armed tool's icon**, under the
   tool column, and has two rows. The first holds the tool's name, its target (the viewport's
   number, then the name) and its options; a **Keys** button at the end lists the armed tool's

@@ -260,6 +260,7 @@ export function layersContexts(
         arm: vi.fn(),
         cantArmReason: () => null,
         armedTool: "cursor",
+        isArmed: () => false,
         get etdrsFraction() {
             return fraction.current;
         },

@@ -10,6 +10,7 @@ import {
     type GridData,
 } from "$lib/viewer/overlays/ETDRSGridItemOverlay.svelte";
 import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
+import { authorName } from "$lib/viewer-window/panelSegmentation/segmentationUtils";
 import type { AbstractImage } from "$lib/webgl/abstractImage";
 import type { ScaleGrid } from "./imageScale";
 import type { LayerSelection } from "./layerSelection.svelte";
@@ -42,6 +43,11 @@ export function isThisTask(
     return grid.sub_task_id === subTaskId;
 }
 
+/** A grid's name outside its own list: "Mine · grid 12", or the grader's name in place of Mine. */
+export function gridName(grid: FormAnnotationGET, me: number): string {
+    return `${authorName(grid, me)} · grid ${grid.id}`;
+}
+
 /** The grid Place ETDRS writes in a viewport, or why it can't. */
 export interface GridTarget {
     name: string | null;
@@ -68,10 +74,7 @@ export function gridBinding(input: {
             name: null,
             reason: "Select an ETDRS grid to place",
         };
-    const name =
-        grid.creator.id === input.userId
-            ? `Your grid ${grid.id}`
-            : `${grid.creator.name}'s grid ${grid.id}`;
+    const name = gridName(grid, input.userId);
     if (!input.canEdit(grid))
         return { name, reason: "Another grader's grid can't be edited." };
     if (String(grid.image_id) !== String(input.instanceId))

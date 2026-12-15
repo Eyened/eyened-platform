@@ -14,6 +14,7 @@ import {
     formSchemasByName,
     segmentations,
 } from "$lib/data/stores.svelte";
+import { pointArming } from "$lib/forms/pointArming.svelte";
 import { Line } from "./distanceLines.svelte";
 import { workspaceWith } from "$lib/workspace/testUtils";
 import type { Workspace } from "$lib/workspace/workspace.svelte";
@@ -36,6 +37,7 @@ const { default: LayersPanel } = await import("./LayersPanel.svelte");
 
 afterEach(() => {
     cleanup();
+    pointArming.session = null;
     segmentations.clear();
     formAnnotations.clear();
     formSchemasByName.delete(BUILTIN_VIEWER_FORM_SCHEMA_NAMES.ETDRS_GRID);
@@ -93,8 +95,8 @@ function renderPanel(
     return render(LayersPanel, {
         props: {
             panel,
-            title: "Segmentations",
-            subtitle: "Viewport 1 · test",
+            name: "Segmentations",
+            reach: { where: "Viewport 1", image: "test" },
             shown: true,
             titleId: "layers-title",
         },
@@ -166,6 +168,42 @@ describe("LayersPanel", () => {
         expect(screen.queryByText("No layers")).toBeNull();
     });
 
+    it.each([
+        [
+            "segmentations",
+            "segmentations",
+            "Use + to add one, then Brush (B) to draw.",
+            "brush",
+        ],
+        [
+            "overlays",
+            "etdrs",
+            "Use + to add one, then Place ETDRS grid (G).",
+            "etdrs",
+        ],
+        ["overlays", "distance", "Use Distance (D) to draw one.", "distance"],
+    ] as const)(
+        "in %s, the hint of an empty %s section names its tool and hides while that tool is armed",
+        async (panel, section, hint, tool) => {
+            const name = BUILTIN_VIEWER_FORM_SCHEMA_NAMES.ETDRS_GRID;
+            formSchemasByName.set(name, { id: 3, name } as never);
+            const ws = workspaceWith(1);
+            attach(ws, 0, "inst-a");
+            ws.setLayerSection(section, true);
+            renderPanel(ws, [], panel);
+            expect(screen.getByText(hint)).toBeInTheDocument();
+
+            ws.arm(tool);
+            await tick();
+            expect(screen.queryByText(hint)).toBeNull();
+
+            // A form question's point field takes the clicks, so the tool under it isn't armed.
+            pointArming.session = {} as never;
+            await tick();
+            expect(screen.getByText(hint)).toBeInTheDocument();
+        },
+    );
+
     it("keeps a viewport's grids, current grid and lines while another is selected", async () => {
         const name = BUILTIN_VIEWER_FORM_SCHEMA_NAMES.ETDRS_GRID;
         formSchemasByName.set(name, { id: 3, name } as never);
@@ -190,7 +228,7 @@ describe("LayersPanel", () => {
             screen.getByRole("button", { name: "Distance lines 1" }),
         );
         await fireEvent.click(
-            screen.getByRole("button", { name: "ETDRS grid, Grader 5" }),
+            screen.getByRole("button", { name: "ETDRS grid, Mine" }),
         );
 
         ws.select(1);
@@ -199,7 +237,7 @@ describe("LayersPanel", () => {
         ws.select(0);
 
         expect(
-            await screen.findByRole("button", { name: "ETDRS grid, Grader 5" }),
+            await screen.findByRole("button", { name: "ETDRS grid, Mine" }),
         ).toHaveAttribute("aria-pressed", "true");
         expect(
             screen.getByRole("button", { name: "Line 1" }),
@@ -252,13 +290,39 @@ describe("LayersPanel", () => {
             screen.getByRole("button", { name: "ETDRS grids 1" }),
         );
         await fireEvent.click(
-            screen.getByRole("button", { name: `ETDRS grid, Grader ${ME}` }),
+            screen.getByRole("button", { name: "ETDRS grid, Mine" }),
         );
         const pane = screen.getByRole("region", {
-            name: `ETDRS grid, Grader ${ME}`,
+            name: "ETDRS grid, Mine",
         });
+        expect(within(pane).getByText("Mine")).toBeInTheDocument();
         expect(within(pane).getByText("512, 498")).toBeInTheDocument();
         expect(within(pane).getByText("801, 470")).toBeInTheDocument();
+    });
+
+    it("a linked grid's pane is read-only, though the grid is your own", async () => {
+        const name = BUILTIN_VIEWER_FORM_SCHEMA_NAMES.ETDRS_GRID;
+        formSchemasByName.set(name, { id: 3, name } as never);
+        formAnnotations.set(13, {
+            id: 13,
+            form_schema_id: 3,
+            image_id: "inst-b",
+            annotation_type: "grader_form",
+            sub_task_id: null,
+            creator: { id: ME, name: `Grader ${ME}` },
+            form_data: {},
+        } as never);
+        const ws = workspaceWith(1);
+        const a = attach(ws, 0, "inst-a", {}, { linked: ["inst-b"] });
+        a.grids.setCurrent(13);
+        renderPanel(ws, [], "overlays");
+        const pane = screen.getByRole("region", { name: "ETDRS grid, Mine" });
+        expect(
+            within(pane).queryByRole("button", { name: "Delete" }),
+        ).toBeNull();
+        expect(
+            within(pane).queryByRole("group", { name: "Edit with" }),
+        ).toBeNull();
     });
 
     it("Edit with shows on your own grid's pane, not on a colleague's", async () => {
@@ -284,12 +348,12 @@ describe("LayersPanel", () => {
             screen.getByRole("button", { name: "ETDRS grids 2" }),
         );
         await fireEvent.click(
-            screen.getByRole("button", { name: `ETDRS grid, Grader ${ME}` }),
+            screen.getByRole("button", { name: "ETDRS grid, Mine" }),
         );
         expect(
             within(
                 screen.getByRole("region", {
-                    name: `ETDRS grid, Grader ${ME}`,
+                    name: "ETDRS grid, Mine",
                 }),
             ).getByRole("group", { name: "Edit with" }),
         ).toBeInTheDocument();
