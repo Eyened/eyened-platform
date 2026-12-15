@@ -442,7 +442,8 @@ describe("WorkspaceFrame", () => {
         mockWidth({ md: true, xlg: true });
         renderFrame(workspaceWith(2));
         await fireEvent.click(screen.getByRole("button", { name: "Images" }));
-        const option = await screen.findByRole("button", {
+        const images = await screen.findByRole("region", { name: "Images" });
+        const option = within(images).getByRole("button", {
             name: /in viewport 1$/,
         });
         option.focus();
