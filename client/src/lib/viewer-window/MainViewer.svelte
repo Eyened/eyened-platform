@@ -115,7 +115,6 @@
         viewerWindowContext,
         () => workspace.catalogue,
         gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) as number,
-        registrationHidden,
         viewRole === "blend" ? () => workspace.registrationView?.id : undefined,
     );
     $effect(() => blend.apply(viewerContext));

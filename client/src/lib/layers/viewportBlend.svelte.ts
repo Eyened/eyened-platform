@@ -73,8 +73,6 @@ export class ViewportBlend {
         private readonly catalogue: () => readonly string[],
         /** Images one shader can sample: the device's texture units. */
         readonly cap: number,
-        /** `layout.hide` has Registration: no Overlay drop zone. */
-        private readonly hidden: boolean,
         /** The registration view's Blend: this registration, never the eye's one in use. */
         private readonly pinned?: () => number | undefined,
     ) {}
@@ -258,19 +256,6 @@ export class ViewportBlend {
 
     setWith(imageId: string): void {
         this.withId = imageId;
-    }
-
-    /** A strip tile dropped on "Overlay". */
-    overlayWith(imageId: string): void {
-        this.withId = imageId;
-        this.setMode("overlay");
-    }
-
-    /** Whether a dragged tile offers "Overlay" here: it has pairs with this image in the current registration. */
-    canOverlay(imageId: string): boolean {
-        if (this.hidden) return false;
-        const image = this.candidates.find((c) => c.image_id === imageId);
-        return image !== undefined && this.pairs(image) > 0;
     }
 
     play(): void {

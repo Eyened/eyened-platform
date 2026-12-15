@@ -4,7 +4,7 @@ The registration view, in place of the hidden grid: Fixed and Moving side by sid
 -->
 <script lang="ts">
     import { getContext, type Snippet } from "svelte";
-    import type { ViewportTitle } from "./imageMeta";
+    import { titleText, type ViewportTitle } from "./imageMeta";
     import ViewCell from "./ViewCell.svelte";
     import type { Workspace } from "./workspace.svelte";
     import { GRID_GAP } from "./workspaceRules";
@@ -24,8 +24,7 @@ The registration view, in place of the hidden grid: Fixed and Moving side by sid
     const nameOf = (id: string | null) => {
         const title = id ? titleFor(id) : null;
         return title
-            ? [title.eye, title.rest].filter(Boolean).join(" · ") +
-                  (title.twin ? ` ${title.twin}` : "")
+            ? titleText({ ...title, patient: "", demographics: "" })
             : "";
     };
 </script>
