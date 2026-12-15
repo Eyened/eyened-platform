@@ -80,6 +80,8 @@
             ? null
             : workspace.armedTool,
     );
+    // An armed form point field takes the clicks, so the tool armed under it does nothing.
+    const actingTool = $derived(pointArming.session ? null : armedTool);
 
     const mainViewerContext = new MainViewerContext(
         viewerContext.instance.id,
@@ -185,13 +187,13 @@
         });
     });
 
-    // Distance lines always show; the tool draws, moves and deletes them only while Distance is armed.
+    // Distance lines always show; the tool draws, moves and deletes them only while Distance acts.
     onDestroy(
         viewerContext.addOverlay(
             new MeasureTool(
                 distance,
                 () => scale,
-                () => armedTool === "distance",
+                () => actingTool === "distance",
                 mainViewerContext.selection,
             ),
         ),
@@ -329,10 +331,9 @@
         return id === undefined ? null : (formAnnotations.get(id) ?? null);
     });
     // The selected pointset shows here, else the eye's registration in use; P edits the selected one while armed.
-    // An armed form point field takes the clicks, so the registration stays read-only then.
     const pointTarget = $derived(
         pointBinding({
-            armed: armedTool === "point" && !pointArming.session,
+            armed: actingTool === "point",
             hidden: registrationHidden,
             is2D: image.is2D,
             selected: selectedPointset,
@@ -364,7 +365,7 @@
     );
     // The armed Draw tool acts in every viewport that can take it.
     $effect(() => {
-        const id = armedTool;
+        const id = actingTool;
         if (!id || !isDrawTool(id) || !drawEditable) return;
         return untrack(() =>
             bindDrawTool({
@@ -432,7 +433,7 @@
     let etdrsTool = $state.raw<ReturnType<typeof bindEtdrsTool>>();
     // Place ETDRS acts in every viewport that can take it.
     $effect(() => {
-        if (armedTool !== "etdrs") return;
+        if (actingTool !== "etdrs") return;
         const id = etdrsWritable;
         if (id === undefined) return;
         return untrack(() => {

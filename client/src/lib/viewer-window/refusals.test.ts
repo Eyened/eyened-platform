@@ -376,6 +376,47 @@ describe("a refused click or stroke", () => {
     });
 });
 
+describe("a form's point field that can place here", () => {
+    it("is the one tool that acts: the tool armed under it draws, paints and places nothing", async () => {
+        const { workspace } = stage({ a: "colour" }, ["a"]);
+        const el = imageIn(viewport(1));
+        const grid = {
+            id: 9,
+            image_id: "inst-a",
+            creator: { id: 5 },
+            form_data: {},
+        };
+        formAnnotations.set(9, grid as never);
+        const { selection, distance } = workspace.handleAt(0)!.layers!;
+
+        workspace.arm("distance");
+        armFormPoints("enface2d");
+        await tick();
+        await drag(el);
+        expect.soft(distance.lines).toHaveLength(0);
+
+        const draw = segmentationIn(workspace, 0);
+        workspace.arm("brush");
+        armFormPoints("enface2d");
+        await tick();
+        await drag(el);
+        expect.soft(draw).not.toHaveBeenCalled();
+
+        selection.select({ kind: "grid", id: 9 });
+        workspace.arm("etdrs");
+        armFormPoints("enface2d");
+        await tick();
+        await drag(el);
+        expect.soft(formAnnotations.get(9)!.form_data).toEqual({});
+
+        // Once the form lets go of the clicks, the armed tool takes them again.
+        pointArming.session = null;
+        await tick();
+        await drag(el);
+        expect(formAnnotations.get(9)!.form_data).toHaveProperty("fovea");
+    });
+});
+
 describe("the pointer over an image", () => {
     /** The pointer's look in a viewport after a repaint. */
     function pointer(workspace: Workspace, position: number) {
