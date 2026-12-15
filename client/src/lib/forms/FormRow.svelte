@@ -45,7 +45,7 @@ The blue bar, tint and Document icon mark the form open in the window; the grey 
         /** The target holds the selected viewport's image. */
         current: boolean;
         depth: 1 | 2 | 3;
-        /** Someone else's form: their name as a tag. */
+        /** Someone else's form: their name as a tag. Left out on my own. */
         creator?: string;
         /** Other forms rows add the date, so two forms of one schema read apart. */
         dated?: boolean;
@@ -89,7 +89,7 @@ The blue bar, tint and Document icon mark the form open in the window; the grey 
         [
             target.full,
             state.charAt(0).toUpperCase() + state.slice(1),
-            form ? `#${form.id} · ${form.creator.name} · ${date}` : null,
+            form ? `#${form.id} · ${creator ?? "Mine"} · ${date}` : null,
             form?.form_annotation_reference_id
                 ? `copy of #${form.form_annotation_reference_id}`
                 : null,

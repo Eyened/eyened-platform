@@ -100,7 +100,7 @@ The form in the window: a header naming its target, its save state and whose it 
         [
             `#${form.id}`,
             form.creator?.id === userId
-                ? "yours"
+                ? "Mine"
                 : `${form.creator?.name}'s form`,
             form.form_annotation_reference_id
                 ? `copy of #${form.form_annotation_reference_id}`

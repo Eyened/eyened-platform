@@ -346,11 +346,11 @@ describe("ToolOptionsBar", () => {
     it("Place ETDRS names the grid, or says why it can't write it in place of the options", () => {
         armWith("etdrs", {
             etdrsTarget: {
-                name: "Your grid 7",
+                name: "Mine · grid 7",
                 reason: "This grid is on another image.",
             },
         });
-        expect(screen.getByText("Your grid 7")).toBeInTheDocument();
+        expect(screen.getByText("Mine · grid 7")).toBeInTheDocument();
         expect(screen.getByRole("status")).toHaveTextContent(
             "This grid is on another image.",
         );
@@ -359,7 +359,7 @@ describe("ToolOptionsBar", () => {
 
     it("Place ETDRS and the circle set the radius fraction on commit; it stays beside Place ETDRS's reason", async () => {
         const { unmount } = armWith("etdrs", {
-            etdrsTarget: { name: "Your grid 7", reason: null },
+            etdrsTarget: { name: "Mine · grid 7", reason: null },
         });
         const field = screen.getByLabelText("Radius fraction");
         expect(screen.getByText("every grid")).toBeInTheDocument();
@@ -375,7 +375,7 @@ describe("ToolOptionsBar", () => {
 
         armWith("etdrs", {
             etdrsTarget: {
-                name: "Your grid 7",
+                name: "Mine · grid 7",
                 reason: "This grid is on another image.",
             },
         });
@@ -424,7 +424,7 @@ describe("ToolOptionsBar", () => {
             zoomBy: vi.fn(),
             reset: vi.fn(),
             layers: {
-                etdrsTarget: { name: "Your grid 7", reason: null },
+                etdrsTarget: { name: "Mine · grid 7", reason: null },
                 mainViewerContext: NO_BOX,
                 viewerContext: {
                     keyboardCursor: { on: false },
@@ -456,13 +456,13 @@ describe("ToolOptionsBar's two rows", () => {
 
     it("row 1 runs name, viewport number, target, settings, actions, Keys; row 2 follows", () => {
         armWith("etdrs", {
-            etdrsTarget: { name: "Your grid 7", reason: null },
+            etdrsTarget: { name: "Mine · grid 7", reason: null },
         });
         expect(
             inOrder(
                 screen.getByText("Place ETDRS grid"),
                 screen.getByText("Viewport 1"),
-                screen.getByText("Your grid 7"),
+                screen.getByText("Mine · grid 7"),
                 screen.getByRole("radio", { name: "Fovea" }),
                 screen.getByLabelText("Radius fraction"),
                 screen.getByRole("button", { name: "Delete" }),
@@ -734,7 +734,7 @@ describe("ToolOptionsBar when short", () => {
             ws.arm(tool);
             return render(ToolOptionsBar, { context: workspaceContext(ws) });
         };
-        const etdrs = { etdrsTarget: { name: "Your grid 12", reason: null } };
+        const etdrs = { etdrsTarget: { name: "Mine · grid 12", reason: null } };
         const wide = renderTool(250, "etdrs", etdrs);
         await vi.waitFor(() =>
             expect(inRow(wide.container)).toEqual([
@@ -954,7 +954,7 @@ describe("ToolOptionsBar's toolbar", () => {
 
     it("←/→ leave a number field, and leave an open Keys list, which closes", async () => {
         armWith("etdrs", {
-            etdrsTarget: { name: "Your grid 7", reason: null },
+            etdrsTarget: { name: "Mine · grid 7", reason: null },
         });
         const field = screen.getByLabelText("Radius fraction");
         const remove = screen.getByRole("button", { name: "Delete" });
@@ -996,7 +996,7 @@ describe("ToolOptionsBar's toolbar", () => {
             reset: vi.fn(),
             layers: {
                 ...CIRCLE_LAYERS,
-                etdrsTarget: { name: "Your grid 7", reason: null },
+                etdrsTarget: { name: "Mine · grid 7", reason: null },
             } as never,
         });
         ws.arm("etdrs");
