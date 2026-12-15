@@ -198,36 +198,32 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
                         >{title.demographicsText}</span
                     >
                 {/if}
-                <div class="over-picture">
-                    <!-- The tile's name already gives these numbers. -->
-                    <div class="badges" aria-hidden="true">
-                        {#each slotNumbers[imageId] ?? [] as n (n)}
-                            <span
-                                class="badge"
-                                class:selected={n === workspace.selected + 1}
-                                >{n}</span
-                            >
-                        {/each}
-                    </div>
-                    <div class="copy-bar">
-                        <span class="public-id"
-                            >{instanceIdFromImageId(imageId)}</span
+                <!-- The tile's name already gives these numbers. -->
+                <div class="badges" aria-hidden="true">
+                    {#each slotNumbers[imageId] ?? [] as n (n)}
+                        <span
+                            class="badge"
+                            class:selected={n === workspace.selected + 1}
+                            >{n}</span
                         >
-                        <IconButton
-                            label="Copy public ID"
-                            tooltip={copiedId === imageId
-                                ? "Copied"
-                                : undefined}
-                            size="icon-xs"
-                            closeOnClick={false}
-                            tabindex={imageId === tabStop ? 0 : -1}
-                            onclick={(e) => copy(e, imageId)}
-                            ondblclick={(e) => e.stopPropagation()}
-                            onpointerdown={(e) => e.stopPropagation()}
-                        >
-                            <Copy />
-                        </IconButton>
-                    </div>
+                    {/each}
+                </div>
+                <div class="copy-bar">
+                    <span class="public-id"
+                        >{instanceIdFromImageId(imageId)}</span
+                    >
+                    <IconButton
+                        label="Copy public ID"
+                        tooltip={copiedId === imageId ? "Copied" : undefined}
+                        size="icon-xs"
+                        closeOnClick={false}
+                        tabindex={imageId === tabStop ? 0 : -1}
+                        onclick={(e) => copy(e, imageId)}
+                        ondblclick={(e) => e.stopPropagation()}
+                        onpointerdown={(e) => e.stopPropagation()}
+                    >
+                        <Copy />
+                    </IconButton>
                 </div>
             </li>
         {/each}
@@ -262,20 +258,13 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
         inset: 0;
         cursor: default;
     }
-    /* The badges and the Copy bar share one line, so neither covers the other. */
-    .over-picture {
+    .badges {
         position: absolute;
         inset: 0.25rem 0.25rem auto;
         display: flex;
-        align-items: flex-start;
-        gap: 0.25rem;
-        pointer-events: none;
-    }
-    .badges {
-        display: flex;
-        flex: 1 0 2.625rem;
         flex-wrap: wrap;
         gap: 2px;
+        pointer-events: none;
     }
     .badge {
         min-width: 1.25rem;
@@ -291,17 +280,21 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
         background: var(--color-background-brand);
         color: var(--color-text-on-color);
     }
-    /* Development's hover bar, also shown while focus is inside the tile; solid, so text and icon keep their contrast over a light image. */
+    /* Shown on hover or while focus is inside the tile, below the badges so it never covers them; solid, so text and icon keep their contrast over a light image. */
     .copy-bar {
+        position: absolute;
+        right: 0.25rem;
+        bottom: 0.25rem;
         display: flex;
         align-items: center;
         gap: 0.25rem;
-        min-width: 0;
+        max-width: calc(100% - 0.5rem);
         padding-inline-start: 0.5rem;
         background: var(--color-background);
         color: var(--color-text-primary);
         font-size: var(--text-label-01);
         opacity: 0;
+        pointer-events: none;
     }
     .tile:hover .copy-bar,
     .tile:focus-within .copy-bar {
