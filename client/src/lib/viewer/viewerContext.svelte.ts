@@ -560,6 +560,8 @@ export class ViewerContext {
     /** Esc: every tool and the keyboard cursor's held Space drop what is half done here; false when nothing was. */
     cancel(): boolean {
         let cancelled = this.keyboardCursor.cancel();
+        // No pointerup follows a Space that Esc dropped.
+        if (cancelled) this.pressed = false;
         for (const overlay of this.overlays.values())
             if (overlay.cancel?.(this)) cancelled = true;
         return cancelled;

@@ -57,11 +57,15 @@ const picture = createRawSnippet((imageId: () => string) => ({
     render: () => `<div data-testid="viewer-${imageId()}"></div>`,
 }));
 
-function renderFrame(ws: Workspace, context = new Map<string, unknown>()) {
+function renderFrame(
+    ws: Workspace,
+    context = new Map<string, unknown>(),
+    viewer = picture,
+) {
     mockWidth({ md: true, xlg: true });
     return render(WorkspaceFrame, {
         props: {
-            viewer: picture,
+            viewer,
             tile: picture,
             titleFor: (imageId: string) => ({
                 patient: "P-000417",
@@ -292,6 +296,88 @@ describe("The save-failure toast", () => {
 
         await fireEvent.click(retry);
         await waitFor(() => expect(toasts()).toHaveLength(0));
+    });
+
+    it("Show brings up an image that no viewport shows, in the selected viewport", async () => {
+        formSchemasByName.set(BUILTIN_VIEWER_FORM_SCHEMA_NAMES.ETDRS_GRID, {
+            id: 4,
+        } as never);
+        reg(20, ME, {}, { image_id: "img03" });
+        const ctx = layersContexts("img03");
+        const ws = workspaceWith(3, { layout: "1x2" });
+        ws.select(1);
+        // As the real viewer, it hands its layers to the viewport once it is mounted there.
+        const viewer = createRawSnippet((imageId: () => string) => ({
+            render: () => "<div></div>",
+            setup: () =>
+                imageId() === "img03"
+                    ? ws.attachViewport(1, {
+                          zoomPercent: 100,
+                          zoomBy: vi.fn(),
+                          reset: vi.fn(),
+                          layers: {
+                              viewerContext: {
+                                  ...ctx.viewerContext,
+                                  keyboardCursor: { on: false },
+                                  hideToggle: { on: false },
+                              },
+                              mainViewerContext: ctx.mainViewerContext,
+                              selection: ctx.selection,
+                              grids: ctx.grids,
+                              distance: ctx.distance,
+                              scale: null,
+                              localizer: new LocalizerLines(() => []),
+                              projectionSources: [],
+                              pointTarget: {
+                                  id: null,
+                                  canEdit: false,
+                                  reason: null,
+                              },
+                              drawTarget: {
+                                  name: null,
+                                  color: null,
+                                  reason: null,
+                              },
+                              etdrsTarget: { name: null, reason: null },
+                              blend: {},
+                          } as never,
+                      })
+                    : undefined,
+        }));
+        renderFrame(
+            ws,
+            new Map([...ctx.context, ["viewerWindowContext", ctx.win]]),
+            viewer,
+        );
+        vi.mocked(putFormAnnotationValue).mockRejectedValueOnce(
+            new Error("offline"),
+        );
+        const saver = formAnnotationSaver(20, "ETDRS grid", {
+            to: "layers",
+            section: "etdrs",
+            imageId: "img03",
+            item: { kind: "grid", id: 20 },
+        });
+        saver.edit({ fovea: { x: 1, y: 2 } });
+        await saver.flush();
+        await waitFor(() => expect(toasts()).toHaveLength(1));
+
+        await fireEvent.click(
+            within(toast()).getByRole("button", { name: "Show" }),
+        );
+
+        const pane = await screen.findByRole("region", {
+            name: "ETDRS grid, Mine",
+        });
+        await waitFor(() =>
+            expect(
+                within(pane).getByRole("button", { name: "Retry" }),
+            ).toHaveFocus(),
+        );
+        expect(ws.slots.map((slot) => slot.imageId)).toEqual([
+            "img01",
+            "img03",
+        ]);
     });
 
     // Display has no rail button while a B-scan is selected.

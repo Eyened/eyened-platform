@@ -318,13 +318,20 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         writeRightOpen(open);
     }
 
-    /** Stay and the header's "couldn't save" bring the grader to the item: selected in a viewport showing its image, on its pane's Retry. */
+    /** Stay and the header's "couldn't save" bring the grader to the item: selected in a viewport showing its image, the selected one if none does, on its pane's Retry. */
     async function revealItem(target: Extract<RevealTarget, { to: "layers" }>) {
         workspace.closeRegistrationView();
-        const position = workspace.slots.findIndex(
-            (slot) => slot.imageId === target.imageId,
-        );
-        // ASSUMPTION: when no viewport shows the image, Layers opens without a selection change.
+        const slotOf = () =>
+            workspace.slots.findIndex(
+                (slot) => slot.imageId === target.imageId,
+            );
+        if (slotOf() === -1 && workspace.catalogue.includes(target.imageId)) {
+            workspace.load(workspace.selected, target.imageId);
+            // Its viewer hands over its layers once it is mounted.
+            await tick();
+        }
+        const position = slotOf();
+        // ASSUMPTION: for an image that isn't open, the panel opens without a selection change.
         if (position !== -1) {
             workspace.select(position);
             // Another maximised viewport would hide this one.
@@ -351,7 +358,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         else setRight(true);
         await tick();
         // The pane's Retry; while the save still runs there is none, so the selected row's name.
-        // With no viewport on the image nothing is selected, so the panel's heading.
+        // With the image not open nothing is selected, so the panel's heading.
         (
             document.querySelector<HTMLElement>("[data-save-retry]") ??
             document.querySelector<HTMLElement>(

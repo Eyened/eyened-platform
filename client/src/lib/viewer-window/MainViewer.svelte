@@ -106,13 +106,15 @@
     setContext("mainViewerContext", mainViewerContext);
     onDestroy(viewerContext.addOverlay(mainViewerContext));
     // This viewport's localizer lines: the B-scan positions of loaded OCTs on this 2D image.
-    // The live array, as the strip passed it: a later OCT's positions are pushed into it.
+    const isOpen = (octId: string) =>
+        viewerWindowContext.instanceIds.includes(instanceIdFromImageId(octId));
     const localizer = new LocalizerLines(() => {
-        // That push notifies nothing, so read the tracked list of loaded sets to see it.
+        // A later OCT's positions are pushed into the image's list, which notifies nothing, so read the tracked list of loaded sets to see it.
         void viewerWindowContext.photoLocatorSets.length;
-        return image.is2D
-            ? (viewerWindowContext.photoLocators.get(image.image_id) ?? [])
-            : [];
+        if (!image.is2D) return [];
+        const all = viewerWindowContext.photoLocators.get(image.image_id) ?? [];
+        // A removed OCT stays loaded, so its positions are still listed.
+        return all.filter((locator) => isOpen(locator.octImageId));
     });
     const gl = image.webgl.gl;
     // This viewport's blend: a swap keeps it; another image or a page turn remounts the viewer and resets it.
@@ -302,9 +304,22 @@
             workspace.catalogue.findIndex(
                 (id) => instanceIdFromImageId(id) === oct,
             );
-        return sources.sort(
-            (a, b) => order(a.octPublicId) - order(b.octPublicId),
-        );
+        return sources
+            .filter((source) => isOpen(source.octPublicId))
+            .sort((a, b) => order(a.octPublicId) - order(b.octPublicId));
+    });
+
+    // A removed OCT's rows go, so nothing stays selected there.
+    $effect(() => {
+        const selected = mainViewerContext.selection.value;
+        const gone =
+            selected?.kind === "localizer"
+                ? !localizer.locators().length
+                : selected?.kind === "projection" &&
+                  !projectionSources.some(
+                      ({ octPublicId }) => octPublicId === selected.octId,
+                  );
+        if (gone) mainViewerContext.selection.select(null);
     });
 
     // Paints each projection that is on, from its OCT's newest viewport.

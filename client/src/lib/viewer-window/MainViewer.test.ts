@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
+import { fromStore, writable } from "svelte/store";
 import {
     afterEach,
     beforeAll,
@@ -25,6 +26,8 @@ import { Line } from "$lib/layers/distanceLines.svelte";
 import { eyeKey, PointsetState } from "$lib/layers/pointsets";
 import { graderSegmentation, ME, reg } from "$lib/layers/testContexts";
 import { Matrix } from "$lib/matrix";
+import { AffineRegistration } from "$lib/registration/affine";
+import { LinePhotoLocator } from "$lib/registration/photoLocators";
 import { formAnnotationSavers } from "$lib/saving/formAnnotationSavers";
 import { viewerOf } from "$lib/viewer/testViewer";
 import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
@@ -53,11 +56,12 @@ vi.mock("cornerstone-wado-image-loader", () => ({
 vi.mock("cornerstone-core", () => ({}));
 vi.mock("dicom-parser", () => ({}));
 
-/** A viewport with the real MainViewer on a synthetic colour image; `over` changes the image. */
+/** A viewport with the real MainViewer on a synthetic colour image; `over` changes the image, `overWin` the window. */
 function renderViewport(
     over: object = {},
     config: object = {},
     role?: ViewRole,
+    overWin: object = {},
 ) {
     const workspace = new Workspace();
     const position = role ? VIEW_POSITIONS[role] : 0;
@@ -78,6 +82,7 @@ function renderViewport(
         viewState: workspace,
         topViewers: new Map(),
         images: new SvelteMap([[image.image_id, image]]),
+        instanceIds: ["inst-1"],
         photoLocators: new Map(),
         photoLocatorSets: [],
         enfaceProjectionManagers: new Map(),
@@ -96,6 +101,7 @@ function renderViewport(
             return () => {};
         },
     } as Record<string, unknown>;
+    Object.defineProperties(win, Object.getOwnPropertyDescriptors(overWin));
     const pointsets = new PointsetState();
     win.pointsets = pointsets;
     win.blendStyles = new BlendStyles();
@@ -1142,6 +1148,83 @@ describe("a drag with the Cursor", () => {
     });
 });
 
+describe("a removed OCT", () => {
+    it("takes its localizer lines and its projection from the other images; opened again, they are back", async () => {
+        const open = writable(["inst-1", "oct-1", "oct-2"]);
+        const openIds = fromStore(open);
+        const painted: string[] = [];
+        const locators = ["oct-1", "oct-2"].map((oct, i) => {
+            const at = 100 * (i + 1);
+            const locator = new LinePhotoLocator(
+                "img-colour",
+                oct,
+                { x: 10, y: at },
+                { x: 90, y: at },
+                0,
+                512,
+            );
+            vi.spyOn(locator, "paint").mockImplementation(
+                () => void painted.push(oct),
+            );
+            return locator;
+        });
+        const { layers, viewer } = renderViewport({}, {}, undefined, {
+            get instanceIds() {
+                return openIds.current;
+            },
+            photoLocators: new Map([["img-colour", locators]]),
+            enfaceProjectionManagers: new Map(
+                ["oct-1", "oct-2"].map((oct) => [
+                    oct,
+                    { octImage: { width: 512, depth: 49 } },
+                ]),
+            ),
+            registration: {
+                revision: 0,
+                getPosition: vi.fn(),
+                setPosition: vi.fn(),
+                getLinkedImgIds: () => new Set(),
+                getPath: (from: string, to: string) => [from, to],
+                getRegistrationItem: (from: string, to: string) =>
+                    new AffineRegistration(from, to, Matrix.identity),
+                mapPosition: (_from: string, _to: string, p: unknown) => p,
+            },
+        });
+        Object.assign(viewer.image, { getRenderBounds: () => ({}) });
+        layers.localizer.set("all");
+        layers.localizer.toggle();
+        /** The OCTs with a localizer line, with a drawn one, and with a projection. */
+        const octs = () => {
+            painted.length = 0;
+            drawn(viewer);
+            return [
+                layers.localizer.locators().map((l) => l.octImageId),
+                [...painted],
+                layers.projectionSources.map((s) => s.octPublicId),
+            ];
+        };
+        const both = ["oct-1", "oct-2"];
+        await tick();
+        expect(octs()).toEqual([both, both, both]);
+
+        layers.selection.select({ kind: "projection", octId: "oct-1" });
+        open.set(["inst-1", "oct-2"]);
+        await tick();
+        expect(octs()).toEqual([["oct-2"], ["oct-2"], ["oct-2"]]);
+        expect(layers.selection.value).toBeNull();
+
+        layers.selection.select({ kind: "localizer" });
+        open.set(["inst-1"]);
+        await tick();
+        expect(octs()).toEqual([[], [], []]);
+        expect(layers.selection.value).toBeNull();
+
+        open.set(["inst-1", "oct-1", "oct-2"]);
+        await tick();
+        expect(octs()).toEqual([both, both, both]);
+    });
+});
+
 describe("another tool armed in mid-drag", () => {
     beforeAll(() => {
         Element.prototype.setPointerCapture ??= () => {};
@@ -1506,6 +1589,23 @@ describe("Esc", () => {
         await fireEvent.keyUp(el, SPACE);
         expect(line.start.x).toBe(50);
         expect(viewer.keyboardCursor.on).toBe(true);
+    });
+
+    it("leaves undo working after it cancels a held Space", async () => {
+        const { layers, el } = renderObjects();
+        const line = new Line({ x: 50, y: 20 }, { x: 50, y: 90 }, 0);
+        layers.distance.add(line);
+        await fireEvent.keyDown(el, { key: "Enter" });
+        await fireEvent.keyDown(el, SPACE);
+        await fireEvent.keyDown(el, { key: "ArrowRight" });
+        await fireEvent.keyUp(el, SPACE);
+        expect(line.start.x).toBe(51);
+
+        await fireEvent.keyDown(el, SPACE);
+        await esc(el);
+        await fireEvent.keyUp(el, SPACE);
+        await fireEvent.keyDown(el, { key: "z", ctrlKey: true });
+        expect(line.start.x).toBe(50);
     });
 
     it.each([
