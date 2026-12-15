@@ -1,6 +1,6 @@
 <!--
 @component
-A viewport's bottom bar: render mode, W/L and, on B-scans, stretch. It shows the largest state that fits.
+A viewport's bottom bar: render mode, W/L and, on B-scans, stretch, in the largest state that fits; then, on volumes, the slice field and Lock.
 -->
 <script lang="ts" module>
     import type { BarWidths } from "./viewControlsFit";
@@ -19,6 +19,7 @@ A viewport's bottom bar: render mode, W/L and, on B-scans, stretch. It shows the
     import ChevronDown from "carbon-icons-svelte/lib/ChevronDown.svelte";
     import { getContext, type Snippet } from "svelte";
     import { RENDER_MODE_DIGITS } from "$lib/workspace/tools/keymap";
+    import SliceControls from "./SliceControls.svelte";
     import {
         barState,
         nonDefaultLabel,
@@ -210,42 +211,56 @@ A viewport's bottom bar: render mode, W/L and, on B-scans, stretch. It shows the
     {/if}
 {/snippet}
 
-{#if viewerContext.renderControls}
+{#if viewerContext.hasViewBar}
     <div
         role="group"
         aria-label="View controls"
         class="bar viewport-overlay"
         bind:this={barElement}
-        bind:clientWidth={available}
     >
-        {#if !widths}
-            <div class="measure" inert aria-hidden="true">
-                {#if hasStretch}
-                    <div class="row" data-row="full" bind:this={fullRow}>
-                        {@render everyControl()}
+        {#if viewerContext.renderControls}
+            <div class="fit" bind:clientWidth={available}>
+                {#if !widths}
+                    <div class="measure" inert aria-hidden="true">
+                        {#if hasStretch}
+                            <div
+                                class="row"
+                                data-row="full"
+                                bind:this={fullRow}
+                            >
+                                {@render everyControl()}
+                            </div>
+                        {/if}
+                        <div
+                            class="row"
+                            data-row="compact"
+                            bind:this={compactRow}
+                        >
+                            {@render modeControl()}
+                            {@render windowLevelControl()}
+                            {@render stretchPopover()}
+                        </div>
+                    </div>
+                {:else if shown === "full"}
+                    <div class="row">{@render everyControl()}</div>
+                {:else if shown === "compact"}
+                    <div class="row">
+                        {@render modeControl()}
+                        {@render windowLevelControl()}
+                        {@render stretchPopover()}
+                    </div>
+                {:else}
+                    <div class="row folded">
+                        {@render popover("View", everyControl, true)}
+                        <span class="value truncate" title={foldedLabel}
+                            >{foldedLabel}</span
+                        >
                     </div>
                 {/if}
-                <div class="row" data-row="compact" bind:this={compactRow}>
-                    {@render modeControl()}
-                    {@render windowLevelControl()}
-                    {@render stretchPopover()}
-                </div>
             </div>
-        {:else if shown === "full"}
-            <div class="row">{@render everyControl()}</div>
-        {:else if shown === "compact"}
-            <div class="row">
-                {@render modeControl()}
-                {@render windowLevelControl()}
-                {@render stretchPopover()}
-            </div>
-        {:else}
-            <div class="row folded">
-                {@render popover("View", everyControl, true)}
-                <span class="value truncate" title={foldedLabel}
-                    >{foldedLabel}</span
-                >
-            </div>
+        {/if}
+        {#if viewerContext.hasSlices}
+            <SliceControls />
         {/if}
     </div>
 {/if}
@@ -255,9 +270,16 @@ A viewport's bottom bar: render mode, W/L and, on B-scans, stretch. It shows the
         position: absolute;
         inset: auto 0 0 0;
         z-index: 1;
+        display: flex;
+        align-items: center;
         height: 2rem;
         overflow: hidden;
         background: var(--color-background);
+    }
+    .fit {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
     }
     .row {
         display: flex;

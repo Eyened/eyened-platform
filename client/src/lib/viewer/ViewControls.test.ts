@@ -34,7 +34,13 @@ async function renderBar(
     const viewerContext = viewerOf(kind);
     change?.(viewerContext);
     const result = render(ViewControls, {
-        context: new Map([["viewerContext", viewerContext]]),
+        context: new Map<string, unknown>([
+            ["viewerContext", viewerContext],
+            [
+                "mainViewerContext",
+                { segmentationContext: { scan_indices: [] } },
+            ],
+        ]),
     });
     await tick();
     return { ...result, viewerContext };
@@ -120,7 +126,9 @@ describe("ViewControls", () => {
             within(bar()).getByRole("button", { name: "View" }),
         ).toBeInTheDocument();
         expect(within(bar()).queryByRole("slider")).toBeNull();
-        expect(bar().textContent?.trim()).toBe("View");
+        expect(bar().querySelector(".folded")?.textContent?.trim()).toBe(
+            "View",
+        );
     });
 
     it("names the non-default settings on the folded bar", async () => {
