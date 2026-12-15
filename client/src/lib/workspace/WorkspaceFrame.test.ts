@@ -91,6 +91,8 @@ function renderFrame(
             titleFor,
             instanceFor: (id: string) => instance(id),
             onaddimages: vi.fn(),
+            onremoveimage: vi.fn(async (id: string) => ws.removeImage(id)),
+            unlinksFrom: () => null,
             emptyMessage: null,
             task,
             ...extra,
@@ -139,6 +141,36 @@ describe("WorkspaceFrame", () => {
             screen.getByRole("button", { name: "Segmentations" }),
         ).toHaveAttribute("aria-expanded", "false");
         await expectNoAxeViolations(container);
+    });
+
+    it("Remove on an Images row empties the viewport showing the image", async () => {
+        mockWidth({ md: true, xlg: true });
+        const ws = workspaceWith(2, { layout: "2x1" });
+        ws.strip = false;
+        renderFrame(ws);
+        const images = screen.getByRole("region", { name: "Images" });
+        await fireEvent.click(
+            within(images).getAllByRole("button", { name: /^Remove/ })[1],
+            { detail: 1 },
+        );
+        expect(
+            await screen.findByRole("button", { name: "Choose an image" }),
+        ).toBeInTheDocument();
+    });
+
+    it("Choose an image opens Images with focus on a row", async () => {
+        mockWidth({ md: true, xlg: true });
+        const ws = workspaceWith(2);
+        ws.close(0);
+        renderFrame(ws);
+        await fireEvent.click(
+            screen.getByRole("button", { name: "Choose an image" }),
+        );
+        await waitFor(() =>
+            expect(
+                screen.getAllByRole("button", { name: /Not in view$/ })[0],
+            ).toHaveFocus(),
+        );
     });
 
     it("with the strip on, shows the strip and starts with Images closed", async () => {
@@ -296,13 +328,15 @@ describe("WorkspaceFrame", () => {
         choose.focus();
         await fireEvent.click(choose);
         const panel = await screen.findByRole("region", { name: "Images" });
-        await fireEvent.dblClick(panel.querySelectorAll('[role="option"]')[2]);
+        await fireEvent.dblClick(
+            within(panel).getAllByRole("button", { name: /Not in view$/ })[0],
+        );
         await waitFor(() =>
             expect(screen.getByRole("main")).not.toHaveAttribute("inert"),
         );
         await waitFor(() =>
             expect(
-                document.querySelector('[aria-current="true"]'),
+                document.querySelector('main [aria-current="true"]'),
             ).toContainElement(document.activeElement as HTMLElement),
         );
     });
@@ -419,13 +453,14 @@ describe("WorkspaceFrame", () => {
         }
     });
 
-    it("at md, F1 from an Images option then Esc returns focus to the Help icon, not the Images one", async () => {
+    it("at md, F1 from an Images row then Esc returns focus to the Help icon, not the Images one", async () => {
         mockWidth({ md: true, xlg: true });
         renderFrame(workspaceWith(2));
         await fireEvent.click(screen.getByRole("button", { name: "Images" }));
-        const option = (await screen.findAllByRole("option")).find(
-            (o) => o.tabIndex === 0,
-        )!;
+        const images = await screen.findByRole("region", { name: "Images" });
+        const option = within(images).getByRole("button", {
+            name: /in viewport 1$/,
+        });
         option.focus();
         await fireEvent.keyDown(option, { key: "F1" });
         const heading = await screen.findByRole("heading", { name: "Help" });
@@ -551,7 +586,7 @@ describe("Right panels", () => {
 
     it("stops widening where the viewport grid keeps 320 px beside the rail and left panel", async () => {
         mockWidth({ md: true, xlg: true });
-        // 1100 - 48 rail - 256 Images - 320 grid leaves the panel 476.
+        // 1100 - 48 rail - 288 Images - 320 grid leaves the panel 444.
         vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(
             1100,
         );
@@ -562,7 +597,7 @@ describe("Right panels", () => {
             name: "Right panel width",
         });
         await fireEvent.keyDown(edge, { key: "End" });
-        expect(edge).toHaveAttribute("aria-valuenow", "476");
+        expect(edge).toHaveAttribute("aria-valuenow", "444");
     });
 });
 
@@ -786,6 +821,8 @@ describe("right rail", () => {
                 titleFor,
                 instanceFor: (id: string) => instance(id),
                 onaddimages: vi.fn(),
+                onremoveimage: vi.fn(),
+                unlinksFrom: () => null,
                 emptyMessage: null,
                 task: null,
             },
@@ -832,6 +869,8 @@ describe("right rail", () => {
                 titleFor,
                 instanceFor: (id: string) => instance(id),
                 onaddimages: vi.fn(),
+                onremoveimage: vi.fn(),
+                unlinksFrom: () => null,
                 emptyMessage: null,
                 task: null,
             },

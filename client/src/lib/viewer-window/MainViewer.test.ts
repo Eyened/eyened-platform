@@ -28,7 +28,12 @@ import { Matrix } from "$lib/matrix";
 import { formAnnotationSavers } from "$lib/saving/formAnnotationSavers";
 import { viewerOf } from "$lib/viewer/testViewer";
 import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
-import { Workspace } from "$lib/workspace/workspace.svelte";
+import type { ToolId } from "$lib/workspace/tools/registry";
+import {
+    VIEW_POSITIONS,
+    Workspace,
+    type ViewRole,
+} from "$lib/workspace/workspace.svelte";
 import MainViewer from "./MainViewer.svelte";
 
 vi.mock("$lib/webgl/imageRenderer", () => ({
@@ -49,8 +54,13 @@ vi.mock("cornerstone-core", () => ({}));
 vi.mock("dicom-parser", () => ({}));
 
 /** A viewport with the real MainViewer on a synthetic colour image; `over` changes the image. */
-function renderViewport(over: object = {}, config: object = {}) {
+function renderViewport(
+    over: object = {},
+    config: object = {},
+    role?: ViewRole,
+) {
     const workspace = new Workspace();
+    const position = role ? VIEW_POSITIONS[role] : 0;
     const { image } = viewerOf("colour", { workspace });
     Object.assign(image, {
         webgl: { shaders: {}, gl: { getParameter: () => 16 } },
@@ -102,7 +112,8 @@ function renderViewport(over: object = {}, config: object = {}) {
                         a.creator.id === ME,
                 },
             ],
-            ["viewportPosition", () => 0],
+            ["viewportPosition", () => position],
+            ["registrationViewRole", role],
             ["taskContext", { task: { task_definition: { config } } }],
         ]),
     });
@@ -110,9 +121,9 @@ function renderViewport(over: object = {}, config: object = {}) {
         workspace,
         viewer,
         win: { pointsets },
-        layers: workspace.handleAt(0)!.layers!,
+        layers: workspace.handleAt(position)!.layers!,
         segmentationContext:
-            workspace.handleAt(0)!.layers!.mainViewerContext
+            workspace.handleAt(position)!.layers!.mainViewerContext
                 .segmentationContext,
         el: container.querySelector<HTMLElement>(".viewer")!,
     };
@@ -283,7 +294,11 @@ const masks = new Map<number, Uint8Array>();
 const maskItems = new Map<number, unknown>();
 
 /** The viewport at scale 1 with the masks above. */
-function renderObjects(over: object = {}, config: object = {}) {
+function renderObjects(
+    over: object = {},
+    config: object = {},
+    role?: ViewRole,
+) {
     const view = renderViewport(
         {
             getRenderBounds: () => ({}),
@@ -304,6 +319,7 @@ function renderObjects(over: object = {}, config: object = {}) {
             ...over,
         },
         config,
+        role,
     );
     view.viewer.transform = Matrix.identity;
     return view;
@@ -788,23 +804,6 @@ describe("a drag with the Cursor", () => {
         ]);
     });
 
-    it("puts the object back and saves nothing when the move is cancelled, whatever the pointer does next", async () => {
-        addGrid(11, ME);
-        const { layers, viewer, el } = renderObjects();
-        layers.grids.setShown(11, true);
-        const before = formData(11);
-        await press(el, [300, 300], [320, 320]);
-        expect(formData(11)).not.toEqual(before);
-        layers.mainViewerContext.move!.cancel();
-        expect(formData(11)).toEqual(before);
-        await fireEvent.pointerMove(el, at([340, 340]));
-        await fireEvent.pointerUp(el, at([340, 340]));
-        expect(formData(11)).toEqual(before);
-        expect(putFormAnnotationValue).not.toHaveBeenCalled();
-        expect(corner(viewer)).toEqual({ x: 0, y: 0 });
-        expect(layers.selection.gridId()).toBe(11);
-    });
-
     const undo = (el: HTMLElement) =>
         fireEvent.keyDown(el, { key: "z", ctrlKey: true });
     const redo = (el: HTMLElement) =>
@@ -900,19 +899,48 @@ describe("a drag with the Cursor", () => {
         quiet.mockRestore();
     });
 
-    it("a cancelled drag leaves no undo step, and no key undoes during a drag", async () => {
-        addGrid(11, ME);
-        const { layers, el } = renderObjects();
-        layers.grids.setShown(11, true);
-        await dragTo(el, [300, 300], [320, 320]);
-        await press(el, [320, 320], [340, 340]);
-        await undo(el);
-        expect(formData(11)).toEqual(gridAt(340, 340, 400, 300));
-        layers.mainViewerContext.move!.cancel();
-        await fireEvent.pointerUp(el, at([340, 340]));
-        await undo(el);
-        expect(formData(11)).toEqual(gridAt(300, 300, 400, 300));
-    });
+    it.each(["cursor", "distance"] as const)(
+        "a drag of a line's end that Esc cancels leaves no undo step (%s)",
+        async (tool) => {
+            const { workspace, layers, el } = renderObjects();
+            const line = new Line({ x: 100, y: 100 }, { x: 200, y: 100 }, 0);
+            layers.distance.add(line);
+            workspace.arm(tool);
+            await tick();
+            await dragTo(el, [200, 100], [230, 100]);
+            await press(el, [230, 100], [260, 160]);
+            await fireEvent.keyDown(el, { key: "Escape" });
+            await fireEvent.pointerUp(el, at([260, 160]));
+            expect(ends(line)[1]).toEqual([230, 100]);
+            await undo(el);
+            expect(ends(line)[1]).toEqual([200, 100]);
+        },
+    );
+
+    it.each(["cursor", "etdrs"] as const)(
+        "a drag of a grid's point that Esc cancels leaves no undo step, and no key undoes during a drag (%s)",
+        async (tool) => {
+            addGrid(11, ME);
+            const { workspace, layers, el } = renderObjects();
+            layers.grids.setShown(11, true);
+            layers.grids.setCurrent(11);
+            workspace.arm(tool);
+            await tick();
+            await dragTo(el, [300, 300], [320, 320]);
+            await press(el, [320, 320], [340, 340]);
+            await undo(el);
+            expect(formData(11)).toEqual(gridAt(340, 340, 400, 300));
+            await fireEvent.keyDown(el, { key: "Escape" });
+            await fireEvent.pointerUp(el, at([340, 340]));
+            expect(formData(11)).toEqual(gridAt(320, 320, 400, 300));
+            await undo(el);
+            expect(formData(11)).toEqual(gridAt(300, 300, 400, 300));
+            // The next drag starts its step from here, not from the cancelled one.
+            await dragTo(el, [300, 300], [350, 350]);
+            await undo(el);
+            expect(formData(11)).toEqual(gridAt(300, 300, 400, 300));
+        },
+    );
 
     it("undo leaves your grid alone on an image it is only linked to", async () => {
         addGrid(13, ME);
@@ -1103,4 +1131,282 @@ describe("Distance", () => {
         expect(layers.distance.lines).toEqual([line]);
         expect(layers.selection.value).toBeNull();
     });
+});
+
+describe("Esc", () => {
+    beforeAll(() => {
+        Element.prototype.setPointerCapture ??= () => {};
+        Element.prototype.releasePointerCapture ??= () => {};
+    });
+    beforeEach(() => vi.mocked(putFormAnnotationValue).mockClear());
+    afterEach(() => {
+        pointArming.session = null;
+        formAnnotations.clear();
+        formAnnotationSavers.clear();
+        gridHistories.clear();
+        formSchemasByName.clear();
+    });
+
+    const esc = (el: HTMLElement) => fireEvent.keyDown(el, { key: "Escape" });
+    const SPACE = { key: " ", code: "Space" };
+    const at = (clientX: number, clientY: number) => ({
+        pointerId: 1,
+        button: 0,
+        clientX,
+        clientY,
+    });
+    /** Presses at a point and moves 20 px right and down, without the release. */
+    async function pressAndMove(el: HTMLElement, x: number, y: number) {
+        await fireEvent.pointerMove(el, at(x, y));
+        await fireEvent.pointerDown(el, at(x, y));
+        await fireEvent.pointerMove(el, at(x + 20, y + 20));
+    }
+    /** The rest of a press that Esc cancelled. */
+    async function moveOnAndRelease(el: HTMLElement) {
+        await fireEvent.pointerMove(el, at(350, 350));
+        await fireEvent.pointerUp(el, at(350, 350));
+    }
+    const formData = (id: number) => formAnnotations.get(id)!.form_data;
+
+    it("takes back one thing per press, in order, then does nothing", async () => {
+        const { workspace, layers, viewer, el } = renderObjects(
+            {},
+            {},
+            "fixed",
+        );
+        const line = new Line({ x: 300, y: 300 }, { x: 400, y: 300 }, 0);
+        layers.distance.add(line);
+        workspace.openRegistrationView(20, "img-colour", null);
+        workspace.setViewTarget("fixed");
+        workspace.arm("zoom");
+        await tick();
+        viewer.zoom(10, 10, 3);
+        const view = viewer.transform;
+        layers.selection.select({ kind: "line", line, lines: layers.distance });
+        await fireEvent.keyDown(el, { key: "Enter" });
+        await fireEvent.keyDown(el, SPACE);
+        const tooltip = document.createElement("div");
+        tooltip.dataset.slot = "tooltip-content";
+        tooltip.dataset.state = "delayed-open";
+        document.body.append(tooltip);
+
+        const open = () =>
+            [
+                viewer.keyboardCursor.pressed && "press",
+                viewer.keyboardCursor.on && "keyboard cursor",
+                layers.selection.value && "selection",
+                workspace.armedTool !== "cursor" && "tool",
+                workspace.registrationView && "registration view",
+            ].filter(Boolean);
+        const all = [
+            "press",
+            "keyboard cursor",
+            "selection",
+            "tool",
+            "registration view",
+        ];
+        expect(open()).toEqual(all);
+        // The tooltip closes itself on this one.
+        await esc(el);
+        expect(open()).toEqual(all);
+        tooltip.remove();
+        for (let left = 4; left >= 0; left--) {
+            await esc(el);
+            expect(open()).toEqual(all.slice(5 - left));
+        }
+        await esc(el);
+        expect(open()).toEqual([]);
+        expect(viewer.transform).toEqual(view);
+        expect(layers.distance.lines).toEqual([line]);
+    });
+
+    it("drops a line's first point, and the next line starts afresh", async () => {
+        const { workspace, layers, el } = renderObjects();
+        workspace.arm("distance");
+        await tick();
+        await click(el, 100, 100);
+        await esc(el);
+        expect(layers.distance.lines).toEqual([]);
+        expect(workspace.armedTool).toBe("distance");
+        await click(el, 300, 300);
+        expect(layers.distance.lines).toHaveLength(1);
+        expect(layers.distance.drawing).toBeDefined();
+    });
+
+    it("drops a first point from any viewport's keys before it puts the tool away", async () => {
+        const { workspace, layers, el } = renderObjects();
+        workspace.arm("distance");
+        await tick();
+        await click(el, 100, 100);
+        const other = viewerOf("colour", { workspace, imageId: "other" });
+        workspace.select(1);
+        other.forwardEvent("keydown", {
+            event: new KeyboardEvent("keydown", { key: "Escape" }),
+            viewerContext: other,
+            modifiers: {},
+        } as never);
+        expect(layers.distance.lines).toEqual([]);
+        expect(workspace.armedTool).toBe("distance");
+    });
+
+    it.each(["cursor", "distance"] as const)(
+        "puts a line's end back mid-drag with %s armed",
+        async (tool) => {
+            const { workspace, layers, el } = renderObjects();
+            const line = new Line({ x: 100, y: 100 }, { x: 200, y: 100 }, 0);
+            layers.distance.add(line);
+            workspace.arm(tool);
+            await tick();
+            await pressAndMove(el, 200, 100);
+            expect(line.end).toEqual({ x: 220, y: 120 });
+            await esc(el);
+            await moveOnAndRelease(el);
+            expect(line.end).toEqual({ x: 200, y: 100 });
+            expect(workspace.armedTool).toBe(tool);
+            expect(layers.selection.line()).toBe(line);
+        },
+    );
+
+    it.each([
+        ["cursor", 300, "moves the fovea"],
+        ["etdrs", 300, "moves the fovea"],
+        ["etdrs", 150, "places the fovea"],
+    ] satisfies [ToolId, number, string][])(
+        "puts a grid back and saves nothing while %s, at %i px, %s",
+        async (tool, from, _) => {
+            addGrid(11, ME);
+            const { workspace, layers, el } = renderObjects();
+            layers.grids.setShown(11, true);
+            layers.selection.select({ kind: "grid", id: 11 });
+            workspace.arm(tool);
+            await tick();
+            const before = formData(11);
+            await pressAndMove(el, from, from);
+            expect(formData(11)).not.toEqual(before);
+            await esc(el);
+            await moveOnAndRelease(el);
+            expect(formData(11)).toEqual(before);
+            expect(putFormAnnotationValue).not.toHaveBeenCalled();
+            expect(workspace.armedTool).toBe(tool);
+        },
+    );
+
+    it.each([
+        ["moves", 100],
+        ["places", 200],
+    ])(
+        "puts a registration back and saves nothing while Point %s a point",
+        async (_, from) => {
+            showRegistration();
+            reg(21, ME, { "inst-1": [{ x: 100, y: 100 }] });
+            const { workspace, layers, el } = renderObjects();
+            layers.selection.select({ kind: "pointset", id: 21 });
+            workspace.arm("point");
+            await tick();
+            const before = formData(21);
+            await pressAndMove(el, from, from);
+            expect(formData(21)).not.toEqual(before);
+            await esc(el);
+            await moveOnAndRelease(el);
+            expect(formData(21)).toEqual(before);
+            expect(putFormAnnotationValue).not.toHaveBeenCalled();
+        },
+    );
+
+    it("takes back a form's point mid-drag; the next one stops placing", async () => {
+        const { workspace, el } = renderObjects();
+        let points: unknown = [{ x: 100, y: 100 }];
+        const persist = vi.fn();
+        pointArming.session = {
+            key: "form:1:lesions",
+            canEdit: true,
+            analysis: { cardinality: "list", coordinateSpace: "image" },
+            getPoints: () => points,
+            setPoints: (_: string, next: unknown) => (points = next),
+            persist,
+        } as never;
+        await tick();
+        await pressAndMove(el, 100, 100);
+        expect(points).toEqual([{ x: 120, y: 120 }]);
+        await esc(el);
+        await moveOnAndRelease(el);
+        expect(points).toEqual([{ x: 100, y: 100 }]);
+        expect(persist).not.toHaveBeenCalled();
+        await esc(el);
+        expect(pointArming.session).toBeNull();
+        expect(workspace.armedTool).toBe("cursor");
+    });
+
+    it("with the keyboard cursor, cancels a held Space: no click, and what it dragged goes back", async () => {
+        const { layers, viewer, el } = renderObjects();
+        // The cursor starts in the middle of a viewport of 100 × 100.
+        const line = new Line({ x: 50, y: 20 }, { x: 50, y: 90 }, 0);
+        layers.distance.add(line);
+        await fireEvent.keyDown(el, { key: "Enter" });
+        await fireEvent.keyDown(el, SPACE);
+        await esc(el);
+        await fireEvent.keyUp(el, SPACE);
+        expect(layers.selection.value).toBeNull();
+        expect(viewer.keyboardCursor.on).toBe(true);
+
+        await fireEvent.keyDown(el, SPACE);
+        await fireEvent.keyDown(el, { key: "ArrowRight" });
+        expect(line.start.x).toBe(51);
+        await esc(el);
+        await fireEvent.keyDown(el, { key: "ArrowRight" });
+        await fireEvent.keyUp(el, SPACE);
+        expect(line.start.x).toBe(50);
+        expect(viewer.keyboardCursor.on).toBe(true);
+    });
+
+    it.each([
+        ["a pan", "cursor", {}],
+        ["a zoom", "zoom", {}],
+        ["a Shift+drag", "distance", { shiftKey: true }],
+    ] as const)(
+        "puts the view back where %s started, not at fit",
+        async (_, tool, keys) => {
+            const { workspace, viewer, el } = renderObjects();
+            workspace.arm(tool);
+            await tick();
+            viewer.zoom(10, 10, 3);
+            const view = viewer.transform;
+            const to = (x: number, y: number) => ({ ...at(x, y), ...keys });
+            await fireEvent.pointerMove(el, to(300, 300));
+            await fireEvent.pointerDown(el, to(300, 300));
+            await fireEvent.pointerMove(el, to(320, 320));
+            expect(viewer.transform).not.toEqual(view);
+            await esc(el);
+            await fireEvent.pointerMove(el, to(350, 350));
+            await fireEvent.pointerUp(el, to(350, 350));
+            expect(viewer.transform).toEqual(view);
+            expect(workspace.armedTool).toBe(tool);
+        },
+    );
+
+    it("ends a Cross-hair drag and puts the cross-hair back", async () => {
+        const { workspace, viewer, el } = renderObjects();
+        workspace.arm("crosshair");
+        await tick();
+        const { registration } = viewer;
+        const before = { x: 5, y: 6, index: 0 };
+        vi.mocked(registration.getPosition).mockReturnValue(before);
+        await pressAndMove(el, 100, 100);
+        await esc(el);
+        await moveOnAndRelease(el);
+        expect(registration.setPosition).toHaveBeenLastCalledWith(
+            viewer.image.image_id,
+            before,
+        );
+        expect(workspace.armedTool).toBe("crosshair");
+    });
+});
+
+it("Reset view fits the viewport again and keeps its lines", async () => {
+    const { workspace, layers, viewer } = renderObjects();
+    layers.distance.add(new Line({ x: 1, y: 1 }, { x: 9, y: 9 }, 0));
+    viewer.zoom(10, 10, 3);
+    workspace.toggleTool("reset");
+    expect(viewer.transform).toEqual(viewer.getInitTransform());
+    expect(layers.distance.lines).toHaveLength(1);
 });

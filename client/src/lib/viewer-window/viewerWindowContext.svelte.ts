@@ -34,7 +34,7 @@ export type WorkspaceView = Pick<
     | "recordIndex"
     | "isLocked"
     | "setLocked"
-    | "distanceLinesFor"
+    | "escape"
     | "stripTracking"
     | "arm"
     | "toggleTool"
@@ -122,7 +122,7 @@ export class ViewerWindowContext {
         };
         loop();
 
-        void this.setInstanceIDs(instanceIDs).catch(() => {
+        void this.addInstances(instanceIDs).catch(() => {
             console.error("[workspace] opening the images failed");
             if (!this.hydrated) this.hydrate([]);
         });
@@ -161,10 +161,8 @@ export class ViewerWindowContext {
             );
     }
 
-    /** Loads the instances and returns their catalogue entries, in opened order. */
-    async setInstanceIDs(ids: string[]): Promise<CatalogueEntry[]> {
-        this.workspace.prune(ids);
-
+    /** Opens the instances that aren't open yet and returns their catalogue entries, in opened order. It closes none. */
+    async addInstances(ids: string[]): Promise<CatalogueEntry[]> {
         // ensure metadata of all instances is loaded
         const fetchOptions = {
             with_segmentations: true,
@@ -183,13 +181,14 @@ export class ViewerWindowContext {
             // Data is automatically ingested into global stores by fetchInstance
         }
 
-        const before = this.instanceIds;
-        this.instanceIds = ids;
+        // After the fetch: an image removed while it ran stays out.
+        const fresh = ids.filter((id) => !this.instanceIds.includes(id));
+        this.instanceIds = [...this.instanceIds, ...fresh];
 
         // Fetch all form annotations for the involved patient(s)
         const patientIds = Array.from(
             new Set(
-                ids
+                fresh
                     .map((id) => instances.get(id)?.patient?.id)
                     .filter((pid): pid is number => typeof pid === "number"),
             ),
@@ -211,8 +210,7 @@ export class ViewerWindowContext {
         // The catalogue comes from metadata; each image then loads on its own.
         const entries: CatalogueEntry[] = [];
         const toLoad: ImageGET[] = [];
-        for (const id of ids) {
-            if (before.includes(id)) continue;
+        for (const id of fresh) {
             const instance = instances.get(id);
             if (!instance) {
                 console.warn(`Instance with id ${id} not found after fetch`);
@@ -227,6 +225,13 @@ export class ViewerWindowContext {
         else this.hydrate(entries);
         for (const instance of toLoad) void this.show(instance);
         return entries;
+    }
+
+    /** Takes an instance out of the window, an OCT with its en face, and empties the viewports showing it. Returns what stays open. */
+    removeInstance(id: string): string[] {
+        this.instanceIds = this.instanceIds.filter((open) => open !== id);
+        this.workspace.prune(this.instanceIds);
+        return this.instanceIds;
     }
 
     // ASSUMPTION: the loader makes an en face for an axial OCT volume with more B-scans than this. A square IR stack tagged OCT may still guess wrong, and then its viewport empties.
@@ -244,7 +249,9 @@ export class ViewerWindowContext {
         const reserved = this.reservesEnface(instance);
         try {
             const loaded = await this.loadImage(instance);
-            if (this.destroyed) return;
+            // Closed, or removed while it loaded.
+            if (this.destroyed || !this.instanceIds.includes(instance.id))
+                return;
             const made = loaded.some((image) => image.image_id === enface);
             if (reserved && !made) this.workspace.removeImage(enface);
             if (!reserved && made)

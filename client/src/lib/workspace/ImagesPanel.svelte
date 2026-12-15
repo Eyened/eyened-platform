@@ -1,12 +1,18 @@
 <!--
 @component
-The Images panel: the catalogue as a listbox, in catalogue order, with a patient heading and a visit heading each time they change.
-One tab stop: ↑ ↓ Home End move without loading; a click only focuses an option; Enter or Space, or a double-click, loads into the selected viewport; a drag loads onto any viewport.
+The Images panel: the catalogue as one list per run of one patient and one visit, in catalogue order, under a patient heading and a visit heading each time they change.
+One tab stop for the rows: ↑ ↓ Home End move without loading; a click only focuses a row; Enter or Space, or a double-click, shows the image in the selected viewport; a drag shows it in any viewport.
+The row under the pointer or focus swaps its viewport tag for Show in n and Remove; the row that holds the tab stop has them in the Tab order.
 -->
 <script lang="ts">
     import { Button } from "$lib/components/ui/button/index.js";
+    import { IconButton } from "$lib/components/ui/icon-button/index.js";
+    import { InlineNotification } from "$lib/components/ui/inline-notification/index.js";
     import { Tag } from "$lib/components/ui/tag/index.js";
+    import * as Tooltip from "$lib/components/ui/tooltip/index.js";
     import { getThumbUrl } from "$lib/data-loading/utils";
+    import { mergeProps } from "bits-ui";
+    import Subtract from "carbon-icons-svelte/lib/Subtract.svelte";
     import { getContext, tick } from "svelte";
     import { SvelteSet } from "svelte/reactivity";
     import type { ImageGET } from "../../types/openapi_types";
@@ -25,16 +31,23 @@ One tab stop: ↑ ↓ Home End move without loading; a click only focuses an opt
         instanceFor,
         onaddimages,
         onloaded,
+        onremove,
+        unlinksFrom,
     }: {
         titleFor: (imageId: string) => ViewportTitle | null;
         instanceFor: (imageId: string) => ImageGET | null;
         onaddimages: () => void;
         onloaded: () => void;
+        /** Takes the image out of the window; it rejects, and the image stays, when the set couldn't be changed. */
+        onremove: (imageId: string) => Promise<unknown>;
+        /** What Remove also takes the image out of ("set 12's images"); null when only the window changes. */
+        unlinksFrom: (imageId: string) => string | null;
     } = $props();
 
     const workspace = getContext<Workspace>("workspace");
     const uid = $props.id();
     let list: HTMLElement | undefined = $state();
+    let addButton: HTMLElement | null = $state(null);
 
     type Run = {
         patient: string;
@@ -45,7 +58,6 @@ One tab stop: ↑ ↓ Home End move without loading; a click only focuses an opt
         dateId: string;
         images: string[];
     };
-    // A listbox can't hold headings, so each run of one patient and one visit is a group named by its two visible headings.
     const runs = $derived.by(() => {
         const out: Run[] = [];
         for (const e of workspace.entries) {
@@ -72,7 +84,7 @@ One tab stop: ↑ ↓ Home End move without loading; a click only focuses an opt
     const selectedImage = $derived(
         workspace.slots[workspace.selected]?.imageId ?? null,
     );
-    /** The last focused option; the tab stop falls back to the selected viewport's image, then the first. */
+    /** The last focused row; the tab stop falls back to the selected viewport's image, then the first. */
     let focusId: string | null = $state(null);
     const tabStop = $derived(
         focusId !== null && order.includes(focusId)
@@ -102,6 +114,43 @@ One tab stop: ↑ ↓ Home End move without loading; a click only focuses an opt
         onloaded();
     }
 
+    /** Keyboard focus that went with a removed control goes to this row, or to Add images… when there is none. */
+    async function refocus(index: number) {
+        await tick();
+        if (document.activeElement !== document.body) return;
+        (
+            list?.querySelector<HTMLElement>(`[data-index="${index}"]`) ??
+            addButton
+        )?.focus();
+    }
+
+    function show(e: MouseEvent, imageId: string) {
+        load(imageId);
+        // After a mouse click the frame gives focus to the selected viewport.
+        if (e.detail === 0) void refocus(order.indexOf(imageId));
+    }
+
+    const removing = new SvelteSet<string>();
+    /** The name of the image whose last Remove failed. */
+    let failure: string | null = $state(null);
+
+    async function remove(e: MouseEvent, imageId: string, name: string) {
+        // The second click of a double-click lands on the next image's row.
+        if (e.detail > 1 || removing.has(imageId)) return;
+        const index = order.indexOf(imageId);
+        failure = null;
+        removing.add(imageId);
+        try {
+            await onremove(imageId);
+        } catch {
+            failure = name;
+            return;
+        } finally {
+            removing.delete(imageId);
+        }
+        if (e.detail === 0) void refocus(Math.min(index, order.length - 1));
+    }
+
     // Focus moving never loads: selection following focus would replace the viewport's image on every arrow.
     async function onkeydown(e: KeyboardEvent, imageId: string) {
         if (e.key === "Enter" || e.key === " ") {
@@ -129,14 +178,23 @@ One tab stop: ↑ ↓ Home End move without loading; a click only focuses an opt
 
 <div class="flex flex-col gap-2 pb-2">
     <Button
+        bind:ref={addButton}
         variant="ghost"
         size="sm"
         class="mx-2 self-start"
         onclick={onaddimages}>Add images…</Button
     >
+    {#if failure}
+        <!-- Sticky, so it shows also when the row is far down the list. -->
+        <div class="sticky top-0 z-10">
+            <InlineNotification
+                title="{failure} couldn't be removed"
+                subtitle="The set's images couldn't be saved, so the image stays open. Try again."
+                onclose={() => (failure = null)}
+            />
+        </div>
+    {/if}
     <div
-        role="listbox"
-        aria-label="Images"
         bind:this={list}
         onfocusout={(e) => {
             // Leaving the list: the next Tab lands on the selected viewport's image again.
@@ -144,99 +202,160 @@ One tab stop: ↑ ↓ Home End move without loading; a click only focuses an opt
         }}
     >
         {#each runs as run (run.dateId)}
-            <div role="group" aria-labelledby="{run.patientId} {run.dateId}">
-                {#if run.showPatient}
-                    <div
-                        id={run.patientId}
-                        aria-hidden="true"
-                        class="px-4 pt-3 pb-1 text-heading-compact-01 text-text-primary"
-                    >
-                        {run.patient}
-                    </div>
-                {/if}
-                <div
-                    id={run.dateId}
-                    aria-hidden="true"
-                    class="px-4 pt-2 pb-1 text-label-01 text-text-secondary"
+            {#if run.showPatient}
+                <h3
+                    id={run.patientId}
+                    class="px-4 pt-3 pb-1 text-heading-compact-01 text-text-primary"
                 >
-                    {run.date}
-                </div>
+                    {run.patient}
+                </h3>
+            {/if}
+            <h4
+                id={run.dateId}
+                class="px-4 pt-2 pb-1 text-label-01 text-text-secondary"
+            >
+                {run.date}
+            </h4>
+            <ul aria-labelledby="{run.patientId} {run.dateId}">
                 {#each run.images as imageId (imageId)}
-                    {@const meta = instanceFor(imageId)}
-                    {@const twin = titleFor(imageId)?.twin}
-                    {@const slots = slotNumbers[imageId]}
-                    {@const device = meta ? deviceText(meta) : ""}
-                    <div
-                        role="option"
-                        tabindex={imageId === tabStop ? 0 : -1}
-                        aria-selected={imageId === selectedImage}
-                        draggable="true"
-                        data-index={order.indexOf(imageId)}
-                        class="flex min-h-16 cursor-pointer items-center gap-2 py-2 ps-4 pe-2 hover:bg-layer-hover-01 aria-selected:selected-look aria-selected:hover:bg-layer-selected-hover-01"
-                        ondblclick={() => load(imageId)}
-                        onclick={(e) => {
-                            // A click with no pointer (screen reader, voice control) loads, like Enter.
-                            if (e.detail === 0) load(imageId);
-                        }}
-                        onkeydown={(e) => onkeydown(e, imageId)}
-                        onfocus={() => (focusId = imageId)}
-                        ondragstart={(e) => ondragstart(e, imageId)}
-                    >
-                        {#if meta && !failed.has(meta.id)}
-                            <img
-                                src={getThumbUrl(meta, 144)}
-                                alt=""
-                                loading="lazy"
-                                width="48"
-                                height="48"
-                                class="size-12 flex-none object-cover"
-                                onerror={() => failed.add(meta.id)}
-                            />
-                        {:else}
-                            <span
-                                aria-hidden="true"
-                                class="size-12 flex-none bg-layer-accent-01"
-                            ></span>
-                        {/if}
-                        <span class="flex min-w-0 flex-1 flex-col">
-                            <span
-                                class="flex min-w-0 gap-1 text-body-compact-01 text-text-primary"
-                            >
-                                <span class="min-w-0 truncate"
-                                    >{meta
-                                        ? imageRowName(
-                                              meta,
-                                              octPart(imageId, (id) =>
-                                                  order.includes(id),
-                                              ),
-                                          )
-                                        : imageId}</span
-                                >
-                                {#if twin}
-                                    <span class="flex-none">{twin}</span>
-                                {/if}
-                            </span>
-                            {#if device}
-                                <span
-                                    class="truncate text-label-01 text-text-secondary"
-                                    >{device}</span
-                                >
-                            {/if}
-                        </span>
-                        {#if slots}
-                            <Tag type="blue" class="flex-none"
-                                ><span class="sr-only">in viewport</span>
-                                {slots.join(", ")}</Tag
-                            >
-                        {:else}
-                            <span
-                                class="flex-none text-label-01 text-text-secondary"
-                                >Not in view</span
-                            >
-                        {/if}
-                    </div>
+                    {@render row(imageId)}
                 {/each}
-            </div>
+            </ul>
         {/each}
     </div>
 </div>
+
+{#snippet row(imageId: string)}
+    {@const meta = instanceFor(imageId)}
+    {@const twin = titleFor(imageId)?.twin}
+    {@const slots = slotNumbers[imageId]}
+    {@const device = meta ? deviceText(meta) : ""}
+    {@const part = octPart(imageId, (id) => order.includes(id))}
+    {@const name = meta ? imageRowName(meta, part) : imageId}
+    {@const fullName = twin ? `${name} ${twin}` : name}
+    {@const spoken = fullName.replaceAll(" · ", " ")}
+    {@const selected = imageId === selectedImage}
+    {@const tab = imageId === tabStop ? 0 : -1}
+    {@const from = unlinksFrom(imageId)}
+    {@const removeText = `Remove from this window${from ? ` and from ${from}` : ""}`}
+    <li
+        class="group/row relative flex min-h-16 items-center {selected
+            ? 'selected-look hover:bg-layer-selected-hover-01'
+            : 'hover:bg-layer-hover-01'}"
+        onfocusin={() => (focusId = imageId)}
+    >
+        <Tooltip.Provider delayDuration={100}>
+            <Tooltip.Root>
+                <Tooltip.Trigger>
+                    {#snippet child({ props })}
+                        <!-- Not a button element: Firefox can't drag one. -->
+                        <div
+                            {...mergeProps(props, {
+                                ondblclick: () => load(imageId),
+                                onclick: (e: MouseEvent) => {
+                                    // A click with no pointer (screen reader, voice control) loads, like Enter.
+                                    if (e.detail === 0) load(imageId);
+                                },
+                                onkeydown: (e: KeyboardEvent) =>
+                                    onkeydown(e, imageId),
+                                ondragstart: (e: DragEvent) =>
+                                    ondragstart(e, imageId),
+                            })}
+                            role="button"
+                            tabindex={tab}
+                            aria-current={selected ? "true" : undefined}
+                            draggable="true"
+                            data-index={order.indexOf(imageId)}
+                            class="flex min-w-0 flex-1 cursor-default items-center gap-2 self-stretch py-2 ps-4 pe-2"
+                        >
+                            {#if meta && !failed.has(meta.id)}
+                                <img
+                                    src={getThumbUrl(meta, 144)}
+                                    alt=""
+                                    loading="lazy"
+                                    width="48"
+                                    height="48"
+                                    class="size-12 flex-none object-cover"
+                                    onerror={() => failed.add(meta.id)}
+                                />
+                            {:else}
+                                <span
+                                    aria-hidden="true"
+                                    class="size-12 flex-none bg-layer-accent-01"
+                                ></span>
+                            {/if}
+                            <span class="flex min-w-0 flex-1 flex-col">
+                                <span
+                                    class="flex min-w-0 gap-1 text-body-compact-01 text-text-primary"
+                                >
+                                    <span class="min-w-0 truncate">{name}</span>
+                                    {#if twin}
+                                        <span class="flex-none">{twin}</span>
+                                    {/if}
+                                </span>
+                                {#if device}
+                                    <span
+                                        class="truncate text-label-01 text-text-secondary"
+                                        >{device}</span
+                                    >
+                                {/if}
+                            </span>
+                            <!-- Out of sight while the buttons show, but still part of the row's name. -->
+                            <span
+                                class="flex-none group-focus-within/row:sr-only group-hover/row:sr-only"
+                            >
+                                {#if slots}
+                                    <Tag type="blue"
+                                        ><span class="sr-only">in viewport</span
+                                        >
+                                        {slots.join(", ")}</Tag
+                                    >
+                                {:else}
+                                    <span
+                                        class="text-label-01 text-text-secondary"
+                                        >Not in view</span
+                                    >
+                                {/if}
+                            </span>
+                        </div>
+                    {/snippet}
+                </Tooltip.Trigger>
+                <Tooltip.Content side="right"
+                    >{workspace.showGesture}</Tooltip.Content
+                >
+            </Tooltip.Root>
+        </Tooltip.Provider>
+        <!-- Out of sight at rest, not gone, so screen readers and voice control can reach them in every row. -->
+        <div
+            class="sr-only flex-none group-focus-within/row:not-sr-only group-hover/row:not-sr-only"
+        >
+            <div class="flex items-center gap-1 pe-2">
+                {#if imageId !== workspace.showTarget.imageId}
+                    <Button
+                        variant="outline"
+                        size="xs"
+                        class="px-2 text-label-01 whitespace-nowrap"
+                        aria-label="Show in {workspace.showTarget
+                            .label}, {spoken}"
+                        tabindex={tab}
+                        onclick={(e) => show(e, imageId)}
+                        >Show in {workspace.showTarget.label}</Button
+                    >
+                {/if}
+                <IconButton
+                    label="{removeText}, {spoken}"
+                    tooltip={removeText}
+                    description={part &&
+                        (part === "enface"
+                            ? "Also removes its B-scans"
+                            : "Also removes its en-face image")}
+                    size="icon-xs"
+                    tabindex={tab}
+                    onclick={(e) => remove(e, imageId, fullName)}
+                >
+                    <Subtract />
+                </IconButton>
+            </div>
+        </div>
+    </li>
+{/snippet}

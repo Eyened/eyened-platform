@@ -109,6 +109,8 @@ export function bindEtdrsTool(args: {
             )
                 return;
             tool.points = landmarksOf(formData);
+            // A drag Esc cancelled left its start here; the next edit starts from these points.
+            before = null;
         },
     };
 }

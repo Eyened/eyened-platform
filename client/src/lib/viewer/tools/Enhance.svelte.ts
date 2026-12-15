@@ -43,7 +43,7 @@ export class EnhanceTool extends BrushTool {
     }
 
     /** Enhance writes while held, so Esc commits the stroke and undoes it at once. */
-    cancel(viewerContext: ViewerContext) {
+    protected dropStroke(viewerContext: ViewerContext) {
         this.finish(viewerContext, true);
     }
 

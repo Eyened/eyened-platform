@@ -119,9 +119,7 @@ The tool palette: one toolbar in the rail's bands, then the Magnifier. In a shor
         shortcut={tool.key ?? undefined}
         description={off ?? tool.does}
         side={tooltipSide}
-        aria-keyshortcuts={tool.key === "Esc"
-            ? "Escape"
-            : (tool.key ?? undefined)}
+        aria-keyshortcuts={tool.key ?? undefined}
         aria-pressed={tool.kind === "modal" ? pressed(tool) : undefined}
         aria-disabled={off ? true : undefined}
         class="aria-pressed:selected-look aria-pressed:hover:bg-layer-selected-hover-01"

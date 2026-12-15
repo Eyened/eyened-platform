@@ -78,6 +78,25 @@ describe("Workspace edits", () => {
         expect(ids(ws)).toEqual(["img01", null, "img03"]);
     });
 
+    it("the page stays within the pages that are left when images go", () => {
+        const ws = workspaceWith(5, { layout: "2x1" });
+        ws.turnPage(3);
+        ws.prune(["img01", "img02", "img03", "img04"]);
+        expect(ws.pagerText).toBe("Images 3–4 of 4");
+    });
+
+    it("an image that goes leaves the registration view too: Moving empties, and without Fixed the view closes", () => {
+        const ws = workspaceWith(3);
+        ws.openRegistrationView(7, "img01", "img02");
+        ws.prune(["img01", "img03"]);
+        expect(ws.registrationView).toMatchObject({
+            fixed: "img01",
+            moving: null,
+        });
+        ws.prune(["img03"]);
+        expect(ws.registrationView).toBeNull();
+    });
+
     it("writes a recorded slice index into v= for a shown image", () => {
         const writeUrl = vi.fn();
         const ws = workspaceWith(2, {}, writeUrl);

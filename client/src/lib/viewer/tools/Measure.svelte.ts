@@ -20,9 +20,9 @@ const selectedColour = "yellow";
 /** Distance: paints an image's lines in this viewport and, while armed, draws, moves and deletes them. */
 export class MeasureTool implements Overlay {
     private hover: { line: Line; point: Position2D } | undefined;
-    /** The end being dragged, and the line's points before the drag. */
+    /** The line's end being dragged, and the line's points before the drag. */
     private dragging:
-        | { line: Line; point: Position2D; before: PointList }
+        | { line: Line; point: Position2D; from: PointList }
         | undefined;
 
     constructor(
@@ -78,7 +78,7 @@ export class MeasureTool implements Overlay {
                 ? this.hover
                 : undefined;
         if (hover) {
-            this.dragging = { ...hover, before: hover.line.points };
+            this.dragging = { ...hover, from: hover.line.points };
             this.select(hover.line);
             return;
         }
@@ -95,8 +95,8 @@ export class MeasureTool implements Overlay {
     pointerup(e: ViewerEvent<PointerEvent>) {
         if (e.event.shiftKey) return;
         if (this.dragging) {
-            const { line, before } = this.dragging;
-            line.history.record(before, line.points);
+            const { line, from } = this.dragging;
+            line.history.record(from, line.points);
         }
         this.dragging = undefined;
     }
@@ -111,6 +111,16 @@ export class MeasureTool implements Overlay {
                 viewerContext.viewerToImageCoordinates(cursor),
             );
         else this.hover = this.findHit(cursor, viewerContext);
+    }
+
+    /** Drops a line without its end, or puts a dragged end back. */
+    cancel() {
+        const { drawing } = this.store;
+        const { dragging } = this;
+        if (drawing) this.store.remove(drawing);
+        if (dragging) dragging.line.points = dragging.from;
+        this.dragging = undefined;
+        return drawing !== undefined || dragging !== undefined;
     }
 
     keydown(e: ViewerEvent<KeyboardEvent>) {

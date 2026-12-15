@@ -1,5 +1,5 @@
 <script lang="ts">
-    import type { Snippet } from "svelte";
+    import { untrack, type Snippet } from "svelte";
     import { Modal } from "$lib/components/ui/modal/index.js";
     import Browser from "./Browser.svelte";
     import { BrowserContext, type Condition } from "./browserContext.svelte";
@@ -12,12 +12,15 @@
         initialConditions?: Condition[];
         // Images that should already be selected when the picker opens.
         initialSelectedIds?: string[];
+        /** Set when the picker only adds: these are already open, so they are ticked and disabled, and the button waits for another image. */
+        openIds?: readonly string[];
         /** Saves the selection; reject to keep the picker open with the error. */
         onConfirm: (ids: string[]) => Promise<void>;
         modalLabel?: string;
         errorTitle: string;
         modalHeading?: string;
-        primaryButtonText?: string;
+        /** A function gets the number of selected images. */
+        primaryButtonText?: string | ((count: number) => string);
         primaryButtonLoadingDescription?: string;
         successDescription?: string;
         /** Above the browser, e.g. the viewer's "Save to the set's images". */
@@ -27,6 +30,7 @@
         open = $bindable(false),
         initialConditions,
         initialSelectedIds,
+        openIds,
         onConfirm,
         modalLabel,
         errorTitle,
@@ -40,6 +44,7 @@
     // The picker owns the context so it can read the selection back out.
     const context = new BrowserContext();
     context.urlSync = false;
+    context.openIds = untrack(() => openIds ?? []);
 </script>
 
 <Modal
@@ -48,7 +53,11 @@
     hasScrollingContent
     {modalHeading}
     {modalLabel}
-    {primaryButtonText}
+    primaryButtonText={typeof primaryButtonText === "string"
+        ? primaryButtonText
+        : primaryButtonText(context.selectedIds.length)}
+    primaryButtonDisabled={openIds !== undefined &&
+        context.selectedIds.length === 0}
     {primaryButtonLoadingDescription}
     {successDescription}
     {errorTitle}

@@ -69,6 +69,8 @@ function renderFrame(ws: Workspace, context = new Map<string, unknown>()) {
             }),
             instanceFor: (id: string) => instance(id),
             onaddimages: vi.fn(),
+            onremoveimage: vi.fn(),
+            unlinksFrom: () => null,
         },
         context: new Map([...context, ["workspace", ws]]),
     });

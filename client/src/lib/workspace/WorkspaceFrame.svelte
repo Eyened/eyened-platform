@@ -42,7 +42,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
     import type { Selected } from "$lib/layers/layerSelection.svelte";
     import { sectionOf } from "$lib/layers/selectedObject";
     import { lastInputWasKeyboard } from "$lib/viewer/lastInput";
-    import { OPEN_FLOATING } from "$lib/viewer/viewer-utils";
+    import { OPEN_FLOATING, OPEN_TOOLTIP } from "$lib/viewer/viewer-utils";
     import { titleText, type ViewportTitle } from "./imageMeta";
     import type { ImageGET } from "../../types/openapi_types";
     import HelpPanel from "./HelpPanel.svelte";
@@ -81,6 +81,8 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         titleFor,
         instanceFor,
         onaddimages,
+        onremoveimage,
+        unlinksFrom,
         task = null,
         emptyMessage = null,
         forms,
@@ -93,6 +95,10 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         /** The image's metadata; for an OCT's `_proj`, its OCT's. */
         instanceFor: (imageId: string) => ImageGET | null;
         onaddimages: () => void;
+        /** Takes an image out of the window; it rejects when the image has to stay. */
+        onremoveimage: (imageId: string) => Promise<unknown>;
+        /** What that also takes the image out of, e.g. "set 12's images"; null when only the window changes. */
+        unlinksFrom: (imageId: string) => string | null;
         task?: TaskHeader | null;
         emptyMessage?: string | null;
         /** The Grading or Forms panel's content. */
@@ -109,7 +115,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
     const xlg = new MediaQuery("min-width: 82rem");
     const narrow = $derived(!md.current);
     const RAIL_PX = 48;
-    const LEFT_PX = 256;
+    const LEFT_PX = 288;
 
     // Images starts closed while the strip is on: the strip already shows the catalogue.
     // ASSUMPTION: read once at mount (plan decision 22).
@@ -478,12 +484,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         if (!document.getElementById(`${uid}-left`)?.contains(e.target as Node))
             return;
         // An open tooltip takes Esc first (bits-ui closes it on the document); only the next Esc closes the panel.
-        if (
-            document.querySelector(
-                '[data-slot="tooltip-content"]:not([data-state="closed"]):not([data-viewport-title])',
-            )
-        )
-            return;
+        if (document.querySelector(OPEN_TOOLTIP)) return;
         e.preventDefault();
         void closeLeft(left);
     }
@@ -551,7 +552,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         await tick();
         document
             .getElementById(`${uid}-images`)
-            ?.querySelector<HTMLElement>('[role="option"][tabindex="0"]')
+            ?.querySelector<HTMLElement>('[data-index][tabindex="0"]')
             ?.focus();
     }
 
@@ -775,6 +776,8 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
                         {instanceFor}
                         {onaddimages}
                         onloaded={imageLoaded}
+                        onremove={onremoveimage}
+                        {unlinksFrom}
                     />
                 {:else if panel.id === "info"}
                     <InfoPanel

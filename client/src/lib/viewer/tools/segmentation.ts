@@ -134,10 +134,6 @@ export abstract class SegmentationTool implements Overlay {
 
     keydown(e: ViewerEvent<KeyboardEvent>) {
         const { event, viewerContext } = e;
-        if (event.key === "Escape") {
-            if (this.stroke) this.cancel(viewerContext);
-            return;
-        }
         if (
             event.code !== "Space" ||
             event.ctrlKey ||
@@ -177,8 +173,14 @@ export abstract class SegmentationTool implements Overlay {
         this.setDrawing(true);
     }
 
+    cancel(viewerContext: ViewerContext): boolean {
+        if (!this.stroke) return false;
+        this.dropStroke(viewerContext);
+        return true;
+    }
+
     /** Esc: the stroke is dropped and nothing is written. */
-    cancel(_viewerContext: ViewerContext) {
+    protected dropStroke(_viewerContext: ViewerContext) {
         this.currentPoints = undefined;
         this.stroke = undefined;
         this.setDrawing(false);

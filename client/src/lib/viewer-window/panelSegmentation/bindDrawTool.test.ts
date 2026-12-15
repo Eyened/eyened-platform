@@ -167,20 +167,24 @@ describe("bindDrawTool", () => {
         ]);
     });
 
-    it("Esc drops a stroke and keeps the view; losing focus writes the stroke", () => {
-        const { viewerContext, draw } = setup("brush");
-        viewerContext.zoom(10, 10, 3);
-        const view = viewerContext.transform;
-        send(viewerContext, "pointerdown");
-        send(viewerContext, "pointermove");
-        send(viewerContext, "keydown", ESC);
-        send(viewerContext, "pointerup");
-        expect(draw).not.toHaveBeenCalled();
-        expect(viewerContext.transform).toEqual(view);
-        send(viewerContext, "pointerdown");
-        send(viewerContext, "blur");
-        expect(draw).toHaveBeenCalledTimes(1);
-    });
+    it.each(["brush", "polygon"] as const)(
+        "Esc drops a %s stroke and keeps the view and the tool; losing focus writes the stroke",
+        (tool) => {
+            const { workspace, viewerContext, draw } = setup(tool);
+            viewerContext.zoom(10, 10, 3);
+            const view = viewerContext.transform;
+            send(viewerContext, "pointerdown");
+            send(viewerContext, "pointermove");
+            send(viewerContext, "keydown", ESC);
+            send(viewerContext, "pointerup");
+            expect(draw).not.toHaveBeenCalled();
+            expect(viewerContext.transform).toEqual(view);
+            expect(workspace.armedTool).toBe(tool);
+            send(viewerContext, "pointerdown");
+            send(viewerContext, "blur");
+            expect(draw).toHaveBeenCalledTimes(1);
+        },
+    );
 
     it("Esc ends an Enhance stroke and takes it back", async () => {
         const { viewerContext, segmentationContext } = setup("enhance");

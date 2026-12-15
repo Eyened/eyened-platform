@@ -1,6 +1,6 @@
 <!--
 @component
-One viewer of the registration view: a title line over the viewer. Fixed and Moving take tools and focus makes them the target; the Blend takes none. Page Down leaves the view.
+One viewer of the registration view: a title line over the viewer. Fixed and Moving take tools and focus makes them the target; the Blend takes none. Page Down leaves the view, and so does Esc once nothing else is left to take back.
 -->
 <script lang="ts">
     import {
@@ -59,7 +59,15 @@ One viewer of the registration view: a title line over the viewer. Fixed and Mov
         );
     }
 
+    const focusGrid = () =>
+        workspace.selectedViewport?.layers?.viewerContext.focus();
+
     async function onkeydown(e: KeyboardEvent) {
+        // The viewer inside has handled Esc already; its last step leaves the view.
+        if (e.key === "Escape" && !workspace.registrationView) {
+            await tick();
+            focusGrid();
+        }
         if (e.key !== "PageDown") return;
         e.preventDefault();
         const id = workspace.registrationView?.id;
@@ -69,8 +77,7 @@ One viewer of the registration view: a title line over the viewer. Fixed and Mov
         document
             .querySelector<HTMLElement>(`[data-open-registration="${id}"]`)
             ?.focus();
-        if (document.activeElement === document.body)
-            workspace.selectedViewport?.layers?.viewerContext.canvas2D.parentElement?.focus();
+        if (document.activeElement === document.body) focusGrid();
     }
 </script>
 

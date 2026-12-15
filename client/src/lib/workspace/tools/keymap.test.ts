@@ -79,37 +79,6 @@ describe("Keymap", () => {
         expect(workspace.armedTool).toBe("cursor");
     });
 
-    it("Esc cancels a waiting region box and keeps the view (#325)", () => {
-        const workspace = new Workspace();
-        const viewer = viewerOf("colour", { workspace });
-        const segmentation = attachSelected(workspace, viewer, false, true);
-        const reset = vi.spyOn(viewer, "initTransform");
-        press(viewer, { key: "Escape", code: "Escape" });
-        expect(segmentation.regionToolActive).toBe(false);
-        expect(reset).not.toHaveBeenCalled();
-        press(viewer, { key: "Escape", code: "Escape" });
-        expect(reset).toHaveBeenCalledOnce();
-    });
-
-    it("Esc leaves the keyboard cursor before it resets the view", () => {
-        const workspace = new Workspace();
-        const viewer = viewerOf("colour", { workspace });
-        viewer.keyboardCursor.host = {
-            size: () => ({ width: 100, height: 100 }),
-            send: () => {},
-            changed: () => {},
-        };
-        viewer.keyboardCursor.keydown(
-            new KeyboardEvent("keydown", { key: "Enter", code: "Enter" }),
-        );
-        const reset = vi.spyOn(viewer, "initTransform");
-        press(viewer, { key: "Escape", code: "Escape" });
-        expect(viewer.keyboardCursor.on).toBe(false);
-        expect(reset).not.toHaveBeenCalled();
-        press(viewer, { key: "Escape", code: "Escape" });
-        expect(reset).toHaveBeenCalledOnce();
-    });
-
     it("arms a tool by its letter only while a viewport has focus, not while typing in a field", async () => {
         const workspace = new Workspace();
         workspace.arm("brush");
@@ -188,69 +157,33 @@ describe("Keymap", () => {
         expect(viewerContext.hideOverlays).toBe(false);
     });
 
-    it("Esc fits zoom and pan again", () => {
-        const viewer = viewerOf("colour");
-        viewer.zoom(10, 10, 3);
-        press(viewer, { key: "Escape", code: "Escape" });
-        expect(viewer.transform).toEqual(viewer.getInitTransform());
-    });
-
-    it("Esc while a tooltip is open leaves the view for the tooltip to close", () => {
-        const viewer = viewerOf("colour");
-        viewer.zoom(10, 10, 3);
-        const zoomed = { ...viewer.transform };
-        const tooltip = document.createElement("div");
-        tooltip.dataset.slot = "tooltip-content";
-        tooltip.dataset.state = "delayed-open";
-        document.body.append(tooltip);
-        press(viewer, { key: "Escape", code: "Escape" });
-        expect(viewer.transform).toEqual(zoomed);
-        tooltip.remove();
-        press(viewer, { key: "Escape", code: "Escape" });
-        expect(viewer.transform).toEqual(viewer.getInitTransform());
-    });
-
-    it("Esc acts at once while only the viewport's title tooltip is open", () => {
-        const viewer = viewerOf("colour");
-        viewer.zoom(10, 10, 3);
-        const title = document.createElement("div");
-        title.dataset.slot = "tooltip-content";
-        title.dataset.state = "delayed-open";
-        title.dataset.viewportTitle = "";
-        document.body.append(title);
-        try {
-            press(viewer, { key: "Escape", code: "Escape" });
-            expect(viewer.transform).toEqual(viewer.getInitTransform());
-        } finally {
-            title.remove();
-        }
-    });
-
-    it("Esc drops a half-drawn distance line first; the next Esc fits the view and clears the image's lines, not another image's or from a strip tile", () => {
+    it("Esc on a strip tile takes back the window's last step and leaves the view and the lines", () => {
         const workspace = new Workspace();
-        const viewer = viewerOf("colour", { workspace, imageId: "a" });
         const tile = viewerOf("colour", {
             workspace,
             imageId: "a",
             tile: true,
         });
-        const line = () => new Line({ x: 0, y: 0 }, { x: 1, y: 1 }, 0);
-        const a = workspace.distanceLinesFor("a");
-        a.add(line());
-        const half = line();
-        a.add(half);
-        a.drawing = half;
-        workspace.distanceLinesFor("b").add(line());
-        viewer.zoom(10, 10, 3);
-        press(viewer, { key: "Escape", code: "Escape" });
-        expect(a.lines).toHaveLength(1);
-        expect(viewer.transform).not.toEqual(viewer.getInitTransform());
+        const lines = workspace.distanceLinesFor("a");
+        lines.add(new Line({ x: 0, y: 0 }, { x: 1, y: 1 }, 0));
+        workspace.arm("zoom");
+        tile.zoom(10, 10, 3);
+        const view = tile.transform;
         press(tile, { key: "Escape", code: "Escape" });
-        expect(a.lines).toHaveLength(1);
+        expect(workspace.armedTool).toBe("cursor");
+        press(tile, { key: "Escape", code: "Escape" });
+        expect(tile.transform).toEqual(view);
+        expect(lines.lines).toHaveLength(1);
+    });
+
+    it("Esc held down takes back one thing only", () => {
+        const workspace = new Workspace();
+        const viewer = viewerOf("colour", { workspace });
+        workspace.openRegistrationView(20, "a", "b");
         press(viewer, { key: "Escape", code: "Escape" });
-        expect(a.lines).toHaveLength(0);
-        expect(viewer.transform).toEqual(viewer.getInitTransform());
-        expect(workspace.distanceLinesFor("b").lines).toHaveLength(1);
+        press(viewer, { key: "Escape", code: "Escape", repeat: true });
+        expect(workspace.armedTool).toBe("cursor");
+        expect(workspace.registrationView).not.toBeNull();
     });
 
     it("M shows and hides the Magnifier and keeps the armed tool; Esc leaves it on", () => {

@@ -203,17 +203,69 @@ describe("ViewportGrid", () => {
         },
     );
 
-    it("Page Down leaves the registration view; Esc does not", async () => {
-        const ws = workspaceWith(2);
-        ws.openRegistrationView(20, "img01", "img02");
+    it("Esc closes a viewport's title tooltip before it does anything else", async () => {
+        const ws = workspaceWith(1);
+        ws.arm("zoom");
         renderGrid(ws);
-        const fixed = within(
-            screen.getByRole("group", { name: /^Fixed/ }),
-        ).getByTestId("viewer-img01");
-        await fireEvent.keyDown(fixed, { key: "Escape" });
-        expect(ws.registrationView).not.toBeNull();
-        await fireEvent.keyDown(fixed, { key: "PageDown" });
+        const tooltip = () =>
+            document.querySelector('[data-slot="tooltip-content"]');
+        await fireEvent.pointerMove(
+            screen.getByText("OD").closest(".title-text")!,
+        );
+        await waitFor(() => expect(tooltip()).not.toBeNull());
+        // As the real viewer's keymap does.
+        const esc = () => {
+            ws.escape();
+            return fireEvent.keyDown(document.body, { key: "Escape" });
+        };
+        await esc();
+        await waitFor(() => expect(tooltip()).toBeNull());
+        expect(ws.armedTool).toBe("zoom");
+        await esc();
+        expect(ws.armedTool).toBe("cursor");
+    });
+
+    it("Page Down leaves the registration view; so does Esc's last step, and the keys go to the grid's selected viewport", async () => {
+        const ws = workspaceWith(2);
+        renderGrid(ws);
+        const inGrid = screen.getByTestId("viewer-img01");
+        ws.attachViewport(0, {
+            zoomPercent: 100,
+            zoomBy: vi.fn(),
+            reset: vi.fn(),
+            layers: {
+                selection: { value: null },
+                viewerContext: {
+                    cancel: () => false,
+                    keyboardCursor: { on: false },
+                    focus: () => inGrid.focus(),
+                },
+            } as never,
+        });
+        const openAndFocusFixed = async () => {
+            ws.openRegistrationView(20, "img01", "img02");
+            const fixed = within(
+                await screen.findByRole("group", { name: /^Fixed/ }),
+            ).getByTestId("viewer-img01");
+            // As the real viewer's keymap does.
+            fixed.addEventListener("keydown", (e) => {
+                if (e.key === "Escape") ws.escape();
+            });
+            fixed.focus();
+            return fixed;
+        };
+        await fireEvent.keyDown(await openAndFocusFixed(), {
+            key: "PageDown",
+        });
         expect(ws.registrationView).toBeNull();
+
+        const fixed = await openAndFocusFixed();
+        await fireEvent.keyDown(fixed, { key: "Escape" });
+        expect(ws.armedTool).toBe("cursor");
+        expect(fixed).toHaveFocus();
+        await fireEvent.keyDown(fixed, { key: "Escape" });
+        expect(ws.registrationView).toBeNull();
+        await waitFor(() => expect(inGrid).toHaveFocus());
     });
 
     describe("drag and drop", () => {

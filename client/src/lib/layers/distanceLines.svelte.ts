@@ -37,7 +37,7 @@ export class DistanceLines {
     lines: Line[] = $state([]);
     /** The line a Distance lines row points at while it is hovered or focused. */
     highlighted: Line | undefined = $state();
-    /** The line between its first click and its second; Esc drops it first. */
+    /** The line between its first click and its second; Esc drops it. */
     drawing: Line | undefined = $state();
 
     /** A line's place among those on its image or B-scan, from 1, as its row is named. */
@@ -63,12 +63,6 @@ export class DistanceLines {
         this.lines = this.lines.filter((l) => l !== line);
         if (this.highlighted === line) this.highlighted = undefined;
         if (this.drawing === line) this.drawing = undefined;
-    }
-
-    clear(): void {
-        this.lines = [];
-        this.highlighted = undefined;
-        this.drawing = undefined;
     }
 }
 

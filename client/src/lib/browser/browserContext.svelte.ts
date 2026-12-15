@@ -145,6 +145,8 @@ export class BrowserContext {
 
     // Kept across searches and pages until the user clears it (B7); memory only.
     selectedIds: string[] = $state([]);
+    /** Images already open where the picker adds to: shown ticked and disabled, never part of the selection. */
+    openIds: readonly string[] = $state.raw([]);
     queryMode: QueryMode = $state("studies");
     displayMode: DisplayMode = $state("study");
     loading: boolean = $state(false);
@@ -381,6 +383,7 @@ export class BrowserContext {
     }
 
     toggleInstance(instance: ImageGET) {
+        if (this.openIds.includes(instance.id)) return;
         const i = this.selectedIds.indexOf(instance.id);
         if (i !== -1) {
             this.selectedIds.splice(i, 1);

@@ -29,6 +29,14 @@ describe("searchHelp", () => {
         expect(searchHelp("SPACE").count).toBe(5);
         expect(searchHelp("reset view").count).toBe(1);
     });
+
+    it("Esc is listed once for every tool, for the keyboard cursor and for the left panels, and resets nothing", () => {
+        expect(shape("esc")).toEqual([
+            ["Magnifier and viewport", [], ["Esc"]],
+            ["Images, layout and panels", [], ["Esc"]],
+            ["Keyboard cursor", [], ["Esc"]],
+        ]);
+    });
 });
 
 describe("HELP_SECTIONS", () => {

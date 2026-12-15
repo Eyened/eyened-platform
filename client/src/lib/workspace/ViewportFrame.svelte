@@ -295,9 +295,7 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
                     {/snippet}
                 </Tooltip.Trigger>
                 {#if shownTitle}
-                    <Tooltip.Content data-viewport-title
-                        >{tooltipText}</Tooltip.Content
-                    >
+                    <Tooltip.Content>{tooltipText}</Tooltip.Content>
                 {/if}
             </Tooltip.Root>
         </Tooltip.Provider>

@@ -61,7 +61,17 @@ export class Keymap implements ViewerEventListener {
         const { event, viewerContext } = e;
         const view = viewerContext.viewerWindowContext.viewState;
         const selected = selectedSegmentation(viewerContext);
-        // No key acts while a stroke is drawn; Esc is the tool's, which drops the stroke.
+        // Esc acts on the window, also from a strip tile. Held down, it still takes back one thing.
+        if (
+            event.key === "Escape" &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            !event.altKey
+        ) {
+            if (!event.repeat) view?.escape();
+            return;
+        }
+        // No other key acts while a stroke is drawn.
         if (selected?.segmentationContext.isDrawing) return;
         if ((event.ctrlKey || event.metaKey) && !event.altKey) {
             const key = event.key.toLowerCase();
@@ -89,41 +99,6 @@ export class Keymap implements ViewerEventListener {
             }
         }
         if (event.ctrlKey || event.metaKey || event.altKey) return;
-        if (event.key === "Escape") {
-            // An open tooltip takes Esc first (bits-ui closes it on the document); only the next Esc acts here.
-            // The viewport title is exempt: keyboard focus opens it, so Esc should still act.
-            if (
-                document.querySelector(
-                    '[data-slot="tooltip-content"]:not([data-state="closed"]):not([data-viewport-title])',
-                )
-            )
-                return;
-            // A strip tile only fits its view; a viewport's Esc also acts on its image's distance lines.
-            const lines = viewerContext.isStripTile
-                ? undefined
-                : view?.distanceLinesFor(viewerContext.image.image_id);
-            // Esc first drops a half-drawn line; only the next Esc is Display Reset.
-            if (lines?.drawing) {
-                lines.remove(lines.drawing);
-                return;
-            }
-            // A waiting New › Region box is cancelled before anything resets.
-            if (
-                !viewerContext.isStripTile &&
-                selected?.segmentationContext.regionToolActive
-            ) {
-                selected.segmentationContext.regionToolActive = false;
-                return;
-            }
-            // Then Esc leaves the keyboard cursor; only the next Esc resets the view.
-            if (viewerContext.keyboardCursor.on) {
-                viewerContext.keyboardCursor.leave();
-                return;
-            }
-            viewerContext.initTransform();
-            lines?.clear();
-            return;
-        }
         if (event.repeat) return;
         const mode = RENDER_MODE_DIGITS[event.code];
         if (mode) {
