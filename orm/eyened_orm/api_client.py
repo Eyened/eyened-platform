@@ -6,8 +6,8 @@ import requests
 
 class APIClient:
     """
-    Simple API client with a cached authenticated session and automatic
-    re-login on 401/403 responses.
+    Simple API client with a cached authenticated session. It logs in again
+    when the session has ended (401).
     """
 
     def __init__(self) -> None:
@@ -51,8 +51,8 @@ class APIClient:
         """
         Perform an API request.
 
-        If the server responds with 401/403 (likely expired session),
-        the session is reset and the request is retried once.
+        If the server responds with 401 (the session has ended), the client
+        logs in again and retries the request once.
         """
 
         def _do_request(sess: requests.Session) -> requests.Response:
@@ -74,9 +74,9 @@ class APIClient:
         for _ in range(2):
             session = self._ensure_session()
             response = _do_request(session)
-            if response.status_code not in (401, 403):
+            if response.status_code != 401:
                 break
-            # Session likely expired – reset and retry once.
+            # The session has ended: log in again and retry once.
             self._session = None
 
         return response
