@@ -8,7 +8,6 @@ While the registration view is open, its three viewers show instead and the grid
 <script lang="ts">
     import { getContext, setContext, type Snippet } from "svelte";
     import type { ViewportTitle } from "./imageMeta";
-    import { STRIP_PX } from "./magnifier";
     import RegistrationView from "./RegistrationView.svelte";
     import Splitter from "./Splitter.svelte";
     import ViewportFrame from "./ViewportFrame.svelte";
@@ -34,6 +33,7 @@ While the registration view is open, its three viewers show instead and the grid
 
     const workspace = getContext<Workspace>("workspace");
     const uid = $props.id();
+    const STRIP_PX = 104;
     const STRIP_TILE_WIDTH = 132;
     const STRIP_TILE_HEIGHT = 92;
     const STRIP_STEP = STRIP_TILE_WIDTH + GRID_GAP;

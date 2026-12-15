@@ -1,8 +1,8 @@
 <!--
 @component
-The thumbnail strip: one live tile per catalogue image, in catalogue order, scrolling sideways.
+The thumbnail strip: one live picture per catalogue image, in catalogue order, scrolling sideways. A number badge marks each viewport that shows the image.
 One tab stop for the tiles (plus that tile's Copy): ← → move between tiles, Home / End go to the ends, Enter or Space loads; the tool letters, X and M act as in a viewport.
-Each tile's Copy public ID bar shows on hover or while focus is inside the tile; its button takes Tab only in the tile that holds the tab stop.
+The tile's title and gestures are in its tooltip. Its Copy public ID bar shows on hover or while focus is inside the tile; its button takes Tab only in the tile that holds the tab stop.
 A click only focuses a tile; a double-click or Enter loads into the selected viewport, or into the registration view's Fixed or Moving while it is open; drag loads onto any viewport. Tiles never write the shared pointer.
 -->
 <script lang="ts">
@@ -13,7 +13,9 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
         tick,
         type Snippet,
     } from "svelte";
+    import { mergeProps } from "bits-ui";
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
+    import * as Tooltip from "$lib/components/ui/tooltip/index.js";
     import { copyToClipboard } from "$lib/utils/copyToClipboard";
     import { instanceIdFromImageId } from "$lib/viewer-window/viewerViewState";
     import Copy from "carbon-icons-svelte/lib/Copy.svelte";
@@ -53,7 +55,8 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
     const slotNumbers = $derived(
         workspace.slots.reduce<Record<string, number[]>>(
             (out, slot, i) =>
-                slot.imageId
+                // The registration view covers the grid, so no viewport shows.
+                slot.imageId && !workspace.registrationView
                     ? {
                           ...out,
                           [slot.imageId]: [...(out[slot.imageId] ?? []), i + 1],
@@ -68,6 +71,15 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
     let announcement = $state("");
     let copiedTimer: ReturnType<typeof setTimeout> | undefined;
     onDestroy(() => clearTimeout(copiedTimer));
+
+    function tileName(imageId: string, text: string): string {
+        const slots = slotNumbers[imageId];
+        return [
+            text,
+            slots ? `, in viewport ${slots.join(", ")}` : "",
+            failed(imageId) ? " (couldn't load)" : "",
+        ].join("");
+    }
 
     // Carbon CopyButton feedback for 2 s. Its clicks must not reach the tile, which takes focus and loads on a double-click.
     async function copy(e: MouseEvent, imageId: string) {
@@ -85,10 +97,13 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
         }, 2000);
     }
 
-    function ondragstart(e: DragEvent, imageId: string) {
+    function ondragstart(e: DragEvent, imageId: string, i: number) {
         if (!e.dataTransfer) return;
         e.dataTransfer.setData(IMAGE_MIME, imageId);
         e.dataTransfer.effectAllowed = "copy";
+        // The browser would drag a picture of the button, which is transparent.
+        const id = strip?.children[i]?.querySelector(".copy-bar");
+        if (id) e.dataTransfer.setDragImage(id, 0, 0);
         workspace.draggedImageId = imageId;
     }
 
@@ -117,89 +132,108 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
     }
 </script>
 
-<ul
-    bind:this={strip}
-    class="strip"
-    style="height: {STRIP_PX}px;"
-    aria-label="Thumbnails"
->
-    {#each workspace.catalogue as imageId, i (imageId)}
-        {@const title = titleFor(imageId)}
-        {@const slots = slotNumbers[imageId]}
-        <!-- A click anywhere on the tile focuses its button; a double-click loads, as its button's Enter does. -->
-        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-        <li
-            class="tile"
-            class:highlighted={workspace.highlightedImages.includes(imageId)}
-            onclick={(e) =>
-                e.currentTarget
-                    .querySelector<HTMLElement>("[data-tile-index]")
-                    ?.focus()}
-            ondblclick={() => workspace.loadSelected(imageId)}
-        >
-            <button
-                type="button"
-                draggable="true"
-                class="tile-title"
-                aria-describedby={title?.demographicsText
-                    ? `${uid}-demographics-${i}`
-                    : undefined}
-                data-tile-index={i}
-                tabindex={imageId === tabStop ? 0 : -1}
-                onfocus={() => (focusId = imageId)}
-                onclick={(e) => {
-                    // A click with no pointer (screen reader, voice control) loads, like Enter.
-                    if (e.detail === 0) workspace.loadSelected(imageId);
-                }}
-                onkeydown={(e) => onkeydown(e, i)}
-                ondragstart={(e) => ondragstart(e, imageId)}
-                ondragend={() => (workspace.draggedImageId = null)}
+<Tooltip.Provider delayDuration={100}>
+    <ul
+        bind:this={strip}
+        class="strip"
+        style="--tile-height: {STRIP_PX}px;"
+        aria-label="Thumbnails"
+    >
+        {#each workspace.catalogue as imageId, i (imageId)}
+            {@const title = titleFor(imageId)}
+            {@const text = title ? titleText(title) : imageId}
+            <!-- A click anywhere on the tile focuses its button; a double-click loads, as its button's Enter does. -->
+            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+            <li
+                class="tile"
+                class:highlighted={workspace.highlightedImages.includes(
+                    imageId,
+                )}
+                onclick={(e) =>
+                    e.currentTarget
+                        .querySelector<HTMLElement>("[data-tile-index]")
+                        ?.focus()}
+                ondblclick={() => workspace.loadSelected(imageId)}
             >
-                {#if slots}
-                    <span class="slot"
-                        ><span class="sr-only">In viewport </span>{slots.join(
-                            ", ",
-                        )}</span
+                {@render tile(imageId)}
+                <Tooltip.Root>
+                    <Tooltip.Trigger>
+                        {#snippet child({ props })}
+                            <!-- Covers the picture, so hover, click and drag work anywhere on it. -->
+                            <button
+                                {...mergeProps(props, {
+                                    onfocus: () => (focusId = imageId),
+                                    onclick: (e: MouseEvent) => {
+                                        // A click with no pointer (screen reader, voice control) loads, like Enter.
+                                        if (e.detail === 0)
+                                            workspace.loadSelected(imageId);
+                                    },
+                                    onkeydown: (e: KeyboardEvent) =>
+                                        onkeydown(e, i),
+                                    ondragstart: (e: DragEvent) =>
+                                        ondragstart(e, imageId, i),
+                                    ondragend: () =>
+                                        (workspace.draggedImageId = null),
+                                })}
+                                type="button"
+                                draggable="true"
+                                class="tile-button"
+                                aria-label={tileName(imageId, text)}
+                                aria-describedby="{title?.demographicsText
+                                    ? `${uid}-demographics-${i} `
+                                    : ''}{uid}-gesture"
+                                data-tile-index={i}
+                                tabindex={imageId === tabStop ? 0 : -1}
+                            ></button>
+                        {/snippet}
+                    </Tooltip.Trigger>
+                    <Tooltip.Content size="icon" side="bottom"
+                        >{text}<span class="block pb-1 text-helper-text-01"
+                            >{workspace.showGesture}</span
+                        ></Tooltip.Content
                     >
-                {/if}
-                <span class="title"
-                    >{title ? titleText({ ...title, twin: "" }) : imageId}</span
-                >
-                {#if title?.twin}
-                    <span class="twin">{title.twin}</span>
-                {/if}
-                {#if failed(imageId)}
-                    <span class="sr-only"> (couldn't load)</span>
-                {/if}
+                </Tooltip.Root>
                 {#if title?.demographicsText}
                     <span id="{uid}-demographics-{i}" hidden
                         >{title.demographicsText}</span
                     >
                 {/if}
-            </button>
-            <div class="tile-body">
-                {@render tile(imageId)}
-                <div class="copy-bar">
-                    <span class="public-id"
-                        >{instanceIdFromImageId(imageId)}</span
-                    >
-                    <IconButton
-                        label="Copy public ID"
-                        tooltip={copiedId === imageId ? "Copied" : undefined}
-                        size="icon-xs"
-                        closeOnClick={false}
-                        tabindex={imageId === tabStop ? 0 : -1}
-                        onclick={(e) => copy(e, imageId)}
-                        ondblclick={(e) => e.stopPropagation()}
-                        onpointerdown={(e) => e.stopPropagation()}
-                    >
-                        <Copy />
-                    </IconButton>
+                <div class="over-picture">
+                    <!-- The tile's name already gives these numbers. -->
+                    <div class="badges" aria-hidden="true">
+                        {#each slotNumbers[imageId] ?? [] as n (n)}
+                            <span
+                                class="badge"
+                                class:selected={n === workspace.selected + 1}
+                                >{n}</span
+                            >
+                        {/each}
+                    </div>
+                    <div class="copy-bar">
+                        <span class="public-id"
+                            >{instanceIdFromImageId(imageId)}</span
+                        >
+                        <IconButton
+                            label="Copy public ID"
+                            tooltip={copiedId === imageId
+                                ? "Copied"
+                                : undefined}
+                            size="icon-xs"
+                            closeOnClick={false}
+                            tabindex={imageId === tabStop ? 0 : -1}
+                            onclick={(e) => copy(e, imageId)}
+                            ondblclick={(e) => e.stopPropagation()}
+                            onpointerdown={(e) => e.stopPropagation()}
+                        >
+                            <Copy />
+                        </IconButton>
+                    </div>
                 </div>
-            </div>
-        </li>
-    {/each}
-</ul>
+            </li>
+        {/each}
+    </ul>
+</Tooltip.Provider>
+<span id="{uid}-gesture" hidden>{workspace.showGesture}</span>
 <p class="sr-only" aria-live="polite">{announcement}</p>
 
 <style>
@@ -207,72 +241,67 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
         display: flex;
         flex: none;
         gap: 2px;
+        min-height: var(--tile-height);
         overflow-x: auto;
         overflow-y: hidden;
     }
     .tile {
-        /* Keeps the sr-only label inside the scrolled strip. */
         position: relative;
         display: flex;
         flex: none;
-        flex-direction: column;
         width: 132px;
+        height: var(--tile-height);
         box-shadow: 0 0 0 1px var(--color-border-subtle-01);
     }
     .tile.highlighted {
         outline: 2px dashed var(--color-border-interactive);
         outline-offset: -2px;
     }
-    .tile-title {
+    .tile-button {
+        position: absolute;
+        inset: 0;
+        cursor: default;
+    }
+    /* The badges and the Copy bar share one line, so neither covers the other. */
+    .over-picture {
+        position: absolute;
+        inset: 0.25rem 0.25rem auto;
         display: flex;
-        flex: none;
+        align-items: flex-start;
         gap: 0.25rem;
-        height: 1.5rem;
-        padding-inline: 0.5rem;
-        background: var(--color-layer-01);
-        font-size: var(--text-label-01);
-        line-height: 1.5rem;
-        white-space: nowrap;
-        text-align: start;
-        cursor: grab;
+        pointer-events: none;
     }
-    .slot {
-        flex: none;
-        color: var(--color-text-primary);
-    }
-    .title {
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        color: var(--color-text-secondary);
-    }
-    /* Outside the ellipsis, so a retake's number always shows. */
-    .twin {
-        flex: none;
-        color: var(--color-text-secondary);
-    }
-    .tile-body {
-        position: relative;
+    .badges {
         display: flex;
-        flex: 1;
-        min-height: 0;
+        flex: 1 0 2.625rem;
+        flex-wrap: wrap;
+        gap: 2px;
+    }
+    .badge {
+        min-width: 1.25rem;
+        height: 1.25rem;
+        padding-inline: 0.25rem;
+        background: var(--color-layer-02);
+        color: var(--color-text-primary);
+        font-size: var(--text-label-01);
+        line-height: 1.25rem;
+        text-align: center;
+    }
+    .badge.selected {
+        background: var(--color-background-brand);
+        color: var(--color-text-on-color);
     }
     /* Development's hover bar, also shown while focus is inside the tile; solid, so text and icon keep their contrast over a light image. */
     .copy-bar {
-        position: absolute;
-        top: 0.25rem;
-        right: 0.25rem;
-        z-index: 1;
         display: flex;
         align-items: center;
         gap: 0.25rem;
-        max-width: calc(100% - 0.5rem);
+        min-width: 0;
         padding-inline-start: 0.5rem;
         background: var(--color-background);
         color: var(--color-text-primary);
         font-size: var(--text-label-01);
         opacity: 0;
-        pointer-events: none;
     }
     .tile:hover .copy-bar,
     .tile:focus-within .copy-bar {
