@@ -23,11 +23,16 @@
 
     import { magnifierFeed } from "$lib/workspace/magnifier";
     import { MainViewerContext } from "$lib/viewer/overlays/MainViewerContext.svelte";
+    import { applyFeaturePipette } from "./panelSegmentation/featurePipette";
     import { FeaturePipetteOverlay } from "./panelSegmentation/FeaturePipetteOverlay";
     import { pointArming } from "$lib/forms/pointArming.svelte";
     import { PointTool } from "$lib/viewer/tools/PointTool.svelte";
     import { MeasureTool } from "$lib/viewer/tools/Measure.svelte";
-    import { createViewTool } from "$lib/viewer/tools/viewTools";
+    import { canvasObjects } from "$lib/viewer/tools/canvasObjects";
+    import {
+        createViewTool,
+        type CursorTarget,
+    } from "$lib/viewer/tools/viewTools";
     import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
     import { formAnnotations, formSchemasByName } from "$lib/data";
     import type { JSONSchema } from "$lib/forms/schemaType";
@@ -197,6 +202,7 @@
                 () => scale,
                 () => actingTool === "distance",
                 mainViewerContext.selection,
+                mainViewerContext.hidden,
             ),
         ),
     );
@@ -311,11 +317,34 @@
         );
     });
 
+    // What a click with the Cursor selects among here.
+    const cursorTarget: CursorTarget = {
+        get selected() {
+            return layers.selection.value;
+        },
+        objects: () => canvasObjects(layers),
+        select(selected) {
+            mainViewerContext.highlightedSegmentationItem = undefined;
+            layers.selection.select(selected);
+        },
+        selectMask: (at) =>
+            applyFeaturePipette(
+                mainViewerContext,
+                viewerContext,
+                globalContext.user.id,
+                at,
+            ),
+    };
+
     // The Cursor or the armed view tool acts in every viewport; strip tiles never take it.
     // A waiting region box and a form's point field take the drags here, so nothing pans or zooms under them.
     $effect(() => {
         if (segmentationContext.regionToolActive || formPointTool) return;
-        const tool = createViewTool(armedTool);
+        const tool = createViewTool(
+            armedTool,
+            // The view's Blend shows a result; its Cursor only pans.
+            viewRole === "blend" ? undefined : cursorTarget,
+        );
         if (!tool) return;
         const remove = viewerContext.addOverlay(tool);
         return () => {
@@ -379,7 +408,14 @@
         );
     });
     // Primitives: a drag rewrites the registration, which must not remount the tool mid-drag.
-    const pointId = $derived(pointTarget.id ?? undefined);
+    // A closed eye hides the points, but P never edits points it doesn't show.
+    const pointId = $derived(
+        pointTarget.id !== null &&
+            (actingTool === "point" ||
+                !mainViewerContext.hidden.has(pointTarget.id))
+            ? pointTarget.id
+            : undefined,
+    );
     const pointEditable = $derived(pointTarget.canEdit);
     let pointTool = $state.raw<ReturnType<typeof bindRegistrationPointTool>>();
     $effect(() => {
@@ -561,11 +597,7 @@
 
 <div class="main">
     <!-- ASSUMPTION: the sidebar is removed, not hidden, so the panel header component can be deleted (plan decision 12). -->
-    <section
-        class="viewer-section"
-        bind:this={section}
-        class:has-bar={viewerContext.hasViewBar}
-    >
+    <section class="viewer-section" bind:this={section}>
         <Viewer />
         <div class="notices">
             {#if blend.viewportLine}
@@ -618,9 +650,7 @@
         display: flex;
         flex: 1;
         min-width: 0;
-    }
-    /* The bar sits below the image, so it never covers part of the retina. */
-    .viewer-section.has-bar {
+        /* The bar sits below the image, so it never covers part of the retina. */
         padding-bottom: 2rem;
     }
     /* The viewport's messages from its top left, one under the other; the image under them still takes the pointer. */

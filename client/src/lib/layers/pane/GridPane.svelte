@@ -17,8 +17,15 @@ The Selected pane for an ETDRS grid: fovea and disc edge as text. Edit with arms
     let {
         id,
         gridId,
+        name,
         remove,
-    }: { id: string; gridId: number; remove: () => void } = $props();
+    }: {
+        id: string;
+        gridId: number;
+        /** As its row has it. */
+        name: string;
+        remove: () => void;
+    } = $props();
     const globalContext = getContext<GlobalContext>("globalContext");
     const { instance } = getContext<ViewerContext>("viewerContext").image;
     // SelectedPane mounts this only while the grid exists.
@@ -43,7 +50,7 @@ The Selected pane for an ETDRS grid: fovea and disc edge as text. Edit with arms
 
 <PaneHeader
     {id}
-    name="ETDRS grid, {owner}"
+    name="ETDRS grid, {name}"
     kind="ETDRS grid"
     {owner}
     {readOnly}

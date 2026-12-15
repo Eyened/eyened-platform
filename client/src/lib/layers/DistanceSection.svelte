@@ -7,6 +7,7 @@ Layers › Distance lines for the selected viewport: one row per line on this im
     import type { MainViewerContext } from "$lib/viewer/overlays/MainViewerContext.svelte";
     import LineRow from "$lib/viewer-window/panelMeasure/Line.svelte";
     import type { Workspace } from "$lib/workspace/workspace.svelte";
+    import { toggleInSet } from "$lib/utils";
     import { getContext } from "svelte";
     import {
         lengthText,
@@ -65,6 +66,9 @@ Layers › Distance lines for the selected viewport: one row per line on this im
                         {line}
                         n={i + 1}
                         length={lengthText(line, scale)}
+                        shown={!mainViewerContext.hidden.has(line)}
+                        ontoggleshown={() =>
+                            toggleInSet(mainViewerContext.hidden, line)}
                         current={mainViewerContext.selection.line() === line}
                         onselect={() =>
                             mainViewerContext.selection.select(

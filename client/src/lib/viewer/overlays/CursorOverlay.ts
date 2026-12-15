@@ -2,6 +2,7 @@ import type { Overlay } from "../viewer-utils";
 import type { ViewerContext } from "../viewerContext.svelte";
 import type { RenderTarget } from "$lib/webgl/types";
 import { casedStroke } from "../tools/segmentation";
+import { cased } from "./casing";
 
 export class CursorOverlay implements Overlay {
     lineWidth = 1;
@@ -69,7 +70,7 @@ export class CursorOverlay implements Overlay {
 
             context2D.moveTo(p_left.x, p_left.y);
             context2D.lineTo(p_right.x, p_right.y);
-            context2D.stroke();
+            cased(context2D, () => context2D.stroke());
         } else {
             const p = viewerContext.imageToViewerCoordinates(position);
 
@@ -89,7 +90,7 @@ export class CursorOverlay implements Overlay {
             context2D.moveTo(p.x, p.y + r0);
             context2D.lineTo(p.x, p.y + r1);
 
-            context2D.stroke();
+            cased(context2D, () => context2D.stroke());
         }
     }
 }

@@ -1,15 +1,14 @@
 <!--
 @component
 The selected item's options under the Layers list: a fixed header, then a scrolling body. Nothing selected says what to do.
-It owns the delete dialogs: a delete empties the selection and unmounts the body, so a dialog there would go before its "Deleted" state and its close.
 -->
 <script lang="ts">
-    import { formAnnotations } from "$lib/data";
-    import type { Segmentation } from "$lib/viewer-window/panelSegmentation/segmentationContext.svelte";
     import type { LayersTarget } from "$lib/workspace/workspace.svelte";
-    import type { FormAnnotationGET } from "../../types/openapi_types";
+    import type { GlobalContext } from "$lib/data/globalContext.svelte";
+    import { getContext } from "svelte";
+    import DeleteSelected from "./DeleteSelected.svelte";
     import { focusAfterDelete } from "./focusAfterDelete";
-    import GridDeleteModal from "./GridDeleteModal.svelte";
+    import AiGridPane from "./pane/AiGridPane.svelte";
     import AngioPane from "./pane/AngioPane.svelte";
     import GridPane from "./pane/GridPane.svelte";
     import LinePane from "./pane/LinePane.svelte";
@@ -17,27 +16,18 @@ It owns the delete dialogs: a delete empties the selection and unmounts the body
     import PointsetPane from "./pane/PointsetPane.svelte";
     import ProjectionPane from "./pane/ProjectionPane.svelte";
     import SegmentationPane from "./pane/SegmentationPane.svelte";
-    import RegistrationDeleteModal from "./RegistrationDeleteModal.svelte";
-    import SegmentationDeleteModal from "./SegmentationDeleteModal.svelte";
 
-    import type { LayerPanel } from "./layerSections";
+    import { panelOf, type LayerPanel } from "./layerSections";
+    import { sectionOf, selectedName } from "./selectedObject";
 
     let { target, panel }: { target: LayersTarget; panel: LayerPanel } =
         $props();
-    // Each panel's pane shows only what its rows select.
-    const KIND_PANEL = {
-        segmentation: "segmentations",
-        grid: "overlays",
-        line: "overlays",
-        localizer: "overlays",
-        projection: "overlays",
-        angio: "overlays",
-        pointset: "display",
-    } as const;
     const uid = $props.id();
+    const globalContext = getContext<GlobalContext>("globalContext");
     const selected = $derived.by(() => {
+        // Each panel's pane shows only what its rows select.
         const s = target.selection.value;
-        return s && KIND_PANEL[s.kind] === panel ? s : null;
+        return s && panelOf(sectionOf(s)) === panel ? s : null;
     });
     const projection = $derived(
         selected?.kind === "projection"
@@ -64,49 +54,19 @@ It owns the delete dialogs: a delete empties the selection and unmounts the body
         }
     });
 
-    // The item being deleted, captured when Delete is pressed; it outlives the selection.
-    type Deleting =
-        | { kind: "segmentation"; segmentation: Segmentation }
-        | { kind: "grid"; grid: FormAnnotationGET }
-        | { kind: "pointset"; registration: FormAnnotationGET };
-    let deleting: Deleting | null = $state.raw(null);
-    let open = $state(false);
-    let fallback = () => {};
-
-    /** Read before the row goes: the selected row, else its type's section header. */
-    function captureFocus(section: string) {
-        const list = document.querySelector("[data-layers-list]");
-        fallback = focusAfterDelete(
-            list?.querySelector("[data-layer-row].selected") ?? null,
-            list?.querySelector(`[data-layer-section="${section}"]`) ?? null,
-        );
-    }
+    let deleter: DeleteSelected | undefined = $state();
 
     function askDelete() {
-        const s = selected;
-        if (!s) return;
-        if (s.kind === "line") {
-            captureFocus("distance");
-            s.lines.remove(s.line);
-            fallback();
-            return;
-        }
-        if (s.kind === "segmentation") {
-            captureFocus("segmentations");
-            deleting = {
-                kind: "segmentation",
-                segmentation: s.item.segmentation,
-            };
-        } else if (s.kind === "grid" || s.kind === "pointset") {
-            const annotation = formAnnotations.get(s.id);
-            if (!annotation) return;
-            captureFocus(s.kind === "grid" ? "etdrs" : "registration");
-            deleting =
-                s.kind === "grid"
-                    ? { kind: "grid", grid: annotation }
-                    : { kind: "pointset", registration: annotation };
-        } else return;
-        open = true;
+        if (!selected) return;
+        // Read before the row goes: the selected row, else its type's section header.
+        const list = document.querySelector("[data-layers-list]");
+        const focusNext = focusAfterDelete(
+            list?.querySelector("[data-layer-row].selected") ?? null,
+            list?.querySelector(
+                `[data-layer-section="${sectionOf(selected)}"]`,
+            ) ?? null,
+        );
+        deleter?.ask(selected, target, focusNext);
     }
 </script>
 
@@ -127,7 +87,13 @@ It owns the delete dialogs: a delete empties the selection and unmounts the body
                 <GridPane
                     id="{uid}-name"
                     gridId={selected.id}
+                    name={selectedName(selected, target, globalContext.user.id)}
                     remove={askDelete}
+                />
+            {:else if selected.kind === "aiGrid"}
+                <AiGridPane
+                    id="{uid}-name"
+                    image={target.viewerContext.image}
                 />
             {:else if selected.kind === "pointset"}
                 <PointsetPane
@@ -156,24 +122,4 @@ It owns the delete dialogs: a delete empties the selection and unmounts the body
         {/key}
     </section>
 {/if}
-{#if deleting?.kind === "segmentation"}
-    <SegmentationDeleteModal
-        segmentation={deleting.segmentation}
-        segmentationContext={target.mainViewerContext.segmentationContext}
-        bind:open
-        onfallback={() => fallback()}
-    />
-{:else if deleting?.kind === "grid"}
-    <GridDeleteModal
-        grid={deleting.grid}
-        grids={target.grids}
-        bind:open
-        onfallback={() => fallback()}
-    />
-{:else if deleting?.kind === "pointset"}
-    <RegistrationDeleteModal
-        registration={deleting.registration}
-        bind:open
-        onfallback={() => fallback()}
-    />
-{/if}
+<DeleteSelected bind:this={deleter} />

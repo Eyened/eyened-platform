@@ -37,6 +37,17 @@ function renderSection() {
 }
 
 describe("DistanceSection", () => {
+    it("a line's eye hides it in this viewport and shows it again", async () => {
+        const { distance, mainViewerContext } = renderSection();
+        distance.add(new Line({ x: 0, y: 0 }, { x: 30, y: 40 }, 0));
+        await tick();
+        const [line] = distance.lines;
+        await fireEvent.click(screen.getByRole("button", { name: "Hide" }));
+        expect(mainViewerContext.hidden.has(line)).toBe(true);
+        await fireEvent.click(screen.getByRole("button", { name: "Show" }));
+        expect(mainViewerContext.hidden.has(line)).toBe(false);
+    });
+
     it("lists this B-scan's lines as Line n with the length in the sub-line and focus highlights one; Delete line n removes it and focus moves on", async () => {
         const { distance, selection } = renderSection();
         distance.add(new Line({ x: 0, y: 0 }, { x: 30, y: 40 }, 0));

@@ -4,6 +4,7 @@ import { imageBoxFromCorners } from "$lib/viewer-window/panelSegmentation/segmen
 import type { RenderTarget } from "$lib/webgl/types";
 import type { Overlay, ViewerEvent } from "../viewer-utils";
 import type { ViewerContext } from "../viewerContext.svelte";
+import { cased } from "../overlays/casing";
 
 export class SegmentationRegionTool implements Overlay {
     private startImagePos: { x: number; y: number } | undefined;
@@ -71,7 +72,7 @@ export class SegmentationRegionTool implements Overlay {
         ctx.strokeStyle = "rgba(100, 200, 255, 0.95)";
         ctx.lineWidth = 2;
         ctx.setLineDash([6, 4]);
-        ctx.strokeRect(left, top, w, h);
+        cased(ctx, () => ctx.strokeRect(left, top, w, h));
         ctx.setLineDash([]);
         ctx.restore();
     }

@@ -100,6 +100,11 @@ describe("SelectedPane", () => {
             annotation("grid", 9),
         ],
         [
+            "overlays",
+            "ETDRS grid · AI · read only",
+            () => ({ kind: "aiGrid" }) satisfies Selected,
+        ],
+        [
             "display",
             "Registration · Grader 9 · read only",
             annotation("pointset", 9),

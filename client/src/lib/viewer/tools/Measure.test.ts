@@ -61,6 +61,7 @@ describe("MeasureTool", () => {
             () => null,
             () => armed,
             selection,
+            new Set(),
         );
         const v = viewer();
         click(tool, v, { x: 10, y: 10 });
@@ -86,6 +87,7 @@ describe("MeasureTool", () => {
             () => null,
             () => true,
             selection,
+            new Set(),
         );
         const v = viewer();
         tool.pointermove(pointer(v, { x: 30, y: 40 }));
@@ -110,6 +112,7 @@ describe("MeasureTool", () => {
             () => null,
             () => true,
             selection,
+            new Set(),
         );
         const v = viewer();
         tool.pointermove(pointer(v, { x: 30, y: 40 }));

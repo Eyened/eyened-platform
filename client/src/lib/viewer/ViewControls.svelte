@@ -1,6 +1,8 @@
 <!--
 @component
-A viewport's bottom bar: render mode, W/L and, on B-scans, stretch, in the largest state that fits; then Hide overlays and, on volumes, the slice field and Lock.
+A viewport's bottom bar: render mode, W/L and, on B-scans, stretch, in the largest state that fits; then the states,
+which never fold: Hide overlays and, on volumes, the slice field and Lock.
+Out of use, the bar shows only the slice field and the states that are on.
 -->
 <script lang="ts" module>
     import type { BarWidths } from "./viewControlsFit";
@@ -15,13 +17,16 @@ A viewport's bottom bar: render mode, W/L and, on B-scans, stretch, in the large
     import { Dropdown } from "$lib/components/ui/dropdown/index.js";
     import * as Popover from "$lib/components/ui/popover/index.js";
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
+    import { Separator } from "$lib/components/ui/separator/index.js";
     import { Slider } from "$lib/components/ui/slider/index.js";
     import { ToggleGroup } from "$lib/components/ui/toggle-group/index.js";
     import ChevronDown from "carbon-icons-svelte/lib/ChevronDown.svelte";
+    import SettingsAdjust from "carbon-icons-svelte/lib/SettingsAdjust.svelte";
     import View from "carbon-icons-svelte/lib/View.svelte";
     import ViewOff from "carbon-icons-svelte/lib/ViewOff.svelte";
     import { getContext, type Snippet } from "svelte";
     import { RENDER_MODE_DIGITS } from "$lib/workspace/tools/keymap";
+    import LevelField from "./LevelField.svelte";
     import SliceControls from "./SliceControls.svelte";
     import {
         barState,
@@ -37,12 +42,17 @@ A viewport's bottom bar: render mode, W/L and, on B-scans, stretch, in the large
     import type { ViewerContext } from "./viewerContext.svelte";
 
     const viewerContext = getContext<ViewerContext>("viewerContext");
+    /** The viewport is selected or under the pointer. */
+    const viewportInUse =
+        getContext<(() => boolean) | undefined>("viewportInUse") ??
+        (() => true);
     const { image } = viewerContext;
     const hasStretch = image.orientation === "axial";
     const colour = image.supportsColorRenderModes;
-    const kind = hasStretch ? "bscan" : colour ? "colour" : "grey";
     // W/L is stored as 0–1; the slider steps through the image's own sample values.
     const levels = image.grayLevels ?? 255;
+    const levelDigits = String(levels).length;
+    const kind = `${hasStretch ? "bscan" : colour ? "colour" : "grey"}-${levelDigits}`;
 
     const modes = getAvailableRenderModes(colour);
     const items = modes.map((mode) => ({
@@ -62,9 +72,16 @@ A viewport's bottom bar: render mode, W/L and, on B-scans, stretch, in the large
     let available = $state(0);
     let fullRow: HTMLElement | undefined = $state();
     let compactRow: HTMLElement | undefined = $state();
+    let foldedRow: HTMLElement | undefined = $state();
     let barElement: HTMLElement | null = $state(null);
+    let popoverContent: HTMLElement | null = $state(null);
+    // An open popover keeps its button in sight, so focus can go back to it.
+    const quiet = $derived(!viewportInUse() && popoverContent === null);
+    const visibility = $derived(quiet ? "hidden" : undefined);
 
     const shown = $derived(widths && barState(widths, available));
+    const low = $derived(Math.round(viewerContext.windowLevel.min * levels));
+    const high = $derived(Math.round(viewerContext.windowLevel.max * levels));
     const stretchText = $derived(shortStretch(viewerContext.stretch));
     const foldedLabel = $derived(
         nonDefaultLabel({
@@ -78,10 +95,11 @@ A viewport's bottom bar: render mode, W/L and, on B-scans, stretch, in the large
     );
 
     $effect(() => {
-        if (widths || !compactRow || available === 0) return;
+        if (widths || !compactRow || !foldedRow || available === 0) return;
         widths = {
             full: fullRow ? fullRow.offsetWidth : null,
             compact: compactRow.offsetWidth,
+            folded: foldedRow.offsetWidth,
         };
         measured.set(kind, widths);
     });
@@ -128,22 +146,43 @@ A viewport's bottom bar: render mode, W/L and, on B-scans, stretch, in the large
 {#snippet windowLevelControl()}
     <div role="group" aria-label="Window / level" class="control">
         <span class="name">W/L</span>
+        <LevelField
+            label="Window low"
+            value={low}
+            min={0}
+            max={high}
+            digits={levelDigits}
+            onchange={(value) =>
+                (viewerContext.windowLevel = {
+                    ...viewerContext.windowLevel,
+                    min: value / levels,
+                })}
+        />
         <Slider
             class="mx-2 w-20"
             oncommit={() => viewerContext.returnFocus()}
             min={0}
             max={levels}
             labels={["Window low", "Window high"]}
-            values={[
-                Math.round(viewerContext.windowLevel.min * levels),
-                Math.round(viewerContext.windowLevel.max * levels),
-            ]}
+            values={[low, high]}
             onchange={([min, max]) => {
                 viewerContext.windowLevel = {
                     min: min / levels,
                     max: max / levels,
                 };
             }}
+        />
+        <LevelField
+            label="Window high"
+            value={high}
+            min={low}
+            max={levels}
+            digits={levelDigits}
+            onchange={(value) =>
+                (viewerContext.windowLevel = {
+                    ...viewerContext.windowLevel,
+                    max: value / levels,
+                })}
         />
     </div>
 {/snippet}
@@ -171,22 +210,39 @@ A viewport's bottom bar: render mode, W/L and, on B-scans, stretch, in the large
     </div>
 {/snippet}
 
-{#snippet popover(text: string, content: Snippet, folded = false)}
+{#snippet popover(
+    text: string,
+    content: Snippet,
+    folded = false,
+    iconOnly = false,
+)}
     <Popover.Root>
         <Popover.Trigger>
             {#snippet child({ props })}
-                <!-- Stretch has a fixed minimum, so its measured width holds for every value. -->
-                <Button
-                    {...props}
-                    variant="ghost"
-                    size="sm"
-                    class={folded ? undefined : "min-w-33"}
-                    >{text} <ChevronDown /></Button
-                >
+                {#if iconOnly}
+                    <IconButton
+                        {...props}
+                        size="icon-xs"
+                        label={text}
+                        description={foldedLabel || undefined}
+                    >
+                        <SettingsAdjust />
+                    </IconButton>
+                {:else}
+                    <!-- Stretch has a fixed minimum, so its measured width holds for every value. -->
+                    <Button
+                        {...props}
+                        variant="ghost"
+                        size="sm"
+                        class={folded ? undefined : "min-w-33"}
+                        >{text} <ChevronDown /></Button
+                    >
+                {/if}
             {/snippet}
         </Popover.Trigger>
         <!-- The folded popover opens beside the viewport, so the image stays visible while it is adjusted. -->
         <Popover.Content
+            bind:ref={popoverContent}
             data-slot="filter-popover"
             role="dialog"
             aria-label={text}
@@ -214,72 +270,84 @@ A viewport's bottom bar: render mode, W/L and, on B-scans, stretch, in the large
     {/if}
 {/snippet}
 
-{#if viewerContext.hasViewBar}
-    <div
-        role="group"
-        aria-label="View controls"
-        class="bar viewport-overlay"
-        bind:this={barElement}
-    >
-        {#if viewerContext.renderControls}
-            <div class="fit" bind:clientWidth={available}>
-                {#if !widths}
-                    <div class="measure" inert aria-hidden="true">
-                        {#if hasStretch}
-                            <div
-                                class="row"
-                                data-row="full"
-                                bind:this={fullRow}
-                            >
-                                {@render everyControl()}
-                            </div>
-                        {/if}
-                        <div
-                            class="row"
-                            data-row="compact"
-                            bind:this={compactRow}
-                        >
-                            {@render modeControl()}
-                            {@render windowLevelControl()}
-                            {@render stretchPopover()}
+<div
+    role="group"
+    aria-label="View controls"
+    class="bar viewport-overlay @container"
+    bind:this={barElement}
+>
+    {#if viewerContext.renderControls}
+        <div class="fit" style:visibility bind:clientWidth={available}>
+            {#if !widths}
+                <div class="measure" inert aria-hidden="true">
+                    {#if hasStretch}
+                        <div class="row" data-row="full" bind:this={fullRow}>
+                            {@render everyControl()}
                         </div>
-                    </div>
-                {:else if shown === "full"}
-                    <div class="row">{@render everyControl()}</div>
-                {:else if shown === "compact"}
-                    <div class="row">
+                    {/if}
+                    <div class="row" data-row="compact" bind:this={compactRow}>
                         {@render modeControl()}
                         {@render windowLevelControl()}
                         {@render stretchPopover()}
                     </div>
-                {:else}
-                    <div class="row folded">
+                    <div class="row" data-row="folded" bind:this={foldedRow}>
                         {@render popover("View", everyControl, true)}
-                        <span class="value truncate" title={foldedLabel}
-                            >{foldedLabel}</span
-                        >
                     </div>
-                {/if}
-            </div>
-        {/if}
-        <IconButton
-            size="icon-xs"
-            label="Hide overlays"
-            shortcut="Hold H"
-            aria-pressed={viewerContext.hideToggle.on}
-            class="me-2 aria-pressed:bg-layer-selected-01 aria-pressed:hover:bg-layer-selected-hover-01"
-            onclick={() => {
-                viewerContext.hideToggle.on = !viewerContext.hideToggle.on;
-                viewerContext.returnFocus();
-            }}
+                </div>
+            {:else if shown === "full"}
+                <div class="row">{@render everyControl()}</div>
+            {:else if shown === "compact"}
+                <div class="row">
+                    {@render modeControl()}
+                    {@render windowLevelControl()}
+                    {@render stretchPopover()}
+                </div>
+            {:else if shown === "folded"}
+                <div class="row folded">
+                    {@render popover("View", everyControl, true)}
+                    <span class="value truncate" title={foldedLabel}
+                        >{foldedLabel}</span
+                    >
+                </div>
+            {:else}
+                <div class="row icon">
+                    {@render popover("View", everyControl, true, true)}
+                </div>
+            {/if}
+        </div>
+        <Separator
+            orientation="vertical"
+            decorative
+            style={visibility && `visibility: ${visibility}`}
+            class="mx-1 bg-border-subtle-01 data-[orientation=vertical]:h-4 @max-[280px]:mx-0.5"
+        />
+    {/if}
+    <IconButton
+        size="icon-xs"
+        label="Hide overlays"
+        shortcut="Hold H"
+        aria-pressed={viewerContext.hideToggle.on}
+        style={visibility && !viewerContext.hideToggle.on
+            ? `visibility: ${visibility}`
+            : undefined}
+        class="ms-auto me-2 w-auto min-w-6 gap-2 px-1 aria-pressed:bg-layer-selected-01 aria-pressed:hover:bg-layer-selected-hover-01 @max-[280px]:me-0.5 @max-[280px]:px-0"
+        onclick={() => {
+            viewerContext.hideToggle.on = !viewerContext.hideToggle.on;
+            viewerContext.returnFocus();
+        }}
+    >
+        {#if viewerContext.hideToggle.on}<ViewOff />{:else}<View />{/if}
+        <!-- The narrowest bars drop the states' words, sooner beside a slice field. -->
+        <span
+            class={viewerContext.hasSlices
+                ? "@max-[460px]:hidden"
+                : "@max-[300px]:hidden"}>Hide overlays</span
         >
-            {#if viewerContext.hideToggle.on}<ViewOff />{:else}<View />{/if}
-        </IconButton>
-        {#if viewerContext.hasSlices}
-            <SliceControls />
-        {/if}
-    </div>
-{/if}
+    </IconButton>
+    {#if viewerContext.hasSlices}
+        <SliceControls {quiet} />
+    {/if}
+</div>
 
 <style>
     .bar {
@@ -294,7 +362,7 @@ A viewport's bottom bar: render mode, W/L and, on B-scans, stretch, in the large
     }
     .fit {
         flex: 1;
-        min-width: 0;
+        min-width: 1.5rem; /* View's icon */
         overflow: hidden;
     }
     .row {
@@ -308,6 +376,9 @@ A viewport's bottom bar: render mode, W/L and, on B-scans, stretch, in the large
     }
     .row.folded {
         width: 100%;
+    }
+    .row.icon {
+        padding-inline: 0;
     }
     .measure {
         position: absolute;

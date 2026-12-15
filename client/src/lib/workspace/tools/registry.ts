@@ -71,7 +71,10 @@ export const TOOLS: readonly ToolDef[] = [
         icon: Cursor,
         does: "Drag to pan, click an object to select it",
         tip: "Drag to pan · click a line, grid, point or mask to select it",
-        keys: [{ keys: "Drag", action: "Pan" }],
+        keys: [
+            { keys: "Drag", action: "Pan" },
+            { keys: "Click", action: "Select a line, grid, point or mask" },
+        ],
     },
     {
         id: "zoom",

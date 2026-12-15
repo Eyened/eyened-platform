@@ -6,7 +6,7 @@ import type { SaveState } from "$lib/saving/saveTracker.svelte";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { fromStore, writable, type Writable } from "svelte/store";
 import { vi } from "vitest";
-import { DistanceLines } from "./distanceLines.svelte";
+import { DistanceLines, type Line } from "./distanceLines.svelte";
 import { BlendStyles } from "./blendStyles";
 import { GridLayers } from "./gridLayers.svelte";
 import { LayerSelection } from "./layerSelection.svelte";
@@ -218,6 +218,7 @@ export function layersContexts(
         segmentationContext,
         selection,
         alpha: 1,
+        hidden: new SvelteSet<Line | number>(),
         saveOpacity: vi.fn(),
         getFeatureColor: () => [255, 0, 0],
         setFeatureColor: vi.fn(),

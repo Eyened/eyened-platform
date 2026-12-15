@@ -28,6 +28,13 @@ export class DistanceLines {
     /** The line between its first click and its second; Esc drops it first. */
     drawing: Line | undefined = $state();
 
+    /** A line's place among those on its image or B-scan, from 1, as its row is named. */
+    numberOf(line: Line): number {
+        return (
+            this.lines.filter((l) => l.index === line.index).indexOf(line) + 1
+        );
+    }
+
     add(line: Line): void {
         this.lines = [...this.lines, line];
     }

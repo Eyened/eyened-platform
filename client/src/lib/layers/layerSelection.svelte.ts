@@ -10,6 +10,7 @@ import type { DistanceLines, Line } from "./distanceLines.svelte";
 export type Selected =
     | { kind: "segmentation"; item: SegmentationItem }
     | { kind: "grid"; id: number }
+    | { kind: "aiGrid" }
     | { kind: "pointset"; id: number }
     | { kind: "line"; line: Line; lines: DistanceLines }
     // What an OCT draws on an image: selected in the list only, and never deleted.
@@ -31,10 +32,30 @@ function exists(s: Selected): boolean {
             return formAnnotations.has(s.id);
         case "line":
             return s.lines.lines.includes(s.line);
+        case "aiGrid":
         case "localizer":
         case "projection":
         case "angio":
             return true;
+    }
+}
+
+/** Whether two selections are of the same item. */
+export function sameSelected(a: Selected, b: Selected | null): boolean {
+    switch (a.kind) {
+        case "segmentation":
+            return b?.kind === a.kind && b.item === a.item;
+        case "grid":
+        case "pointset":
+            return b?.kind === a.kind && b.id === a.id;
+        case "line":
+            return b?.kind === a.kind && b.line === a.line;
+        case "projection":
+            return b?.kind === a.kind && b.octId === a.octId;
+        case "aiGrid":
+        case "localizer":
+        case "angio":
+            return b?.kind === a.kind;
     }
 }
 

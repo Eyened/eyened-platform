@@ -17,12 +17,15 @@ A grid on a registered image, read-only in Layers: Mine or the creator's name (s
 
     let {
         formAnnotation,
+        name,
         shown,
         current,
         ontoggleshown,
         ontogglecurrent,
     }: {
         formAnnotation: FormAnnotationGET;
+        /** The owner, with the grid's number when they have several here. */
+        name: string;
         shown: boolean;
         current: boolean;
         ontoggleshown: () => void;
@@ -36,8 +39,8 @@ A grid on a registered image, read-only in Layers: Mine or the creator's name (s
 
 <LayerRow
     label="ETDRS grid, {author} [{formAnnotation.id}]"
-    name={author}
-    nameLabel="ETDRS grid, {author}"
+    {name}
+    nameLabel="ETDRS grid, {name}"
     tooltip="ETDRS grid, {author} [{formAnnotation.id}]"
     selected={current}
     visible={shown}

@@ -39,6 +39,9 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         saveTracker,
         type RevealTarget,
     } from "$lib/saving/saveTracker.svelte";
+    import type { Selected } from "$lib/layers/layerSelection.svelte";
+    import { sectionOf } from "$lib/layers/selectedObject";
+    import { lastInputWasKeyboard } from "$lib/viewer/lastInput";
     import { OPEN_FLOATING } from "$lib/viewer/viewer-utils";
     import { titleText, type ViewportTitle } from "./imageMeta";
     import type { ImageGET } from "../../types/openapi_types";
@@ -54,6 +57,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         rightMax,
         rightWidth,
     } from "./rightWidth";
+    import SaveFailureToast from "./SaveFailureToast.svelte";
     import Splitter from "./Splitter.svelte";
     import ToolOptionsBar from "./tools/ToolOptionsBar.svelte";
     import ToolPalette from "./tools/ToolPalette.svelte";
@@ -321,7 +325,11 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
             (slot) => slot.imageId === target.imageId,
         );
         // ASSUMPTION: when no viewport shows the image, Layers opens without a selection change.
-        if (position !== -1) workspace.select(position);
+        if (position !== -1) {
+            workspace.select(position);
+            // Another maximised viewport would hide this one.
+            if (workspace.maximised !== null) workspace.maximised = position;
+        }
         const layers =
             position !== -1 ? workspace.selectedViewport?.layers : undefined;
         if (layers) {
@@ -349,9 +357,28 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
             document.querySelector<HTMLElement>(
                 "[data-layers-list] [data-layer-row].selected button",
             ) ??
-            rightTitle(panelOf(target.section))
+            rightTitle(shownPanel)
         )?.focus();
     }
+    /** The Cursor's bar, Options: the selected object's Selected pane, with its row in sight. */
+    async function openPane(selected: Selected) {
+        const section = sectionOf(selected);
+        workspace.setLayerSection(section, true);
+        panel = panelOf(section);
+        if (narrow) {
+            opener = document.activeElement as HTMLElement | null;
+            overlay = "right";
+        } else setRight(true);
+        // A mouse click leaves the keys with the image, unless the pane covers it.
+        if (!narrow && !lastInputWasKeyboard()) return;
+        await tick();
+        (
+            document.querySelector<HTMLElement>(
+                "[data-slot=selected-pane] :is(button, input):enabled",
+            ) ?? rightTitle(panel)
+        )?.focus();
+    }
+
     /** Comments, and the status in the narrow footer, live in Grading: show it first. */
     async function reveal(target: Exclude<RevealTarget, { to: "focus" }>) {
         if (target.to === "layers") return revealItem(target);
@@ -769,7 +796,9 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
             </section>
         {/each}
     </div>
-    <div class="tool-options" inert={overlayOpen}><ToolOptionsBar /></div>
+    <div class="tool-options" inert={overlayOpen}>
+        <ToolOptionsBar onoptions={openPane} />
+    </div>
     <main
         class="canvas"
         inert={overlayOpen}
@@ -783,6 +812,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         {:else}
             <!-- Over the bottom of the canvas, above the bottom viewports' view bars, so the images don't move. -->
             <div class="notices">
+                <SaveFailureToast />
                 <!-- Always mounted, so screen readers announce the notice when it appears. -->
                 <div role="status">
                     {#if task?.notice}
