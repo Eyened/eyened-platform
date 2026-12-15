@@ -20,8 +20,7 @@ export class UserManager {
         }
 
         const onPublicPage = isPublicPath(pathname);
-        // Logged out, me() rejects once the session refresh fails; on a
-        // public page that just means: show the page.
+        // A public page opens even when me() fails.
         const user = onPublicPage
             ? await authClient.me().catch(() => null)
             : await authClient.me();

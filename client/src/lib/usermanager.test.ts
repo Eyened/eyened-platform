@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { json, stubFetch, stubLocation } from "../../vitest-fetch";
 import { authClient } from "../auth";
 import { UserManager } from "./usermanager.svelte";
 
@@ -7,7 +8,9 @@ vi.mock("$app/navigation", () => ({ goto }));
 vi.mock("$app/paths", () => ({ resolve: (route: string) => route }));
 
 afterEach(() => {
-    vi.clearAllMocks();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    goto.mockReset();
     history.replaceState(null, "", "/");
 });
 
@@ -57,16 +60,28 @@ describe("UserManager.init", () => {
         },
     );
 
-    it("leaves a user on /users/login when the session refresh fails", async () => {
-        vi.spyOn(authClient, "me").mockRejectedValue(
-            new Error("Token refresh failed"),
-        );
-        history.replaceState(null, "", "/users/login");
+    it.each([
+        { page: "/users/login", sentTo: [] },
+        {
+            page: "/tasks?page=2",
+            sentTo: [
+                ["/users/login?next=http%3A%2F%2Flocalhost%2Ftasks%3Fpage%3D2"],
+            ],
+        },
+    ])(
+        "sends a logged-out visitor on $page to $sentTo",
+        async ({ page, sentTo }) => {
+            const visits = stubLocation(page);
+            stubFetch({
+                "GET /api/auth/me": () => json({ detail: "refused" }, 401),
+            });
 
-        await new UserManager().init("/users/login");
+            await new UserManager().init(location.pathname);
 
-        expect(goto).not.toHaveBeenCalled();
-    });
+            expect(goto.mock.calls).toEqual(sentTo);
+            expect(visits).toEqual([]);
+        },
+    );
 });
 
 describe("UserManager.signup", () => {
