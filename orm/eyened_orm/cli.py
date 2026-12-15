@@ -34,6 +34,7 @@ The following commands are available:
 - set-password: Set an existing user's password.
 - deactivate: Revoke all of a user's memberships.
 - reactivate: Restore a deactivated user's memberships.
+- end-all-sessions: End every login; everyone has to log in again.
 - check-declarations: List (task, project) declarations no image link uses.
 - check-dangling-references: Report rows whose parent is missing, before the declaration cutover.
 

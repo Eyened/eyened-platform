@@ -13,6 +13,7 @@ shell can prove it actually gates the write.
 from __future__ import annotations
 
 from contextlib import contextmanager
+from datetime import timedelta
 
 import pytest
 from click.testing import CliRunner
@@ -21,6 +22,7 @@ from sqlalchemy import select
 from eyened_orm import AuditLog, Creator, ProjectMember, TaskProject
 from eyened_orm.authz.bootstrap import ensure_admin
 from eyened_orm.authz.roles import ProjectRole
+from eyened_orm.cli import eorm
 from eyened_orm.commands import rbac as rbac_module
 from eyened_orm.commands.rbac import (
     check_declarations,
@@ -34,6 +36,7 @@ from eyened_orm.commands.rbac import (
     set_admin_cmd,
     set_password_cmd,
 )
+from eyened_orm.repositories.login_session_repository import LoginSessionRepository
 from eyened_orm.repositories.project_member_repository import ProjectMemberRepository
 from eyened_orm.utils.db_users import create_user, verify_password
 from eyened_orm.utils.factories import make_creator, make_project
@@ -724,3 +727,32 @@ def test_revoke_all_rows_name_the_command_that_ran(session, stub_database, alice
     ).all()
     assert len(rows) == 2
     assert {r.TrustedPath for r in rows} == {"eorm revoke"}
+
+
+def test_end_all_sessions_ends_every_accounts_logins(session, stub_database, alice):
+    bob = make_creator(session, "bob")
+    sessions = LoginSessionRepository(session)
+    logins = {"token-a": alice.CreatorID, "token-b": bob.CreatorID}
+    for token, creator_id in logins.items():
+        sessions.add(
+            token, creator_id=creator_id, remember=True, max_age=timedelta(days=30)
+        )
+    session.commit()
+    assert all(sessions.get_valid(token) for token in logins)  # control
+
+    result = CliRunner().invoke(eorm, ["end-all-sessions"])
+
+    assert result.exit_code == 0, result.output
+    assert "Login sessions ended: 2" in result.output
+    assert not any(sessions.get_valid(token) for token in logins)
+    row = session.scalars(select(AuditLog)).one()
+    assert (row.TrustedPath, row.Action, row.Entity) == (
+        "eorm end-all-sessions",
+        "DELETE",
+        "LoginSession",
+    )
+    assert row.Changes == {"sessions_ended": 2}
+
+    again = CliRunner().invoke(eorm, ["end-all-sessions"])
+    assert again.exit_code == 0, again.output
+    assert "Login sessions ended: 0" in again.output

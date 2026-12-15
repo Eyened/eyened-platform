@@ -72,3 +72,7 @@ class LoginSessionRepository:
             self._session.execute(
                 delete(LoginSession).where(LoginSession.LoginSessionID == session_id)
             )
+
+    def delete_all(self) -> int:
+        """End every session; return how many there were."""
+        return self._session.execute(delete(LoginSession)).rowcount
