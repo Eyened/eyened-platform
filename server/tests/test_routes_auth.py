@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import select
 
-from eyened_orm import AuditLog, Creator, CreatorTagLink
+from eyened_orm import AuditLog, Creator, CreatorTagLink, LoginSession
 from eyened_orm.repositories.login_session_repository import LoginSessionRepository
 from eyened_orm.tag import TagType
 from eyened_orm.utils.db_users import hash_password
@@ -75,8 +75,8 @@ def test_login_with_legacy_password_migrates_hash_and_audits_once(
     # would mean AuthService.authenticate is still committing mid-handler.
     assert commit_calls == [1]
 
-    # The password is the same, so the account's other logins go on.
-    assert LoginSessionRepository(session).get_valid("earlier-login") is not None
+    # The password is the same, so the earlier session is still there beside the new one.
+    assert session.query(LoginSession).filter_by(CreatorID=creator_id).count() == 2
 
 
 def test_change_password_persists_new_password_and_invalidates_old(

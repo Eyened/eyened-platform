@@ -19,6 +19,8 @@ under ``server/services/`` so the two AST guards in
 """
 from __future__ import annotations
 
+from datetime import timedelta
+
 from fastapi import Depends, Header, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
@@ -57,8 +59,17 @@ def get_current_user(
 ) -> CurrentUser:
     """The active account whose Login session the request carries, or a 401."""
     if token:
-        login = LoginSessionRepository(session).get_valid(token)
+        login_sessions = LoginSessionRepository(session)
+        login = login_sessions.get_valid(
+            token,
+            idle=timedelta(days=settings.session_idle_days),
+            short_idle=timedelta(minutes=settings.session_short_idle_minutes),
+        )
         if login is not None:
+            if login_sessions.save_activity(login):
+                # Not at the end of the request: images load in parallel and
+                # would wait for each other, and a failed request counts too.
+                session.commit()
             return CurrentUser(
                 creator_id=login.CreatorID,
                 username=login.CreatorName,

@@ -175,7 +175,7 @@ def get_token(
             creator, remember=False, by_password=True
         ),
         token_type="bearer",
-        expires_in=settings.session_max_age_days * 24 * 60 * 60,
+        expires_in=settings.session_short_idle_minutes * 60,
         user=_user_response(creator, auth_service),
     )
 

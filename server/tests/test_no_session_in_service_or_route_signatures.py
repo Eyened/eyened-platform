@@ -213,9 +213,10 @@ _DB_METHODS = {
     "add", "add_all", "delete", "merge", "flush", "commit", "rollback", "refresh",
 }
 
-# check_oidc_login, get_access_scope and import_single_image are the only
-# functions in scope that call session.<method>()/db.<method>() directly. The
-# one forwarding handler passes `session` as a plain argument, so needs no entry.
+# check_oidc_login, get_access_scope, get_current_user and import_single_image
+# are the only functions in scope that call session.<method>()/db.<method>()
+# directly. The one forwarding handler passes `session` as a plain argument, so
+# needs no entry.
 _DB_ACCESS_ALLOWED: dict[tuple[str, str], str] = {
     ("routes/auth.py", "check_oidc_login"): (
         "auth resolver -- finds/creates Creator from OIDC claims. What would "
@@ -230,6 +231,11 @@ _DB_ACCESS_ALLOWED: dict[tuple[str, str], str] = {
         "exists, the same case as the auth resolver above. What would remove "
         "it: a CreatorRepository read, which would need an unbounded "
         "AccessScope.trusted() inside the scope resolver -- a worse trade"
+    ),
+    ("services/current_user.py", "get_current_user"): (
+        "login resolver -- commits the saved activity at once, so that parallel "
+        "requests of one session do not wait for each other and a request that "
+        "fails later still counts"
     ),
 }
 

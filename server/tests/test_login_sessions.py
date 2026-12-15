@@ -3,14 +3,14 @@
 Most tests keep a copy of a token and send that, because the test browser drops
 its cookie at logout and replaces it at login.
 """
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from hashlib import pbkdf2_hmac
 
 import pytest
 from fastapi.testclient import TestClient
 from rq.exceptions import NoSuchJobError
 from rq.job import Job
-from sqlalchemy import select, update
+from sqlalchemy import event, select, update
 
 from eyened_orm import Creator, LoginSession
 from eyened_orm.utils.db_users import create_user
@@ -210,6 +210,168 @@ def test_a_session_ends_a_fixed_time_after_login(
     session.commit()
 
     assert _me(client_anonymous, token) == status_code
+
+
+def _log_in(client, oidc_provider, login):
+    """Log in this way; return the token."""
+    if login == "script":
+        return _script_login(client)
+    if login == "sso":
+        response = _sso_login(client, oidc_provider)
+    else:
+        response = _password_login(client, remember_me=login == "ticked")
+    return response.cookies["eyened_session"]
+
+
+def _pass_time_without_activity(session, quiet):
+    """Move the last activity of every session back, and nothing else."""
+    for login in session.scalars(select(LoginSession)):
+        login.LastActivity -= quiet
+    session.commit()
+
+
+MINUTE = timedelta(minutes=1)
+
+
+@pytest.mark.parametrize(
+    "login, environment, limit",
+    [
+        ("unticked", {}, timedelta(minutes=60)),
+        ("script", {}, timedelta(minutes=60)),
+        ("ticked", {}, timedelta(days=7)),
+        ("sso", {}, timedelta(days=7)),
+        ("script", {"EYENED_API_SESSION_SHORT_IDLE_MINUTES": "10"}, timedelta(minutes=10)),
+        ("ticked", {"EYENED_API_SESSION_IDLE_DAYS": "2"}, timedelta(days=2)),
+    ],
+)
+@pytest.mark.parametrize(
+    "past_limit, status_code", [(-MINUTE, 200), (MINUTE, 401)], ids=["inside", "past"]
+)
+def test_a_session_ends_after_a_time_without_activity(
+    client_anonymous, session, alice, oidc_provider, monkeypatch,
+    login, environment, limit, past_limit, status_code,
+):
+    if environment:
+        _use_environment(monkeypatch, **environment)
+    token = _log_in(client_anonymous, oidc_provider, login)
+
+    _pass_time_without_activity(session, limit + past_limit)
+
+    assert _me(client_anonymous, token) == status_code
+
+
+def test_activity_extends_a_session(client_anonymous, session, alice):
+    token = _script_login(client_anonymous)
+
+    _pass_time_without_activity(session, 40 * MINUTE)
+    assert _me(client_anonymous, token) == 200
+    _pass_time_without_activity(session, 40 * MINUTE)
+
+    assert _me(client_anonymous, token) == 200
+
+
+def test_a_request_that_fails_in_the_route_counts_as_activity(
+    client_anonymous, session, alice
+):
+    token = _script_login(client_anonymous)
+
+    _pass_time_without_activity(session, 40 * MINUTE)
+    refused = client_anonymous.post(
+        "/auth/change-password",
+        json={"old_password": "alice-pw", "new_password": "short"},
+        headers=_bearer(token),
+    )
+    assert refused.status_code == 400
+    _pass_time_without_activity(session, 40 * MINUTE)
+
+    assert _me(client_anonymous, token) == 200
+
+
+def test_activity_is_saved_once_a_minute_and_leaves_the_end_date(
+    client_anonymous, session, alice
+):
+    token = _script_login(client_anonymous)
+    _pass_time_without_activity(session, 40 * MINUTE)
+    stored = select(LoginSession.LastActivity, LoginSession.EndDate)
+    before = session.execute(stored).one()
+
+    assert _me(client_anonymous, token) == 200
+    first = session.execute(stored).one()
+    assert _me(client_anonymous, token) == 200
+    second = session.execute(stored).one()
+
+    assert first.LastActivity > before.LastActivity
+    assert second.LastActivity == first.LastActivity
+    assert second.EndDate == before.EndDate
+
+
+def test_saving_activity_does_not_bring_back_an_ended_session(
+    client_anonymous, session, alice
+):
+    token = _script_login(client_anonymous)
+    _pass_time_without_activity(session, 40 * MINUTE)
+    ended = []
+
+    def end_the_session_first(conn, _cursor, statement, *_args):
+        """Log out elsewhere, between this request's check and its save."""
+        if statement.startswith("UPDATE") and not ended:
+            ended.append(conn.exec_driver_sql('DELETE FROM "LoginSession"').rowcount)
+
+    event.listen(session.get_bind(), "before_cursor_execute", end_the_session_first)
+    try:
+        # This request passed its check before the session ended.
+        assert _me(client_anonymous, token) == 200
+    finally:
+        event.remove(session.get_bind(), "before_cursor_execute", end_the_session_first)
+
+    assert ended == [1]
+    assert _me(client_anonymous, token) == 401
+
+
+@pytest.mark.parametrize("login", ["unticked", "script", "sso"])
+def test_a_login_deletes_the_expired_sessions_of_its_account(
+    client_anonymous, session, alice, oidc_provider, login
+):
+    bob = create_user(session, "bob", "bob-pw").CreatorID
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+
+    def add(name, creator_id, *, remember, quiet, left=timedelta(days=1)):
+        session.add(
+            LoginSession(
+                TokenHash=name,
+                CreatorID=creator_id,
+                Remember=remember,
+                LastActivity=now - quiet,
+                EndDate=now + left,
+            )
+        )
+
+    add("ticked, quiet", alice, remember=True, quiet=timedelta(days=8))
+    add("unticked, quiet", alice, remember=False, quiet=61 * MINUTE)
+    add("ticked, past its end", alice, remember=True, quiet=MINUTE, left=-MINUTE)
+    add("ticked, valid", alice, remember=True, quiet=61 * MINUTE)
+    add("unticked, valid", alice, remember=False, quiet=59 * MINUTE)
+    add("bob, quiet", bob, remember=False, quiet=61 * MINUTE)
+    session.commit()
+
+    _log_in(client_anonymous, oidc_provider, login)
+
+    left = [name for name in session.scalars(select(LoginSession.TokenHash)) if "," in name]
+    assert sorted(left) == ["bob, quiet", "ticked, valid", "unticked, valid"]
+
+
+@pytest.mark.parametrize("minutes, seconds", [(None, 3600), ("10", 600)])
+def test_a_script_is_told_its_time_without_activity(
+    client_anonymous, alice, monkeypatch, minutes, seconds
+):
+    if minutes:
+        _use_environment(monkeypatch, EYENED_API_SESSION_SHORT_IDLE_MINUTES=minutes)
+
+    response = client_anonymous.post(
+        "/auth/token", json={"username": "alice", "password": "alice-pw"}
+    )
+
+    assert response.json()["expires_in"] == seconds
 
 
 def test_nothing_in_the_table_works_as_a_login(client_anonymous, session, alice):

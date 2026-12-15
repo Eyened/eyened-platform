@@ -135,7 +135,8 @@ class AuthService:
 
         ``by_password`` says the login used the account's password, so it must
         still be the same one. ``replaces`` is the token this browser already
-        had; its session ends. The caller's request boundary (get_db) commits both.
+        had; its session ends. The account's expired sessions are deleted. The
+        caller's request boundary (get_db) commits it all.
 
         Raises:
             UnauthenticatedError: If the account was deactivated, or its password
@@ -143,6 +144,11 @@ class AuthService:
         """
         # First, so that logins and resets take their locks in the same order.
         self._lock_account(creator, same_password=by_password)
+        self._login_sessions.delete_expired(
+            creator.CreatorID,
+            idle=timedelta(days=settings.session_idle_days),
+            short_idle=timedelta(minutes=settings.session_short_idle_minutes),
+        )
         if replaces:
             self._login_sessions.delete_by_token(replaces)
         token = secrets.token_urlsafe(32)
