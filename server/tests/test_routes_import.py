@@ -1,9 +1,11 @@
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from eyened_orm import AuditLog, ImageInstance
 from eyened_orm.importer import import_run as import_run_module
+from eyened_orm.importer.image_importer import ImageImporter
 
 
 def _import_row(**overrides) -> dict:
@@ -131,3 +133,18 @@ def test_import_single_image_failure_logs_type_and_location_without_row_values(
     assert "IntegrityError" in caplog.text
     assert "in import_single_image" in caplog.text
     assert "test-patient" not in caplog.text
+
+
+def test_image_importer_request_is_accepted_by_the_route(client, session, monkeypatch):
+    """The HTTP helper and the route agree on the path and the request body."""
+    from server.main import app
+
+    # `client` already overrides authentication, so skip the helper's login.
+    monkeypatch.setattr(ImageImporter, "_login", lambda self: None)
+    importer = ImageImporter("admin", "<password>", "http://testserver")
+    importer._session = TestClient(app)
+
+    result = importer.import_image(_import_row())
+
+    assert result["success"] is True
+    assert session.scalar(select(func.count()).select_from(ImageInstance)) == 1
