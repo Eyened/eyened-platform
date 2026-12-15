@@ -112,8 +112,14 @@ class AuthService:
         """Start a Login session for an authenticated account and return its token.
 
         ``replaces`` is the token this browser already had; its session ends.
-        The caller's request boundary (get_db) commits both.
+        The account's expired sessions are deleted. The caller's request
+        boundary (get_db) commits it all.
         """
+        self._login_sessions.delete_expired(
+            creator.CreatorID,
+            idle=timedelta(days=settings.session_idle_days),
+            short_idle=timedelta(minutes=settings.session_short_idle_minutes),
+        )
         if replaces:
             self._login_sessions.delete_by_token(replaces)
         token = secrets.token_urlsafe(32)
