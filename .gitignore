@@ -50,6 +50,7 @@ deploy/snapshots/
 
 # Agent / superpowers working docs (local only)
 .agents/
+.scratch/
 
 .coverage
 coverage.xml
