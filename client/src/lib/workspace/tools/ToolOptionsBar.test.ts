@@ -1023,7 +1023,7 @@ describe("ToolOptionsBar with a form's point field armed", () => {
         pointArming.session = null;
     });
 
-    function renderFormPoints(is3D: boolean) {
+    function renderFormPoints(is3D: boolean, armBrush = false) {
         const ws = workspaceWith(1);
         const tool = new PointTool({ coordinateSpace: "volume" });
         tool.points = [
@@ -1042,8 +1042,10 @@ describe("ToolOptionsBar with a form's point field armed", () => {
                     returnFocus: vi.fn(),
                 },
                 formPointTool: tool,
+                drawTarget: EDITABLE,
             } as never,
         });
+        if (armBrush) ws.arm("brush");
         pointArming.session = {
             key: "form:9101:lesions",
             label: "Lesion points",
@@ -1088,5 +1090,17 @@ describe("ToolOptionsBar with a form's point field armed", () => {
                 "Point – / 2",
             ),
         ).toBeInTheDocument();
+    });
+
+    it("with a Draw tool armed too, shows the form's target alone, not the segmentation's", () => {
+        renderFormPoints(true, true);
+        const target = screen.getByText(
+            "Lesion points · AMD lesion points #9101",
+        );
+        expect(target).toHaveAttribute(
+            "title",
+            "Lesion points · AMD lesion points #9101",
+        );
+        expect(screen.queryByText("Drusen")).not.toBeInTheDocument();
     });
 });

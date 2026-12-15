@@ -38,9 +38,12 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     const point = $derived(
         tool.id === "point" ? (layers?.pointTarget ?? null) : null,
     );
-    // A Draw tool names the selected viewport's current segmentation.
+    // A Draw tool names the selected viewport's current segmentation, unless
+    // a form's point field is armed, which names itself.
     const draw = $derived(
-        isDrawTool(tool.id) ? (layers?.drawTarget ?? null) : null,
+        isDrawTool(tool.id) && !formSession
+            ? (layers?.drawTarget ?? null)
+            : null,
     );
     // Place ETDRS names the grid it writes.
     const etdrs = $derived(
