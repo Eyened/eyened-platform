@@ -37,6 +37,13 @@ Provides the selected viewport's viewer and segmentation contexts to the section
     const { viewerContext, mainViewerContext } = untrack(() => target);
     setContext("viewerContext", viewerContext);
     setContext("mainViewerContext", mainViewerContext);
+
+    // A deleted line can be brought back until the panel that lists it closes or shows something else.
+    const listsLines = $derived(shown && sections.includes("distance"));
+    $effect(() => {
+        if (listsLines)
+            return () => (mainViewerContext.selection.deleted = null);
+    });
 </script>
 
 {#snippet list()}

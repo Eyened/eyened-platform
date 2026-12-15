@@ -1,10 +1,14 @@
+import type { PointList } from "$lib/forms/pointSchema";
 import type { Position2D } from "$lib/types";
+import { EditHistory } from "./editHistory.svelte";
 import type { Scale } from "./imageScale";
 
 /** One distance line on an image, on the B-scan it was drawn on. */
 export class Line {
     start = $state({ x: 0, y: 0 });
     end = $state({ x: 0, y: 0 });
+    /** Its edits since it was drawn. */
+    readonly history = new EditHistory();
 
     constructor(
         start: Position2D,
@@ -13,6 +17,14 @@ export class Line {
     ) {
         this.start = start;
         this.end = end;
+    }
+    /** A copy of its start and end. */
+    get points(): PointList {
+        return [{ ...this.start }, { ...this.end }];
+    }
+    set points([start, end]: PointList) {
+        Object.assign(this.start, start);
+        Object.assign(this.end, end);
     }
     *[Symbol.iterator]() {
         yield this.start;
@@ -37,6 +49,14 @@ export class DistanceLines {
 
     add(line: Line): void {
         this.lines = [...this.lines, line];
+    }
+
+    insert(line: Line, at: number): void {
+        this.lines = [
+            ...this.lines.slice(0, at),
+            line,
+            ...this.lines.slice(at),
+        ];
     }
 
     remove(line: Line): void {

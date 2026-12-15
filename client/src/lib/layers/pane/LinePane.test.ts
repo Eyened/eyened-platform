@@ -20,6 +20,7 @@ describe("LinePane", () => {
                 line,
                 lines: distance,
                 scale: null,
+                history: undefined,
                 remove: () => {},
             },
             context,

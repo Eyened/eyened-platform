@@ -1,4 +1,5 @@
 import type { Selected } from "$lib/layers/layerSelection.svelte";
+import { gridHistory, type EditHistory } from "$lib/layers/editHistory.svelte";
 import { formAnnotations } from "$lib/data/stores.svelte";
 import type { PointList } from "$lib/forms/pointSchema";
 import type { Position2D } from "$lib/types";
@@ -24,10 +25,12 @@ export interface ObjectMove {
 interface MovablePoints {
     start: PointList;
     write(points: PointList, save: boolean): void;
+    /** The object's undo history; a registration has none. */
+    history?: () => EditHistory;
 }
 
 /** Null for an object that has no points to move. */
-function movablePoints(
+export function movablePoints(
     selected: Selected,
     layers: LayersTarget,
 ): MovablePoints | null {
@@ -35,11 +38,11 @@ function movablePoints(
         case "line": {
             const { line } = selected;
             return {
-                start: [{ ...line.start }, { ...line.end }],
-                write: ([start, end]) => {
-                    Object.assign(line.start, start);
-                    Object.assign(line.end, end);
+                start: line.points,
+                write: (points) => {
+                    line.points = points;
                 },
+                history: () => line.history,
             };
         }
         case "grid": {
@@ -53,6 +56,7 @@ function movablePoints(
                             data,
                         );
                 },
+                history: () => gridHistory(id),
             };
         }
         case "pointset": {
@@ -80,12 +84,13 @@ export function startMove(
     const { mainViewerContext } = layers;
     // A release the window never got would leave the last move open.
     mainViewerContext.move?.commit();
-    const { start, write } = points;
+    const { start, write, history } = points;
     let now = start;
     const end = (to: PointList, save: boolean) => {
         if (mainViewerContext.move !== move) return;
         mainViewerContext.move = null;
         write(to, save);
+        if (save) history?.().record(start, to);
     };
     const move: ObjectMove = {
         by(delta) {

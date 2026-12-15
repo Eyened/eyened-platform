@@ -120,6 +120,8 @@ export class ViewerContext {
     active: boolean = $state(false);
     /** The viewport's keyboard cursor; the viewer drives it. */
     readonly keyboardCursor = new KeyboardCursor();
+    /** True from a press to its release, by the pointer or the keyboard cursor. */
+    pressed = false;
     updatePosition: boolean = $state(true);
     axis: 0 | 1 | 2 = $state(0);
 
@@ -542,6 +544,9 @@ export class ViewerContext {
     }
 
     forwardEvent(eventName: EventName, event: ViewerEvent<any>) {
+        if (eventName === "pointerdown") this.pressed = true;
+        else if (eventName === "pointerup" || eventName === "pointercancel")
+            this.pressed = false;
         const refused = this.refuses(eventName, event);
         for (const overlay of this.overlays.values()) {
             // Shift pressed during a refused drag still pans.

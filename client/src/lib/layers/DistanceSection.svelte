@@ -1,6 +1,6 @@
 <!--
 @component
-Layers › Distance lines for the selected viewport: one row per line on this image or B-scan, the selected line marked.
+Layers › Distance lines for the selected viewport: one row per line on this image or B-scan, the selected line marked. A line just deleted keeps its row, struck through, with Undo.
 -->
 <script lang="ts">
     import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
@@ -16,7 +16,8 @@ Layers › Distance lines for the selected viewport: one row per line on this im
     } from "./distanceLines.svelte";
     import type { Scale } from "./imageScale";
     import LayerSection from "./LayerSection.svelte";
-    import { focusAfterDelete } from "./focusAfterDelete";
+    import { focusDeletedLine, focusSelectedRow } from "./focusAfterDelete";
+    import { deleteLine, lineHistory } from "./objectHistory";
 
     let {
         distance,
@@ -33,34 +34,45 @@ Layers › Distance lines for the selected viewport: one row per line on this im
     const viewerContext = getContext<ViewerContext>("viewerContext");
     const mainViewerContext =
         getContext<MainViewerContext>("mainViewerContext");
+    const { selection } = mainViewerContext;
     const workspace = getContext<Workspace>("workspace");
-    let section: HTMLElement | undefined = $state();
-    const lines = $derived(
-        distance.lines.filter((line) => line.index === viewerContext.index),
+    const here = (line: Line) => line.index === viewerContext.index;
+    const deleted = $derived(selection.deleted);
+    // The deleted line keeps its place, so the others keep their numbers until its row goes.
+    const rows = $derived(
+        (deleted
+            ? [
+                  ...distance.lines.slice(0, deleted.at),
+                  deleted.line,
+                  ...distance.lines.slice(deleted.at),
+              ]
+            : distance.lines
+        ).filter(here),
     );
 
-    function remove(line: Line, event: MouseEvent) {
-        const focus = focusAfterDelete(
-            (event.currentTarget as Element).closest("[data-layer-row]"),
-            section ?? null,
-        );
-        distance.remove(line);
-        focus();
+    function remove(line: Line) {
+        deleteLine(selection, line, distance);
+        void focusDeletedLine(viewerContext);
+    }
+
+    function bringBack() {
+        lineHistory(selection)?.undo();
+        void focusSelectedRow(viewerContext);
     }
 </script>
 
-<div bind:this={section} data-layer-section="distance">
+<div data-layer-section="distance">
     <LayerSection
         title="Distance lines"
-        count={lines.length}
+        count={distance.lines.filter(here).length}
         {open}
         {ontoggle}
-        empty={workspace.isArmed("distance")
+        empty={workspace.isArmed("distance") || rows.length > 0
             ? undefined
             : "Use Distance (D) to draw one."}
     >
         <ul>
-            {#each lines as line, i (line)}
+            {#each rows as line, i (line)}
                 <li>
                     <LineRow
                         {line}
@@ -69,16 +81,17 @@ Layers › Distance lines for the selected viewport: one row per line on this im
                         shown={!mainViewerContext.hidden.has(line)}
                         ontoggleshown={() =>
                             toggleInSet(mainViewerContext.hidden, line)}
-                        current={mainViewerContext.selection.line() === line}
+                        current={selection.line() === line}
                         onselect={() =>
-                            mainViewerContext.selection.select(
-                                mainViewerContext.selection.line() === line
+                            selection.select(
+                                selection.line() === line
                                     ? null
                                     : { kind: "line", line, lines: distance },
                             )}
                         onhighlight={(on) =>
                             (distance.highlighted = on ? line : undefined)}
-                        ondelete={(e) => remove(line, e)}
+                        ondelete={() => remove(line)}
+                        onundo={line === deleted?.line ? bringBack : undefined}
                     />
                 </li>
             {/each}

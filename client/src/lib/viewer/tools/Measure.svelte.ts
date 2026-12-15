@@ -1,4 +1,6 @@
+import type { PointList } from "$lib/forms/pointSchema";
 import type { Position2D } from "$lib/types";
+import { deleteLine } from "$lib/layers/objectHistory";
 import type { LayerSelection } from "$lib/layers/layerSelection.svelte";
 import type { RenderTarget } from "$lib/webgl/types";
 import {
@@ -18,7 +20,10 @@ const selectedColour = "yellow";
 /** Distance: paints an image's lines in this viewport and, while armed, draws, moves and deletes them. */
 export class MeasureTool implements Overlay {
     private hover: { line: Line; point: Position2D } | undefined;
-    private dragging: Position2D | undefined;
+    /** The end being dragged, and the line's points before the drag. */
+    private dragging:
+        | { line: Line; point: Position2D; before: PointList }
+        | undefined;
 
     constructor(
         private readonly store: DistanceLines,
@@ -73,7 +78,7 @@ export class MeasureTool implements Overlay {
                 ? this.hover
                 : undefined;
         if (hover) {
-            this.dragging = hover.point;
+            this.dragging = { ...hover, before: hover.line.points };
             this.select(hover.line);
             return;
         }
@@ -89,13 +94,17 @@ export class MeasureTool implements Overlay {
 
     pointerup(e: ViewerEvent<PointerEvent>) {
         if (e.event.shiftKey) return;
+        if (this.dragging) {
+            const { line, before } = this.dragging;
+            line.history.record(before, line.points);
+        }
         this.dragging = undefined;
     }
 
     pointermove(e: ViewerEvent<PointerEvent>) {
         if (!this.armed()) return;
         const { cursor, viewerContext } = e;
-        const moving = this.store.drawing?.end ?? this.dragging;
+        const moving = this.store.drawing?.end ?? this.dragging?.point;
         if (moving)
             Object.assign(
                 moving,
@@ -115,7 +124,7 @@ export class MeasureTool implements Overlay {
         if (!viewerContext.active) return;
         const hit = this.findHit(cursor, viewerContext);
         if (!hit) return;
-        this.store.remove(hit.line);
+        deleteLine(this.selection, hit.line, this.store);
         this.hover = undefined;
     }
 

@@ -42,7 +42,7 @@ export function windowKey(
     }
 }
 
-/** The selected viewport's segmentation state and slice; keys reach the focused viewport, and focus selects it. */
+/** The selected viewport's segmentation state and slice, and its selected line's or grid's history; keys reach the focused viewport, and focus selects it. */
 function selectedSegmentation(viewerContext: ViewerContext) {
     const layers =
         viewerContext.viewerWindowContext.viewState?.selectedViewport?.layers;
@@ -50,6 +50,7 @@ function selectedSegmentation(viewerContext: ViewerContext) {
         ? {
               segmentationContext: layers.mainViewerContext.segmentationContext,
               index: layers.viewerContext.index,
+              history: layers.history,
           }
         : null;
 }
@@ -69,10 +70,20 @@ export class Keymap implements ViewerEventListener {
                 (key === "z" && event.shiftKey);
             if (redo || key === "z") {
                 event.preventDefault();
-                // Undo acts on the selected viewport's current segmentation, never from a strip tile.
-                if (event.repeat || viewerContext.isStripTile || !selected)
+                // Undo acts on the selected viewport's selected object, never from a strip tile or during a drag.
+                if (
+                    event.repeat ||
+                    viewerContext.isStripTile ||
+                    viewerContext.pressed ||
+                    !selected
+                )
                     return;
-                if (redo) selected.segmentationContext.redo(selected.index);
+                const { history } = selected;
+                if (history) {
+                    if (redo) history.redo();
+                    else history.undo();
+                } else if (redo)
+                    selected.segmentationContext.redo(selected.index);
                 else selected.segmentationContext.undo(selected.index);
                 return;
             }

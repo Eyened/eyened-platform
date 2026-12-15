@@ -241,6 +241,13 @@ database.
   change, and the options bar says why that one doesn't move. With the keyboard cursor, hold Space
   and press the arrows.
 - **Distance draws one line, then goes back to the Cursor** with the line selected, ready to adjust.
+- **Changes to a line or grid can be undone**, step by step, as strokes can: Ctrl+Z and Ctrl+Shift+Z
+  or Ctrl+Y (⌘ on a Mac) act on the selected object, and its Selected pane has Undo and Redo.
+  Undoing a grid saves it. Undo stops at the line or grid as first placed.
+- **A deleted distance line can be brought back.** It goes from the image at once; its row stays,
+  struck through, with Undo, until you select something else, select another viewport or close the
+  panel. Until then Ctrl+Z brings it back too. Segmentations, grids and registrations still ask
+  before they are deleted.
 - **Distance lines and the shown registration have an eye** in their rows. With several ETDRS
   grids by one person, each row adds the grid's number.
 - **Points are easier to hit**: at least 24 px wide however small they are drawn. The cross-hair

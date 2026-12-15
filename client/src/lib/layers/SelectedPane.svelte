@@ -7,7 +7,7 @@ The selected item's options under the Layers list: a fixed header, then a scroll
     import type { GlobalContext } from "$lib/data/globalContext.svelte";
     import { getContext } from "svelte";
     import DeleteSelected from "./DeleteSelected.svelte";
-    import { focusAfterDelete } from "./focusAfterDelete";
+    import { focusAfterDelete, focusDeletedLine } from "./focusAfterDelete";
     import AiGridPane from "./pane/AiGridPane.svelte";
     import AngioPane from "./pane/AngioPane.svelte";
     import GridPane from "./pane/GridPane.svelte";
@@ -54,10 +54,32 @@ The selected item's options under the Layers list: a fixed header, then a scroll
         }
     });
 
+    const history = $derived.by(() => {
+        const own = target.history;
+        if (!own) return undefined;
+        return {
+            ...own,
+            redo() {
+                own.redo();
+                // Redoing a line's delete takes this pane with it.
+                if (target.selection.deleted)
+                    void focusDeletedLine(target.viewerContext);
+            },
+        };
+    });
+
     let deleter: DeleteSelected | undefined = $state();
 
     function askDelete() {
         if (!selected) return;
+        if (selected.kind === "line") {
+            deleter?.ask(
+                selected,
+                target,
+                () => void focusDeletedLine(target.viewerContext),
+            );
+            return;
+        }
         // Read before the row goes: the selected row, else its type's section header.
         const list = document.querySelector("[data-layers-list]");
         const focusNext = focusAfterDelete(
@@ -88,6 +110,7 @@ The selected item's options under the Layers list: a fixed header, then a scroll
                     id="{uid}-name"
                     gridId={selected.id}
                     name={selectedName(selected, target, globalContext.user.id)}
+                    {history}
                     remove={askDelete}
                 />
             {:else if selected.kind === "aiGrid"}
@@ -107,6 +130,7 @@ The selected item's options under the Layers list: a fixed header, then a scroll
                     line={selected.line}
                     lines={selected.lines}
                     scale={target.scale}
+                    {history}
                     remove={askDelete}
                 />
             {:else if selected.kind === "localizer"}

@@ -48,7 +48,7 @@ describe("DistanceSection", () => {
         expect(mainViewerContext.hidden.has(line)).toBe(false);
     });
 
-    it("lists this B-scan's lines as Line n with the length in the sub-line and focus highlights one; Delete line n removes it and focus moves on", async () => {
+    it("lists this B-scan's lines as Line n with the length in the sub-line and focus highlights one; Delete line n removes it", async () => {
         const { distance, selection } = renderSection();
         distance.add(new Line({ x: 0, y: 0 }, { x: 30, y: 40 }, 0));
         distance.add(new Line({ x: 0, y: 0 }, { x: 300, y: 400 }, 1));
@@ -65,15 +65,10 @@ describe("DistanceSection", () => {
         await fireEvent.focusIn(remove);
         expect(distance.highlighted?.end).toEqual({ x: 0, y: 200 });
         await fireEvent.click(remove);
-        expect(screen.queryByText(/^Line 2/)).toBeNull();
+        expect(
+            screen.getByRole("button", { name: "Distance lines 1" }),
+        ).toBeInTheDocument();
         expect(distance.lines).toHaveLength(2);
-        await vi.waitFor(() =>
-            expect(
-                screen.getByRole("button", { name: "Line 1" }),
-            ).toHaveFocus(),
-        );
-        // Focus now sits in Line 1's row, so Line 1 is the highlighted one.
-        expect(distance.highlighted?.end).toEqual({ x: 30, y: 40 });
         selection.select({
             kind: "line",
             line: distance.lines[0],

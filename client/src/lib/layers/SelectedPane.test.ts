@@ -1,11 +1,19 @@
-import { cleanup, render, screen, within } from "@testing-library/svelte";
-import { afterEach, describe, expect, it } from "vitest";
+import {
+    cleanup,
+    fireEvent,
+    render,
+    screen,
+    within,
+} from "@testing-library/svelte";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
     formAnnotations,
     modelSegmentations,
     segmentations,
 } from "$lib/data/stores.svelte";
+import { formAnnotationSavers } from "$lib/saving/formAnnotationSavers";
 import { expectNoAxeViolations } from "$lib/workspace/testUtils";
+import { gridHistories, gridHistory } from "./editHistory.svelte";
 import { Line } from "./distanceLines.svelte";
 import type { LayerPanel } from "./layerSections";
 import type { Selected } from "./layerSelection.svelte";
@@ -23,7 +31,14 @@ afterEach(() => {
     segmentations.clear();
     modelSegmentations.clear();
     formAnnotations.clear();
+    formAnnotationSavers.clear();
+    gridHistories.clear();
 });
+
+vi.mock("$lib/data/helpers", async (original) => ({
+    ...(await original<typeof import("$lib/data/helpers")>()),
+    putFormAnnotationValue: vi.fn(async () => {}),
+}));
 
 type Contexts = ReturnType<typeof layersContexts>;
 
@@ -40,6 +55,9 @@ function renderPane(panel: LayerPanel, select: (ctx: Contexts) => Selected) {
                 selection: ctx.selection,
                 grids: ctx.grids,
                 scale: null,
+                get history() {
+                    return ctx.history;
+                },
             } as never,
         },
         context: ctx.context,
@@ -139,6 +157,32 @@ describe("SelectedPane", () => {
         expect(
             within(pane).getByRole("heading", { name: "ETDRS grid, Mine" }),
         ).toBeInTheDocument();
+    });
+
+    it("your own grid's Undo takes back its last edit; a grid you can't change has none", async () => {
+        const points = (x: number) => ({
+            fovea: { x, y: 1 },
+            disc_edge: { x: 9, y: 1 },
+        });
+        const list = (x: number) => Object.values(points(x));
+        gridHistory(20).record(list(1), list(5));
+        const pane = renderPane("overlays", () => {
+            reg(20, ME, points(5), { image_id: "inst-1" });
+            return { kind: "grid", id: 20 };
+        });
+        await fireEvent.click(
+            within(pane).getByRole("button", { name: "Undo" }),
+        );
+        expect(formAnnotations.get(20)!.form_data).toEqual(points(1));
+        expect(
+            within(pane).getByRole("button", { name: "Redo" }),
+        ).toHaveAttribute("aria-disabled", "false");
+        cleanup();
+
+        const theirs = renderPane("overlays", annotation("grid", 9));
+        expect(
+            within(theirs).queryByRole("button", { name: "Undo" }),
+        ).toBeNull();
     });
 
     it("Undo and Redo name their keys for assistive technology", () => {

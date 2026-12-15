@@ -10,19 +10,21 @@ The Selected pane for a distance line: its length and two points. Lines are not 
     } from "../distanceLines.svelte";
     import type { Scale } from "../imageScale";
     import PaneFields from "./PaneFields.svelte";
-    import PaneHeader from "./PaneHeader.svelte";
+    import PaneHeader, { type PaneHistory } from "./PaneHeader.svelte";
 
     let {
         id,
         line,
         lines,
         scale,
+        history,
         remove,
     }: {
         id: string;
         line: Line;
         lines: DistanceLines;
         scale: Scale | null;
+        history: PaneHistory | undefined;
         remove: () => void;
     } = $props();
     // Numbered among its own image's or B-scan's lines, as the rows are.
@@ -37,7 +39,14 @@ The Selected pane for a distance line: its length and two points. Lines are not 
     ]);
 </script>
 
-<PaneHeader {id} name="Line {n}" kind="Distance line" owner="Mine" {remove} />
+<PaneHeader
+    {id}
+    name="Line {n}"
+    kind="Distance line"
+    owner="Mine"
+    {history}
+    {remove}
+/>
 <div class="min-h-0 flex-1 overflow-y-auto py-2">
     <PaneFields {rows} />
 </div>

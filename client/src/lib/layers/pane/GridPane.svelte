@@ -11,18 +11,21 @@ The Selected pane for an ETDRS grid: fovea and disc edge as text.
     import { authorName } from "$lib/viewer-window/panelSegmentation/segmentationUtils";
     import { getContext } from "svelte";
     import PaneFields from "./PaneFields.svelte";
-    import PaneHeader from "./PaneHeader.svelte";
+    import PaneHeader, { type PaneHistory } from "./PaneHeader.svelte";
 
     let {
         id,
         gridId,
         name,
+        history,
         remove,
     }: {
         id: string;
         gridId: number;
         /** As its row has it. */
         name: string;
+        /** Undefined while the grid is read-only. */
+        history: PaneHistory | undefined;
         remove: () => void;
     } = $props();
     const globalContext = getContext<GlobalContext>("globalContext");
@@ -57,6 +60,7 @@ The Selected pane for an ETDRS grid: fovea and disc edge as text.
         state: saver?.state ?? "synced",
         retry: () => void saver?.flush(),
     }}
+    {history}
     {remove}
 />
 <div class="min-h-0 flex-1 overflow-y-auto py-2">

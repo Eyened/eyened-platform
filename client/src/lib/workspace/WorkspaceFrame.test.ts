@@ -17,11 +17,20 @@ import {
     vi,
 } from "vitest";
 import { Line } from "$lib/layers/distanceLines.svelte";
-import { layersContexts } from "$lib/layers/testContexts";
+import {
+    graderSegmentation,
+    layersContexts,
+    ME,
+    reg,
+} from "$lib/layers/testContexts";
 import { DebouncedSaver } from "$lib/saving/debouncedSaver.svelte";
 import { saveTracker } from "$lib/saving/saveTracker.svelte";
 import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
-import { formSchemasByName } from "$lib/data/stores.svelte";
+import {
+    formAnnotations,
+    formSchemasByName,
+    segmentations,
+} from "$lib/data/stores.svelte";
 import { LocalizerLines } from "$lib/layers/localizerLines.svelte";
 import {
     expectNoAxeViolations,
@@ -1079,4 +1088,308 @@ describe("the Cursor's bar, Options", () => {
         await fireEvent.keyDown(document.activeElement!, { key: "Escape" });
         await waitFor(() => expect(options).toHaveFocus());
     });
+});
+
+describe("a deleted line", () => {
+    /** Overlays open on viewport 1 of 2, with three distance lines, the second selected. */
+    async function withLines() {
+        mockWidth({ md: true, xlg: true });
+        const ws = workspaceWith(2, { layout: "2x1" });
+        ws.setLayerSection("distance", true);
+        const layers = layersContexts("img01");
+        Object.assign(layers, {
+            localizer: { locators: () => [] },
+            projectionSources: [],
+            scale: null,
+        });
+        Object.assign(layers.viewerContext, {
+            keyboardCursor: { on: false },
+            hideToggle: { on: false },
+            focus: vi.fn(),
+        });
+        const lines = [30, 60, 90].map(
+            (x) => new Line({ x: 0, y: 0 }, { x, y: 0 }, 0),
+        );
+        for (const line of lines) layers.distance.add(line);
+        const context = workspaceContext(ws);
+        context.set("globalContext", layers.globalContext);
+        ws.attachViewport(0, {
+            zoomPercent: 100,
+            zoomBy: vi.fn(),
+            reset: vi.fn(),
+            layers: layers as never,
+        });
+        const { container } = renderFrame(ws, null, {}, context);
+        await fireEvent.click(screen.getByRole("button", { name: "Overlays" }));
+        layers.selection.select({
+            kind: "line",
+            line: lines[1],
+            lines: layers.distance,
+        });
+        await tick();
+        const places = () => lines.map((l) => layers.distance.lines.indexOf(l));
+        return { ws, container, layers, places };
+    }
+    const row = (name: string) => screen.getByRole("group", { name });
+    const overlays = () => screen.getByRole("region", { name: "Overlays" });
+    const pane = () =>
+        overlays().querySelector<HTMLElement>("[data-slot=selected-pane]")!;
+    const bar = () =>
+        document.querySelector<HTMLElement>("[data-slot=tool-options]")!;
+    const struck = () =>
+        screen.queryByRole("group", { name: "Line 2, deleted" });
+    /** Presses a button as the keyboard does. */
+    async function press(button: HTMLElement) {
+        button.focus();
+        await fireEvent.keyDown(button, { key: "Enter" });
+        await fireEvent.click(button);
+    }
+
+    it.each([
+        ["its row", () => row("Line 2"), "Delete line 2"],
+        ["the pane", pane, "Delete"],
+        ["the Cursor's bar", bar, "Delete"],
+    ])(
+        "goes at once from %s; its row stays, struck through, and Undo there brings it back",
+        async (_, where, name) => {
+            const { container, layers, places } = await withLines();
+            await press(within(where()).getByRole("button", { name }));
+            expect(screen.queryByRole("dialog")).toBeNull();
+            expect(places()).toEqual([0, -1, 1]);
+            expect(row("Line 1")).toBeVisible();
+            expect(row("Line 3")).toBeVisible();
+            expect(
+                within(struck()!).getByText("Line 2").closest("s"),
+            ).not.toBeNull();
+            expect(within(struck()!).getAllByRole("button")).toHaveLength(1);
+            await expectNoAxeViolations(container);
+
+            await press(
+                within(struck()!).getByRole("button", { name: /^Undo/ }),
+            );
+            expect(places()).toEqual([0, 1, 2]);
+            expect(layers.selection.line()).toBe(layers.distance.lines[1]);
+            expect(struck()).toBeNull();
+            await waitFor(() =>
+                expect(
+                    within(row("Line 2")).getByRole("button", {
+                        name: "Line 2",
+                    }),
+                ).toHaveFocus(),
+            );
+        },
+    );
+
+    it.each([
+        ["its row", () => row("Line 2"), "Delete line 2"],
+        ["the pane", pane, "Delete"],
+    ])(
+        "deleted from %s with the keyboard, focus goes to Undo; with the mouse, to the image",
+        async (_, where, name) => {
+            await withLines();
+            await press(within(where()).getByRole("button", { name }));
+            await waitFor(() =>
+                expect(
+                    within(struck()!).getByRole("button", { name: /^Undo/ }),
+                ).toHaveFocus(),
+            );
+            cleanup();
+
+            const { layers } = await withLines();
+            const button = within(where()).getByRole("button", { name });
+            await fireEvent.pointerDown(button);
+            await fireEvent.click(button);
+            expect(layers.viewerContext.returnFocus).toHaveBeenCalled();
+            await tick();
+            expect(document.activeElement).toBe(document.body);
+        },
+    );
+
+    it.each([
+        [
+            "another line is selected",
+            async () => {
+                await fireEvent.click(
+                    within(row("Line 3")).getByRole("button", {
+                        name: "Line 3",
+                    }),
+                );
+            },
+        ],
+        [
+            "the panel closes",
+            async () => {
+                const button = screen.getByRole("button", { name: "Overlays" });
+                await fireEvent.click(button);
+                await fireEvent.click(button);
+            },
+        ],
+        [
+            "another panel takes its place",
+            async () => {
+                for (const name of ["Segmentations", "Overlays"])
+                    await fireEvent.click(screen.getByRole("button", { name }));
+            },
+        ],
+        [
+            "another viewport is selected",
+            async (ws: Workspace) => {
+                ws.select(1);
+                await tick();
+                ws.select(0);
+            },
+        ],
+    ])("keeps its row only until %s", async (_, then) => {
+        const { ws, places } = await withLines();
+        await fireEvent.click(
+            screen.getByRole("button", { name: "Delete line 2" }),
+        );
+        expect(struck()).toBeVisible();
+        await then(ws);
+        await tick();
+        expect(struck()).toBeNull();
+        // The lines that are left are numbered again.
+        expect(row("Line 2")).toBeVisible();
+        expect(screen.queryByRole("group", { name: "Line 3" })).toBeNull();
+        expect(places()).toEqual([0, -1, 1]);
+    });
+
+    it("the last line's row stays too, without the hint for an empty list", async () => {
+        const { layers } = await withLines();
+        for (const line of [...layers.distance.lines].slice(1))
+            layers.distance.remove(line);
+        await tick();
+        await fireEvent.click(
+            screen.getByRole("button", { name: "Delete line 1" }),
+        );
+        expect(row("Line 1, deleted")).toBeVisible();
+        expect(screen.queryByText("Use Distance (D) to draw one.")).toBeNull();
+        expect(
+            screen.getByRole("button", { name: "Distance lines 0" }),
+        ).toBeInTheDocument();
+    });
+
+    it("the pane's Undo and Redo step through the selected line's edits, its delete included", async () => {
+        const { layers, places } = await withLines();
+        const line = layers.distance.lines[1];
+        const button = (name: string) =>
+            within(pane()).getByRole("button", { name });
+        expect(button("Undo")).toHaveAttribute("aria-disabled", "true");
+        expect(button("Redo")).toHaveAttribute("aria-disabled", "true");
+        await press(button("Delete"));
+        await press(within(struck()!).getByRole("button", { name: /^Undo/ }));
+        expect(button("Undo")).toHaveAttribute("aria-disabled", "true");
+        expect(button("Redo")).toHaveAttribute("aria-disabled", "false");
+        await press(button("Redo"));
+        expect(places()).toEqual([0, -1, 1]);
+        expect(layers.distance.lines).not.toContain(line);
+        // The pane went with the line, so focus goes to the row's Undo.
+        await waitFor(() =>
+            expect(
+                within(struck()!).getByRole("button", { name: /^Undo/ }),
+            ).toHaveFocus(),
+        );
+    });
+});
+
+describe("deleting saved work", () => {
+    const { ETDRS_GRID, POINTSET_REGISTRATION } =
+        BUILTIN_VIEWER_FORM_SCHEMA_NAMES;
+    afterEach(() => {
+        segmentations.clear();
+        formAnnotations.clear();
+        formSchemasByName.clear();
+    });
+
+    it.each([
+        ["segmentation", "Segmentations", /^Drusen segmentation/],
+        ["grid", "Overlays", /^ETDRS grid/],
+        // A registration's row has no Delete.
+        ["registration", "Display", null],
+    ] as const)(
+        "a %s asks first, on Cancel, from each place that deletes it",
+        async (kind, panel, rowName) => {
+            mockWidth({ md: true, xlg: true });
+            formSchemasByName.set(ETDRS_GRID, { id: 3 } as never);
+            formSchemasByName.set(POINTSET_REGISTRATION, { id: 4 } as never);
+            const segmentation = graderSegmentation(1, ME, "Drusen", {
+                image_id: "img01",
+            });
+            segmentations.set(1, segmentation);
+            reg(11, ME, {}, { form_schema_id: 3, image_id: "img01" });
+            reg(21, ME, { img01: [{ x: 1, y: 1 }] });
+            const ws = workspaceWith(1);
+            for (const id of [
+                "segmentations",
+                "etdrs",
+                "registration",
+            ] as const)
+                ws.setLayerSection(id, true);
+            ws.setLayerSection("blend", false);
+            const layers = layersContexts("img01");
+            Object.assign(layers, {
+                localizer: { locators: () => [] },
+                projectionSources: [],
+                scale: null,
+                blend: {},
+                pointTarget: { id: null },
+            });
+            Object.assign(layers.viewerContext, {
+                keyboardCursor: { on: false },
+                hideToggle: { on: false },
+                focus: vi.fn(),
+            });
+            const context = workspaceContext(ws);
+            context.set("globalContext", layers.globalContext);
+            ws.attachViewport(0, {
+                zoomPercent: 100,
+                zoomBy: vi.fn(),
+                reset: vi.fn(),
+                layers: layers as never,
+            });
+            renderFrame(ws, null, {}, context);
+            if (panel !== "Segmentations")
+                await fireEvent.click(
+                    screen.getByRole("button", { name: panel }),
+                );
+            layers.selection.select(
+                kind === "segmentation"
+                    ? {
+                          kind,
+                          item: layers.segmentationContext.getSegmentationItem(
+                              segmentation,
+                          ),
+                      }
+                    : kind === "grid"
+                      ? { kind, id: 11 }
+                      : { kind: "pointset", id: 21 },
+            );
+            await tick();
+            for (const place of [
+                document.querySelector<HTMLElement>(
+                    "[data-slot=selected-pane]",
+                )!,
+                ...(rowName
+                    ? [screen.getByRole("group", { name: rowName })]
+                    : []),
+                document.querySelector<HTMLElement>(
+                    "[data-slot=tool-options]",
+                )!,
+            ]) {
+                await fireEvent.click(
+                    within(place).getByRole("button", { name: /^Delete/ }),
+                );
+                const dialog = await screen.findByRole("dialog");
+                const cancel = within(dialog).getByRole("button", {
+                    name: "Cancel",
+                });
+                await waitFor(() => expect(cancel).toHaveFocus());
+                await fireEvent.click(cancel);
+                await waitFor(() =>
+                    expect(screen.queryByRole("dialog")).toBeNull(),
+                );
+            }
+            expect(segmentations.size + formAnnotations.size).toBe(3);
+        },
+    );
 });

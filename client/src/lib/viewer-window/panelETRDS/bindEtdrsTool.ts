@@ -1,5 +1,6 @@
 import { formAnnotations } from "$lib/data";
 import type { ImagePoint, PointList } from "$lib/forms/pointSchema";
+import { gridHistory } from "$lib/layers/editHistory.svelte";
 import { formAnnotationSaver } from "$lib/saving/formAnnotationSavers";
 import { ETDRS_LANDMARK_COLOUR } from "$lib/viewer/overlays/ETDRSGridItemOverlay.svelte";
 import { PointTool } from "$lib/viewer/tools/PointTool.svelte";
@@ -64,11 +65,19 @@ export function bindEtdrsTool(args: {
     // Every write of this tool, so a saved write coming back from the store is not taken back mid-drag.
     const written = new WeakSet<object>();
     const saver = gridSaver(args.gridId, args.viewerContext.image.image_id);
+    // The grid before the edit in progress; null between edits.
+    let before: PointList | null = null;
     const write = (points: PointList, persist: boolean) => {
+        before ??= landmarksOf(formAnnotations.get(args.gridId)?.form_data);
         const data = storeLandmarks(args.gridId, points);
         if (!data) return;
         written.add(data);
-        if (persist) saver.edit(data);
+        if (!persist) return;
+        saver.edit(data);
+        // Placing a missing point is no edit, so undo stops at the grid as placed.
+        if (before.every((point) => point))
+            gridHistory(args.gridId).record(before, points);
+        before = null;
     };
     const tool = new PointTool({
         canEdit: true,

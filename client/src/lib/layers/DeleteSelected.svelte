@@ -10,6 +10,7 @@ Mount it outside what shows the selection: a delete empties the selection, and a
     import type { FormAnnotationGET } from "../../types/openapi_types";
     import GridDeleteModal from "./GridDeleteModal.svelte";
     import type { Selected } from "./layerSelection.svelte";
+    import { deleteLine } from "./objectHistory";
     import RegistrationDeleteModal from "./RegistrationDeleteModal.svelte";
     import SegmentationDeleteModal from "./SegmentationDeleteModal.svelte";
 
@@ -32,7 +33,7 @@ Mount it outside what shows the selection: a delete empties the selection, and a
         focusNext = focus;
         switch (selected.kind) {
             case "line":
-                selected.lines.remove(selected.line);
+                deleteLine(layers.selection, selected.line, selected.lines);
                 focus();
                 return;
             case "aiGrid":

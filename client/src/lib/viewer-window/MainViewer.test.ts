@@ -1,4 +1,4 @@
-import { fireEvent, render } from "@testing-library/svelte";
+import { cleanup, fireEvent, render } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import {
@@ -20,6 +20,7 @@ import {
 import { putFormAnnotationValue } from "$lib/data/helpers";
 import { pointArming } from "$lib/forms/pointArming.svelte";
 import { BlendStyles } from "$lib/layers/blendStyles";
+import { gridHistories } from "$lib/layers/editHistory.svelte";
 import { Line } from "$lib/layers/distanceLines.svelte";
 import { eyeKey, PointsetState } from "$lib/layers/pointsets";
 import { graderSegmentation, ME, reg } from "$lib/layers/testContexts";
@@ -570,6 +571,7 @@ describe("a drag with the Cursor", () => {
     afterEach(() => {
         formAnnotations.clear();
         formAnnotationSavers.clear();
+        gridHistories.clear();
         formSchemasByName.clear();
     });
 
@@ -801,6 +803,257 @@ describe("a drag with the Cursor", () => {
         expect(putFormAnnotationValue).not.toHaveBeenCalled();
         expect(corner(viewer)).toEqual({ x: 0, y: 0 });
         expect(layers.selection.gridId()).toBe(11);
+    });
+
+    const undo = (el: HTMLElement) =>
+        fireEvent.keyDown(el, { key: "z", ctrlKey: true });
+    const redo = (el: HTMLElement) =>
+        fireEvent.keyDown(el, { key: "y", ctrlKey: true });
+    const gridAt = (fx: number, fy: number, dx: number, dy: number) => ({
+        fovea: { x: fx, y: fy },
+        disc_edge: { x: dx, y: dy },
+    });
+    /** What has been sent to the server, in order. */
+    const sent = () =>
+        vi.mocked(putFormAnnotationValue).mock.calls.map(([, data]) => data);
+
+    it("Ctrl+Z takes back each move and reshape of the selected line, and Ctrl+Y or Ctrl+Shift+Z does it again; another line keeps its own history", async () => {
+        const { layers, el } = renderObjects();
+        const line = new Line({ x: 100, y: 100 }, { x: 200, y: 100 }, 0);
+        const other = new Line({ x: 100, y: 300 }, { x: 200, y: 300 }, 0);
+        layers.distance.add(line);
+        layers.distance.add(other);
+        await dragTo(el, [150, 100], [150, 120]);
+        await dragTo(el, [200, 120], [220, 150]);
+        await dragTo(el, [150, 300], [150, 310]);
+        await click(el, 100, 120);
+        expect(layers.selection.line()).toBe(line);
+
+        await undo(el);
+        expect(ends(line)).toEqual([
+            [100, 120],
+            [200, 120],
+        ]);
+        await undo(el);
+        const drawnAt = [
+            [100, 100],
+            [200, 100],
+        ];
+        expect(ends(line)).toEqual(drawnAt);
+        // Nothing is left to take back.
+        await undo(el);
+        expect(ends(line)).toEqual(drawnAt);
+        await redo(el);
+        await fireEvent.keyDown(el, {
+            key: "Z",
+            ctrlKey: true,
+            shiftKey: true,
+        });
+        expect(ends(line)).toEqual([
+            [100, 120],
+            [220, 150],
+        ]);
+        expect(ends(other)).toEqual([
+            [100, 310],
+            [200, 310],
+        ]);
+
+        // A new edit after an undo leaves nothing to redo.
+        await undo(el);
+        await dragTo(el, [100, 120], [90, 120]);
+        await redo(el);
+        expect(ends(line)).toEqual([
+            [90, 120],
+            [200, 120],
+        ]);
+    });
+
+    it("undo and redo of a grid save the result, also while a save runs or after one failed", async () => {
+        addGrid(11, ME);
+        const { layers, el } = renderObjects();
+        layers.grids.setShown(11, true);
+        const state = () => formAnnotationSavers.get(11)!.state;
+        const put = vi.mocked(putFormAnnotationValue);
+        const placed = gridAt(300, 300, 400, 300);
+        const moved = gridAt(320, 320, 400, 300);
+        let finish!: () => void;
+        put.mockReturnValueOnce(
+            new Promise<void>((resolve) => (finish = resolve)) as never,
+        );
+        await dragTo(el, [300, 300], [320, 320]);
+        await undo(el);
+        expect(formData(11)).toEqual(placed);
+        expect(state()).toBe("saving");
+        expect(sent()).toEqual([moved]);
+        finish();
+        await vi.waitFor(() => expect(state()).toBe("synced"));
+        expect(sent()).toEqual([moved, placed]);
+
+        const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+        put.mockRejectedValueOnce(new Error("offline"));
+        await redo(el);
+        expect(formData(11)).toEqual(moved);
+        await vi.waitFor(() => expect(state()).toBe("error"));
+        await undo(el);
+        await vi.waitFor(() => expect(state()).toBe("synced"));
+        expect(sent()).toEqual([moved, placed, moved, placed]);
+        quiet.mockRestore();
+    });
+
+    it("a cancelled drag leaves no undo step, and no key undoes during a drag", async () => {
+        addGrid(11, ME);
+        const { layers, el } = renderObjects();
+        layers.grids.setShown(11, true);
+        await dragTo(el, [300, 300], [320, 320]);
+        await press(el, [320, 320], [340, 340]);
+        await undo(el);
+        expect(formData(11)).toEqual(gridAt(340, 340, 400, 300));
+        layers.mainViewerContext.move!.cancel();
+        await fireEvent.pointerUp(el, at([340, 340]));
+        await undo(el);
+        expect(formData(11)).toEqual(gridAt(300, 300, 400, 300));
+    });
+
+    it("undo leaves your grid alone on an image it is only linked to", async () => {
+        addGrid(13, ME);
+        const { layers, el } = renderObjects();
+        layers.grids.setShown(13, true);
+        await dragTo(el, [300, 300], [320, 320]);
+        const moved = formData(13);
+        formAnnotations.set(13, {
+            ...formAnnotations.get(13)!,
+            image_id: "inst-2",
+        });
+        await undo(el);
+        expect(formData(13)).toEqual(moved);
+        expect(putFormAnnotationValue).toHaveBeenCalledOnce();
+    });
+
+    it("a line's end dragged with Distance armed is one undo step; the line stays as drawn", async () => {
+        const { workspace, layers, el } = renderObjects();
+        workspace.arm("distance");
+        await tick();
+        await click(el, 100, 100);
+        await click(el, 200, 100);
+        const [line] = layers.distance.lines;
+        workspace.arm("distance");
+        await tick();
+        await dragTo(el, [200, 100], [210, 110], [220, 150]);
+        expect(ends(line)).toEqual([
+            [100, 100],
+            [220, 150],
+        ]);
+        await undo(el);
+        await undo(el);
+        expect(ends(line)).toEqual([
+            [100, 100],
+            [200, 100],
+        ]);
+        expect(workspace.armedTool).toBe("distance");
+    });
+
+    it("with Place ETDRS grid, undo takes back each change to a placed grid and saves, but not the placing", async () => {
+        addGrid(11, ME);
+        formAnnotations.set(11, {
+            ...formAnnotations.get(11)!,
+            form_data: {},
+        });
+        const { workspace, layers, el } = renderObjects();
+        layers.grids.setShown(11, true);
+        layers.grids.setCurrent(11);
+        workspace.arm("etdrs");
+        await tick();
+        await click(el, 300, 300);
+        workspace.etdrsSlot = 1;
+        await tick();
+        await click(el, 400, 300);
+        await undo(el);
+        expect(formData(11)).toEqual(gridAt(300, 300, 400, 300));
+
+        await dragTo(el, [300, 300], [310, 310], [320, 330]);
+        await click(el, 450, 300);
+        expect(formData(11)).toEqual(gridAt(320, 330, 450, 300));
+        await undo(el);
+        expect(formData(11)).toEqual(gridAt(320, 330, 400, 300));
+        // The tool goes on from what undo left.
+        await dragTo(el, [400, 300], [400, 340]);
+        await undo(el);
+        await undo(el);
+        expect(formData(11)).toEqual(gridAt(300, 300, 400, 300));
+        await vi.waitFor(() =>
+            expect(sent().at(-1)).toEqual(gridAt(300, 300, 400, 300)),
+        );
+        // A press that moves nothing is no step, so redo is still there.
+        await click(el, 300, 300);
+        await redo(el);
+        expect(formData(11)).toEqual(gridAt(320, 330, 400, 300));
+    });
+
+    /** A viewport with a line moved once, then deleted with Del while Distance is armed. */
+    async function deletedLine() {
+        const view = renderObjects();
+        const { workspace, layers, el } = view;
+        const lines = [100, 200, 300].map(
+            (y) => new Line({ x: 100, y }, { x: 200, y }, 0),
+        );
+        for (const line of lines) layers.distance.add(line);
+        await dragTo(el, [150, 200], [150, 220]);
+        workspace.arm("distance");
+        await tick();
+        await fireEvent.pointerEnter(el);
+        await fireEvent.pointerMove(el, at([200, 220]));
+        await fireEvent.keyDown(el, { key: "Delete" });
+        /** Each line's place in the list; -1 for a deleted one. */
+        const places = () => lines.map((l) => layers.distance.lines.indexOf(l));
+        expect(places()).toEqual([0, -1, 1]);
+        return { ...view, lines, places };
+    }
+
+    it("Ctrl+Z brings a deleted line back in its place, selected, with its earlier history; redo deletes it again", async () => {
+        const { layers, el, lines, places } = await deletedLine();
+        // A click on empty image selects nothing else.
+        await fireEvent.keyDown(el, { key: "v" });
+        await click(el, 400, 400);
+        await undo(el);
+        expect(places()).toEqual([0, 1, 2]);
+        expect(layers.selection.line()).toBe(lines[1]);
+        await undo(el);
+        expect(ends(lines[1])).toEqual([
+            [100, 200],
+            [200, 200],
+        ]);
+        await redo(el);
+        await redo(el);
+        expect(places()).toEqual([0, -1, 1]);
+        await undo(el);
+        expect(places()).toEqual([0, 1, 2]);
+        expect(ends(lines[1])).toEqual([
+            [100, 220],
+            [200, 220],
+        ]);
+    });
+
+    it("a deleted line stays deleted once something else or another viewport is selected; a line drawn in its place starts a new history", async () => {
+        const first = await deletedLine();
+        await click(first.el, 100, 220);
+        await click(first.el, 200, 220);
+        await undo(first.el);
+        const { lines } = first.layers.distance;
+        expect(lines).toHaveLength(3);
+        expect(lines).not.toContain(first.lines[1]);
+        expect(ends(lines[2])).toEqual([
+            [100, 220],
+            [200, 220],
+        ]);
+        cleanup();
+
+        const { workspace, layers, el } = await deletedLine();
+        workspace.select(1);
+        await tick();
+        workspace.select(0);
+        await tick();
+        await undo(el);
+        expect(layers.distance.lines).toHaveLength(2);
     });
 
     it.each([

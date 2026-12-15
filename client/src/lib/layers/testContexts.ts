@@ -9,6 +9,8 @@ import { vi } from "vitest";
 import { DistanceLines, type Line } from "./distanceLines.svelte";
 import { BlendStyles } from "./blendStyles";
 import { GridLayers } from "./gridLayers.svelte";
+import { selectedHistory } from "./objectHistory";
+import { canEditSelected } from "./selectedObject";
 import { LayerSelection } from "./layerSelection.svelte";
 import { PointsetState } from "./pointsets";
 import { twinNumbers, type ImageMeta } from "$lib/workspace/imageMeta";
@@ -287,6 +289,7 @@ export function layersContexts(
         axis: 0,
         activePanels: new SvelteSet<string>(),
         addOverlay: vi.fn(() => vi.fn()),
+        returnFocus: vi.fn(),
         viewerWindowContext: win,
     };
     const globalContext = {
@@ -313,6 +316,12 @@ export function layersContexts(
     ]);
     return {
         context,
+        /** As MainViewer's: the selected object's undo history. */
+        get history() {
+            return selectedHistory(this as never, (selected) =>
+                canEditSelected(selected, this as never, globalContext),
+            );
+        },
         sync,
         segmentationContext,
         viewerContext,
