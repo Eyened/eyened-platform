@@ -8,7 +8,7 @@
     "/auth/login": {
       "post": {
         "summary": "Login",
-        "description": "Login with username and password, return user info and set JWT cookies or return token.",
+        "description": "Login with username and password, set the session cookie and return user info.",
         "operationId": "login_auth_login_post",
         "requestBody": {
           "content": {
@@ -47,7 +47,7 @@
     "/auth/token": {
       "post": {
         "summary": "Get Token",
-        "description": "Get access token for API clients.",
+        "description": "Get a session token for API clients.",
         "operationId": "get_token_auth_token_post",
         "requestBody": {
           "content": {
@@ -97,24 +97,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -154,24 +136,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -248,19 +212,19 @@
         }
       }
     },
-    "/auth/refresh": {
+    "/auth/logout": {
       "post": {
-        "summary": "Refresh Token",
-        "description": "Refresh access token and extend refresh token for active users.",
-        "operationId": "refresh_token_auth_refresh_post",
+        "summary": "Logout",
+        "description": "End the request's session and clear the cookie.",
+        "operationId": "logout_auth_logout_post",
         "parameters": [
           {
-            "name": "refresh_token",
-            "in": "cookie",
+            "name": "authorization",
+            "in": "header",
             "required": false,
             "schema": {
               "type": "string",
-              "title": "Refresh Token"
+              "title": "Authorization"
             }
           }
         ],
@@ -269,9 +233,7 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UserResponse"
-                }
+                "schema": {}
               }
             }
           },
@@ -282,23 +244,6 @@
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
                 }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/auth/logout": {
-      "post": {
-        "summary": "Logout",
-        "description": "Logout and clear both JWT cookies.",
-        "operationId": "logout_auth_logout_post",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
               }
             }
           }
@@ -485,24 +430,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -591,24 +518,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -701,24 +610,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -776,24 +667,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -840,24 +713,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -927,24 +782,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "requestBody": {
@@ -1011,24 +848,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -1060,24 +879,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -1137,24 +938,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -1201,24 +984,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -1257,24 +1022,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -1366,24 +1113,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -1460,24 +1189,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -1524,24 +1235,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -1610,24 +1303,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -1701,24 +1376,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -1796,24 +1453,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -1850,24 +1489,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -1919,24 +1540,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "requestBody": {
@@ -1986,24 +1589,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "requestBody": {
@@ -2052,24 +1637,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -2145,24 +1712,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -2202,24 +1751,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -2280,24 +1811,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -2335,24 +1848,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -2482,24 +1977,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -2553,24 +2030,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -2617,24 +2076,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -2693,24 +2134,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -2752,24 +2175,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -2816,24 +2221,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -2875,24 +2262,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -2962,24 +2331,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -3028,24 +2379,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -3096,24 +2429,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "requestBody": {
@@ -3162,24 +2477,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -3231,24 +2528,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -3293,24 +2572,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -3354,24 +2615,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -3425,24 +2668,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -3493,24 +2718,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -3552,24 +2759,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -3630,24 +2819,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -3694,24 +2865,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -3770,24 +2923,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -3820,24 +2955,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -3886,24 +3003,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -3957,24 +3056,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -4033,24 +3114,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -4093,24 +3156,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -4151,24 +3196,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -4201,24 +3228,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -4278,24 +3287,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -4349,24 +3340,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -4413,24 +3386,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -4488,24 +3443,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -4621,24 +3558,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -4725,24 +3644,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -4799,24 +3700,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -4881,24 +3764,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -4953,24 +3818,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -5039,24 +3886,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -5098,24 +3927,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -5185,24 +3996,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -5242,24 +4035,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -5313,24 +4088,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -5400,24 +4157,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -5466,24 +4205,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -5553,24 +4274,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -5610,24 +4313,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -5670,24 +4355,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -5748,24 +4415,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -5809,24 +4458,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -5889,24 +4520,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -5973,24 +4586,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -6061,24 +4656,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "responses": {
@@ -6127,24 +4704,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -6205,24 +4764,6 @@
               "type": "string",
               "title": "Authorization"
             }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
-            }
           }
         ],
         "requestBody": {
@@ -6274,24 +4815,6 @@
             "schema": {
               "type": "string",
               "title": "Authorization"
-            }
-          },
-          {
-            "name": "jwt_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Jwt Token"
-            }
-          },
-          {
-            "name": "refresh_token",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "title": "Refresh Token"
             }
           }
         ],
@@ -10821,11 +9344,6 @@
           "password": {
             "type": "string",
             "title": "Password"
-          },
-          "api_client": {
-            "type": "boolean",
-            "title": "Api Client",
-            "default": false
           },
           "remember_me": {
             "type": "boolean",
