@@ -2,25 +2,40 @@ import type { PhotoLocator } from "$lib/registration/photoLocators";
 import { readLocalizer, writeLocalizer } from "$lib/workspace/workspacePrefs";
 import type { LocalizerMode } from "$lib/workspace/workspaceRules";
 
-/** One viewport's localizer lines: the mode for every OCT its image localizes, kept while it is mounted. */
+/** One viewport's localizer lines, for every OCT its image localizes: an eye, and a mode that stays while the eye is closed. Kept while the viewport is mounted. */
 export class LocalizerLines {
-    mode: LocalizerMode = $state(readLocalizer());
-    /** The mode O turns back on; not saved. */
-    private lastOn: Exclude<LocalizerMode, "off"> =
-        this.mode === "off" ? "current" : this.mode;
+    private open: boolean = $state(readLocalizer() !== "off");
+    private drawn: Exclude<LocalizerMode, "off"> = $state(
+        readLocalizer() === "all" ? "all" : "current",
+    );
 
     /** The B-scan positions of loaded OCTs on this image; none hides the section. */
     constructor(readonly locators: () => PhotoLocator[]) {}
 
-    set(mode: LocalizerMode): void {
-        if (mode !== "off") this.lastOn = mode;
-        this.mode = mode;
-        writeLocalizer(mode);
+    /** Whether the eye is open. */
+    get shown(): boolean {
+        return this.open;
     }
 
-    /** O: Off and the last other mode; nothing on an image without lines. */
+    /** Current or All, whether or not the eye is open. */
+    get lines(): Exclude<LocalizerMode, "off"> {
+        return this.drawn;
+    }
+
+    /** What the image draws. */
+    get mode(): LocalizerMode {
+        return this.open ? this.drawn : "off";
+    }
+
+    set(lines: Exclude<LocalizerMode, "off">): void {
+        this.drawn = lines;
+        writeLocalizer(this.mode);
+    }
+
+    /** O and the row's eye; nothing on an image without lines. */
     toggle(): void {
         if (!this.locators().length) return;
-        this.set(this.mode === "off" ? this.lastOn : "off");
+        this.open = !this.open;
+        writeLocalizer(this.mode);
     }
 }

@@ -70,10 +70,10 @@ describe("syncIndex", () => {
 });
 
 describe("projection start mode", () => {
-    it("starts an OCT's own projection in Mask and other images Off", () => {
+    it("starts an OCT's own projection in Mask and projections onto other images hidden", () => {
         expect(
-            viewerOf("grey", { imageId: "oct-1_proj" }).enfaceProjectionMode,
+            viewerOf("grey", { imageId: "oct-1_proj" }).projectionMode("oct-1"),
         ).toBe("binary");
-        expect(viewerOf("grey").enfaceProjectionMode).toBe("off");
+        expect(viewerOf("grey").projectionMode("oct-1")).toBe("off");
     });
 });

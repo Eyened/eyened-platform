@@ -1,16 +1,14 @@
 <!--
 @component
-Layers › Angio flow for the selected viewport: one Structural / Flow / Overlay switcher for an OCT volume whose flow has attached.
+Overlays › Angio flow for the selected viewport, an OCT volume whose flow has attached: one row, its eye closed for the structural OCT.
 -->
 <script lang="ts">
-    import { ToggleGroup } from "$lib/components/ui/toggle-group/index.js";
-    import {
-        ANGIO_DISPLAY_LABELS,
-        ANGIO_DISPLAY_MODES,
-        type AngioDisplayMode,
-    } from "$lib/viewer/angioDisplayMode";
+    import type { MainViewerContext } from "$lib/viewer/overlays/MainViewerContext.svelte";
     import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
+    import { getContext } from "svelte";
     import LayerSection from "./LayerSection.svelte";
+    import { octLabel } from "./octLabel";
+    import OctRow from "./OctRow.svelte";
 
     let {
         viewerContext,
@@ -22,28 +20,22 @@ Layers › Angio flow for the selected viewport: one Structural / Flow / Overlay
         ontoggle: () => void;
     } = $props();
 
-    const TEXT: Record<AngioDisplayMode, string> = {
-        structural: "Structural",
-        flow: "Flow",
-        overlay: "Overlay",
-    };
-    const MODES = ANGIO_DISPLAY_MODES.map((value) => ({
-        value,
-        text: TEXT[value],
-        label: ANGIO_DISPLAY_LABELS[value],
-        tooltip: ANGIO_DISPLAY_LABELS[value],
-    }));
+    const { selection } = getContext<MainViewerContext>("mainViewerContext");
+    const { image, viewerWindowContext: win } = $derived(viewerContext);
 </script>
 
-<LayerSection title="Angio flow" {open} {ontoggle}>
-    <div class="flex flex-col gap-1 px-4 py-2">
-        <ToggleGroup
-            label="Angio display"
-            value={viewerContext.angioDisplayMode}
-            onchange={(mode) =>
-                (viewerContext.angioDisplayMode = mode as AngioDisplayMode)}
-            items={MODES}
-            class="self-start"
-        />
-    </div>
+<LayerSection title="Angio flow" count={1} {open} {ontoggle}>
+    <OctRow
+        type="Angio flow"
+        name={octLabel(
+            image.instance.id,
+            image.depth,
+            win.twins.get(image.instance.id),
+        )}
+        item={{ kind: "angio" }}
+        selected={selection.value?.kind === "angio"}
+        shown={viewerContext.angioShown}
+        eye="angio flow"
+        ontoggle={() => (viewerContext.angioShown = !viewerContext.angioShown)}
+    />
 </LayerSection>
