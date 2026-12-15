@@ -14,6 +14,10 @@ vi.mock("$lib/extensions", () => ({
         browser: { study: { list_forms: [], additional_data_sources: [] } },
     },
 }));
+vi.mock("$lib/data", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("$lib/data")>()),
+    fetchFormAnnotations: vi.fn(async () => []),
+}));
 vi.mock("$lib/data/api", async (importOriginal) => {
     const signature = [
         {

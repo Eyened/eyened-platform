@@ -858,6 +858,8 @@ describe("right rail", () => {
                 titleFor,
                 instanceFor: (id: string) => instance(id),
                 onaddimages: vi.fn(),
+                onremoveimage: vi.fn(),
+                unlinksFrom: () => null,
                 emptyMessage: null,
                 task: null,
             },
