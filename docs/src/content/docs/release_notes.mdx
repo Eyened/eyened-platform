@@ -209,11 +209,17 @@ database.
 - **The viewer says when it can't run.** Without WebGL 2 it shows a message instead of a blank
   page. When the browser drops the graphics context, it shows "The viewer stopped" with a Reload
   page button; before, that message never appeared.
-- **The right column shows one panel at a time**: Segmentations, Overlays (ETDRS grids and
-  distance lines), Display, or, below a divider, Grading (Forms on `/view`). The grade route
+- **The right column shows one panel at a time**: Segmentations, Overlays (what else is drawn on
+  the image), Display (registration and blend, for images that take them), or, below a divider,
+  Grading (Forms on `/view`). The grade route
   opens on Grading, `/view` on Segmentations; the shown panel's icon folds the column. Each
   title says what its panel follows, such as "Segmentations · Viewport 5" or "Grading · Set 12
   of 240"; point at it for the image.
+- **Localizer lines, En-face projection and Angio flow are rows in Overlays**, each with an eye in
+  place of Off; with Angio flow's eye closed you see the structural OCT. Select a row to choose
+  Current or All, Mask or Thickness, or Angio flow or Flow overlay under the list. The choice stays
+  while the eye is closed. O opens and closes the localizer lines' eye. Hide overlays and holding H
+  hide the angio flow too.
 - **Your own work is called Mine** in every list and pane, ETDRS grids and forms included.
   Segmentation colours have a ring, so dark ones stay visible. A grid linked from a registered
   image can be selected, but not changed there.
@@ -272,6 +278,11 @@ database.
   viewport's image until you press it again, also when the viewport shows another image. While it
   is on, no tool places, paints or deletes there, and a click or Del says why. Holding H still hides the overlays
   only while held, and tools keep working.
+- **The bar under each image has two parts**: how the image is drawn (render mode, W/L and, on
+  B-scans, Stretch), then what is switched on (Hide overlays, the B-scan number and Lock). Only
+  the selected viewport and the one under the pointer show the whole bar; the others keep the
+  B-scan number and whatever is on. On a short bar the first part folds into **View**, and the
+  second part always stays. W/L now has number fields for low and high.
 - **The options bar's controls have one look per kind**: lists, bordered buttons and switches.
   The ETDRS circle's size is a list, and tags say that Scale is for this image and Radius
   fraction for every grid. Distance's Delete is gone from the bar: delete a line from its row,
@@ -282,6 +293,11 @@ database.
   In a window under about 775 px tall, View and Measure fold into one button each with a chevron
   that opens the list. In the registration view, the tools that don't work there are greyed out,
   and their tooltips say so. Help's sections follow the rail.
+- **Thumbnails are only the picture**, so the viewports get more room. Each viewport that shows the
+  image has its number on the thumbnail, the selected viewport's in blue. Point at a thumbnail for
+  its full title, its public ID and Copy. As before, double-click it, press Enter or drag it to show
+  the image; a drag can now start anywhere on the picture. Shift with the wheel or a drag no longer
+  zooms or moves the picture in a thumbnail.
 - **The B-scan number and Lock are on the bar under the image**, no longer over it. Type a number
   and press Enter to go there. The chevron or ↓ lists the B-scans with segmentation, in place of
   the number links, so you can jump to one with the keyboard. Lock now has its word, and its
@@ -312,6 +328,9 @@ database.
   together), Threshold, registrations and ETDRS grids. A Layers row that couldn't save is tagged
   "Couldn't save". Saves no longer overtake each other, and a mask saved as the tab is hidden is
   no longer lost.
+- **A message at the bottom right of the images names what couldn't save**: segmentations, ETDRS
+  grids and registrations. It stays until you close it or everything in it has saved, and you can
+  keep working meanwhile. **Show** goes to the item and its Retry.
 - **A drawing error shows at the top of its viewport**, not as a toast, until you close it or
   draw again.
 - Viewer: Grading and Forms list the forms of the open images by image, visit or eye; a row opens its form, "Grade" and Add form make one. The set's comments are back in Grading, "Mark ready" warns about forms that aren't complete, and on a narrow screen the set's status and button sit at the bottom of Grading. `layout.prepend` (quick-form panels) is removed and Grading replaces it; task configs that still set it load, and the key is ignored. `layout.hide` now names Layers sections (`hide: ["Form"]` does nothing), and `task_panel.expanded` has no effect.

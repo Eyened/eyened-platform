@@ -16,6 +16,7 @@ vi.mock("$lib/webgl/imageRenderer", () => ({ BaseImageRenderer: class {} }));
 
 const FULL = 620;
 const COMPACT = 380;
+const FOLDED = 100;
 
 /** Renders the bar in a viewport `width` px wide; jsdom has no layout, so the measured widths are mocked. */
 async function renderBar(
@@ -28,7 +29,8 @@ async function renderBar(
     );
     vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(
         function (this: HTMLElement) {
-            return this.dataset.row === "full" ? FULL : COMPACT;
+            const { row } = this.dataset;
+            return row === "full" ? FULL : row === "folded" ? FOLDED : COMPACT;
         },
     );
     const viewerContext = viewerOf(kind);
@@ -50,6 +52,25 @@ const bar = () => screen.getByRole("group", { name: "View controls" });
 
 describe("ViewControls", () => {
     afterEach(() => vi.restoreAllMocks());
+
+    it("holds how the image is drawn, a divider, then the states", async () => {
+        await renderBar("bscan", FULL);
+        const controls = within(bar());
+        const order = [
+            controls.getByRole("button", { name: /Render mode/ }),
+            controls.getByRole("group", { name: "Window / level" }),
+            controls.getByRole("group", { name: "Stretch" }),
+            bar().querySelector("[data-slot=separator]")!,
+            controls.getByRole("button", { name: "Hide overlays" }),
+            controls.getByRole("textbox", { name: /B-scan/ }),
+            controls.getByRole("button", { name: "Lock" }),
+        ];
+        for (const [i, next] of order.slice(1).entries())
+            expect(
+                order[i].compareDocumentPosition(next) &
+                    Node.DOCUMENT_POSITION_FOLLOWING,
+            ).toBeTruthy();
+    });
 
     it("shows mode and W/L on 2D images, with no stretch", async () => {
         const { container } = await renderBar("grey", 1000);
@@ -139,6 +160,32 @@ describe("ViewControls", () => {
         expect(bar()).toHaveTextContent("CLAHE · 2×");
     });
 
+    it("shrinks View to an icon when its word doesn't fit, with the same controls behind it", async () => {
+        const { container } = await renderBar("bscan", FOLDED - 1, (v) => {
+            v.renderMode = "CLAHE";
+        });
+        const view = within(bar()).getByRole("button", { name: "View" });
+        expect(view).toHaveTextContent("");
+        await expectNoAxeViolations(container);
+        await fireEvent.click(view);
+        const popover = within(
+            await screen.findByRole("dialog", { name: "View" }),
+        );
+        expect(
+            popover.getByRole("button", { name: /Render mode/ }),
+        ).toHaveTextContent("CLAHE");
+        popover.getByRole("slider", { name: "Window low" });
+        popover.getByRole("radio", { name: "Stretch 8×" });
+    });
+
+    it("leaves only the states when the task hides the rendering controls, on a 2D image too", async () => {
+        await renderBar("colour", 1000, (v) => (v.renderControls = false));
+        const controls = within(bar());
+        controls.getByRole("button", { name: "Hide overlays" });
+        expect(controls.getAllByRole("button")).toHaveLength(1);
+        expect(controls.queryByRole("slider")).toBeNull();
+    });
+
     it("keeps Hide overlays out of the fold, and its tooltip names H", async () => {
         const { container } = await renderBar("bscan", COMPACT - 1);
         const toggle = within(bar()).getByRole("button", {
@@ -202,6 +249,59 @@ describe("ViewControls", () => {
         expect(viewerContext.windowLevel).toEqual({
             min: 1001 / 65535,
             max: 4000 / 65535,
+        });
+    });
+
+    describe("the W/L number fields", () => {
+        const field = (name: string) =>
+            within(bar()).getByRole<HTMLInputElement>("textbox", { name });
+        const type = async (name: string, text: string, key = "Enter") => {
+            await fireEvent.input(field(name), { target: { value: text } });
+            await fireEvent.keyDown(field(name), { key });
+        };
+
+        it("set low and high, each side of the track", async () => {
+            const { viewerContext, container } = await renderBar("grey", 1000);
+            expect(field("Window low")).toHaveValue("0");
+            expect(field("Window high")).toHaveValue("255");
+            await type("Window low", "51");
+            await type("Window high", "204");
+            expect(viewerContext.windowLevel).toEqual({ min: 0.2, max: 0.8 });
+            await expectNoAxeViolations(container);
+        });
+
+        it("set a number when the field loses focus", async () => {
+            const { viewerContext } = await renderBar("grey", 1000);
+            await fireEvent.input(field("Window low"), {
+                target: { value: "51" },
+            });
+            await fireEvent.blur(field("Window low"));
+            expect(viewerContext.windowLevel.min).toBe(0.2);
+        });
+
+        it("snap to the nearest allowed number, and put back anything else", async () => {
+            const { viewerContext } = await renderBar("grey", 1000, (v) => {
+                v.windowLevel = { min: 0.2, max: 0.8 };
+            });
+            await type("Window high", "999");
+            expect(field("Window high")).toHaveValue("255");
+            await type("Window high", "10");
+            expect(field("Window high")).toHaveValue("51");
+            expect(viewerContext.windowLevel).toEqual({ min: 0.2, max: 0.2 });
+            await type("Window low", "x");
+            expect(field("Window low")).toHaveValue("51");
+            await type("Window low", "7", "Escape");
+            expect(field("Window low")).toHaveValue("51");
+            expect(viewerContext.windowLevel).toEqual({ min: 0.2, max: 0.2 });
+        });
+
+        it("use the sample values of a 16-bit image", async () => {
+            const { viewerContext } = await renderBar("grey", 1000, (v) => {
+                v.image.grayLevels = 65535;
+            });
+            expect(field("Window high")).toHaveValue("65535");
+            await type("Window high", "13107");
+            expect(viewerContext.windowLevel).toEqual({ min: 0, max: 0.2 });
         });
     });
 

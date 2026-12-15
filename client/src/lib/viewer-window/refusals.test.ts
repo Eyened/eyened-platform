@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, within } from "@testing-library/svelte";
+import {
+    fireEvent,
+    render,
+    screen,
+    waitFor,
+    within,
+} from "@testing-library/svelte";
 import { flushSync, tick, type Snippet } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import {
@@ -617,6 +623,93 @@ describe("the key of a tool greyed out in the registration view", () => {
     });
 });
 
+describe("a view bar out of use", () => {
+    /** Bars wide enough for everything but Stretch, which is a popover; jsdom has no layout. */
+    beforeEach(() => {
+        vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(
+            2000,
+        );
+        vi.spyOn(
+            HTMLElement.prototype,
+            "offsetWidth",
+            "get",
+        ).mockImplementation(function (this: HTMLElement) {
+            return this.dataset.row === "full" ? 3000 : 1000;
+        });
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    const named = (frame: HTMLElement, role: string, name: RegExp) =>
+        within(frame).queryByRole(role, { name });
+    /** Which of the bar's controls a grader can see or reach. */
+    const shown = (frame: HTMLElement) =>
+        Object.entries({
+            mode: named(frame, "button", /^Render mode/),
+            low: named(frame, "textbox", /^Window low/),
+            stretch: named(frame, "button", /^Stretch/),
+            hide: named(frame, "button", /^Hide overlays/),
+            field: named(frame, "textbox", /B-scan/),
+            lock: named(frame, "button", /^Lock/),
+        }).flatMap(([control, el]) => (el ? [control] : []));
+    const ALL = ["mode", "low", "stretch", "hide", "field", "lock"];
+
+    it("shows only the B-scan, until its viewport is under the pointer or takes focus", async () => {
+        stage({ a: "bscan", b: "bscan" }, ["a", "b"]);
+        await tick();
+        expect(shown(viewport(1))).toEqual(ALL);
+        expect(shown(viewport(2))).toEqual(["field"]);
+
+        await fireEvent.pointerEnter(viewport(2));
+        expect(shown(viewport(2))).toEqual(ALL);
+        expect(shown(viewport(1))).toEqual(ALL);
+        await fireEvent.pointerLeave(viewport(2));
+        expect(shown(viewport(2))).toEqual(["field"]);
+
+        imageIn(viewport(2)).focus();
+        await tick();
+        expect(shown(viewport(2))).toEqual(ALL);
+        expect(shown(viewport(1))).toEqual(["field"]);
+    });
+
+    it("keeps a pressed Hide overlays and a pressed Lock", async () => {
+        const { workspace } = stage({ a: "bscan", b: "bscan" }, ["a", "b"]);
+        await tick();
+        await fireEvent.click(named(viewport(1), "button", /^Hide/)!);
+        workspace.select(1);
+        await tick();
+        expect(shown(viewport(1))).toEqual(["hide", "field"]);
+        await fireEvent.click(named(viewport(2), "button", /^Lock/)!);
+        workspace.select(0);
+        await tick();
+        expect(shown(viewport(2))).toEqual(["field", "lock"]);
+    });
+
+    it("comes into use in the registration view's Blend while focus is in it or its popover", async () => {
+        const { workspace } = stage({ a: "bscan" }, ["a"]);
+        workspace.openRegistrationView(20, "a", "a");
+        await tick();
+        const blend = () => cell(/^Blend/);
+        expect(shown(blend())).toEqual(["field"]);
+        imageIn(blend()).focus();
+        await tick();
+        expect(shown(blend())).toEqual(ALL);
+
+        const stretch = named(blend(), "button", /^Stretch/)!;
+        stretch.focus();
+        await fireEvent.click(stretch);
+        (await screen.findByRole("dialog", { name: /^Stretch/ })).focus();
+        await tick();
+        expect(shown(blend())).toContain("mode");
+
+        await fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+        await waitFor(() =>
+            expect(named(blend(), "button", /^Stretch/)).toHaveFocus(),
+        );
+        imageIn(cell(/^Fixed/)).focus();
+        await waitFor(() => expect(shown(blend())).toEqual(["field"]));
+    });
+});
+
 describe("a viewport's Hide overlays toggle", () => {
     const toggle = (n: number) =>
         within(viewport(n)).getByRole("button", { name: "Hide overlays" });
@@ -646,6 +739,7 @@ describe("a viewport's Hide overlays toggle", () => {
         await fireEvent.click(toggle(1));
         expect(toggle(1)).toHaveAttribute("aria-pressed", "true");
         expect(draws(workspace, 0)).toBe(false);
+        await fireEvent.pointerEnter(viewport(2));
         expect(toggle(2)).toHaveAttribute("aria-pressed", "false");
         expect(draws(workspace, 1)).toBe(true);
 
@@ -673,6 +767,7 @@ describe("a viewport's Hide overlays toggle", () => {
             within(cell(/^Moving/)).getByRole("button", {
                 name: "Hide overlays",
             });
+        await fireEvent.pointerEnter(cell(/^Moving/));
         expect(inMoving()).toHaveAttribute("aria-pressed", "false");
         await fireEvent.click(inMoving());
         workspace.setViewTarget("moving");
@@ -871,6 +966,7 @@ describe("a viewport's Hide overlays toggle", () => {
 
     it("is the reason row 2 gives while the pointer is over that viewport", async () => {
         const { workspace } = stage({ a: "colour", b: "colour" }, ["a", "b"]);
+        await fireEvent.pointerEnter(viewport(2));
         await fireEvent.click(toggle(2));
         workspace.select(0);
         workspace.arm("distance");
@@ -885,6 +981,7 @@ describe("a viewport's Hide overlays toggle", () => {
         workspace.openRegistrationView(20, "a", "b");
         await tick();
         const moving = cell(/^Moving/);
+        await fireEvent.pointerEnter(moving);
         await fireEvent.click(
             within(moving).getByRole("button", { name: "Hide overlays" }),
         );

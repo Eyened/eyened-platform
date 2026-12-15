@@ -9,9 +9,12 @@ The selected item's options under the Layers list: a fixed header, then a scroll
     import DeleteSelected from "./DeleteSelected.svelte";
     import { focusAfterDelete } from "./focusAfterDelete";
     import AiGridPane from "./pane/AiGridPane.svelte";
+    import AngioPane from "./pane/AngioPane.svelte";
     import GridPane from "./pane/GridPane.svelte";
     import LinePane from "./pane/LinePane.svelte";
+    import LocalizerPane from "./pane/LocalizerPane.svelte";
     import PointsetPane from "./pane/PointsetPane.svelte";
+    import ProjectionPane from "./pane/ProjectionPane.svelte";
     import SegmentationPane from "./pane/SegmentationPane.svelte";
 
     import { panelOf, type LayerPanel } from "./layerSections";
@@ -26,12 +29,29 @@ The selected item's options under the Layers list: a fixed header, then a scroll
         const s = target.selection.value;
         return s && panelOf(sectionOf(s)) === panel ? s : null;
     });
+    const projection = $derived(
+        selected?.kind === "projection"
+            ? target.projectionSources.find(
+                  ({ octPublicId }) => octPublicId === selected.octId,
+              )
+            : undefined,
+    );
     // What the pane is for: another item gets a fresh pane, so its save state isn't announced as a change.
     const shown = $derived.by(() => {
         const s = selected;
-        if (s?.kind === "segmentation") return s.item;
-        if (s?.kind === "aiGrid") return s.kind;
-        return s?.kind === "line" ? s.line : s?.id;
+        switch (s?.kind) {
+            case "segmentation":
+                return s.item;
+            case "line":
+                return s.line;
+            case "grid":
+            case "pointset":
+                return s.id;
+            case "projection":
+                return s.octId;
+            default:
+                return s?.kind;
+        }
     });
 
     let deleter: DeleteSelected | undefined = $state();
@@ -81,7 +101,7 @@ The selected item's options under the Layers list: a fixed header, then a scroll
                     pointsetId={selected.id}
                     remove={askDelete}
                 />
-            {:else}
+            {:else if selected.kind === "line"}
                 <LinePane
                     id="{uid}-name"
                     line={selected.line}
@@ -89,6 +109,15 @@ The selected item's options under the Layers list: a fixed header, then a scroll
                     scale={target.scale}
                     remove={askDelete}
                 />
+            {:else if selected.kind === "localizer"}
+                <LocalizerPane id="{uid}-name" localizer={target.localizer} />
+            {:else if selected.kind === "angio"}
+                <AngioPane
+                    id="{uid}-name"
+                    viewerContext={target.viewerContext}
+                />
+            {:else if projection}
+                <ProjectionPane id="{uid}-name" source={projection} />
             {/if}
         {/key}
     </section>

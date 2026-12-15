@@ -19,6 +19,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         panelOf,
         type LayerPanel,
     } from "$lib/layers/layerSections";
+    import { viewportSections } from "$lib/layers/viewportSections";
     import type { TaskContext } from "$lib/tasks/TaskContext.svelte";
     import Close from "carbon-icons-svelte/lib/Close.svelte";
     import Document from "carbon-icons-svelte/lib/Document.svelte";
@@ -56,6 +57,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         rightMax,
         rightWidth,
     } from "./rightWidth";
+    import SaveFailureToast from "./SaveFailureToast.svelte";
     import Splitter from "./Splitter.svelte";
     import ToolOptionsBar from "./tools/ToolOptionsBar.svelte";
     import ToolPalette from "./tools/ToolPalette.svelte";
@@ -245,6 +247,10 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
     // In a rail it is as wide as the rail, so its fill covers the line between rail and panel.
     const RAIL_PANEL_BUTTON = `${PANEL_BUTTON} w-full aria-expanded:not-focus-visible:border-y-border-subtle-01`;
     const taskContext = getContext<TaskContext | undefined>("taskContext");
+    const taskHide = mergeClientConfig(
+        CLIENT_DEFAULTS,
+        taskContext?.task.task_definition.config,
+    ).layout.hide;
     // A panel the task's layout.hide leaves empty on every image gets no rail button.
     const taskPanels = new Set(
         layerSections({
@@ -254,13 +260,24 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
             projection: true,
             localizer: true,
             angio: true,
-            hide: mergeClientConfig(
-                CLIENT_DEFAULTS,
-                taskContext?.task.task_definition.config,
-            ).layout.hide,
+            hide: taskHide,
         }).map(panelOf),
     );
-    const RIGHT_PANELS = (
+    // Nor does Display while neither registration nor blend applies to the selected image; Overlays then stands in for it.
+    const hasDisplay = $derived.by(() => {
+        const layers = workspace.selectedViewport?.layers;
+        return (
+            workspace.registrationView !== null ||
+            !layers ||
+            viewportSections(layers, taskHide).some(
+                (id) => panelOf(id) === "display",
+            )
+        );
+    });
+    const shownPanel = $derived.by(() =>
+        panel === "display" && !hasDisplay ? "overlays" : panel,
+    );
+    const TASK_PANELS = (
         [
             { id: "segmentations", Icon: Layers },
             { id: "overlays", Icon: Overlay },
@@ -268,6 +285,9 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
             { id: "forms", Icon: Document },
         ] as const
     ).filter((item) => item.id === "forms" || taskPanels.has(item.id));
+    const rightPanels = $derived(
+        TASK_PANELS.filter((item) => item.id !== "display" || hasDisplay),
+    );
     const LAYER_PANELS: readonly LayerPanel[] = [
         "segmentations",
         "overlays",
@@ -299,7 +319,11 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
             (slot) => slot.imageId === target.imageId,
         );
         // ASSUMPTION: when no viewport shows the image, Layers opens without a selection change.
-        if (position !== -1) workspace.select(position);
+        if (position !== -1) {
+            workspace.select(position);
+            // Another maximised viewport would hide this one.
+            if (workspace.maximised !== null) workspace.maximised = position;
+        }
         const layers =
             position !== -1 ? workspace.selectedViewport?.layers : undefined;
         if (layers) {
@@ -327,7 +351,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
             document.querySelector<HTMLElement>(
                 "[data-layers-list] [data-layer-row].selected button",
             ) ??
-            rightTitle(panelOf(target.section))
+            rightTitle(shownPanel)
         )?.focus();
     }
     /** The Cursor's bar, Options: the selected object's Selected pane, with its row in sight. */
@@ -385,7 +409,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
     function toggleRight(id: RightPanel, e: MouseEvent) {
         // Below md the opener stays the header button, so Esc returns focus there and not into the closed overlay.
         if (!narrow) opener = e.currentTarget as HTMLElement;
-        if (!narrow && rightOpen && panel === id) {
+        if (!narrow && rightOpen && shownPanel === id) {
             setRight(false);
             return;
         }
@@ -400,7 +424,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         overlay = overlay === next ? null : next;
         if (overlay === null) return;
         await tick();
-        if (next === "right") rightTitle(panel)?.focus();
+        if (next === "right") rightTitle(shownPanel)?.focus();
         else
             document
                 .getElementById(`${uid}-left`)
@@ -572,7 +596,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
             byControls(nowNarrow ? `${uid}-left` : `${uid}-${tab}`)?.focus();
         else if (inRight)
             byControls(
-                nowNarrow ? `${uid}-right-panels` : `${uid}-${panel}`,
+                nowNarrow ? `${uid}-right-panels` : `${uid}-${shownPanel}`,
             )?.focus();
     }
 </script>
@@ -614,15 +638,15 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
 {/snippet}
 
 {#snippet panelSwitch(side: "left" | "top")}
-    {#each RIGHT_PANELS as item (item.id)}
-        {#if side === "left" && item.id === "forms" && RIGHT_PANELS.length > 1}
+    {#each rightPanels as item (item.id)}
+        {#if side === "left" && item.id === "forms" && rightPanels.length > 1}
             <!-- Grading and Forms follow the set or the window, the panels above it the selected viewport. -->
             <hr class="my-2 border-border-subtle-01" />
         {/if}
         <IconButton
             label={panelName(item.id)}
             {side}
-            aria-expanded={rightShown && panel === item.id}
+            aria-expanded={rightShown && shownPanel === item.id}
             aria-controls="{uid}-{item.id}"
             data-panel-button
             class={side === "left"
@@ -780,6 +804,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         {:else}
             <!-- Over the bottom of the canvas, above the bottom viewports' view bars, so the images don't move. -->
             <div class="notices">
+                <SaveFailureToast />
                 <!-- Always mounted, so screen readers announce the notice when it appears. -->
                 <div role="status">
                     {#if task?.notice}
@@ -845,10 +870,10 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
                 <section
                     id="{uid}-{id}"
                     aria-label={LAYER_NAMES[id]}
-                    hidden={panel !== id}
+                    hidden={shownPanel !== id}
                 >
                     <!-- Only the shown panel is mounted, so focus after Delete finds its own list. -->
-                    {#if panel === id}
+                    {#if shownPanel === id}
                         <LayersPanel
                             panel={id}
                             name={LAYER_NAMES[id]}
@@ -862,7 +887,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
             <section
                 id="{uid}-forms"
                 aria-label={formsName}
-                hidden={panel !== "forms"}
+                hidden={shownPanel !== "forms"}
             >
                 <h2
                     id="{uid}-forms-title"

@@ -35,8 +35,7 @@ describe("resolveEnfaceOverlaySources", () => {
             registration,
             managers,
             getImageSize,
-            projMode: "binary",
-            linkedModes: new Map(),
+            modeOf: () => "binary",
         });
         expect(sources).toHaveLength(1);
         expect(sources[0].octPublicId).toBe("oct1");
@@ -75,8 +74,7 @@ describe("resolveEnfaceOverlaySources", () => {
             registration,
             managers,
             getImageSize,
-            projMode: "binary",
-            linkedModes: new Map([["oct1", "heatmap"]]),
+            modeOf: (oct) => (oct === "oct1" ? "heatmap" : "off"),
         });
         expect(sources).toHaveLength(2);
         const byOct = Object.fromEntries(
@@ -126,8 +124,7 @@ describe("resolveEnfaceOverlaySources", () => {
             registration,
             managers: new Map([["oct1", fakeManager("oct1")]]),
             getImageSize,
-            projMode: "binary",
-            linkedModes: new Map([["oct1", "binary"]]),
+            modeOf: () => "binary",
         });
         expect(sources).toHaveLength(1);
         expect(sources[0].mappingGlsl).toContain("map_0");
@@ -174,34 +171,13 @@ describe("resolveEnfaceOverlaySources", () => {
             registration,
             managers: new Map([["oct1", fakeManager("oct1")]]),
             getImageSize,
-            projMode: "binary",
-            linkedModes: new Map([["oct1", "binary"]]),
+            modeOf: () => "binary",
         });
         expect(sources).toHaveLength(1);
         expect(sources[0].mappingGlsl).toContain("map_0");
         expect(sources[0].mappingGlsl).toContain("map_1");
         expect(sources[0].mappingGlsl).toContain("dx_val");
         expect(sources[0].mappingGlsl).toContain("bestDist");
-    });
-
-    it("defaults linked mode to off", () => {
-        const registration = new Registration();
-        registration.importRegistrationItems(
-            [new AffineRegistration("fundus", "oct1_proj", Matrix.identity)],
-            false,
-        );
-        registration.recomputePathsNow();
-        const sources = resolveEnfaceOverlaySources({
-            imageId: "fundus",
-            imageWidth: 10,
-            imageHeight: 10,
-            registration,
-            managers: new Map([["oct1", fakeManager("oct1")]]),
-            getImageSize: () => [10, 10],
-            projMode: "binary",
-            linkedModes: new Map(),
-        });
-        expect(sources[0].mode).toBe("off");
     });
 
     it("omits sources without a loaded manager", () => {
@@ -218,8 +194,7 @@ describe("resolveEnfaceOverlaySources", () => {
             registration,
             managers: new Map(),
             getImageSize: () => [10, 10],
-            projMode: "binary",
-            linkedModes: new Map([["oct1", "binary"]]),
+            modeOf: () => "binary",
         });
         expect(sources).toHaveLength(0);
     });
@@ -256,8 +231,7 @@ describe("resolveEnfaceOverlaySources", () => {
             registration,
             managers: new Map([["oct1", fakeManager("oct1")]]),
             getImageSize: (id) => (id === "fundus" ? [200, 200] : undefined),
-            projMode: "binary",
-            linkedModes: new Map([["oct1", "binary"]]),
+            modeOf: () => "binary",
         });
         expect(sources).toHaveLength(0);
     });

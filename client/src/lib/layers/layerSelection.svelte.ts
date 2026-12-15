@@ -12,7 +12,11 @@ export type Selected =
     | { kind: "grid"; id: number }
     | { kind: "aiGrid" }
     | { kind: "pointset"; id: number }
-    | { kind: "line"; line: Line; lines: DistanceLines };
+    | { kind: "line"; line: Line; lines: DistanceLines }
+    // What an OCT draws on an image: selected in the list only, and never deleted.
+    | { kind: "localizer" }
+    | { kind: "projection"; octId: string }
+    | { kind: "angio" };
 
 /** Whether the selected item still exists; a delete in any viewport ends every selection of it. */
 function exists(s: Selected): boolean {
@@ -29,6 +33,9 @@ function exists(s: Selected): boolean {
         case "line":
             return s.lines.lines.includes(s.line);
         case "aiGrid":
+        case "localizer":
+        case "projection":
+        case "angio":
             return true;
     }
 }
@@ -43,7 +50,11 @@ export function sameSelected(a: Selected, b: Selected | null): boolean {
             return b?.kind === a.kind && b.id === a.id;
         case "line":
             return b?.kind === a.kind && b.line === a.line;
+        case "projection":
+            return b?.kind === a.kind && b.octId === a.octId;
         case "aiGrid":
+        case "localizer":
+        case "angio":
             return b?.kind === a.kind;
     }
 }
@@ -80,5 +91,10 @@ export class LayerSelection {
     line(): Line | undefined {
         const v = this.value;
         return v?.kind === "line" ? v.line : undefined;
+    }
+
+    projectionOct(): string | undefined {
+        const v = this.value;
+        return v?.kind === "projection" ? v.octId : undefined;
     }
 }

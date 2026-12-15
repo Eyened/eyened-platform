@@ -36,6 +36,9 @@ Mount it outside what shows the selection: a delete empties the selection, and a
                 focus();
                 return;
             case "aiGrid":
+            case "localizer":
+            case "projection":
+            case "angio":
                 return;
             case "segmentation":
                 deleting = {

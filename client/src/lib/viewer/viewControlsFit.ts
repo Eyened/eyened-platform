@@ -1,14 +1,19 @@
 import type { RenderMode, WindowLevel } from "./viewer-utils";
 
-export type BarState = "full" | "compact" | "folded";
+export type BarState = "full" | "compact" | "folded" | "icon";
 
 /** Content widths in px. `full` is null for types without stretch, which have no full state. */
-export type BarWidths = { full: number | null; compact: number };
+export type BarWidths = {
+    full: number | null;
+    compact: number;
+    folded: number;
+};
 
 /** The largest bar state that fits. */
 export function barState(widths: BarWidths, available: number): BarState {
     if (widths.full !== null && available >= widths.full) return "full";
-    return available >= widths.compact ? "compact" : "folded";
+    if (available >= widths.compact) return "compact";
+    return available >= widths.folded ? "folded" : "icon";
 }
 
 export const STRETCH_PRESETS = [1, 2, 4, 8, 16];
