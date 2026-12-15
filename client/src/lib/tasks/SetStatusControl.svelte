@@ -158,7 +158,7 @@ Ready is picked only once everything else saved; a pick that can't save shows on
         <Button
             variant="outline"
             size="sm"
-            class={stacked ? "w-full" : undefined}
+            class={stacked ? "w-full" : "min-w-0 shrink py-0.5 pr-3.75"}
             data-set-control="primary"
             aria-disabled={pending || undefined}
             onclick={go}

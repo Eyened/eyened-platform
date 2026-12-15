@@ -193,8 +193,8 @@ database.
   error, and "Save to the set's images" replaces "Update task image links". Info shows the selected
   image's details with a copy button on each, View all properties…, and the patient's visits with their
   data sources. Help (F1) lists every key and can be searched. Viewport titles show sex and age at
-  the visit after the patient ID; the header says "2 patients open" when more than one patient is
-  open. Esc inside a left panel closes it at every width.
+  the visit after the patient ID; the header says "2 patients open" ("2 pts" when there is no room)
+  when more than one patient is open. Esc inside a left panel closes it at every width.
 - **Creating a segmentation shows its progress in the Segmentations header**, not in a box
   over the page; so does duplicating one. A failure shows a notice at the top of the section.
   New › Advanced… is a modal: Type, then one Feature combo box, then Placement. Create stays
@@ -283,6 +283,9 @@ database.
   ◀ ▶ and "Mark ready and next" save first; if something couldn't save, they ask before
   leaving, and a set left that way keeps its status. Ready is set only when everything saved.
   The next set opens with the same viewport selected and focus on the same button.
+  A failed save stays red until it has saved, also while it is sent again; in a narrower window
+  its icon counts what failed. "Mark ready and next" comes before a divider, and the window's
+  controls after it: patients open, the save state, Thumbnail strip and Layout.
 - **The Selected pane shows whether an item saved, with Retry**: segmentations (all B-scans
   together), Threshold, registrations and ETDRS grids. A Layers row that couldn't save is tagged
   "Couldn't save". Saves no longer overtake each other, and a mask saved as the tab is hidden is
@@ -291,7 +294,7 @@ database.
   draw again.
 - Viewer: Grading and Forms list the forms of the open images by image, visit or eye; a row opens its form, "Grade" and Add form make one. The set's comments are back in Grading, "Mark ready" warns about forms that aren't complete, and on a narrow screen the set's status and button sit at the bottom of Grading. `layout.prepend` (quick-form panels) is removed and Grading replaces it; task configs that still set it load, and the key is ignored. `layout.hide` now names Layers sections (`hide: ["Form"]` does nothing), and `task_panel.expanded` has no effect.
 - Viewer: the form window stays open from set to set: it shows "Loading set 13…", then your form for the selected viewport's image, or Grade. Its header names the image, visit or eye; a blue button on each viewport of that image brings the window to the front, and clicking a point in a form goes to it. While a form's point field is armed the tool bar shows it, and the tool armed before it waits: a click no longer also paints, starts a Distance line or moves a grid. A blocked pop-up shows a notice instead of an alert; /browse uses the same window.
-- Viewer: the header shows who holds the set ("Yours", "Unclaimed" or "Held by ‹name›") with Claim or Give back; on someone else's set a notice says so, and when you may not change a set its status menu is gone and its comments are read-only. "Mark ready and next" and "Go to next set" skip sets someone else holds and sets already Ready; ◀ ▶ still step by one. From 672 to 1055 px wide the header hides the product name and shows Task overview and Layout as icons.
+- Viewer: the header shows who holds the set ("Yours", "Unclaimed" or "Held by ‹name›") with Claim or Give back; on someone else's set a notice says so, and when you may not change a set its status menu is gone and its comments are read-only. "Mark ready and next" and "Go to next set" skip sets someone else holds and sets already Ready; ◀ ▶ still step by one. Below 1312 px wide the header shows Task overview and the save state as icons, and below 1056 px it hides the status tag; "EyeNED" stays down to 672 px.
 - Viewer: forms use Carbon controls. Up to five options are radio buttons, more a Dropdown; yes/no questions have Yes and No; "pick several" questions are checkboxes or a filterable multi-select; sections fold; repeating groups and lists add and delete entries. Required questions say "(required)". A question's error shows once you leave it, and after "Go back" in "n forms aren't complete" the form lists every missing answer with a link. Answers are checked against the whole schema (ranges, patterns, item counts), so a few forms graded before may now show as not complete. The Collapse checkbox is gone; × clears an answer. Point fields list their points as rows under each image.
 
 ## v2026.09.1

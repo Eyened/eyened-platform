@@ -2,7 +2,7 @@
 @component
 The header's save state: nothing before the first edit, then Saving…, Saved, or what couldn't save as a button to it.
 In the narrow footer it isn't a live region (the header's hidden one already announces it) and keeps no width.
-Below xlg only its icon shows, with the words in a tooltip and in hidden text. The icon is a tab stop then, so the tooltip opens on focus as well as hover. S2 Tooltip: "Tooltips must be placed on focusable elements… Use ContextualHelp to provide context for non-interactive elements such as plain text"; a focusable status is a recorded deviation.
+Below xlg only its icon shows, a failure's with the count of what failed, with the words in a tooltip and in hidden text. The icon is a tab stop then, so the tooltip opens on focus as well as hover. S2 Tooltip: "Tooltips must be placed on focusable elements… Use ContextualHelp to provide context for non-interactive elements such as plain text"; a focusable status is a recorded deviation.
 -->
 <script lang="ts">
     import { Button } from "$lib/components/ui/button/index.js";
@@ -27,7 +27,7 @@ Below xlg only its icon shows, with the words in a tooltip and in hidden text. T
     const state = $derived(saveTracker.worst);
 
     function revealFirst() {
-        const first = saveTracker.firstUnsaved();
+        const first = saveTracker.failed[0];
         if (first) saveTracker.reveal(first);
     }
 </script>
@@ -45,13 +45,20 @@ Below xlg only its icon shows, with the words in a tooltip and in hidden text. T
     {#if text && state === "error"}
         {#if iconOnly}
             <IconButton label={text} onclick={revealFirst}>
-                <ErrorFilled class="text-status-red" />
+                <!-- Over the ghost button's own icon colour. -->
+                <ErrorFilled class="text-status-red!" />
+                <!-- Carbon's badge with number; hidden, as the words already say it. -->
+                <span
+                    aria-hidden="true"
+                    class="absolute top-1 right-0.5 min-w-4 rounded-full bg-support-error px-1 text-center text-label-01 text-text-on-color"
+                    >{saveTracker.failed.length}</span
+                >
                 <!-- The live region needs text, not only the button's label, to announce the failure. -->
                 <span class="sr-only">{text}</span>
             </IconButton>
         {:else}
             <Button variant="ghost" size="sm" onclick={revealFirst}>
-                <ErrorFilled aria-hidden="true" class="text-status-red" />
+                <ErrorFilled aria-hidden="true" class="text-status-red!" />
                 {text}
             </Button>
         {/if}
