@@ -84,8 +84,6 @@ This topology has not been exercised end to end.
 
 ## Before you go live
 
-- `EYENED_API_PUBLIC_AUTH_DISABLED=false` — `true` skips the login screen entirely and runs every
-  request as the administrator.
 - `EYENED_API_DEBUG=false`.
 - `chmod 600 .env` — it holds five secrets, and anyone who can read `EYENED_API_SECRET_KEY` can
   forge an administrator token.

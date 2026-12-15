@@ -68,7 +68,6 @@ If you need a host port instead — DBeaver, or a host-side alembic — append
 
 | If you want | Set | Details |
 | --- | --- | --- |
-| To skip the login screen while developing | `EYENED_API_PUBLIC_AUTH_DISABLED` | [Accounts and access](#accounts-and-access) |
 | Shared or existing platform storage | `PLATFORM_STORAGE_PATH` | [Storage](#storage) |
 | Image datasets mounted into the stack | `EYENED_STORAGE_MOUNTS` | [Storage](#storage) |
 | OIDC login instead of passwords only | `EYENED_API_AUTH_OIDC_ENABLED` and `EYENED_OIDC_*` | [Optional: OIDC login](#optional-oidc-login) |
@@ -94,15 +93,9 @@ with data in it.
 memberships, so a `create-user` account signs in and sees an empty platform. See
 **[Access control](/eyened-platform/guides/access_control)**.
 
-Choose how you authenticate while developing, with `EYENED_API_PUBLIC_AUTH_DISABLED` in
-`deploy/.env`:
-
-| Setting | Effect |
-|---------|--------|
-| `true` | Skips login and runs as the `EYENED_API_ADMIN_USERNAME` account, promoting it to administrator if it is not one. Convenient for feature work; it hides every 403 and 404 |
-| `false` (default) | Normal login as a specific account, with exactly the access its flag and memberships grant. Use this whenever you touch permissions |
-
-Keep it `false` in production.
+For everyday work, log in as the administrator that `init` created. Tick **Keep me logged in**
+so you don't log in every day. An administrator sees every project and never gets the 403 and 404
+that other accounts get, so use an ordinary account when you touch permissions.
 
 To exercise enforcement, drive a second account from the CLI and watch the viewer — scope
 resolves per request, so each change lands on a refresh with no re-login:
