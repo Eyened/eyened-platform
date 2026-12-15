@@ -1,7 +1,7 @@
 <!--
 @component
 "N patients open": a status region, always mounted and empty with one patient, so a second patient is announced; not dismissible.
-From xlg it reads "⚠ 2 patients open"; below, or when `compact`, "⚠ 2", a 40 px button whose tooltip, on hover and on focus, says the rest.
+From xlg it reads "⚠ 2 patients open"; below, or when `compact`, "⚠ 2 pts", a 40 px high button whose tooltip, on hover and on focus, says it in full. Below md there is no room for "pts".
 -->
 <script lang="ts">
     import * as Tooltip from "$lib/components/ui/tooltip/index.js";
@@ -11,10 +11,13 @@ From xlg it reads "⚠ 2 patients open"; below, or when `compact`, "⚠ 2", a 40
     let {
         count,
         compact = false,
+        narrow = false,
     }: {
         count: number;
-        /** "⚠ 2" from xlg too. */
+        /** "⚠ 2 pts" from xlg too. */
         compact?: boolean;
+        /** Below md: only "⚠ 2". */
+        narrow?: boolean;
     } = $props();
 
     const xlg = new MediaQuery("min-width: 82rem");
@@ -43,7 +46,7 @@ From xlg it reads "⚠ 2 patients open"; below, or when `compact`, "⚠ 2", a 40
                 <WarningAltFilled
                     aria-hidden="true"
                     class="text-support-warning"
-                />{count}
+                />{narrow ? count : `${count} pts`}
             </Tooltip.Trigger>
             <Tooltip.Content size="icon">{text}</Tooltip.Content>
         </Tooltip.Root>

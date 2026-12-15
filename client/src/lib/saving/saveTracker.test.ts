@@ -7,6 +7,7 @@ function failed(kind: Saver["kind"], group: string): Saver {
         group,
         target: { to: "focus", focus: () => {} },
         state: "error",
+        failed: true,
         flush: async () => {},
     };
 }

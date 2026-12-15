@@ -180,6 +180,9 @@ export function layersContexts(
                             get state() {
                                 return saveState.current;
                             },
+                            get failed() {
+                                return saveState.current === "error";
+                            },
                             flush: vi.fn(async () => {}),
                         },
                     ],
