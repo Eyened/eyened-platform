@@ -235,7 +235,6 @@ describe("The save-failure toast", () => {
         // The options bar reads these, which the layers stand-in doesn't have.
         Object.assign(ctx.viewerContext, {
             keyboardCursor: { on: false },
-            hideToggle: { on: false },
         });
         const ws = workspaceWith(2, { layout: "1x2" });
         ws.attachViewport(1, {
@@ -319,7 +318,6 @@ describe("The save-failure toast", () => {
                               viewerContext: {
                                   ...ctx.viewerContext,
                                   keyboardCursor: { on: false },
-                                  hideToggle: { on: false },
                               },
                               mainViewerContext: ctx.mainViewerContext,
                               selection: ctx.selection,
@@ -402,7 +400,6 @@ describe("The save-failure toast", () => {
                         viewerContext: {
                             ...ctx.viewerContext,
                             keyboardCursor: { on: false },
-                            hideToggle: { on: false },
                         },
                         mainViewerContext: ctx.mainViewerContext,
                         selection: ctx.selection,

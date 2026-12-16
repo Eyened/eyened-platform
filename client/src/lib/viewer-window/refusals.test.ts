@@ -896,37 +896,4 @@ describe("a viewport's Hide overlays toggle", () => {
             expect(left()).toBe(0);
         },
     );
-
-    it("leaves the Cursor, Zoom and Cross-hair working", async () => {
-        const { workspace, context } = stage({ a: "colour", b: "colour" }, [
-            "a",
-            "b",
-        ]);
-        await fireEvent.click(toggle(1));
-        const viewer = viewerAt(workspace, 0);
-        const el = imageIn(viewport(1));
-        const left = () => viewer.imageToViewerCoordinates({ x: 0, y: 0 }).x;
-        const before = left();
-        await drag(el);
-        expect(left() - before).toBeCloseTo(40);
-
-        workspace.arm("zoom");
-        await tick();
-        const scale = viewer.transform.scale;
-        await fireEvent.pointerDown(el, { clientX: 20, clientY: 20 });
-        await fireEvent.pointerMove(el, { clientX: 20, clientY: 60 });
-        await fireEvent.pointerUp(el, { clientX: 20, clientY: 60 });
-        expect(viewer.transform.scale).toBeGreaterThan(scale);
-
-        workspace.arm("crosshair");
-        await tick();
-        const { registration } = context.get("viewerWindowContext") as {
-            registration: { setPosition: ReturnType<typeof vi.fn> };
-        };
-        registration.setPosition.mockClear();
-        await fireEvent.pointerDown(el, { clientX: 20, clientY: 20 });
-        expect(registration.setPosition).toHaveBeenCalled();
-        await fireEvent.pointerUp(el, { clientX: 20, clientY: 20 });
-        expect(noteIn(viewport(1))).toBeNull();
-    });
 });

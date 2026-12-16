@@ -72,7 +72,6 @@ function drawViewport(ws: Workspace, drawTarget: DrawTarget, cursor = false) {
                 index: 0,
                 returnFocus: vi.fn(),
                 keyboardCursor: { on: cursor },
-                hideToggle: { on: false },
             },
             mainViewerContext: { segmentationContext },
             selection: new LayerSelection(),
@@ -98,7 +97,6 @@ const CIRCLE_LAYERS = {
     viewerContext: {
         image: { image_id: "inst-1", resolution: { x: 11.2, y: 11.2 } },
         keyboardCursor: { on: false },
-        hideToggle: { on: false },
         returnFocus: vi.fn(),
     },
     grids: { list: () => [], scaleGrids: () => [] },
@@ -120,7 +118,6 @@ function armWith(tool: ToolId, layers: object) {
                 focusPoint: vi.fn(),
                 returnFocus: vi.fn(),
                 keyboardCursor: { on: false },
-                hideToggle: { on: false },
             },
             mainViewerContext: NO_BOX,
             selection: new LayerSelection(),
@@ -160,7 +157,6 @@ describe("ToolOptionsBar", () => {
                 mainViewerContext: NO_BOX,
                 viewerContext: {
                     keyboardCursor: { on: true },
-                    hideToggle: { on: false },
                 },
             } as never,
         });
@@ -220,7 +216,6 @@ describe("ToolOptionsBar", () => {
                     mainViewerContext: NO_BOX,
                     viewerContext: {
                         keyboardCursor: { on: false },
-                        hideToggle: { on: false },
                     },
                 } as never,
             });
@@ -254,7 +249,6 @@ describe("ToolOptionsBar", () => {
                 mainViewerContext: NO_BOX,
                 viewerContext: {
                     keyboardCursor: { on: false },
-                    hideToggle: { on: false },
                 },
             } as never,
         });
@@ -291,7 +285,6 @@ describe("ToolOptionsBar", () => {
                 mainViewerContext: NO_BOX,
                 viewerContext: {
                     keyboardCursor: { on: true },
-                    hideToggle: { on: false },
                 },
             } as never,
         });
@@ -755,7 +748,6 @@ describe("ToolOptionsBar when short", () => {
                     mainViewerContext: NO_BOX,
                     viewerContext: {
                         keyboardCursor: { on: false },
-                        hideToggle: { on: false },
                     },
                     ...layers,
                 } as never,
@@ -1101,7 +1093,6 @@ describe("ToolOptionsBar with a form's point field armed", () => {
                 viewerContext: {
                     image: { is3D },
                     keyboardCursor: { on: false },
-                    hideToggle: { on: false },
                     returnFocus: vi.fn(),
                 },
                 formPointTool: tool,
@@ -1197,7 +1188,6 @@ describe("the Cursor's bar with an object selected", () => {
             keyboardCursor: { on: false },
             returnFocus: vi.fn(),
             focus: vi.fn(),
-            hideToggle: { on: false },
         });
         const line = new Line({ x: 0, y: 0 }, { x: 30, y: 40 }, 0);
         layers.distance.add(new Line({ x: 0, y: 0 }, { x: 5, y: 5 }, 0));

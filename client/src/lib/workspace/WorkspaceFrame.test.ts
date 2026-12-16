@@ -849,7 +849,6 @@ describe("right rail", () => {
                     viewerContext: {
                         ...ctx.viewerContext,
                         keyboardCursor: { on: false },
-                        hideToggle: { on: false },
                     },
                     mainViewerContext: ctx.mainViewerContext,
                     selection: ctx.selection,
@@ -1072,7 +1071,6 @@ describe("the Cursor's bar, Options", () => {
         Object.assign(layers.viewerContext, {
             keyboardCursor: { on: false },
             returnFocus: vi.fn(),
-            hideToggle: { on: false },
         });
         const line = new Line({ x: 0, y: 0 }, { x: 30, y: 40 }, 0);
         layers.distance.add(line);
@@ -1143,7 +1141,6 @@ describe("a deleted line", () => {
         });
         Object.assign(layers.viewerContext, {
             keyboardCursor: { on: false },
-            hideToggle: { on: false },
             focus: vi.fn(),
         });
         const lines = [30, 60, 90].map(
@@ -1375,7 +1372,6 @@ describe("deleting saved work", () => {
             });
             Object.assign(layers.viewerContext, {
                 keyboardCursor: { on: false },
-                hideToggle: { on: false },
                 focus: vi.fn(),
             });
             const context = workspaceContext(ws);

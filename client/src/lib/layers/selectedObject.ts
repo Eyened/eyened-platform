@@ -27,7 +27,7 @@ export function sectionOf(selected: Selected): LayerSectionId {
     }
 }
 
-/** A selected object's name where no list heading says its type: the type first when the row's name leaves it out. */
+/** A selected object's name for the options bar, where no list heading says its type. A segmentation goes by its feature. */
 export function selectedName(
     selected: Selected,
     layers: LayersTarget,
