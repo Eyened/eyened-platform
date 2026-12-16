@@ -1,6 +1,6 @@
 <!--
 @component
-A grid on a registered image, read-only in Layers: Mine or the creator's name (selects it) with the image and grid IDs under it, "This task", and the eye.
+A grid on a registered image, read-only in Layers: Yours or the creator's name (selects it) with the image and grid IDs under it, "This task", and the eye.
 -->
 <script lang="ts">
     import { IconButton } from "$lib/components/ui/icon-button/index.js";

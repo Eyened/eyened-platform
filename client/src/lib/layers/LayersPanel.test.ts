@@ -226,7 +226,7 @@ describe("LayersPanel", () => {
             screen.getByRole("button", { name: "Distance lines 1" }),
         );
         await fireEvent.click(
-            screen.getByRole("button", { name: "ETDRS grid, Mine" }),
+            screen.getByRole("button", { name: "ETDRS grid, Yours" }),
         );
 
         ws.select(1);
@@ -235,7 +235,7 @@ describe("LayersPanel", () => {
         ws.select(0);
 
         expect(
-            await screen.findByRole("button", { name: "ETDRS grid, Mine" }),
+            await screen.findByRole("button", { name: "ETDRS grid, Yours" }),
         ).toHaveAttribute("aria-pressed", "true");
         expect(
             screen.getByRole("button", { name: "Line 1" }),
@@ -288,12 +288,14 @@ describe("LayersPanel", () => {
             screen.getByRole("button", { name: "ETDRS grids 1" }),
         );
         await fireEvent.click(
-            screen.getByRole("button", { name: "ETDRS grid, Mine" }),
+            screen.getByRole("button", { name: "ETDRS grid, Yours" }),
         );
         const pane = screen.getByRole("region", {
-            name: "ETDRS grid, Mine",
+            name: "ETDRS grid, Yours",
         });
-        expect(within(pane).getByText("ETDRS grid · Mine")).toBeInTheDocument();
+        expect(
+            within(pane).getByText("ETDRS grid · Yours"),
+        ).toBeInTheDocument();
         expect(within(pane).getByText("512, 498")).toBeInTheDocument();
         expect(within(pane).getByText("801, 470")).toBeInTheDocument();
     });
@@ -314,7 +316,7 @@ describe("LayersPanel", () => {
         const a = attach(ws, 0, "inst-a", {}, { linked: ["inst-b"] });
         a.grids.setCurrent(13);
         renderPanel(ws, [], "overlays");
-        const pane = screen.getByRole("region", { name: "ETDRS grid, Mine" });
+        const pane = screen.getByRole("region", { name: "ETDRS grid, Yours" });
         expect(
             within(pane).queryByRole("button", { name: "Delete" }),
         ).toBeNull();

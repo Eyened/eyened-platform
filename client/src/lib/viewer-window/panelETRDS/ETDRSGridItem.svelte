@@ -1,6 +1,6 @@
 <!--
 @component
-One ETDRS grid on this image in Layers: Mine or the creator's name (sets or unsets the current grid) and "This task"; eye and Delete on your own grids at the right.
+One ETDRS grid on this image in Layers: Yours or the creator's name (sets or unsets the current grid) and "This task"; eye and Delete on your own grids at the right.
 -->
 <script lang="ts">
     import { IconButton } from "$lib/components/ui/icon-button/index.js";

@@ -42,7 +42,7 @@ A kind passes only what it has. A read-only item says so and loses its save stat
         id: string;
         name: string;
         kind: string;
-        /** "Mine", "AI" or the grader's name. */
+        /** "Yours", "AI" or the grader's name. */
         owner?: string;
         readOnly?: boolean;
         /** A one-class segmentation's colour, drawn as a static chip as on its row. */

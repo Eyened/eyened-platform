@@ -98,9 +98,9 @@ const line = ({ distance }: Contexts): Selected => {
 
 describe("SelectedPane", () => {
     it.each([
-        ["overlays", "ETDRS grid · Mine", annotation("grid", ME)],
-        ["display", "Registration · Mine", annotation("pointset", ME)],
-        ["overlays", "Distance line · Mine", line],
+        ["overlays", "ETDRS grid · Yours", annotation("grid", ME)],
+        ["display", "Registration · Yours", annotation("pointset", ME)],
+        ["overlays", "Distance line · Yours", line],
         ["segmentations", "Segmentation · AI · read only", aiSegmentation],
         [
             "segmentations",
@@ -109,7 +109,7 @@ describe("SelectedPane", () => {
         ],
         [
             "overlays",
-            "ETDRS grid · Mine · read only",
+            "ETDRS grid · Yours · read only",
             annotation("grid", ME, "another-image"),
         ],
         [
@@ -152,10 +152,10 @@ describe("SelectedPane", () => {
         expect(within(pane).queryByText("Saved")).toBeNull();
     });
 
-    it("your own grid is called Mine", () => {
+    it("your own grid is called Yours", () => {
         const pane = renderPane("overlays", annotation("grid", ME));
         expect(
-            within(pane).getByRole("heading", { name: "ETDRS grid, Mine" }),
+            within(pane).getByRole("heading", { name: "ETDRS grid, Yours" }),
         ).toBeInTheDocument();
     });
 

@@ -82,7 +82,7 @@ describe("FormRow", () => {
         ).toBeInTheDocument();
     });
 
-    it("the tooltip calls my own form Mine", async () => {
+    it("the tooltip calls my own form Yours", async () => {
         renderRow({});
         await fireEvent.pointerMove(
             screen.getByRole("button", { name: /^OD · OCT/ }),
@@ -90,7 +90,7 @@ describe("FormRow", () => {
         await waitFor(() =>
             expect(
                 document.querySelector('[data-slot="tooltip-content"]'),
-            ).toHaveTextContent("#9134 · Mine · 2026-05-02"),
+            ).toHaveTextContent("#9134 · Yours · 2026-05-02"),
         );
     });
 

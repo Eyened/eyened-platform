@@ -394,11 +394,11 @@ describe("ToolOptionsBar", () => {
     it("Place ETDRS names the grid, or says why it can't write it in place of the options", () => {
         armWith("etdrs", {
             etdrsTarget: {
-                name: "Mine · grid 7",
+                name: "Yours · grid 7",
                 reason: "This grid is on another image.",
             },
         });
-        expect(screen.getByText("Mine · grid 7")).toBeInTheDocument();
+        expect(screen.getByText("Yours · grid 7")).toBeInTheDocument();
         expect(screen.getByRole("status")).toHaveTextContent(
             "This grid is on another image.",
         );
@@ -407,7 +407,7 @@ describe("ToolOptionsBar", () => {
 
     it("Place ETDRS and the circle set the radius fraction on commit; it stays beside Place ETDRS's reason", async () => {
         const { unmount } = armWith("etdrs", {
-            etdrsTarget: { name: "Mine · grid 7", reason: null },
+            etdrsTarget: { name: "Yours · grid 7", reason: null },
         });
         const field = screen.getByLabelText("Radius fraction");
         expect(screen.getByText("every grid")).toBeInTheDocument();
@@ -423,7 +423,7 @@ describe("ToolOptionsBar", () => {
 
         armWith("etdrs", {
             etdrsTarget: {
-                name: "Mine · grid 7",
+                name: "Yours · grid 7",
                 reason: "This grid is on another image.",
             },
         });
@@ -481,13 +481,13 @@ describe("ToolOptionsBar's two rows", () => {
 
     it("row 1 runs name, viewport number, target, settings, actions, Keys; row 2 follows", () => {
         armWith("etdrs", {
-            etdrsTarget: { name: "Mine · grid 7", reason: null },
+            etdrsTarget: { name: "Yours · grid 7", reason: null },
         });
         expect(
             inOrder(
                 screen.getByText("Place ETDRS grid"),
                 screen.getByText("Viewport 1"),
-                screen.getByText("Mine · grid 7"),
+                screen.getByText("Yours · grid 7"),
                 screen.getByRole("radio", { name: "Fovea" }),
                 screen.getByLabelText("Radius fraction"),
                 screen.getByRole("button", { name: "Delete" }),
@@ -763,7 +763,9 @@ describe("ToolOptionsBar when short", () => {
             ws.arm(tool);
             return render(ToolOptionsBar, { context: workspaceContext(ws) });
         };
-        const etdrs = { etdrsTarget: { name: "Mine · grid 12", reason: null } };
+        const etdrs = {
+            etdrsTarget: { name: "Yours · grid 12", reason: null },
+        };
         const wide = renderTool(250, "etdrs", etdrs);
         await vi.waitFor(() =>
             expect(inRow(wide.container)).toEqual([
@@ -983,7 +985,7 @@ describe("ToolOptionsBar's toolbar", () => {
 
     it("←/→ leave a number field, and leave an open Keys list, which closes", async () => {
         armWith("etdrs", {
-            etdrsTarget: { name: "Mine · grid 7", reason: null },
+            etdrsTarget: { name: "Yours · grid 7", reason: null },
         });
         const field = screen.getByLabelText("Radius fraction");
         const remove = screen.getByRole("button", { name: "Delete" });
@@ -1026,7 +1028,7 @@ describe("ToolOptionsBar's toolbar", () => {
             layers: {
                 selection: new LayerSelection(),
                 ...CIRCLE_LAYERS,
-                etdrsTarget: { name: "Mine · grid 7", reason: null },
+                etdrsTarget: { name: "Yours · grid 7", reason: null },
             } as never,
         });
         ws.arm("etdrs");
@@ -1256,14 +1258,14 @@ describe("the Cursor's bar with an object selected", () => {
         ["mine", "Drusen", true],
         ["model", "Vessels", false],
         ["line", "Line 2", true],
-        ["grid", "Mine · grid 11", true],
-        ["colleague", "Grader 9", false],
-        ["linked", "Mine · grid 13", false],
+        ["grid", "ETDRS grid · Yours · grid 11", true],
+        ["colleague", "ETDRS grid · Grader 9", false],
+        ["linked", "ETDRS grid · Yours · grid 13", false],
         ["ai", "AI grid", false],
         ["registration", "Registration [21]", true],
         ["theirs", "Registration [22]", false],
     ])(
-        "names the viewport and the %s's row, %s, with Hide, Delete if it can be changed, and Options",
+        "names the viewport and the %s, %s, with Hide, Delete if it can be changed, and Options",
         async (key, name, editable) => {
             const { select, objects } = scene;
             await select(objects[key]);
@@ -1342,6 +1344,7 @@ describe("the Cursor's bar with an object selected", () => {
         viewer.setProjection("oct-1", { shown: true });
         viewer.setProjection("oct-2", { shown: true });
         viewer.angioShown = true;
+        Object.assign(viewer.viewerWindowContext, { twins: new Map() });
         const localizer = new LocalizerLines(() => [{}] as never);
         if (!localizer.shown) localizer.toggle();
         const ws = workspaceWith(1);
@@ -1349,7 +1352,15 @@ describe("the Cursor's bar with an object selected", () => {
             zoomPercent: 100,
             zoomBy: vi.fn(),
             reset: vi.fn(),
-            layers: { ...oct, viewerContext: viewer, localizer } as never,
+            layers: {
+                ...oct,
+                viewerContext: viewer,
+                localizer,
+                projectionSources: ["oct-1", "oct-2"].map((octPublicId) => ({
+                    octPublicId,
+                    manager: { octImage: { depth: 49 } },
+                })),
+            } as never,
         });
         cleanup();
         const context = workspaceContext(ws);
@@ -1371,7 +1382,7 @@ describe("the Cursor's bar with an object selected", () => {
             [{ kind: "localizer" }, "Localizer lines", "localizer"],
             [
                 { kind: "projection", octId: "oct-2" },
-                "En-face projection",
+                "En-face projection · OCT oct-2 · 49 B-scans",
                 "oct-2",
             ],
             [{ kind: "angio" }, "Angio flow", "angio"],

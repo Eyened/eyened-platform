@@ -42,12 +42,12 @@ export function isThisTask(
     return grid.sub_task_id === subTaskId;
 }
 
-/** A grid's name outside its own list: "Mine · grid 12", or the grader's name in place of Mine. */
+/** A grid's name outside its own list: "Yours · grid 12", or the grader's name in place of Yours. */
 export function gridName(grid: FormAnnotationGET, me: number): string {
     return `${authorName(grid, me)} · grid ${grid.id}`;
 }
 
-/** A grid's name in its own list: "Mine", or the grader's name, with the number when they have several among `grids`. */
+/** A grid's name in its own list: "Yours", or the grader's name, with the number when they have several among `grids`. */
 export function gridRowName(
     grid: FormAnnotationGET,
     grids: readonly FormAnnotationGET[],

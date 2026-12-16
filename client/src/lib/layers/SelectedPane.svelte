@@ -4,8 +4,6 @@ The selected item's options under the Layers list: a fixed header, then a scroll
 -->
 <script lang="ts">
     import type { LayersTarget } from "$lib/workspace/workspace.svelte";
-    import type { GlobalContext } from "$lib/data/globalContext.svelte";
-    import { getContext } from "svelte";
     import DeleteSelected from "./DeleteSelected.svelte";
     import { focusAfterDelete, focusDeletedLine } from "./focusAfterDelete";
     import AiGridPane from "./pane/AiGridPane.svelte";
@@ -18,12 +16,11 @@ The selected item's options under the Layers list: a fixed header, then a scroll
     import SegmentationPane from "./pane/SegmentationPane.svelte";
 
     import { panelOf, type LayerPanel } from "./layerSections";
-    import { sectionOf, selectedName } from "./selectedObject";
+    import { sectionOf } from "./selectedObject";
 
     let { target, panel }: { target: LayersTarget; panel: LayerPanel } =
         $props();
     const uid = $props.id();
-    const globalContext = getContext<GlobalContext>("globalContext");
     const selected = $derived.by(() => {
         // Each panel's pane shows only what its rows select.
         const s = target.selection.value;
@@ -109,7 +106,7 @@ The selected item's options under the Layers list: a fixed header, then a scroll
                 <GridPane
                     id="{uid}-name"
                     gridId={selected.id}
-                    name={selectedName(selected, target, globalContext.user.id)}
+                    grids={target.grids.list()}
                     {history}
                     remove={askDelete}
                 />

@@ -59,7 +59,7 @@ describe("SegmentationPane", () => {
         const { sync, item } = renderPane(
             graderSegmentation(1, ME, "Drusen v2"),
         );
-        expect(screen.getByText("Segmentation · Mine")).toBeInTheDocument();
+        expect(screen.getByText("Segmentation · Yours")).toBeInTheDocument();
         expect(screen.getByText("Saved")).toBeInTheDocument();
         sync.get(1)!.set("error");
         await fireEvent.click(
@@ -173,7 +173,7 @@ describe("SegmentationPane", () => {
         ).toBeInTheDocument();
     });
 
-    it("Reference image's title says whose reference it is: Drusen · Mine for yours, a colleague's name for theirs", () => {
+    it("Reference image's title says whose reference it is: Drusen · Yours for your own, a colleague's name for theirs", () => {
         segmentations.set(2, graderSegmentation(2, ME, "Drusen"));
         renderPane(
             graderSegmentation(1, ME, "Drusen v2", {
@@ -182,7 +182,7 @@ describe("SegmentationPane", () => {
         );
         expect(
             screen.getByRole("button", {
-                name: "Reference image Drusen · Mine",
+                name: "Reference image Drusen · Yours",
             }),
         ).toBeInTheDocument();
         cleanup();

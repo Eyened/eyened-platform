@@ -43,7 +43,7 @@ The Selected pane for a distance line: its length and two points. Lines are not 
     {id}
     name="Line {n}"
     kind="Distance line"
-    owner="Mine"
+    owner="Yours"
     {history}
     {remove}
 />

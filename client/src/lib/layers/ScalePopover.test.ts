@@ -70,14 +70,14 @@ describe("ScalePopover", () => {
         ).toEqual(["grid:11", "grid:ai", "grid:12", "typed"]);
         expect(
             screen.getByRole("radio", {
-                name: "Mine · grid 11 · 35.29 µm/px",
+                name: "Yours · grid 11 · 35.29 µm/px",
             }),
         ).toBeInTheDocument();
         expect(
             screen.getByRole("radio", { name: "AI grid · 70.59 µm/px" }),
         ).toBeInTheDocument();
         expect(
-            screen.getByText("Mine · grid 15 · needs both points"),
+            screen.getByText("Yours · grid 15 · needs both points"),
         ).toBeInTheDocument();
         await fireEvent.click(
             screen.getByRole("radio", {

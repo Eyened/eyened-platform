@@ -6,6 +6,7 @@ import type { LayersTarget } from "$lib/workspace/workspace.svelte";
 import { AI_GRID, gridRowName } from "./gridLayers.svelte";
 import type { LayerSectionId } from "./layerSections";
 import type { Selected } from "./layerSelection.svelte";
+import { octLabel } from "./octLabel";
 
 /** The section that lists a selected object. */
 export function sectionOf(selected: Selected): LayerSectionId {
@@ -26,7 +27,7 @@ export function sectionOf(selected: Selected): LayerSectionId {
     }
 }
 
-/** A selected object's name, as its row in the list has it. */
+/** A selected object's name where no list heading says its type: the type first when the row's name leaves it out. */
 export function selectedName(
     selected: Selected,
     layers: LayersTarget,
@@ -37,7 +38,9 @@ export function selectedName(
             return selected.item.segmentation.feature.name;
         case "grid": {
             const grid = formAnnotations.get(selected.id);
-            return grid ? gridRowName(grid, layers.grids.list(), me) : "";
+            return grid
+                ? `ETDRS grid · ${gridRowName(grid, layers.grids.list(), me)}`
+                : "";
         }
         case "aiGrid":
             return "AI grid";
@@ -47,8 +50,20 @@ export function selectedName(
             return `Line ${selected.lines.numberOf(selected.line)}`;
         case "localizer":
             return "Localizer lines";
-        case "projection":
-            return "En-face projection";
+        case "projection": {
+            const oct = layers.projectionSources.find(
+                (s) => s.octPublicId === selected.octId,
+            );
+            return oct
+                ? `En-face projection · ${octLabel(
+                      oct.octPublicId,
+                      oct.manager.octImage.depth,
+                      layers.viewerContext.viewerWindowContext.twins.get(
+                          oct.octPublicId,
+                      ),
+                  )}`
+                : "En-face projection";
+        }
         case "angio":
             return "Angio flow";
     }

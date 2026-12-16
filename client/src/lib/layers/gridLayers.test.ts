@@ -59,11 +59,11 @@ describe("gridBinding", () => {
             reason: "Another grader's grid can't be edited.",
         });
         expect(bind(grid(7, 5, "inst-2"))).toEqual({
-            name: "Mine · grid 7",
+            name: "Yours · grid 7",
             reason: "This grid is on another image.",
         });
         expect(bind(grid(12, 5, "inst-1"))).toEqual({
-            name: "Mine · grid 12",
+            name: "Yours · grid 12",
             reason: null,
         });
     });

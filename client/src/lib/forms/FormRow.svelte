@@ -89,7 +89,7 @@ The blue bar, tint and Document icon mark the form open in the window; the grey 
         [
             target.full,
             state.charAt(0).toUpperCase() + state.slice(1),
-            form ? `#${form.id} · ${creator ?? "Mine"} · ${date}` : null,
+            form ? `#${form.id} · ${creator ?? "Yours"} · ${date}` : null,
             form?.form_annotation_reference_id
                 ? `copy of #${form.form_annotation_reference_id}`
                 : null,

@@ -1,6 +1,6 @@
 <!--
 @component
-Layers › Segmentations for the selected viewport: opacity and Area, and rows grouped AI, Mine, then other graders.
+Layers › Segmentations for the selected viewport: opacity and Area, and rows grouped AI, Yours, then other graders.
 -->
 <script lang="ts">
     import * as Field from "$lib/components/ui/field/index.js";

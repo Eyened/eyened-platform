@@ -21,15 +21,15 @@ export function groupByCreator(
     return map;
 }
 
-/** "Mine" for the user's own segmentation, else its creator's name. */
+/** "Yours" for the user's own segmentation, else its creator's name. */
 export function authorName(
     segmentation: { creator: { id: number; name: string } },
     me: number,
 ): string {
-    return segmentation.creator.id === me ? "Mine" : segmentation.creator.name;
+    return segmentation.creator.id === me ? "Yours" : segmentation.creator.name;
 }
 
-/** The Layers group a segmentation is listed under: "AI", "Mine" or its creator's name. */
+/** The Layers group a segmentation is listed under: "AI", "Yours" or its creator's name. */
 export function groupTitle(segmentation: Segmentation, me: number): string {
     return segmentation.annotation_type === "model_segmentation"
         ? "AI"
@@ -42,7 +42,7 @@ export type SegmentationGroup = {
     rows: Segmentation[];
 };
 
-/** Layers' segmentation groups: AI, Mine, then each other grader in the order they come. */
+/** Layers' segmentation groups: AI, Yours, then each other grader in the order they come. */
 export function segmentationGroups(
     model: Segmentation[],
     grader: SegmentationGET[],
@@ -52,7 +52,7 @@ export function segmentationGroups(
     if (model.length > 0) result.push({ key: "ai", title: "AI", rows: model });
     const byCreator = groupByCreator(grader);
     const mine = byCreator.get(me);
-    if (mine) result.push({ key: String(me), title: "Mine", rows: mine });
+    if (mine) result.push({ key: String(me), title: "Yours", rows: mine });
     for (const [creatorId, rows] of byCreator)
         if (creatorId !== me)
             result.push({

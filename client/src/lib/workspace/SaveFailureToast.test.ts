@@ -286,7 +286,7 @@ describe("The save-failure toast", () => {
         );
 
         const pane = await screen.findByRole("region", {
-            name: "ETDRS grid, Mine",
+            name: "ETDRS grid, Yours",
         });
         const retry = within(pane).getByRole("button", { name: "Retry" });
         await waitFor(() => expect(retry).toHaveFocus());
@@ -367,7 +367,7 @@ describe("The save-failure toast", () => {
         );
 
         const pane = await screen.findByRole("region", {
-            name: "ETDRS grid, Mine",
+            name: "ETDRS grid, Yours",
         });
         await waitFor(() =>
             expect(

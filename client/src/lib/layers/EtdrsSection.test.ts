@@ -112,7 +112,7 @@ describe("EtdrsSection", () => {
                 .map((group) => group.getAttribute("aria-label")),
         ).toEqual([
             "AI grid",
-            "ETDRS grid, Mine [11]",
+            "ETDRS grid, Yours [11]",
             "ETDRS grid, Grader 9 [12]",
             "ETDRS grid, Grader 8 [13]",
         ]);
@@ -125,7 +125,7 @@ describe("EtdrsSection", () => {
                 .map((tag) =>
                     tag.closest("[role=group]")?.getAttribute("aria-label"),
                 ),
-        ).toEqual(["ETDRS grid, Mine [11]", "ETDRS grid, Grader 8 [13]"]);
+        ).toEqual(["ETDRS grid, Yours [11]", "ETDRS grid, Grader 8 [13]"]);
         await expectNoAxeViolations(container);
     });
 
@@ -150,7 +150,7 @@ describe("EtdrsSection", () => {
         expect(
             within(
                 screen.getByRole("group", {
-                    name: "ETDRS grid, Mine [11]",
+                    name: "ETDRS grid, Yours [11]",
                 }),
             ).queryByText("Scale"),
         ).toBeNull();
@@ -160,7 +160,7 @@ describe("EtdrsSection", () => {
         formAnnotations.set(11, grid(11, ME));
         const { viewerContext, grids } = renderSection();
         const name = () =>
-            screen.getByRole("button", { name: "ETDRS grid, Mine" });
+            screen.getByRole("button", { name: "ETDRS grid, Yours" });
         await fireEvent.click(name());
         expect(grids.isShown(11)).toBe(false);
         expect(name()).toHaveAttribute("aria-pressed", "true");
@@ -176,10 +176,10 @@ describe("EtdrsSection", () => {
         formAnnotations.set(13, grid(13, ME, "inst-2"));
         const { grids } = renderSection({ linked: ["inst-2"] });
         const row = within(
-            screen.getByRole("group", { name: "ETDRS grid, Mine [13]" }),
+            screen.getByRole("group", { name: "ETDRS grid, Yours [13]" }),
         );
-        const name = row.getByRole("button", { name: "ETDRS grid, Mine" });
-        expect(name).toHaveTextContent(/^Mine$/);
+        const name = row.getByRole("button", { name: "ETDRS grid, Yours" });
+        expect(name).toHaveTextContent(/^Yours$/);
         expect(name).toHaveAttribute("aria-pressed", "false");
         await fireEvent.click(name);
         expect(grids.currentId).toBe(13);
@@ -197,8 +197,8 @@ describe("EtdrsSection", () => {
                 "button",
                 { name: /^ETDRS grid/ },
             ).textContent;
-        expect(name("ETDRS grid, Mine [11]")).toBe("Mine · grid 11");
-        expect(name("ETDRS grid, Mine [13]")).toBe("Mine · grid 13");
+        expect(name("ETDRS grid, Yours [11]")).toBe("Yours · grid 11");
+        expect(name("ETDRS grid, Yours [13]")).toBe("Yours · grid 13");
         expect(name("ETDRS grid, Grader 9 [12]")).toBe("Grader 9");
     });
 
@@ -254,8 +254,8 @@ describe("EtdrsSection", () => {
         expect(workspace.etdrsSlot).toBe(0);
         // Your second grid here, so the rows say which is which.
         const name = within(
-            screen.getByRole("group", { name: "ETDRS grid, Mine [99]" }),
-        ).getByRole("button", { name: "ETDRS grid, Mine · grid 99" });
+            screen.getByRole("group", { name: "ETDRS grid, Yours [99]" }),
+        ).getByRole("button", { name: "ETDRS grid, Yours · grid 99" });
         await vi.waitFor(() => expect(name).toHaveFocus());
     });
 
@@ -275,14 +275,14 @@ describe("EtdrsSection", () => {
         await fireEvent.click(
             within(
                 screen.getByRole("group", {
-                    name: "ETDRS grid, Mine [11]",
+                    name: "ETDRS grid, Yours [11]",
                 }),
             ).getByRole("button", { name: "Delete" }),
         );
         const dialog = await screen.findByRole("dialog");
         expect(within(dialog).getByText("Delete grid")).toBeInTheDocument();
         expect(
-            within(dialog).getByText("ETDRS grid · Mine [11]"),
+            within(dialog).getByText("ETDRS grid · Yours [11]"),
         ).toBeInTheDocument();
         expect(deleteFormAnnotation).not.toHaveBeenCalled();
         await fireEvent.click(

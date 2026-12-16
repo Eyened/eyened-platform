@@ -81,7 +81,7 @@ function renderSection(
 }
 
 describe("SegmentationsSection", () => {
-    it("groups rows AI, Mine, then colleagues by name; AI and Mine start open", async () => {
+    it("groups rows AI, Yours, then colleagues by name; AI and Yours start open", async () => {
         seed();
         const { view } = renderSection();
         expect(
@@ -90,7 +90,7 @@ describe("SegmentationsSection", () => {
         const groups = screen
             .getAllByRole("heading", { level: 4 })
             .map((h) => h.textContent?.replace(/\s+/g, " ").trim());
-        expect(groups).toEqual(["AI 1", "Mine 2", "Grader 9 1"]);
+        expect(groups).toEqual(["AI 1", "Yours 2", "Grader 9 1"]);
         expect(
             screen.getByRole("button", { name: "Drusen AI v2" }),
         ).toBeInTheDocument();

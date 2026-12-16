@@ -10,20 +10,22 @@ The Selected pane for an ETDRS grid: fovea and disc edge as text.
     import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
     import { authorName } from "$lib/viewer-window/panelSegmentation/segmentationUtils";
     import { getContext } from "svelte";
+    import type { FormAnnotationGET } from "../../../types/openapi_types";
+    import { gridRowName } from "../gridLayers.svelte";
     import PaneFields from "./PaneFields.svelte";
     import PaneHeader, { type PaneHistory } from "./PaneHeader.svelte";
 
     let {
         id,
         gridId,
-        name,
+        grids,
         history,
         remove,
     }: {
         id: string;
         gridId: number;
-        /** As its row has it. */
-        name: string;
+        /** Every grid in its list, which tells two of one grader apart. */
+        grids: FormAnnotationGET[];
         /** Undefined while the grid is read-only. */
         history: PaneHistory | undefined;
         remove: () => void;
@@ -33,6 +35,7 @@ The Selected pane for an ETDRS grid: fovea and disc edge as text.
     // SelectedPane mounts this only while the grid exists.
     const grid = $derived(formAnnotations.get(gridId)!);
     const owner = $derived(authorName(grid, globalContext.user.id));
+    const name = $derived(gridRowName(grid, grids, globalContext.user.id));
     // A grid linked from another image is read-only here, also your own.
     const readOnly = $derived(
         grid.image_id != instance.id || !globalContext.canEdit(grid),

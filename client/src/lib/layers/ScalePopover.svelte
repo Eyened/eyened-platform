@@ -55,7 +55,7 @@ The scale control for Distance and the ETDRS circle: a button that looks like th
             : { x: 0, y: 0 },
     );
 
-    // Mine first, then the AI grid, then other graders'; each group oldest first.
+    // Your grids first, then the AI grid, then other graders'; each group oldest first.
     const grids = $derived.by(() => {
         const byId = new Map(layers.grids.list().map((g) => [g.id, g]));
         return layers.grids

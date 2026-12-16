@@ -57,7 +57,7 @@
 
     function author(s: Segmentation): string {
         if (s.annotation_type === "model_segmentation") return "AI";
-        return s.creator.id === me ? "Mine" : s.creator.name;
+        return s.creator.id === me ? "Yours" : s.creator.name;
     }
 </script>
 
