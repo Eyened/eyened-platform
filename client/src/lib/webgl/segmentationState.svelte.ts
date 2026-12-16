@@ -48,6 +48,7 @@ export class SegmentationState {
     public readonly mask: Mask;
 
     private isDrawing = Promise.resolve();
+    private restoring = Promise.resolve();
     private hasInitialCheckpoint = false;
     /** The mask as it was at dispose, for a save that goes out after the mask is gone. */
     private finalData?: DrawingArray;
@@ -136,6 +137,7 @@ export class SegmentationState {
 
     async draw(drawing: HTMLCanvasElement, settings: PaintSettings) {
         await this.isDrawing; // wait for previous drawing to finish
+        await this.restoring;
         this.ensureInitialCheckpoint();
         this.mask.draw(drawing, settings);
         // The slice now has user content, whatever the server said on load.
@@ -154,6 +156,7 @@ export class SegmentationState {
 
     async importOther(other: Mask) {
         await this.isDrawing; // wait for previous drawing to finish
+        await this.restoring;
         this.ensureInitialCheckpoint();
 
         const data = prepareImportedMask({
@@ -198,23 +201,24 @@ export class SegmentationState {
         return this.history.canRedo;
     }
 
-    async undo() {
-        await this.isDrawing; // the stroke's own checkpoint must land before it is undone
-        const data = await this.history.undo();
-        if (data) {
-            this.mask.importData(data);
-            this.notifySliceChanged();
-            this.saver.edit();
-        }
+    undo() {
+        return this.restore(this.history.undo());
     }
 
-    async redo() {
-        const data = await this.history.redo();
-        if (data) {
+    redo() {
+        return this.restore(this.history.redo());
+    }
+
+    /** Puts an earlier mask back once it is decoded; the next stroke waits for it. */
+    private restore(mask: Promise<DrawingArray | undefined>): Promise<void> {
+        this.restoring = this.restoring.then(async () => {
+            const data = await mask;
+            if (!data) return;
             this.mask.importData(data);
             this.notifySliceChanged();
             this.saver.edit();
-        }
+        });
+        return this.restoring;
     }
 
     private async send(): Promise<void> {

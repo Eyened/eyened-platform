@@ -18,7 +18,7 @@ import {
     modelSegmentations,
     segmentations,
 } from "$lib/data/stores.svelte";
-import { putFormAnnotationValue } from "$lib/data/helpers";
+import { getSegmentationData, putFormAnnotationValue } from "$lib/data/helpers";
 import { FormPointSession, pointArming } from "$lib/forms/pointArming.svelte";
 import { BlendStyles } from "$lib/layers/blendStyles";
 import { Line } from "$lib/layers/distanceLines.svelte";
@@ -64,7 +64,9 @@ vi.mock("$lib/webgl/imageEncoder", () => ({
         serialize(data: Uint8Array) {
             return JSON.stringify(Array.from(data));
         }
+        // Decoding takes a moment, as a PNG's does.
         async deserialize(text: string) {
+            await new Promise((done) => setTimeout(done, 5));
             return Uint8Array.from(JSON.parse(text));
         }
     },
@@ -1095,6 +1097,30 @@ describe("a drag with the Cursor", () => {
         expect(formData(11)).toEqual(gridAt(320, 330, 400, 300));
     });
 
+    it("placing a deleted grid point again is an undo step, so undo and redo keep the new place", async () => {
+        addGrid(11, ME);
+        const { workspace, layers, el } = renderObjects();
+        layers.grids.setShown(11, true);
+        layers.grids.setCurrent(11);
+        workspace.arm("etdrs");
+        await tick();
+        const fovea = { fovea: { x: 300, y: 300 } };
+        workspace.etdrsSlot = 1;
+        await tick();
+        layers.etdrsTool!.deleteCurrent();
+        expect(formData(11)).toEqual(fovea);
+        await click(el, 450, 300);
+        const placed = gridAt(300, 300, 450, 300);
+        expect(formData(11)).toEqual(placed);
+        await undo(el);
+        expect(formData(11)).toEqual(fovea);
+        await undo(el);
+        expect(formData(11)).toEqual(gridAt(300, 300, 400, 300));
+        await redo(el);
+        await redo(el);
+        expect(formData(11)).toEqual(placed);
+    });
+
     /** A viewport with a line moved once, then deleted with Del while Distance is armed. */
     async function deletedLine() {
         const view = renderObjects();
@@ -1155,7 +1181,8 @@ describe("a drag with the Cursor", () => {
         };
     }
 
-    it("strokes, imports and lines share one history; Ctrl+Z goes to the B-scan of the change and passes over a deleted segmentation's", async () => {
+    /** Runs `check` with masks that need no WebGL. */
+    async function withMasks(check: () => Promise<void>) {
         const realBinary = constructors.Binary;
         constructors.Binary = class {
             planeWidth = 2;
@@ -1172,6 +1199,15 @@ describe("a drag with the Cursor", () => {
             }
         } as never;
         try {
+            await check();
+        } finally {
+            constructors.Binary = realBinary;
+            segmentations.clear();
+        }
+    }
+
+    it("strokes, imports and lines share one history; Ctrl+Z goes to the B-scan of the change and passes over a deleted segmentation's", () =>
+        withMasks(async () => {
             const { layers, viewer, el } = renderObjects({
                 is3D: true,
                 is2D: false,
@@ -1211,11 +1247,40 @@ describe("a drag with the Cursor", () => {
             await vi.waitFor(() => expect(pixels(5)).toEqual([0, 1, 1, 0]));
             expect(ends(line)[0]).toEqual([100, 120]);
             expect(gone.pixels(7)).toEqual([1, 0, 0, 0]);
-        } finally {
-            constructors.Binary = realBinary;
-            segmentations.clear();
-        }
-    });
+        }));
+
+    it("Ctrl+Z waits for a stroke on a mask that is still loading, instead of taking back an older change", () =>
+        withMasks(async () => {
+            const { layers, viewer, el } = renderObjects();
+            const line = new Line({ x: 100, y: 100 }, { x: 200, y: 100 }, 0);
+            layers.distance.add(line);
+            await dragTo(el, [150, 100], [150, 120]);
+            let load!: (value: null) => void;
+            vi.mocked(getSegmentationData).mockReturnValueOnce(
+                new Promise((resolve) => (load = resolve)) as never,
+            );
+            const { stroke, pixels } = drawable(31, viewer.image);
+            const landed = stroke(0);
+            await undo(el);
+            expect(ends(line)[0]).toEqual([100, 120]);
+            load(null);
+            await landed;
+            expect(pixels(0)).toEqual([1, 0, 0, 0]);
+            await undo(el);
+            await vi.waitFor(() => expect(pixels(0)).toEqual([0, 0, 0, 0]));
+            expect(ends(line)[0]).toEqual([100, 120]);
+        }));
+
+    it("keeps a stroke made right after Ctrl+Z", () =>
+        withMasks(async () => {
+            const { viewer, el } = renderObjects();
+            const { stroke, pixels } = drawable(31, viewer.image);
+            await stroke(0);
+            await undo(el);
+            await stroke(0);
+            await new Promise((done) => setTimeout(done, 20));
+            expect(pixels(0)).toEqual([1, 0, 0, 0]);
+        }));
 
     it.each([
         [

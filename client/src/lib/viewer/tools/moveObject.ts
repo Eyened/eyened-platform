@@ -31,7 +31,7 @@ interface MovablePoints {
 }
 
 /** Null for an object that has no points to move. */
-export function movablePoints(
+function movablePoints(
     selected: Selected,
     layers: LayersTarget,
 ): MovablePoints | null {

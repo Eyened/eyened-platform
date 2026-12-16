@@ -198,8 +198,11 @@ export class SegmentationItem {
 
     async importOther(scanNr: number, mask: Mask) {
         const segmentationState = this.getSegmentationState(scanNr, true)!;
-        await segmentationState.importOther(mask);
-        this.record(scanNr, segmentationState);
+        await this.record(
+            scanNr,
+            segmentationState,
+            segmentationState.importOther(mask),
+        );
     }
 
     async draw(
@@ -208,13 +211,20 @@ export class SegmentationItem {
         settings: PaintSettings,
     ) {
         const segmentationState = this.getSegmentationState(scanNr, true)!;
-        await segmentationState.draw(drawing, settings);
-        this.record(scanNr, segmentationState);
+        await this.record(
+            scanNr,
+            segmentationState,
+            segmentationState.draw(drawing, settings),
+        );
     }
 
-    /** Records a finished stroke or import. Each B-scan keeps only its last few masks, so an older change can't be taken back. */
-    private record(scanNr: number, state: SegmentationState) {
-        this.image.history.record({
+    /** Records a stroke or import once it is in the mask. Each B-scan keeps only its last few masks, so an older change can't be taken back. */
+    private record(
+        scanNr: number,
+        state: SegmentationState,
+        written: Promise<void>,
+    ): Promise<void> {
+        return this.image.history.recordAfter(written, {
             index: scanNr,
             undo: () => void state.undo(),
             redo: () => void state.redo(),

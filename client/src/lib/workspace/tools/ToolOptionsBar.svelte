@@ -31,6 +31,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     import DeleteSelected from "$lib/layers/DeleteSelected.svelte";
     import type { Selected } from "$lib/layers/layerSelection.svelte";
     import { canStep, stepHistory } from "$lib/layers/objectHistory";
+    import type { Way } from "$lib/webgl/imageHistory.svelte";
     import {
         canEditSelected,
         isSelectedShown,
@@ -93,14 +94,14 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     const canUndo = $derived(layers !== null && canStep(layers, "undo"));
     const canRedo = $derived(layers !== null && canStep(layers, "redo"));
     // After a mouse click the keys go back to the image; keyboard users stay on the button.
-    function step(way: "undo" | "redo") {
+    function step(way: Way) {
         if (!layers) return;
         stepHistory(layers, way);
         layers.viewerContext.returnFocus();
     }
     const reason = $derived(workspace.cantActReason());
     const warning = $derived(workspace.warning);
-    // Cross-hair, and the Cursor with nothing selected, have nothing that belongs to the selected viewport, so they name none.
+    // Cross-hair, and the Cursor with nothing selected, have no options for the selected viewport, so they name none.
     const place = $derived.by(() => {
         if (
             !formSession &&

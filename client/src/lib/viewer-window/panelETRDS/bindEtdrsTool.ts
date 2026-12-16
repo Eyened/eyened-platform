@@ -54,6 +54,9 @@ export function gridSaver(gridId: number, imageId: string) {
     });
 }
 
+/** Each image's grids with a step in its history. */
+const edited = new WeakMap<AbstractImage, Set<number>>();
+
 /** Records a grid's move or reshape in its image's history; undo and redo save the grid too. */
 export function recordGridMove(
     image: AbstractImage,
@@ -61,6 +64,7 @@ export function recordGridMove(
     from: PointList,
     to: PointList,
 ): void {
+    edited.set(image, (edited.get(image) ?? new Set()).add(gridId));
     recordMove(
         image.history,
         from,
@@ -98,14 +102,14 @@ export function bindEtdrsTool(args: {
         written.add(data);
         if (!persist) return;
         saver.edit(data);
-        // Placing a missing point is no edit, so undo stops at the grid as placed.
-        if (before.every((point) => point))
-            recordGridMove(
-                args.viewerContext.image,
-                args.gridId,
-                before,
-                points,
-            );
+        // Placing a new grid's points is no step, so undo stops at the grid as placed.
+        // After an earlier step it is one, or undo and redo would lose the point.
+        const { image } = args.viewerContext;
+        if (
+            before.every((point) => point) ||
+            edited.get(image)?.has(args.gridId)
+        )
+            recordGridMove(image, args.gridId, before, points);
         before = null;
     };
     const tool = new PointTool({

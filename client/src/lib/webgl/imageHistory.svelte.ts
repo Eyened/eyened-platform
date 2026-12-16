@@ -14,22 +14,36 @@ export interface Step {
 export class ImageHistory {
     private steps: Record<Way, Step[]> = $state.raw({ undo: [], redo: [] });
 
+    /** Changes still being written; nothing is taken back until they are recorded. */
+    private writing = $state(0);
+
     private last(way: Way): number {
         return this.steps[way].findLastIndex((step) => step.can?.(way) ?? true);
     }
 
     can(way: Way): boolean {
-        return this.last(way) >= 0;
+        return this.writing === 0 && this.last(way) >= 0;
+    }
+
+    /** Waits for a change to be written, then records it; one that fails is no step. */
+    async recordAfter(written: Promise<void>, step: Step): Promise<void> {
+        this.writing += 1;
+        try {
+            await written;
+            this.record(step);
+        } finally {
+            this.writing -= 1;
+        }
     }
 
     record(step: Step): void {
         this.steps = { undo: [...this.steps.undo, step], redo: [] };
     }
 
-    /** Takes back, or does again, the last step that still can be, and returns it. The steps passed over, whose object is gone, are dropped. */
+    /** Takes back, or does again, the last step that still can be, and returns it. The steps passed over are dropped. */
     go(way: Way): Step | undefined {
+        if (!this.can(way)) return undefined;
         const at = this.last(way);
-        if (at < 0) return undefined;
         const step = this.steps[way][at];
         const left = this.steps[way].slice(0, at);
         this.steps =
