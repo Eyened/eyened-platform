@@ -6,7 +6,7 @@ import {
     waitFor,
     within,
 } from "@testing-library/svelte";
-import { createRawSnippet } from "svelte";
+import { createRawSnippet, flushSync, tick } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
 import { putFormAnnotationValue } from "$lib/data";
@@ -376,6 +376,92 @@ describe("The save-failure toast", () => {
             "img01",
             "img03",
         ]);
+    });
+
+    describe("Show on a segmentation whose eye is closed", () => {
+        /** Presses Show for a multi-class segmentation on img01; `before` is what the grader did first. */
+        async function show(
+            before: (
+                ctx: ReturnType<typeof layersContexts>,
+                ws: Workspace,
+            ) => void = () => {},
+        ) {
+            const segmentation = graderSegmentation(1, ME, "Drusen", {
+                image_id: "img01",
+                data_representation: "MultiClass",
+            });
+            segmentations.set(1, segmentation);
+            const ctx = layersContexts("img01");
+            const ws = workspaceWith(1);
+            // As the real window, so a new target switches Questionable off.
+            Object.assign(ctx.segmentationContext.viewerWindowContext, {
+                viewState: ws,
+            });
+            ws.attachViewport(0, {
+                zoomPercent: 100,
+                zoomBy: vi.fn(),
+                reset: vi.fn(),
+                layers: {
+                    viewerContext: {
+                        ...ctx.viewerContext,
+                        keyboardCursor: { on: false },
+                    },
+                    mainViewerContext: ctx.mainViewerContext,
+                    selection: ctx.selection,
+                    grids: ctx.grids,
+                    distance: ctx.distance,
+                    scale: null,
+                    localizer: new LocalizerLines(() => []),
+                    projectionSources: [],
+                    pointTarget: { id: null, canEdit: false, reason: null },
+                    drawTarget: { name: null, color: null, reason: null },
+                    etdrsTarget: { name: null, reason: null },
+                    blend: {},
+                } as never,
+            });
+            renderFrame(
+                ws,
+                new Map([...ctx.context, ["viewerWindowContext", ctx.win]]),
+            );
+            before(ctx, ws);
+            await tick();
+            await object("segmentation", 1).save({ down: true });
+            await waitFor(() => expect(toasts()).toHaveLength(1));
+            await fireEvent.click(
+                within(toast()).getByRole("button", { name: "Show" }),
+            );
+            const row = await screen.findByRole("group", {
+                name: /^Drusen segmentation/,
+            });
+            return { ws, ctx, row };
+        }
+
+        it("selects and shows it, so the next stroke is in sight", async () => {
+            const { ctx, row } = await show();
+            expect(ctx.selection.segmentationItem()?.segmentation.id).toBe(1);
+            expect(
+                within(row).getByRole("button", { name: "Hide" }),
+            ).toBeVisible();
+        });
+
+        it("already selected, keeps the class and Questionable the grader paints with", async () => {
+            const { ctx, ws, row } = await show((ctx, ws) => {
+                const { segmentationContext } = ctx;
+                segmentationContext.segmentationItem =
+                    segmentationContext.getSegmentationItem(
+                        segmentations.get(1)!,
+                    );
+                // The Selected pane's class choice starts on 1.
+                flushSync();
+                segmentationContext.activeIndices = 3;
+                ws.questionable = true;
+            });
+            expect(
+                within(row).getByRole("button", { name: "Hide" }),
+            ).toBeVisible();
+            expect(ctx.segmentationContext.activeIndices).toBe(3);
+            expect(ws.questionable).toBe(true);
+        });
     });
 
     // Display has no rail button while a B-scan is selected.

@@ -21,6 +21,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
     } from "$lib/layers/layerSections";
     import { viewportSections } from "$lib/layers/viewportSections";
     import type { TaskContext } from "$lib/tasks/TaskContext.svelte";
+    import { getSegmentationKey } from "$lib/viewer-window/panelSegmentation/segmentationContext.svelte";
     import Close from "carbon-icons-svelte/lib/Close.svelte";
     import Document from "carbon-icons-svelte/lib/Document.svelte";
     import Help from "carbon-icons-svelte/lib/Help.svelte";
@@ -341,16 +342,19 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
             position !== -1 ? workspace.selectedViewport?.layers : undefined;
         if (layers) {
             const { item } = target;
-            layers.selection.select(
-                item.kind === "segmentation"
-                    ? {
-                          kind: "segmentation",
-                          item: layers.mainViewerContext.segmentationContext.getSegmentationItem(
-                              item.segmentation,
-                          ),
-                      }
-                    : item,
-            );
+            if (item.kind === "segmentation") {
+                const { segmentation } = item;
+                const { segmentationContext } = layers.mainViewerContext;
+                // Shown too, so the next stroke is in sight. One already selected isn't activated again: that resets its class and the draw toggles.
+                if (segmentationContext.isActiveSegmentation(segmentation))
+                    segmentationContext.shownSegmentations.add(
+                        getSegmentationKey(segmentation),
+                    );
+                else
+                    segmentationContext.activateSegmentationItem(
+                        segmentationContext.getSegmentationItem(segmentation),
+                    );
+            } else layers.selection.select(item);
         }
         workspace.setLayerSection(target.section, true);
         panel = panelOf(target.section);

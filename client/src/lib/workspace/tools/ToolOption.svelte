@@ -225,7 +225,7 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
         >
     </div>
 {:else if id === "scale" && layers}
-    <div class="flex items-center gap-2">
+    <div class="flex flex-wrap items-center gap-2">
         {@render label("Scale")}
         <ScalePopover
             {layers}

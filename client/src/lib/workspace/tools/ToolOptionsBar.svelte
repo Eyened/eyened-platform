@@ -494,10 +494,11 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                 {@render divider()}
             {/if}
             {#each shown as id (id)}
+                <!-- When the row wraps, an option too wide for one line can wrap as well. -->
                 <span
                     data-option={id}
                     data-stop={id}
-                    class="flex shrink-0 items-center"
+                    class={["flex items-center", !wraps && "shrink-0"]}
                     ><ToolOption {id} {viewport} object={objectActions} /></span
                 >
             {/each}
@@ -526,27 +527,30 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                     </BarPopover>
                 </span>
             {/if}
-            <!-- aria-disabled, not disabled, so focus stays on the button when the history runs out. -->
-            <div data-stop="history" class="ms-auto flex shrink-0">
-                <IconButton
-                    size="icon-xs"
-                    label="Undo in {workspace.showTarget.place}"
-                    shortcut="⌘Z / Ctrl+Z"
-                    aria-keyshortcuts="Control+Z Meta+Z"
-                    aria-disabled={!canUndo}
-                    onclick={() => step("undo")}><Undo /></IconButton
-                >
-                <IconButton
-                    size="icon-xs"
-                    label="Redo in {workspace.showTarget.place}"
-                    shortcut="⇧⌘Z / Ctrl+Y"
-                    aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z"
-                    aria-disabled={!canRedo}
-                    onclick={() => step("redo")}><Redo /></IconButton
-                >
-            </div>
-            <div data-stop="keys" class="flex shrink-0">
-                <KeysPopover lists={keyLists} iconOnly={!md.current} />
+            <!-- One item, so they stay together at the right when the row wraps. -->
+            <div class="ms-auto flex shrink-0 items-center gap-3">
+                <!-- aria-disabled, not disabled, so focus stays on the button when the history runs out. -->
+                <div data-stop="history" class="flex">
+                    <IconButton
+                        size="icon-xs"
+                        label="Undo in {workspace.showTarget.place}"
+                        shortcut="⌘Z / Ctrl+Z"
+                        aria-keyshortcuts="Control+Z Meta+Z"
+                        aria-disabled={!canUndo}
+                        onclick={() => step("undo")}><Undo /></IconButton
+                    >
+                    <IconButton
+                        size="icon-xs"
+                        label="Redo in {workspace.showTarget.place}"
+                        shortcut="⇧⌘Z / Ctrl+Y"
+                        aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z"
+                        aria-disabled={!canRedo}
+                        onclick={() => step("redo")}><Redo /></IconButton
+                    >
+                </div>
+                <div data-stop="keys" class="flex">
+                    <KeysPopover lists={keyLists} iconOnly={!md.current} />
+                </div>
             </div>
         </div>
         <!-- Always mounted, so screen readers announce a new warning or instruction. A tip stays outside: arming a tool doesn't read it out. -->
