@@ -251,29 +251,6 @@ export class SegmentationContext {
         });
     }
 
-    canUndo(index: number): boolean {
-        return (
-            this.segmentationItem?.getSegmentationState(index, false)
-                ?.canUndo ?? false
-        );
-    }
-
-    canRedo(index: number): boolean {
-        return (
-            this.segmentationItem?.getSegmentationState(index, false)
-                ?.canRedo ?? false
-        );
-    }
-
-    /** Only segmentations that were written have a history, so an empty one is a silent no-op. */
-    undo(index: number): void {
-        if (this.canUndo(index)) void this.segmentationItem!.undo(index);
-    }
-
-    redo(index: number): void {
-        if (this.canRedo(index)) void this.segmentationItem!.redo(index);
-    }
-
     private static readonly ALL_FEATURES_VISIBLE = 0xffffffff >>> 0;
 
     getVisibleFeatureMask(segmentation: Segmentation): number {

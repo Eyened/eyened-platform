@@ -5,8 +5,8 @@ import {
     type ViewerEvent,
     type ViewerEventListener,
 } from "$lib/viewer/viewer-utils";
-import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
 import type { WorkspaceView } from "$lib/viewer-window/viewerWindowContext.svelte";
+import { stepHistory } from "$lib/layers/objectHistory";
 import { pointArming } from "$lib/forms/pointArming.svelte";
 import { SIZE_STEP, sizeKey } from "../paint";
 import { isDrawTool, toolForKey } from "./registry";
@@ -42,25 +42,13 @@ export function windowKey(
     }
 }
 
-/** The selected viewport's segmentation state and slice, and its selected line's or grid's history; keys reach the focused viewport, and focus selects it. */
-function selectedSegmentation(viewerContext: ViewerContext) {
-    const layers =
-        viewerContext.viewerWindowContext.viewState?.selectedViewport?.layers;
-    return layers
-        ? {
-              segmentationContext: layers.mainViewerContext.segmentationContext,
-              index: layers.viewerContext.index,
-              history: layers.history,
-          }
-        : null;
-}
-
 /** A viewport's keys. The viewer forwards only keys pressed while it has focus. */
 export class Keymap implements ViewerEventListener {
     keydown(e: ViewerEvent<KeyboardEvent>) {
         const { event, viewerContext } = e;
         const view = viewerContext.viewerWindowContext.viewState;
-        const selected = selectedSegmentation(viewerContext);
+        // Keys reach the focused viewport, and focus selects it.
+        const layers = view?.selectedViewport?.layers;
         // Esc acts on the window, also from a strip tile. Held down, it still takes back one thing.
         if (
             event.key === "Escape" &&
@@ -72,7 +60,7 @@ export class Keymap implements ViewerEventListener {
             return;
         }
         // No other key acts while a stroke is drawn.
-        if (selected?.segmentationContext.isDrawing) return;
+        if (layers?.mainViewerContext.segmentationContext.isDrawing) return;
         if ((event.ctrlKey || event.metaKey) && !event.altKey) {
             const key = event.key.toLowerCase();
             const redo =
@@ -80,21 +68,14 @@ export class Keymap implements ViewerEventListener {
                 (key === "z" && event.shiftKey);
             if (redo || key === "z") {
                 event.preventDefault();
-                // Undo acts on the selected viewport's selected object, never from a strip tile or during a drag.
+                // Never from a strip tile or during a drag.
                 if (
-                    event.repeat ||
-                    viewerContext.isStripTile ||
-                    viewerContext.pressed ||
-                    !selected
+                    layers &&
+                    !event.repeat &&
+                    !viewerContext.isStripTile &&
+                    !viewerContext.pressed
                 )
-                    return;
-                const { history } = selected;
-                if (history) {
-                    if (redo) history.redo();
-                    else history.undo();
-                } else if (redo)
-                    selected.segmentationContext.redo(selected.index);
-                else selected.segmentationContext.undo(selected.index);
+                    stepHistory(layers, redo ? "redo" : "undo");
                 return;
             }
         }

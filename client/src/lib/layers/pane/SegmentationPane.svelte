@@ -1,6 +1,6 @@
 <!--
 @component
-The Selected pane for a segmentation: Undo, Redo, Duplicate and Import in the header; color, Threshold, Mask with reference, Connected components, classes and Area open; Tags and Reference image folded.
+The Selected pane for a segmentation: Duplicate and Import in the header; color, Threshold, Mask with reference, Connected components, classes and Area open; Tags and Reference image folded.
 -->
 <script lang="ts">
     import * as Accordion from "$lib/components/ui/accordion/index.js";
@@ -34,7 +34,7 @@ The Selected pane for a segmentation: Undo, Redo, Duplicate and Import in the he
     import Copy from "carbon-icons-svelte/lib/Copy.svelte";
     import { getContext } from "svelte";
     import type { SegmentationGET } from "../../../types/openapi_types";
-    import PaneHeader, { type PaneHistory } from "./PaneHeader.svelte";
+    import PaneHeader from "./PaneHeader.svelte";
     import PaneToggle from "./PaneToggle.svelte";
 
     let {
@@ -64,15 +64,6 @@ The Selected pane for a segmentation: Undo, Redo, Duplicate and Import in the he
     const isMulti = $derived(rep === "MultiLabel" || rep === "MultiClass");
     const isEditable = $derived(globalContext.canEdit(segmentation));
     const sliceState = $derived(item.getSegmentationState(viewerContext.index));
-    // The selected viewport's slice: one history per segmentation and slice, whatever tool drew.
-    const index = $derived(viewerContext.index);
-    const history = $derived<PaneHistory>({
-        canUndo: segmentationContext.canUndo(index),
-        canRedo: segmentationContext.canRedo(index),
-        undo: () => segmentationContext.undo(index),
-        redo: () => segmentationContext.redo(index),
-        scope: image.is3D ? `B-scan ${index + 1}` : undefined,
-    });
     // The worst of all its B-scans and its threshold, not only the shown B-scan; Retry sends them all.
     const savers = $derived(segmentationSavers(item));
     const saveState = $derived(worstState(savers));
@@ -140,7 +131,6 @@ The Selected pane for a segmentation: Undo, Redo, Duplicate and Import in the he
     readOnly={!isEditable}
     {swatch}
     save={{ state: saveState, retry }}
-    {history}
     {remove}
 >
     {#snippet duplicate()}

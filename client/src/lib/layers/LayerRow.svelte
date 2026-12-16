@@ -19,7 +19,6 @@ The icons keep their space at rest and show on hover, on focus inside the row an
         visible = false,
         current = false,
         pressed = true,
-        struck = false,
         onselect,
         swatch,
         tags,
@@ -40,8 +39,6 @@ The icons keep their space at rest and show on hover, on focus inside the row an
         current?: boolean;
         /** False where the bar isn't a toggle, so the name isn't read as pressed. */
         pressed?: boolean;
-        /** Strikes the name through: the item is deleted and can still be brought back. */
-        struck?: boolean;
         onselect?: () => void;
         swatch?: Snippet;
         tags?: Snippet;
@@ -89,11 +86,8 @@ The icons keep their space at rest and show on hover, on focus inside the row an
                             <!-- A definition-tooltip trigger: it takes focus so keyboard users can read a cut-off name, and does nothing else. -->
                             <span
                                 {...props}
-                                class="min-h-6 min-w-0 flex-1 truncate px-1 text-body-compact-01 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus {struck
-                                    ? 'text-text-secondary'
-                                    : 'text-text-primary'}"
-                                >{#if struck}<s>{name}</s
-                                    >{:else}{name}{/if}</span
+                                class="min-h-6 min-w-0 flex-1 truncate px-1 text-body-compact-01 text-text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
+                                >{name}</span
                             >
                         {/if}
                     {/snippet}

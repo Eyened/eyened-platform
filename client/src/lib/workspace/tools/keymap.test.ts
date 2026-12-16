@@ -9,7 +9,7 @@ vi.mock("cornerstone-wado-image-loader", () => ({
 vi.mock("cornerstone-core", () => ({}));
 vi.mock("dicom-parser", () => ({}));
 
-import { Line } from "$lib/layers/distanceLines.svelte";
+import { DistanceLines, Line } from "$lib/layers/distanceLines.svelte";
 import { viewerOf } from "$lib/viewer/testViewer";
 import type { ViewerEvent } from "$lib/viewer/viewer-utils";
 import Viewer from "$lib/viewer/Viewer.svelte";
@@ -46,12 +46,7 @@ function attachSelected(
     isDrawing = false,
     regionToolActive = false,
 ) {
-    const segmentationContext = {
-        isDrawing,
-        regionToolActive,
-        undo: vi.fn(),
-        redo: vi.fn(),
-    };
+    const segmentationContext = { isDrawing, regionToolActive };
     workspace.attachViewport(0, {
         zoomPercent: 100,
         zoomBy: vi.fn(),
@@ -59,9 +54,16 @@ function attachSelected(
         layers: {
             viewerContext: viewer,
             mainViewerContext: { segmentationContext },
+            distance: new DistanceLines(),
         } as never,
     });
-    return segmentationContext;
+}
+
+/** Records three changes to the viewer's image, so each press has one to take back. */
+function changed({ image }: ViewerCtx) {
+    const step = { undo: vi.fn(), redo: vi.fn() };
+    for (let i = 0; i < 3; i++) image.history.record(step);
+    return step;
 }
 
 describe("Keymap", () => {
@@ -199,21 +201,19 @@ describe("Keymap", () => {
         expect(workspace.magnifier.on).toBe(false);
     });
 
-    it("Ctrl+Z and ⌘Z undo the selected viewport on its slice once per press, with any tool; Ctrl+Y and ⇧⌘Z redo", () => {
+    it("Ctrl+Z and ⌘Z undo the selected viewport's image once per press, with any tool; Ctrl+Y and ⇧⌘Z redo", () => {
         const workspace = new Workspace();
         const viewer = viewerOf("bscan", { workspace });
-        const segmentation = attachSelected(workspace, viewer);
+        attachSelected(workspace, viewer);
+        const step = changed(viewer);
         workspace.arm("zoom");
         press(viewer, { key: "z", ctrlKey: true });
         press(viewer, { key: "z", metaKey: true });
         press(viewer, { key: "z", ctrlKey: true, repeat: true });
-        expect(segmentation.undo.mock.calls).toEqual([
-            [viewer.index],
-            [viewer.index],
-        ]);
+        expect(step.undo).toHaveBeenCalledTimes(2);
         press(viewer, { key: "y", ctrlKey: true });
         press(viewer, { key: "Z", metaKey: true, shiftKey: true });
-        expect(segmentation.redo).toHaveBeenCalledTimes(2);
+        expect(step.redo).toHaveBeenCalledTimes(2);
         expect(workspace.armedTool).toBe("zoom");
     });
 
@@ -233,7 +233,8 @@ describe("Keymap", () => {
         workspace.remove = false;
 
         workspace.arm("brush");
-        const segmentation = attachSelected(workspace, viewer, true);
+        attachSelected(workspace, viewer, true);
+        const step = changed(viewer);
         press(viewer, { key: "x" });
         press(viewer, { key: "z" });
         press(viewer, { key: "]" });
@@ -241,7 +242,7 @@ describe("Keymap", () => {
         expect(workspace.remove).toBe(false);
         expect(workspace.armedTool).toBe("brush");
         expect(workspace.paint.size2D).toBe(4);
-        expect(segmentation.undo).not.toHaveBeenCalled();
+        expect(step.undo).not.toHaveBeenCalled();
     });
 
     it("] and [ step the brush size for this image's kind only, and store it", () => {

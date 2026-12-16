@@ -1,6 +1,10 @@
 import type { PointList } from "$lib/forms/pointSchema";
 import type { Position2D } from "$lib/types";
-import { deleteLine } from "$lib/layers/objectHistory";
+import {
+    deleteLine,
+    recordLineDrawn,
+    recordLineMove,
+} from "$lib/layers/objectHistory";
 import type { LayerSelection } from "$lib/layers/layerSelection.svelte";
 import type { RenderTarget } from "$lib/webgl/types";
 import {
@@ -67,6 +71,7 @@ export class MeasureTool implements Overlay {
         if (drawing) {
             Object.assign(drawing.end, position);
             this.store.drawing = undefined;
+            recordLineDrawn(viewerContext.image.history, drawing, this.store);
             // Another viewport of this image may have started it.
             this.select(drawing);
             this.finished();
@@ -96,7 +101,7 @@ export class MeasureTool implements Overlay {
         if (e.event.shiftKey) return;
         if (this.dragging) {
             const { line, from } = this.dragging;
-            line.history.record(from, line.points);
+            recordLineMove(e.viewerContext.image.history, line, from);
         }
         this.dragging = undefined;
     }
@@ -134,7 +139,7 @@ export class MeasureTool implements Overlay {
         if (!viewerContext.active) return;
         const hit = this.findHit(cursor, viewerContext);
         if (!hit) return;
-        deleteLine(this.selection, hit.line, this.store);
+        deleteLine(viewerContext.image.history, hit.line, this.store);
         this.hover = undefined;
     }
 

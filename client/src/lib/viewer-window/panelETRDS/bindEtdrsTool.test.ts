@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { formAnnotations } from "$lib/data/stores.svelte";
+import { ImageHistory } from "$lib/webgl/imageHistory.svelte";
 import type { Position2D } from "$lib/types";
 import type { PointTool } from "$lib/viewer/tools/PointTool.svelte";
 import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
@@ -24,7 +25,13 @@ afterEach(() => {
 });
 
 const viewer = {
-    image: { is2D: true, is3D: false, image_id: "inst-1", width: 100 },
+    image: {
+        is2D: true,
+        is3D: false,
+        image_id: "inst-1",
+        width: 100,
+        history: new ImageHistory(),
+    },
     index: 0,
     active: true,
     viewerSize: { width: 100, height: 100 },

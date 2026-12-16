@@ -1,6 +1,6 @@
 <!--
 @component
-Layers › Distance lines for the selected viewport: one row per line on this image or B-scan, the selected line marked. A line just deleted keeps its row, struck through, with Undo.
+Layers › Distance lines for the selected viewport: one row per line on this image or B-scan, the selected line marked.
 -->
 <script lang="ts">
     import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
@@ -16,8 +16,8 @@ Layers › Distance lines for the selected viewport: one row per line on this im
     } from "./distanceLines.svelte";
     import type { Scale } from "./imageScale";
     import LayerSection from "./LayerSection.svelte";
-    import { focusDeletedLine, focusSelectedRow } from "./focusAfterDelete";
-    import { deleteLine, lineHistory } from "./objectHistory";
+    import { focusAfterDelete, focusAfterLineDelete } from "./focusAfterDelete";
+    import { deleteLine } from "./objectHistory";
 
     let {
         distance,
@@ -37,34 +37,23 @@ Layers › Distance lines for the selected viewport: one row per line on this im
     const { selection } = mainViewerContext;
     const workspace = getContext<Workspace>("workspace");
     const here = (line: Line) => line.index === viewerContext.index;
-    const deleted = $derived(selection.deleted);
-    // The deleted line keeps its place, so the others keep their numbers until its row goes.
-    const rows = $derived(
-        (deleted
-            ? [
-                  ...distance.lines.slice(0, deleted.at),
-                  deleted.line,
-                  ...distance.lines.slice(deleted.at),
-              ]
-            : distance.lines
-        ).filter(here),
-    );
+    const rows = $derived(distance.lines.filter(here));
+    let section: HTMLElement | undefined = $state();
 
-    function remove(line: Line) {
-        deleteLine(selection, line, distance);
-        void focusDeletedLine(viewerContext);
-    }
-
-    function bringBack() {
-        lineHistory(selection)?.undo();
-        void focusSelectedRow(viewerContext);
+    function remove(line: Line, event: MouseEvent) {
+        const focusNext = focusAfterDelete(
+            (event.currentTarget as Element).closest("[data-layer-row]"),
+            section ?? null,
+        );
+        deleteLine(viewerContext.image.history, line, distance);
+        focusAfterLineDelete(viewerContext, focusNext);
     }
 </script>
 
-<div data-layer-section="distance">
+<div bind:this={section} data-layer-section="distance">
     <LayerSection
         title="Distance lines"
-        count={distance.lines.filter(here).length}
+        count={rows.length}
         {open}
         {ontoggle}
         empty={workspace.isArmed("distance") || rows.length > 0
@@ -90,8 +79,7 @@ Layers › Distance lines for the selected viewport: one row per line on this im
                             )}
                         onhighlight={(on) =>
                             (distance.highlighted = on ? line : undefined)}
-                        ondelete={() => remove(line)}
-                        onundo={line === deleted?.line ? bringBack : undefined}
+                        ondelete={(event) => remove(line, event)}
                     />
                 </li>
             {/each}

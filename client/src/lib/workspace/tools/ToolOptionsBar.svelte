@@ -1,13 +1,16 @@
 <!--
 @component
-The tool options bar: the armed tool's icon, then two rows. Row 1 holds every control: the tool's name, its target (the viewport number, then what it writes into), its options, More, then Keys, which lists the keys without a button. Row 2 is one line of text that wraps: why the tool can't act, what it waits for, or a tip. When row 1 is short, options move into More one at a time, last first, then the target cuts with … to 120 px, then the row wraps; the viewport number, Scale and Keys always show. Row 1 is a toolbar with one Tab stop. A form's armed point field takes the bar instead of the armed tool.
+The tool options bar: the armed tool's icon, then two rows. Row 1 holds every control: the tool's name, its target (the viewport number, then what it writes into), its options, More, then Undo and Redo for the selected viewport's image and Keys, which lists the keys without a button. Row 2 is one line of text that wraps: why the tool can't act, what it waits for, or a tip. When row 1 is short, options move into More one at a time, last first, then the target cuts with … to 120 px, then the row wraps; the viewport number, Scale, Undo, Redo and Keys always show. Row 1 is a toolbar with one Tab stop. A form's armed point field takes the bar instead of the armed tool.
 -->
 <script lang="ts">
     import { getContext, tick, untrack } from "svelte";
     import { MediaQuery } from "svelte/reactivity";
     import { pointArming } from "$lib/forms/pointArming.svelte";
     import { Button } from "$lib/components/ui/button/index.js";
+    import { IconButton } from "$lib/components/ui/icon-button/index.js";
     import OverflowMenuHorizontal from "carbon-icons-svelte/lib/OverflowMenuHorizontal.svelte";
+    import Redo from "carbon-icons-svelte/lib/Redo.svelte";
+    import Undo from "carbon-icons-svelte/lib/Undo.svelte";
     import { rovingIndex } from "../rovingIndex";
     import BarMessage from "./BarMessage.svelte";
     import BarPopover from "./BarPopover.svelte";
@@ -27,6 +30,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     import type { GlobalContext } from "$lib/data/globalContext.svelte";
     import DeleteSelected from "$lib/layers/DeleteSelected.svelte";
     import type { Selected } from "$lib/layers/layerSelection.svelte";
+    import { canStep, stepHistory } from "$lib/layers/objectHistory";
     import {
         canEditSelected,
         isSelectedShown,
@@ -86,6 +90,14 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
             options: () => onoptions(s),
         };
     });
+    const canUndo = $derived(layers !== null && canStep(layers, "undo"));
+    const canRedo = $derived(layers !== null && canStep(layers, "redo"));
+    // After a mouse click the keys go back to the image; keyboard users stay on the button.
+    function step(way: "undo" | "redo") {
+        if (!layers) return;
+        stepHistory(layers, way);
+        layers.viewerContext.returnFocus();
+    }
     const reason = $derived(workspace.cantActReason());
     const warning = $derived(workspace.warning);
     // Cross-hair, and the Cursor with nothing selected, have nothing that belongs to the selected viewport, so they name none.
@@ -513,7 +525,26 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                     </BarPopover>
                 </span>
             {/if}
-            <div data-stop="keys" class="ms-auto flex shrink-0">
+            <!-- aria-disabled, not disabled, so focus stays on the button when the history runs out. -->
+            <div data-stop="history" class="ms-auto flex shrink-0">
+                <IconButton
+                    size="icon-xs"
+                    label="Undo in {workspace.showTarget.place}"
+                    shortcut="⌘Z / Ctrl+Z"
+                    aria-keyshortcuts="Control+Z Meta+Z"
+                    aria-disabled={!canUndo}
+                    onclick={() => step("undo")}><Undo /></IconButton
+                >
+                <IconButton
+                    size="icon-xs"
+                    label="Redo in {workspace.showTarget.place}"
+                    shortcut="⇧⌘Z / Ctrl+Y"
+                    aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z"
+                    aria-disabled={!canRedo}
+                    onclick={() => step("redo")}><Redo /></IconButton
+                >
+            </div>
+            <div data-stop="keys" class="flex shrink-0">
                 <KeysPopover lists={keyLists} iconOnly={!md.current} />
             </div>
         </div>

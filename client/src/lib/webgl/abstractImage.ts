@@ -7,6 +7,7 @@ import type {
 import type { Dimensions, RenderBounds } from "./types";
 import type { WebGL } from "./webgl";
 import { SvelteMap } from "svelte/reactivity";
+import { ImageHistory } from "./imageHistory.svelte";
 import { SegmentationItem } from "./segmentationItem.svelte";
 
 export abstract class AbstractImage {
@@ -37,6 +38,8 @@ export abstract class AbstractImage {
         string,
         SegmentationItem
     >();
+    /** What was changed on it, in every viewport showing it. */
+    readonly history = new ImageHistory();
     public readonly orientation: "axial" | "enface";
     constructor(
         public readonly instance: ImageGET,

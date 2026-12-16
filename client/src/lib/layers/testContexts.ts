@@ -9,8 +9,7 @@ import { vi } from "vitest";
 import { DistanceLines, type Line } from "./distanceLines.svelte";
 import { BlendStyles } from "./blendStyles";
 import { GridLayers } from "./gridLayers.svelte";
-import { selectedHistory } from "./objectHistory";
-import { canEditSelected } from "./selectedObject";
+import { ImageHistory } from "$lib/webgl/imageHistory.svelte";
 import { LayerSelection } from "./layerSelection.svelte";
 import { PointsetState } from "./pointsets";
 import { twinNumbers, type ImageMeta } from "$lib/workspace/imageMeta";
@@ -156,6 +155,7 @@ export function layersContexts(
         is2D: !(over.is3D ?? false),
         resolution: over.resolution ?? { x: -1, y: -1, z: -1 },
         image_id: instanceId,
+        history: new ImageHistory(),
         supportsColorRenderModes: true,
         instance: {
             id: instanceId,
@@ -316,12 +316,6 @@ export function layersContexts(
     ]);
     return {
         context,
-        /** As MainViewer's: the selected object's undo history. */
-        get history() {
-            return selectedHistory(this as never, (selected) =>
-                canEditSelected(selected, this as never, globalContext),
-            );
-        },
         sync,
         segmentationContext,
         viewerContext,

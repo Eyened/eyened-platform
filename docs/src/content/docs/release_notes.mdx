@@ -256,13 +256,14 @@ database.
 - **Picking another tool leaves nothing half done**: a distance line without its end goes, and a
   point you were dragging is saved where it is.
 - **Distance draws one line, then goes back to the Cursor** with the line selected, ready to adjust.
-- **Changes to a line or grid can be undone**, step by step, as strokes can: Ctrl+Z and Ctrl+Shift+Z
-  or Ctrl+Y (⌘ on a Mac) act on the selected object, and its Selected pane has Undo and Redo.
-  Undoing a grid saves it. Undo stops at the line or grid as first placed.
-- **A deleted distance line can be brought back.** It goes from the image at once; its row stays,
-  struck through, with Undo, until you select something else, select another viewport or close the
-  panel. Until then Ctrl+Z brings it back too. Segmentations, grids and registrations still ask
-  before they are deleted.
+- **Each image has one undo history**: strokes, imports, distance lines and grid changes, in the order
+  you made them. Ctrl+Z takes back the last change to the image in the selected viewport, whatever is
+  selected, and Ctrl+Shift+Z or Ctrl+Y (⌘ on a Mac) does it again. Undo and Redo are also in the
+  options bar, just before Keys, with every tool. A change on another B-scan takes you to that
+  B-scan. Undoing a grid's change saves it; placing a grid can't be undone.
+- **A deleted distance line can be brought back** with Undo. It goes from the image and the list at
+  once. Segmentations, grids and registrations still ask before they are deleted, and can't be
+  brought back.
 - **Distance lines and the shown registration have an eye** in their rows. With several ETDRS
   grids by one person, each row adds the grid's number.
 - **Points are easier to hit**: at least 24 px wide however small they are drawn. The cross-hair
@@ -330,7 +331,7 @@ database.
   reference under Appearance; folded sections say what they hold (Tags 2, the reference, or
   None).
 - **The Selected pane reads the same for every kind of item**: its name; its kind, owner and save
-  state, with Retry beside "Couldn't save"; then one row of icons in a fixed order, Undo, Redo,
+  state, with Retry beside "Couldn't save"; then one row of icons in a fixed order,
   Duplicate, Import, with Delete at the far end. An AI model's or another grader's item says
   "read only" and leaves out what you can't do. Every on/off setting in the pane shows On or Off
   under its label, and screen readers announce Saving, Saved and Couldn't save. Right-click on a

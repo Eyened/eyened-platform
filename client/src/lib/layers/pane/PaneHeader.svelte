@@ -1,28 +1,13 @@
 <!--
 @component
-The Selected pane's fixed header, the same for every kind of item, in the selected row's look: an optional colour chip and the name; the kind, the owner and the save state; then one row of icon actions, always Undo, Redo, Duplicate, the kind's own, and Delete at the far end.
-A kind passes only what it has. A read-only item says so and loses its save state, Undo, Redo and Delete here; the pane leaves out its other edits.
+The Selected pane's fixed header, the same for every kind of item, in the selected row's look: an optional colour chip and the name; the kind, the owner and the save state; then one row of icon actions, always Duplicate, the kind's own, and Delete at the far end.
+A kind passes only what it has. A read-only item says so and loses its save state and Delete here; the pane leaves out its other edits.
 -->
-<script lang="ts" module>
-    /** One item's undo history, as the pane's Undo and Redo show it. */
-    export interface PaneHistory {
-        canUndo: boolean;
-        canRedo: boolean;
-        undo: () => void;
-        redo: () => void;
-        /** What the history covers when it isn't the whole item, e.g. "B-scan 3". */
-        scope?: string;
-    }
-</script>
-
 <script lang="ts">
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
     import type { SaveState } from "$lib/saving/saveTracker.svelte";
-    import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
-    import Redo from "carbon-icons-svelte/lib/Redo.svelte";
     import TrashCan from "carbon-icons-svelte/lib/TrashCan.svelte";
-    import Undo from "carbon-icons-svelte/lib/Undo.svelte";
-    import { getContext, type Snippet } from "svelte";
+    import type { Snippet } from "svelte";
     import SyncStatus from "../SyncStatus.svelte";
 
     let {
@@ -33,7 +18,6 @@ A kind passes only what it has. A read-only item says so and loses its save stat
         readOnly = false,
         swatch,
         save,
-        history,
         duplicate,
         own,
         remove,
@@ -49,27 +33,16 @@ A kind passes only what it has. A read-only item says so and loses its save stat
         swatch?: string;
         /** Left out for what is never saved. */
         save?: { state: SaveState; retry: () => void };
-        history?: PaneHistory;
         duplicate?: Snippet;
         /** The kind's own actions, e.g. Import. */
         own?: Snippet;
         remove?: () => void;
     } = $props();
 
-    const viewerContext = getContext<ViewerContext>("viewerContext");
     const kindLine = $derived(
         [kind, owner, readOnly && "read only"].filter(Boolean).join(" · "),
     );
-    const edits = $derived(readOnly ? undefined : history);
     const ondelete = $derived(readOnly ? undefined : remove);
-    const on = $derived(history?.scope ? ` on ${history.scope}` : "");
-
-    // After a mouse click the keys go back to the image; keyboard users stay on the button.
-    function step(can: boolean, act: () => void) {
-        if (!can) return;
-        act();
-        viewerContext.returnFocus();
-    }
 </script>
 
 <!-- The selected row's look one layer up, on the pane's layer-02, with its 3 px bar; ps-3.25 keeps the text at 16 px. -->
@@ -99,35 +72,8 @@ A kind passes only what it has. A read-only item says so and loses its save stat
             </div>
         {/if}
     </div>
-    {#if edits || duplicate || own || ondelete}
+    {#if duplicate || own || ondelete}
         <div class="-ms-2 flex items-center" role="group" aria-label="Actions">
-            {#if edits}
-                <!-- aria-disabled, not disabled, so focus stays on the button when the history runs out. -->
-                <IconButton
-                    size="icon-xs"
-                    label="Undo{on}"
-                    shortcut="⌘Z / Ctrl+Z"
-                    aria-keyshortcuts="Control+Z Meta+Z"
-                    aria-disabled={!edits.canUndo}
-                    onclick={() => step(edits.canUndo, edits.undo)}
-                    ><Undo /></IconButton
-                >
-                <IconButton
-                    size="icon-xs"
-                    label="Redo{on}"
-                    shortcut="⇧⌘Z / Ctrl+Y"
-                    aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z"
-                    aria-disabled={!edits.canRedo}
-                    onclick={() => step(edits.canRedo, edits.redo)}
-                    ><Redo /></IconButton
-                >
-                {#if duplicate || own}
-                    <span
-                        aria-hidden="true"
-                        class="mx-1 h-4 w-px shrink-0 bg-border-subtle-01"
-                    ></span>
-                {/if}
-            {/if}
             {@render duplicate?.()}
             {@render own?.()}
             {#if ondelete}

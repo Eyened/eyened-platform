@@ -33,7 +33,11 @@ Mount it outside what shows the selection: a delete empties the selection, and a
         focusNext = focus;
         switch (selected.kind) {
             case "line":
-                deleteLine(layers.selection, selected.line, selected.lines);
+                deleteLine(
+                    layers.viewerContext.image.history,
+                    selected.line,
+                    selected.lines,
+                );
                 focus();
                 return;
             case "aiGrid":

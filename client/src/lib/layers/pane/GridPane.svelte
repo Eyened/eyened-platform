@@ -13,21 +13,18 @@ The Selected pane for an ETDRS grid: fovea and disc edge as text.
     import type { FormAnnotationGET } from "../../../types/openapi_types";
     import { gridRowName } from "../gridLayers.svelte";
     import PaneFields from "./PaneFields.svelte";
-    import PaneHeader, { type PaneHistory } from "./PaneHeader.svelte";
+    import PaneHeader from "./PaneHeader.svelte";
 
     let {
         id,
         gridId,
         grids,
-        history,
         remove,
     }: {
         id: string;
         gridId: number;
         /** Every grid in its list, which tells two of one grader apart. */
         grids: FormAnnotationGET[];
-        /** Undefined while the grid is read-only. */
-        history: PaneHistory | undefined;
         remove: () => void;
     } = $props();
     const globalContext = getContext<GlobalContext>("globalContext");
@@ -63,7 +60,6 @@ The Selected pane for an ETDRS grid: fovea and disc edge as text.
         state: saver?.state ?? "synced",
         retry: () => void saver?.flush(),
     }}
-    {history}
     {remove}
 />
 <div class="min-h-0 flex-1 overflow-y-auto py-2">

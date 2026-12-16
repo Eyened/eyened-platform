@@ -4,7 +4,6 @@ import { canPlaceOnViewer } from "$lib/forms/pointSchema";
 import type { DrawTarget } from "$lib/layers/drawBinding";
 import type { GridLayers, GridTarget } from "$lib/layers/gridLayers.svelte";
 import type { LayerSelection } from "$lib/layers/layerSelection.svelte";
-import type { PaneHistory } from "$lib/layers/pane/PaneHeader.svelte";
 import type { Scale, ScalePick } from "$lib/layers/imageScale";
 import type { PointTarget } from "$lib/layers/pointsets";
 import type { EnfaceOverlaySourceResolved } from "$lib/registration/resolveEnfaceOverlaySources";
@@ -84,8 +83,6 @@ export interface LayersTarget {
     readonly mainViewerContext: MainViewerContext;
     /** This viewport's selection: what the Selected pane shows and tools edit. */
     readonly selection: LayerSelection;
-    /** The undo history of the selected line or grid, or of the line just deleted; undefined for any other selection and for a grid that can't be changed here. */
-    readonly history?: PaneHistory;
     /** ETDRS grids state, kept while Layers remounts its sections. */
     readonly grids: GridLayers;
     /** The image's scale for Distance and the ETDRS circle; null when nothing gives one. */

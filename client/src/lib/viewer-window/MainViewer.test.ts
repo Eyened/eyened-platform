@@ -21,7 +21,6 @@ import {
 import { putFormAnnotationValue } from "$lib/data/helpers";
 import { FormPointSession, pointArming } from "$lib/forms/pointArming.svelte";
 import { BlendStyles } from "$lib/layers/blendStyles";
-import { gridHistories } from "$lib/layers/editHistory.svelte";
 import { Line } from "$lib/layers/distanceLines.svelte";
 import { eyeKey, PointsetState } from "$lib/layers/pointsets";
 import {
@@ -36,6 +35,10 @@ import { LinePhotoLocator } from "$lib/registration/photoLocators";
 import { formAnnotationSavers } from "$lib/saving/formAnnotationSavers";
 import { viewerOf } from "$lib/viewer/testViewer";
 import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
+import type { AbstractImage } from "$lib/webgl/abstractImage";
+import type { Mask } from "$lib/webgl/mask.svelte";
+import { SegmentationItem } from "$lib/webgl/segmentationItem.svelte";
+import { constructors } from "$lib/webgl/segmentationState.svelte";
 import type { ToolId } from "$lib/workspace/tools/registry";
 import {
     VIEW_POSITIONS,
@@ -53,6 +56,18 @@ vi.mock("$lib/webgl/imageRenderer", () => ({
 vi.mock("$lib/data/helpers", async (original) => ({
     ...(await original<typeof import("$lib/data/helpers")>()),
     putFormAnnotationValue: vi.fn(async () => {}),
+    getSegmentationData: vi.fn(async () => null),
+    updateSegmentationData: vi.fn(async () => ({ json: async () => ({}) })),
+}));
+vi.mock("$lib/webgl/imageEncoder", () => ({
+    Base64Serializer: class {
+        serialize(data: Uint8Array) {
+            return JSON.stringify(Array.from(data));
+        }
+        async deserialize(text: string) {
+            return Uint8Array.from(JSON.parse(text));
+        }
+    },
 }));
 vi.mock("cornerstone-wado-image-loader", () => ({
     external: {},
@@ -635,7 +650,6 @@ describe("a drag with the Cursor", () => {
     afterEach(() => {
         formAnnotations.clear();
         formAnnotationSavers.clear();
-        gridHistories.clear();
         formSchemasByName.clear();
     });
 
@@ -864,28 +878,37 @@ describe("a drag with the Cursor", () => {
     const sent = () =>
         vi.mocked(putFormAnnotationValue).mock.calls.map(([, data]) => data);
 
-    it("Ctrl+Z takes back each move and reshape of the selected line, and Ctrl+Y or Ctrl+Shift+Z does it again; another line keeps its own history", async () => {
+    it("Ctrl+Z takes back the last change to the image whatever is selected, and Ctrl+Y or Ctrl+Shift+Z does it again", async () => {
         const { layers, el } = renderObjects();
         const line = new Line({ x: 100, y: 100 }, { x: 200, y: 100 }, 0);
         const other = new Line({ x: 100, y: 300 }, { x: 200, y: 300 }, 0);
         layers.distance.add(line);
         layers.distance.add(other);
         await dragTo(el, [150, 100], [150, 120]);
-        await dragTo(el, [200, 120], [220, 150]);
         await dragTo(el, [150, 300], [150, 310]);
-        await click(el, 100, 120);
-        expect(layers.selection.line()).toBe(line);
+        await dragTo(el, [200, 120], [220, 150]);
+        const drawnAt = [
+            [100, 100],
+            [200, 100],
+        ];
+        const otherAt = (y: number) => [
+            [100, y],
+            [200, y],
+        ];
 
+        // The other line is selected, and then nothing.
+        await click(el, 100, 310);
         await undo(el);
         expect(ends(line)).toEqual([
             [100, 120],
             [200, 120],
         ]);
+        expect(ends(other)).toEqual(otherAt(310));
+        expect(layers.selection.line()).toBe(other);
+        layers.selection.select(null);
         await undo(el);
-        const drawnAt = [
-            [100, 100],
-            [200, 100],
-        ];
+        expect(ends(other)).toEqual(otherAt(300));
+        await undo(el);
         expect(ends(line)).toEqual(drawnAt);
         // Nothing is left to take back.
         await undo(el);
@@ -898,24 +921,20 @@ describe("a drag with the Cursor", () => {
         });
         expect(ends(line)).toEqual([
             [100, 120],
-            [220, 150],
+            [200, 120],
         ]);
-        expect(ends(other)).toEqual([
-            [100, 310],
-            [200, 310],
-        ]);
+        expect(ends(other)).toEqual(otherAt(310));
+        expect(layers.selection.value).toBeNull();
 
         // A new edit after an undo leaves nothing to redo.
         await undo(el);
         await dragTo(el, [100, 120], [90, 120]);
         await redo(el);
-        expect(ends(line)).toEqual([
-            [90, 120],
-            [200, 120],
-        ]);
+        expect(ends(other)).toEqual(otherAt(300));
+        expect(ends(line)[0]).toEqual([90, 120]);
     });
 
-    it("undo and redo of a grid save the result, also while a save runs or after one failed", async () => {
+    it("undo and redo of a grid save the result whatever is selected, also while a save runs or after one failed", async () => {
         addGrid(11, ME);
         const { layers, el } = renderObjects();
         layers.grids.setShown(11, true);
@@ -928,6 +947,7 @@ describe("a drag with the Cursor", () => {
             new Promise<void>((resolve) => (finish = resolve)) as never,
         );
         await dragTo(el, [300, 300], [320, 320]);
+        layers.selection.select(null);
         await undo(el);
         expect(formData(11)).toEqual(placed);
         expect(state()).toBe("saving");
@@ -1005,27 +1025,37 @@ describe("a drag with the Cursor", () => {
         expect(putFormAnnotationValue).toHaveBeenCalledOnce();
     });
 
-    it("a line's end dragged with Distance armed is one undo step; the line stays as drawn", async () => {
+    it("a line drawn is one undo step, and so is its end dragged with Distance armed", async () => {
         const { workspace, layers, el } = renderObjects();
+        const older = new Line({ x: 100, y: 300 }, { x: 200, y: 300 }, 0);
+        layers.distance.add(older);
+        await dragTo(el, [150, 300], [150, 310]);
         workspace.arm("distance");
         await tick();
         await click(el, 100, 100);
+        // Nothing is taken back while the line waits for its end.
+        await undo(el);
+        expect(ends(older)[0]).toEqual([100, 310]);
         await click(el, 200, 100);
-        const [line] = layers.distance.lines;
+        const line = layers.distance.lines[1];
         workspace.arm("distance");
         await tick();
         await dragTo(el, [200, 100], [210, 110], [220, 150]);
-        expect(ends(line)).toEqual([
-            [100, 100],
-            [220, 150],
-        ]);
-        await undo(el);
         await undo(el);
         expect(ends(line)).toEqual([
             [100, 100],
             [200, 100],
         ]);
+        await undo(el);
+        expect(layers.distance.lines).toEqual([older]);
         expect(workspace.armedTool).toBe("distance");
+        await redo(el);
+        await redo(el);
+        expect(layers.distance.lines).toEqual([older, line]);
+        expect(ends(line)).toEqual([
+            [100, 100],
+            [220, 150],
+        ]);
     });
 
     it("with Place ETDRS grid, undo takes back each change to a placed grid and saves, but not the placing", async () => {
@@ -1085,51 +1115,106 @@ describe("a drag with the Cursor", () => {
         return { ...view, lines, places };
     }
 
-    it("Ctrl+Z brings a deleted line back in its place, selected, with its earlier history; redo deletes it again", async () => {
-        const { layers, el, lines, places } = await deletedLine();
-        // A click on empty image selects nothing else.
-        await fireEvent.keyDown(el, { key: "v" });
-        await click(el, 400, 400);
+    it("deleting a line leaves the selection alone; Ctrl+Z brings the line back in its place, with its earlier changes, also after another viewport was selected", async () => {
+        addGrid(11, ME);
+        const { workspace, layers, el, lines, places } = await deletedLine();
+        layers.selection.select({ kind: "grid", id: 11 });
         await undo(el);
         expect(places()).toEqual([0, 1, 2]);
-        expect(layers.selection.line()).toBe(lines[1]);
-        await undo(el);
-        expect(ends(lines[1])).toEqual([
-            [100, 200],
-            [200, 200],
-        ]);
-        await redo(el);
         await redo(el);
         expect(places()).toEqual([0, -1, 1]);
-        await undo(el);
-        expect(places()).toEqual([0, 1, 2]);
-        expect(ends(lines[1])).toEqual([
-            [100, 220],
-            [200, 220],
-        ]);
-    });
+        expect(layers.selection.gridId()).toBe(11);
 
-    it("a deleted line stays deleted once something else or another viewport is selected; a line drawn in its place starts a new history", async () => {
-        const first = await deletedLine();
-        await click(first.el, 100, 220);
-        await click(first.el, 200, 220);
-        await undo(first.el);
-        const { lines } = first.layers.distance;
-        expect(lines).toHaveLength(3);
-        expect(lines).not.toContain(first.lines[1]);
-        expect(ends(lines[2])).toEqual([
-            [100, 220],
-            [200, 220],
-        ]);
-        cleanup();
-
-        const { workspace, layers, el } = await deletedLine();
         workspace.select(1);
         await tick();
         workspace.select(0);
         await tick();
         await undo(el);
-        expect(layers.distance.lines).toHaveLength(2);
+        expect(places()).toEqual([0, 1, 2]);
+        await undo(el);
+        expect(ends(lines[1])).toEqual([
+            [100, 200],
+            [200, 200],
+        ]);
+        expect(layers.selection.gridId()).toBe(11);
+    });
+
+    /** A segmentation of a 2 × 2 image whose strokes fill its first pixel. */
+    function drawable(id: number, image: AbstractImage) {
+        const segmentation = graderSegmentation(id, ME, `Mask ${id}`, {
+            data_representation: "Binary",
+            scan_indices: [],
+        });
+        segmentations.set(id, segmentation);
+        const item = new SegmentationItem(image, segmentation);
+        return {
+            item,
+            stroke: (scan: number) => item.draw(scan, null as never, {}),
+            pixels: (scan: number) =>
+                Array.from(item.getMask(scan)!.exportData()),
+        };
+    }
+
+    it("strokes, imports and lines share one history; Ctrl+Z goes to the B-scan of the change and passes over a deleted segmentation's", async () => {
+        const realBinary = constructors.Binary;
+        constructors.Binary = class {
+            planeWidth = 2;
+            planeHeight = 2;
+            data = new Uint8Array(4);
+            exportData() {
+                return this.data.slice();
+            }
+            importData(data: Uint8Array) {
+                this.data = data.slice();
+            }
+            draw() {
+                this.data[0] = 1;
+            }
+        } as never;
+        try {
+            const { layers, viewer, el } = renderObjects({
+                is3D: true,
+                is2D: false,
+                depth: 128,
+            });
+            const { stroke, item, pixels } = drawable(31, viewer.image);
+            const line = new Line({ x: 100, y: 100 }, { x: 200, y: 100 }, 9);
+            layers.distance.add(line);
+            await stroke(5);
+            viewer.setIndex(9);
+            await dragTo(el, [150, 100], [150, 120]);
+            await item.importOther(5, {
+                exportData: () => new Uint8Array([0, 1, 1, 0]),
+                planeWidth: 2,
+                planeHeight: 2,
+                segmentation: {
+                    data_representation: "Binary",
+                    image_projection_matrix: null,
+                },
+            } as unknown as Mask);
+            const gone = drawable(32, viewer.image);
+            await gone.stroke(7);
+            segmentations.delete(32);
+
+            viewer.setIndex(20);
+            await undo(el);
+            await vi.waitFor(() => expect(pixels(5)).toEqual([1, 0, 0, 0]));
+            expect(viewer.index).toBe(5);
+            await undo(el);
+            expect(ends(line)[0]).toEqual([100, 100]);
+            expect(viewer.index).toBe(9);
+            await undo(el);
+            await vi.waitFor(() => expect(pixels(5)).toEqual([0, 0, 0, 0]));
+            expect(viewer.index).toBe(5);
+
+            for (let i = 0; i < 3; i++) await redo(el);
+            await vi.waitFor(() => expect(pixels(5)).toEqual([0, 1, 1, 0]));
+            expect(ends(line)[0]).toEqual([100, 120]);
+            expect(gone.pixels(7)).toEqual([1, 0, 0, 0]);
+        } finally {
+            constructors.Binary = realBinary;
+            segmentations.clear();
+        }
     });
 
     it.each([
@@ -1240,7 +1325,6 @@ describe("another tool armed in mid-drag", () => {
         pointArming.session = null;
         formAnnotations.clear();
         formAnnotationSavers.clear();
-        gridHistories.clear();
         formSchemasByName.clear();
     });
 
@@ -1380,7 +1464,6 @@ describe("Esc", () => {
         pointArming.session = null;
         formAnnotations.clear();
         formAnnotationSavers.clear();
-        gridHistories.clear();
         formSchemasByName.clear();
     });
 

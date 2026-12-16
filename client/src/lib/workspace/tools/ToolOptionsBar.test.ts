@@ -41,6 +41,7 @@ import { PointTool } from "$lib/viewer/tools/PointTool.svelte";
 import type { ToolId } from "./registry";
 import ToolOptionsBar from "./ToolOptionsBar.svelte";
 import { LocalizerLines } from "$lib/layers/localizerLines.svelte";
+import { ImageHistory } from "$lib/webgl/imageHistory.svelte";
 import { viewerOf } from "$lib/viewer/testViewer";
 
 vi.mock("$lib/webgl/imageRenderer", () => ({ BaseImageRenderer: class {} }));
@@ -54,13 +55,7 @@ const EDITABLE: DrawTarget = {
 };
 
 function drawViewport(ws: Workspace, drawTarget: DrawTarget, cursor = false) {
-    const segmentationContext = {
-        canUndo: () => false,
-        canRedo: () => false,
-        undo: vi.fn(),
-        redo: vi.fn(),
-        regionToolActive: false,
-    };
+    const segmentationContext = { regionToolActive: false };
     ws.attachViewport(0, {
         zoomPercent: 100,
         zoomBy: vi.fn(),
@@ -68,13 +63,14 @@ function drawViewport(ws: Workspace, drawTarget: DrawTarget, cursor = false) {
         layers: {
             drawTarget,
             viewerContext: {
-                image: { is2D: true },
+                image: { is2D: true, history: new ImageHistory() },
                 index: 0,
                 returnFocus: vi.fn(),
                 keyboardCursor: { on: cursor },
             },
             mainViewerContext: { segmentationContext },
             selection: new LayerSelection(),
+            distance: new DistanceLines(),
         } as never,
     });
     return segmentationContext;
@@ -95,11 +91,16 @@ const CIRCLE_LAYERS = {
     scale: STORED,
     mainViewerContext: NO_BOX,
     viewerContext: {
-        image: { image_id: "inst-1", resolution: { x: 11.2, y: 11.2 } },
+        image: {
+            image_id: "inst-1",
+            resolution: { x: 11.2, y: 11.2 },
+            history: new ImageHistory(),
+        },
         keyboardCursor: { on: false },
         returnFocus: vi.fn(),
     },
     grids: { list: () => [], scaleGrids: () => [] },
+    distance: new DistanceLines(),
 };
 
 /** Arms a tool with one selected viewport whose layers handle carries `layers`. */
@@ -111,7 +112,11 @@ function armWith(tool: ToolId, layers: object) {
         reset: vi.fn(),
         layers: {
             viewerContext: {
-                image: { image_id: "inst-1", width: 100 },
+                image: {
+                    image_id: "inst-1",
+                    width: 100,
+                    history: new ImageHistory(),
+                },
                 index: 0,
                 viewerSize: { width: 100 },
                 setIndex: vi.fn(),
@@ -121,6 +126,7 @@ function armWith(tool: ToolId, layers: object) {
             },
             mainViewerContext: NO_BOX,
             selection: new LayerSelection(),
+            distance: new DistanceLines(),
             ...layers,
         } as never,
     });
@@ -154,8 +160,10 @@ describe("ToolOptionsBar", () => {
             reset: vi.fn(),
             layers: {
                 selection: new LayerSelection(),
+                distance: new DistanceLines(),
                 mainViewerContext: NO_BOX,
                 viewerContext: {
+                    image: { history: new ImageHistory() },
                     keyboardCursor: { on: true },
                 },
             } as never,
@@ -212,9 +220,11 @@ describe("ToolOptionsBar", () => {
                 reset: vi.fn(),
                 layers: {
                     selection: new LayerSelection(),
+                    distance: new DistanceLines(),
                     pointTarget,
                     mainViewerContext: NO_BOX,
                     viewerContext: {
+                        image: { history: new ImageHistory() },
                         keyboardCursor: { on: false },
                     },
                 } as never,
@@ -245,9 +255,11 @@ describe("ToolOptionsBar", () => {
             reset: vi.fn(),
             layers: {
                 selection: new LayerSelection(),
+                distance: new DistanceLines(),
                 pointTarget: { id: 640, canEdit: false, reason: null },
                 mainViewerContext: NO_BOX,
                 viewerContext: {
+                    image: { history: new ImageHistory() },
                     keyboardCursor: { on: false },
                 },
             } as never,
@@ -277,6 +289,7 @@ describe("ToolOptionsBar", () => {
             reset: vi.fn(),
             layers: {
                 selection: new LayerSelection(),
+                distance: new DistanceLines(),
                 pointTarget: {
                     id: null,
                     canEdit: false,
@@ -284,6 +297,7 @@ describe("ToolOptionsBar", () => {
                 },
                 mainViewerContext: NO_BOX,
                 viewerContext: {
+                    image: { history: new ImageHistory() },
                     keyboardCursor: { on: true },
                 },
             } as never,
@@ -496,8 +510,11 @@ describe("ToolOptionsBar's two rows", () => {
         ws.arm("brush");
         ws.select(1);
         expect(await screen.findByText("Viewport 2")).toBeInTheDocument();
+        const named = (name: string) => screen.getByRole("button", { name });
+        expect(named("Undo in viewport 2")).toBeInTheDocument();
         ws.openRegistrationView(12, "img01", null);
         expect(await screen.findByText("Moving")).toBeInTheDocument();
+        expect(named("Undo in Moving")).toBeInTheDocument();
         expect(screen.queryByText("Viewport 2")).toBeNull();
     });
 
@@ -518,6 +535,27 @@ describe("ToolOptionsBar's two rows", () => {
         ).toBeInTheDocument();
         expect(screen.queryByText("Viewport 1")).toBeNull();
     });
+
+    it.each(["cursor", "etdrs", "crosshair"] as const)(
+        "Undo and Redo sit just before Keys with %s, with nothing to take back",
+        (tool) => {
+            armWith(tool, { etdrsTarget: { name: null, reason: "Why" } });
+            const undo = screen.getByRole("button", {
+                name: "Undo in viewport 1",
+            });
+            const redo = screen.getByRole("button", {
+                name: "Redo in viewport 1",
+            });
+            const buttons = screen.getAllByRole("button");
+            expect(buttons.slice(-3)).toEqual([
+                undo,
+                redo,
+                screen.getByRole("button", { name: "Keys" }),
+            ]);
+            expect(undo).toHaveAttribute("aria-disabled", "true");
+            expect(redo).toHaveAttribute("aria-disabled", "true");
+        },
+    );
 
     it("warns from the moment a tool that can't act is armed, and drops the warning with its tool", async () => {
         const ws = workspaceWith(1);
@@ -745,8 +783,10 @@ describe("ToolOptionsBar when short", () => {
                 reset: vi.fn(),
                 layers: {
                     selection: new LayerSelection(),
+                    distance: new DistanceLines(),
                     mainViewerContext: NO_BOX,
                     viewerContext: {
+                        image: { history: new ImageHistory() },
                         keyboardCursor: { on: false },
                     },
                     ...layers,
@@ -981,22 +1021,23 @@ describe("ToolOptionsBar's toolbar", () => {
         });
         const field = screen.getByLabelText("Radius fraction");
         const remove = screen.getByRole("button", { name: "Delete" });
+        const redo = screen.getByRole("button", { name: /^Redo/ });
         const keys = screen.getByRole("button", { name: "Keys" });
         field.focus();
         await press("ArrowRight");
         expect(remove).toHaveFocus();
         expect(field).toHaveValue(0.85);
 
-        await press("ArrowRight");
+        await press("End");
         await fireEvent.click(keys);
         await screen.findByRole("dialog", { name: "Keys" });
         expect(keys).toHaveFocus();
         await press("ArrowLeft");
-        expect(remove).toHaveFocus();
+        expect(redo).toHaveFocus();
         await vi.waitFor(() =>
             expect(screen.queryByRole("dialog", { name: "Keys" })).toBeNull(),
         );
-        expect(remove).toHaveFocus();
+        expect(redo).toHaveFocus();
     });
 
     it("an open size list keeps its own keys", async () => {
@@ -1089,9 +1130,10 @@ describe("ToolOptionsBar with a form's point field armed", () => {
             reset: vi.fn(),
             layers: {
                 selection: new LayerSelection(),
+                distance: new DistanceLines(),
                 mainViewerContext: NO_BOX,
                 viewerContext: {
-                    image: { is3D },
+                    image: { is3D, history: new ImageHistory() },
                     keyboardCursor: { on: false },
                     returnFocus: vi.fn(),
                 },
@@ -1313,6 +1355,28 @@ describe("the Cursor's bar with an object selected", () => {
         const dialog = await screen.findByRole("dialog");
         expect(within(dialog).getByText("Delete grid")).toBeInTheDocument();
         expect(formAnnotations.has(11)).toBe(true);
+    });
+
+    it("Undo and Redo step through the image's changes and say their keys; after the mouse the keys go back to the image", async () => {
+        const { select, objects, distance, line, viewerContext } = scene;
+        const undo = button("Undo in viewport 1")!;
+        const redo = button("Redo in viewport 1")!;
+        expect(undo).toHaveAttribute("aria-keyshortcuts", "Control+Z Meta+Z");
+        expect(redo).toHaveAttribute(
+            "aria-keyshortcuts",
+            "Control+Y Control+Shift+Z Meta+Shift+Z",
+        );
+        await select(objects.line);
+        await fireEvent.click(button("Delete")!);
+        await select(objects.grid);
+        expect(undo).toHaveAttribute("aria-disabled", "false");
+        await fireEvent.click(undo);
+        expect(distance.lines[1]).toBe(line);
+        expect(viewerContext.returnFocus).toHaveBeenCalledOnce();
+        expect(undo).toHaveAttribute("aria-disabled", "true");
+        await fireEvent.click(redo);
+        expect(distance.lines).not.toContain(line);
+        expect(redo).toHaveAttribute("aria-disabled", "true");
     });
 
     it("Options asks for the object's pane", async () => {

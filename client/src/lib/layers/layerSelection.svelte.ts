@@ -59,18 +59,9 @@ export function sameSelected(a: Selected, b: Selected | null): boolean {
     }
 }
 
-/** A deleted line that undo can still bring back, and its place among its image's lines. */
-export interface DeletedLine {
-    line: Line;
-    lines: DistanceLines;
-    at: number;
-}
-
 /** One viewport's selection: one item of any layer type, or nothing. */
 export class LayerSelection {
     private picked: Selected | null = $state.raw(null);
-    /** The line deleted here last, until something else is selected, another viewport is, or its panel closes. */
-    deleted: DeletedLine | null = $state.raw(null);
 
     /** The selected item; null when nothing is selected or the item was deleted. */
     get value(): Selected | null {
@@ -80,23 +71,6 @@ export class LayerSelection {
 
     select(selected: Selected | null): void {
         this.picked = selected;
-        if (selected) this.deleted = null;
-    }
-
-    /** Takes a line off its image; it stays here as `deleted`, and nothing is selected. */
-    removeLine(line: Line, lines: DistanceLines): void {
-        const at = lines.lines.indexOf(line);
-        lines.remove(line);
-        this.picked = null;
-        this.deleted = { line, lines, at };
-    }
-
-    /** Puts the deleted line back in its place, selected. */
-    restoreLine(): void {
-        if (!this.deleted) return;
-        const { line, lines, at } = this.deleted;
-        lines.insert(line, at);
-        this.select({ kind: "line", line, lines });
     }
 
     segmentationItem(): SegmentationItem | undefined {

@@ -1,6 +1,7 @@
 import { formAnnotations } from "$lib/data";
 import type { ImagePoint, PointList } from "$lib/forms/pointSchema";
-import { gridHistory } from "$lib/layers/editHistory.svelte";
+import { recordMove } from "$lib/layers/objectHistory";
+import type { AbstractImage } from "$lib/webgl/abstractImage";
 import { formAnnotationSaver } from "$lib/saving/formAnnotationSavers";
 import { ETDRS_LANDMARK_COLOUR } from "$lib/viewer/overlays/ETDRSGridItemOverlay.svelte";
 import { PointTool } from "$lib/viewer/tools/PointTool.svelte";
@@ -53,6 +54,29 @@ export function gridSaver(gridId: number, imageId: string) {
     });
 }
 
+/** Records a grid's move or reshape in its image's history; undo and redo save the grid too. */
+export function recordGridMove(
+    image: AbstractImage,
+    gridId: number,
+    from: PointList,
+    to: PointList,
+): void {
+    recordMove(
+        image.history,
+        from,
+        to,
+        (points) => {
+            const data = storeLandmarks(gridId, points);
+            if (data) gridSaver(gridId, image.image_id).edit(data);
+        },
+        // Not once it is deleted, or on an image it is only linked to.
+        {
+            can: () =>
+                formAnnotations.get(gridId)?.image_id === image.instance.id,
+        },
+    );
+}
+
 /** Place ETDRS on one viewer for a grid it may write: a two-slot point tool that saves on release. */
 export function bindEtdrsTool(args: {
     viewerContext: ViewerContext;
@@ -76,7 +100,12 @@ export function bindEtdrsTool(args: {
         saver.edit(data);
         // Placing a missing point is no edit, so undo stops at the grid as placed.
         if (before.every((point) => point))
-            gridHistory(args.gridId).record(before, points);
+            recordGridMove(
+                args.viewerContext.image,
+                args.gridId,
+                before,
+                points,
+            );
         before = null;
     };
     const tool = new PointTool({

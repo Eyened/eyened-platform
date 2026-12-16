@@ -8,10 +8,12 @@ import type { Position2D } from "$lib/types";
 import type { ViewerEvent } from "../viewer-utils";
 import type { ViewerContext } from "../viewerContext.svelte";
 import { LayerSelection } from "$lib/layers/layerSelection.svelte";
+import { ImageHistory } from "$lib/webgl/imageHistory.svelte";
 import { MeasureTool } from "./Measure.svelte";
 
 function viewer(active = true): ViewerContext {
     return {
+        image: { history: new ImageHistory() },
         index: 0,
         active,
         viewerToImageCoordinates: (c: Position2D) => c,

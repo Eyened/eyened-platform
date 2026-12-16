@@ -1,11 +1,12 @@
 import type { Selected } from "$lib/layers/layerSelection.svelte";
-import { gridHistory, type EditHistory } from "$lib/layers/editHistory.svelte";
+import { recordLineMove } from "$lib/layers/objectHistory";
 import { formAnnotations } from "$lib/data/stores.svelte";
 import type { PointList } from "$lib/forms/pointSchema";
 import type { Position2D } from "$lib/types";
 import {
     gridSaver,
     landmarksOf,
+    recordGridMove,
     storeLandmarks,
 } from "$lib/viewer-window/panelETRDS/bindEtdrsTool";
 import type { LayersTarget } from "$lib/workspace/workspace.svelte";
@@ -25,8 +26,8 @@ export interface ObjectMove {
 interface MovablePoints {
     start: PointList;
     write(points: PointList, save: boolean): void;
-    /** The object's undo history; a registration has none. */
-    history?: () => EditHistory;
+    /** Records the finished move in the image's history; a registration's isn't recorded. */
+    record?(to: PointList): void;
 }
 
 /** Null for an object that has no points to move. */
@@ -37,18 +38,25 @@ export function movablePoints(
     switch (selected.kind) {
         case "line": {
             const { line } = selected;
+            const start = line.points;
             return {
-                start: line.points,
+                start,
                 write: (points) => {
                     line.points = points;
                 },
-                history: () => line.history,
+                record: () =>
+                    recordLineMove(
+                        layers.viewerContext.image.history,
+                        line,
+                        start,
+                    ),
             };
         }
         case "grid": {
             const { id } = selected;
+            const start = landmarksOf(formAnnotations.get(id)?.form_data);
             return {
-                start: landmarksOf(formAnnotations.get(id)?.form_data),
+                start,
                 write: (points, save) => {
                     const data = storeLandmarks(id, points);
                     if (data && save)
@@ -56,7 +64,8 @@ export function movablePoints(
                             data,
                         );
                 },
-                history: () => gridHistory(id),
+                record: (to) =>
+                    recordGridMove(layers.viewerContext.image, id, start, to),
             };
         }
         case "pointset": {
@@ -84,13 +93,13 @@ export function startMove(
     const { mainViewerContext } = layers;
     // A release the window never got would leave the last move open.
     mainViewerContext.move?.commit();
-    const { start, write, history } = points;
+    const { start, write, record } = points;
     let now = start;
     const end = (to: PointList, save: boolean) => {
         if (mainViewerContext.move !== move) return;
         mainViewerContext.move = null;
         write(to, save);
-        if (save) history?.().record(start, to);
+        if (save) record?.(to);
     };
     const move: ObjectMove = {
         by(delta) {

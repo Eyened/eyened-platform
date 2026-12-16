@@ -1,14 +1,11 @@
 import type { PointList } from "$lib/forms/pointSchema";
 import type { Position2D } from "$lib/types";
-import { EditHistory } from "./editHistory.svelte";
 import type { Scale } from "./imageScale";
 
 /** One distance line on an image, on the B-scan it was drawn on. */
 export class Line {
     start = $state({ x: 0, y: 0 });
     end = $state({ x: 0, y: 0 });
-    /** Its edits since it was drawn. */
-    readonly history = new EditHistory();
 
     constructor(
         start: Position2D,

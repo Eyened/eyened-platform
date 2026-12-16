@@ -39,11 +39,7 @@
     import type { JSONSchema } from "$lib/forms/schemaType";
     import { eyeKey, pointBinding } from "$lib/layers/pointsets";
     import { drawBinding } from "$lib/layers/drawBinding";
-    import { selectedHistory } from "$lib/layers/objectHistory";
-    import {
-        canEditSelected,
-        cantMoveReason,
-    } from "$lib/layers/selectedObject";
+    import { cantMoveReason } from "$lib/layers/selectedObject";
     import { bindRegistrationPointTool } from "./panelRegistration/bindRegistrationPointTool";
     import { bindEtdrsTool } from "./panelETRDS/bindEtdrsTool";
     import { bindDrawTool } from "./panelSegmentation/bindDrawTool";
@@ -159,11 +155,6 @@
         viewerContext,
         mainViewerContext,
         selection: mainViewerContext.selection,
-        get history() {
-            return selectedHistory(layers, (selected) =>
-                canEditSelected(selected, layers, globalContext),
-            );
-        },
         grids,
         distance,
         localizer,
@@ -558,12 +549,6 @@
                 return blend.titleSuffix;
             },
         });
-    });
-
-    // A deleted line can be brought back only until another viewport is selected.
-    $effect(() => {
-        if (workspace.selectedViewport?.layers !== layers)
-            layers.selection.deleted = null;
     });
 
     let formPointTool = $state.raw<PointTool>();

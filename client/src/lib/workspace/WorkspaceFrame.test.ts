@@ -1172,8 +1172,6 @@ describe("a deleted line", () => {
         overlays().querySelector<HTMLElement>("[data-slot=selected-pane]")!;
     const bar = () =>
         document.querySelector<HTMLElement>("[data-slot=tool-options]")!;
-    const struck = () =>
-        screen.queryByRole("group", { name: "Line 2, deleted" });
     /** Presses a button as the keyboard does. */
     async function press(button: HTMLElement) {
         button.focus();
@@ -1181,54 +1179,45 @@ describe("a deleted line", () => {
         await fireEvent.click(button);
     }
 
+    const nameOf = (line: string) =>
+        within(row(line)).getByRole("button", { name: line });
+
     it.each([
         ["its row", () => row("Line 2"), "Delete line 2"],
         ["the pane", pane, "Delete"],
         ["the Cursor's bar", bar, "Delete"],
     ])(
-        "goes at once from %s; its row stays, struck through, and Undo there brings it back",
+        "goes at once from %s with its row, and the lines after it are numbered again",
         async (_, where, name) => {
-            const { container, layers, places } = await withLines();
+            const { container, places } = await withLines();
             await press(within(where()).getByRole("button", { name }));
             expect(screen.queryByRole("dialog")).toBeNull();
             expect(places()).toEqual([0, -1, 1]);
-            expect(row("Line 1")).toBeVisible();
-            expect(row("Line 3")).toBeVisible();
-            expect(
-                within(struck()!).getByText("Line 2").closest("s"),
-            ).not.toBeNull();
-            expect(within(struck()!).getAllByRole("button")).toHaveLength(1);
+            expect(nameOf("Line 1")).toBeVisible();
+            expect(nameOf("Line 2")).toBeVisible();
+            expect(screen.queryByRole("group", { name: /^Line 3/ })).toBeNull();
             await expectNoAxeViolations(container);
-
-            await press(
-                within(struck()!).getByRole("button", { name: /^Undo/ }),
-            );
-            expect(places()).toEqual([0, 1, 2]);
-            expect(layers.selection.line()).toBe(layers.distance.lines[1]);
-            expect(struck()).toBeNull();
-            await waitFor(() =>
-                expect(
-                    within(row("Line 2")).getByRole("button", {
-                        name: "Line 2",
-                    }),
-                ).toHaveFocus(),
-            );
         },
     );
+
+    it("leaves another selected line selected", async () => {
+        const { layers } = await withLines();
+        const selected = layers.distance.lines[1];
+        await press(screen.getByRole("button", { name: "Delete line 1" }));
+        expect(layers.selection.line()).toBe(selected);
+        expect(nameOf("Line 1")).toHaveAttribute("aria-pressed", "true");
+    });
 
     it.each([
         ["its row", () => row("Line 2"), "Delete line 2"],
         ["the pane", pane, "Delete"],
     ])(
-        "deleted from %s with the keyboard, focus goes to Undo; with the mouse, to the image",
+        "deleted from %s with the keyboard, focus goes to the next line's row; with the mouse, to the image",
         async (_, where, name) => {
             await withLines();
+            const next = nameOf("Line 3");
             await press(within(where()).getByRole("button", { name }));
-            await waitFor(() =>
-                expect(
-                    within(struck()!).getByRole("button", { name: /^Undo/ }),
-                ).toHaveFocus(),
-            );
+            expect(next).toHaveFocus();
             cleanup();
 
             const { layers } = await withLines();
@@ -1240,92 +1229,6 @@ describe("a deleted line", () => {
             expect(document.activeElement).toBe(document.body);
         },
     );
-
-    it.each([
-        [
-            "another line is selected",
-            async () => {
-                await fireEvent.click(
-                    within(row("Line 3")).getByRole("button", {
-                        name: "Line 3",
-                    }),
-                );
-            },
-        ],
-        [
-            "the panel closes",
-            async () => {
-                const button = screen.getByRole("button", { name: "Overlays" });
-                await fireEvent.click(button);
-                await fireEvent.click(button);
-            },
-        ],
-        [
-            "another panel takes its place",
-            async () => {
-                for (const name of ["Segmentations", "Overlays"])
-                    await fireEvent.click(screen.getByRole("button", { name }));
-            },
-        ],
-        [
-            "another viewport is selected",
-            async (ws: Workspace) => {
-                ws.select(1);
-                await tick();
-                ws.select(0);
-            },
-        ],
-    ])("keeps its row only until %s", async (_, then) => {
-        const { ws, places } = await withLines();
-        await fireEvent.click(
-            screen.getByRole("button", { name: "Delete line 2" }),
-        );
-        expect(struck()).toBeVisible();
-        await then(ws);
-        await tick();
-        expect(struck()).toBeNull();
-        // The lines that are left are numbered again.
-        expect(row("Line 2")).toBeVisible();
-        expect(screen.queryByRole("group", { name: "Line 3" })).toBeNull();
-        expect(places()).toEqual([0, -1, 1]);
-    });
-
-    it("the last line's row stays too, without the hint for an empty list", async () => {
-        const { layers } = await withLines();
-        for (const line of [...layers.distance.lines].slice(1))
-            layers.distance.remove(line);
-        await tick();
-        await fireEvent.click(
-            screen.getByRole("button", { name: "Delete line 1" }),
-        );
-        expect(row("Line 1, deleted")).toBeVisible();
-        expect(screen.queryByText("Use Distance (D) to draw one.")).toBeNull();
-        expect(
-            screen.getByRole("button", { name: "Distance lines 0" }),
-        ).toBeInTheDocument();
-    });
-
-    it("the pane's Undo and Redo step through the selected line's edits, its delete included", async () => {
-        const { layers, places } = await withLines();
-        const line = layers.distance.lines[1];
-        const button = (name: string) =>
-            within(pane()).getByRole("button", { name });
-        expect(button("Undo")).toHaveAttribute("aria-disabled", "true");
-        expect(button("Redo")).toHaveAttribute("aria-disabled", "true");
-        await press(button("Delete"));
-        await press(within(struck()!).getByRole("button", { name: /^Undo/ }));
-        expect(button("Undo")).toHaveAttribute("aria-disabled", "true");
-        expect(button("Redo")).toHaveAttribute("aria-disabled", "false");
-        await press(button("Redo"));
-        expect(places()).toEqual([0, -1, 1]);
-        expect(layers.distance.lines).not.toContain(line);
-        // The pane went with the line, so focus goes to the row's Undo.
-        await waitFor(() =>
-            expect(
-                within(struck()!).getByRole("button", { name: /^Undo/ }),
-            ).toHaveFocus(),
-        );
-    });
 });
 
 describe("deleting saved work", () => {
