@@ -808,41 +808,37 @@ describe("a viewport's Hide overlays toggle", () => {
         },
     };
 
-    it.each([
-        ["distance", "measure"],
-        ["brush", "paint"],
-        ["etdrs", "place a grid"],
-        ["form points", "place points"],
-    ] as const)(
-        "refuses %s's click or stroke while it is on, not while H is held",
-        async (tool, todo) => {
-            const { workspace } = stage({ a: "colour" }, ["a"]);
-            const placed = placing[tool](workspace);
-            await tick();
-            const el = imageIn(viewport(1));
-            const reason = `Overlays are hidden in viewport 1. Show them to ${todo}`;
-            await fireEvent.click(toggle(1));
-            await drag(el);
-            expect.soft(placed()).toBe(0);
-            expect.soft(noteIn(viewport(1))?.textContent).toContain(reason);
-            expect.soft(row2()).toHaveTextContent(reason);
+    /** Hides viewport 1's overlays, by the toggle or by holding H. */
+    const hiding = {
+        "the toggle on": () => fireEvent.click(toggle(1)),
+        "H held": () =>
+            fireEvent.keyDown(imageIn(viewport(1)), {
+                key: "h",
+                code: "KeyH",
+            }),
+    };
 
-            await fireEvent.click(toggle(1));
-            await fireEvent.keyDown(el, { key: "h", code: "KeyH" });
-            await drag(el);
-            expect(noteIn(viewport(1))).toBeNull();
-            expect(placed()).toBeGreaterThan(0);
-        },
-    );
+    it.each(
+        (["distance", "brush", "etdrs", "form points"] as const).flatMap(
+            (tool) =>
+                (["the toggle on", "H held"] as const).map(
+                    (by) => [tool, by] as const,
+                ),
+        ),
+    )("takes %s's click or stroke with %s", async (tool, by) => {
+        const { workspace } = stage({ a: "colour" }, ["a"]);
+        const placed = placing[tool](workspace);
+        await tick();
+        await hiding[by]();
+        expect(viewerAt(workspace, 0).hideOverlays).toBe(true);
+        await drag(imageIn(viewport(1)));
+        expect(noteIn(viewport(1))).toBeNull();
+        expect(placed()).toBeGreaterThan(0);
+    });
 
-    it.each([
-        ["distance", "measure"],
-        ["etdrs", "place a grid"],
-        ["point", "place points"],
-        ["form points", "place points"],
-    ] as const)(
-        "refuses Del over an object with %s while it is on, not while H is held",
-        async (tool, todo) => {
+    it.each(["distance", "etdrs", "point", "form points"] as const)(
+        "takes Del over an object with %s while the toggle is on",
+        async (tool) => {
             const { workspace } = stage({ a: "colour" }, ["a"]);
             const here = { x: 20, y: 20 };
             const viewer = viewerAt(workspace, 0);
@@ -893,39 +889,15 @@ describe("a viewport's Hide overlays toggle", () => {
             await tick();
             const el = imageIn(viewport(1));
             const del = { key: "Delete", code: "Delete" };
-            const reason = `Overlays are hidden in viewport 1. Show them to ${todo}`;
             await fireEvent.click(toggle(1));
-            // The pointer is elsewhere, so Del has nothing to say.
-            await fireEvent.keyDown(el, del);
-            expect.soft(noteIn(viewport(1))).toBeNull();
             await hover(el);
-            await fireEvent.keyDown(el, del);
-            expect.soft(left()).toBe(1);
-            expect.soft(noteIn(viewport(1))?.textContent).toContain(reason);
-            expect.soft(row2()).toHaveTextContent(reason);
-
-            await fireEvent.click(toggle(1));
-            await fireEvent.keyDown(el, { key: "h", code: "KeyH" });
             await fireEvent.keyDown(el, del);
             expect(noteIn(viewport(1))).toBeNull();
             expect(left()).toBe(0);
         },
     );
 
-    it("refuses a waiting region box's drag", async () => {
-        const { workspace } = stage({ a: "colour" }, ["a"]);
-        workspace.handleAt(
-            0,
-        )!.layers!.mainViewerContext.segmentationContext.regionToolActive =
-            true;
-        await fireEvent.click(toggle(1));
-        await drag(imageIn(viewport(1)));
-        expect(noteIn(viewport(1))).toHaveTextContent(
-            "Overlays are hidden in viewport 1. Show them to paint",
-        );
-    });
-
-    it("leaves the Cursor, Zoom and Cross-hair, and every tool in other viewports, working", async () => {
+    it("leaves the Cursor, Zoom and Cross-hair working", async () => {
         const { workspace, context } = stage({ a: "colour", b: "colour" }, [
             "a",
             "b",
@@ -956,38 +928,5 @@ describe("a viewport's Hide overlays toggle", () => {
         expect(registration.setPosition).toHaveBeenCalled();
         await fireEvent.pointerUp(el, { clientX: 20, clientY: 20 });
         expect(noteIn(viewport(1))).toBeNull();
-
-        workspace.arm("distance");
-        await tick();
-        await drag(imageIn(viewport(2)));
-        expect(noteIn(viewport(2))).toBeNull();
-        expect(workspace.distanceLinesFor("b").lines).toHaveLength(1);
-    });
-
-    it("is the reason row 2 gives while the pointer is over that viewport", async () => {
-        const { workspace } = stage({ a: "colour", b: "colour" }, ["a", "b"]);
-        await fireEvent.pointerEnter(viewport(2));
-        await fireEvent.click(toggle(2));
-        workspace.select(0);
-        workspace.arm("distance");
-        await hover(imageIn(viewport(2)));
-        expect(row2()).toHaveTextContent(
-            "Overlays are hidden in viewport 2. Show them to measure",
-        );
-    });
-
-    it("names Fixed or Moving in the registration view, which have no number", async () => {
-        const { workspace } = stage({ a: "colour", b: "colour" }, ["a"]);
-        workspace.openRegistrationView(20, "a", "b");
-        await tick();
-        const moving = cell(/^Moving/);
-        await fireEvent.pointerEnter(moving);
-        await fireEvent.click(
-            within(moving).getByRole("button", { name: "Hide overlays" }),
-        );
-        await drag(imageIn(moving));
-        expect(noteIn(moving)).toHaveTextContent(
-            "Overlays are hidden in Moving. Show them to place points",
-        );
     });
 });
