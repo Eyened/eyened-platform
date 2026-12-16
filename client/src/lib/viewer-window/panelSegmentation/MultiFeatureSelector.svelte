@@ -41,8 +41,12 @@ MultiClass rows also get the viewport's two class opacity sliders, which are not
     const segmentationItem =
         segmentationContext.getSegmentationItem(segmentation);
 
-    let activeClassIndex = $state(1);
-    let activeLabelIndices = $state<number[]>([]);
+    // The class or labels in use, so opening the pane again keeps them.
+    const inUse = segmentationContext.activeIndices;
+    let activeClassIndex = $state(typeof inUse === "number" ? inUse : 1);
+    let activeLabelIndices = $state<number[]>(
+        Array.isArray(inUse) ? inUse : [],
+    );
 
     const drawableSubfeatures = $derived(
         (feature.subfeatures ?? []).filter((subfeature) =>

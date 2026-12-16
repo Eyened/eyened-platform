@@ -5,6 +5,7 @@ import {
     screen,
     within,
 } from "@testing-library/svelte";
+import { tick } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
 import {
     graderSegmentation,
@@ -86,4 +87,33 @@ describe("MultiFeatureSelector", () => {
         renderClasses(true, { x: -1, y: -1, z: -1 });
         expect(screen.queryByText(/mm²/)).toBeNull();
     });
+
+    it.each([
+        ["class", "MultiClass", "radio", 2],
+        ["labels", "MultiLabel", "checkbox", [2]],
+    ] as const)(
+        "opened again, it keeps the %s the grader paints with",
+        async (_, data_representation, role, paintsWith) => {
+            const ctx = layersContexts();
+            const open = () =>
+                render(MultiFeatureSelector, {
+                    props: {
+                        segmentation: { ...layers, data_representation },
+                        active: true,
+                        showArea: false,
+                    },
+                    context: ctx.context,
+                });
+            const ganglion = () =>
+                screen.getByRole(role, { name: "Ganglion cell layer" });
+            const { unmount } = open();
+            await fireEvent.click(ganglion());
+            unmount();
+
+            open();
+            await tick();
+            expect(ganglion()).toBeChecked();
+            expect(ctx.segmentationContext.activeIndices).toEqual(paintsWith);
+        },
+    );
 });
