@@ -65,9 +65,26 @@ export class SegmentationContext {
         else if (this.selection.value?.kind === "segmentation")
             this.selection.select(null);
     }
-    public scan_indices: number[] = $derived(
-        this.segmentationItem?.savedScanIndices ?? [],
-    );
+    /** The slices marked as having segmentation: the selected segmentation's, or every shown one's while none is selected. */
+    public scan_indices: number[] = $derived.by(() => {
+        const selected = this.segmentationItem;
+        if (selected) return selected.savedScanIndices;
+        const shown = [
+            ...this.visibleGraderSegmentations,
+            ...this.visibleModelSegmentations,
+        ];
+        const slices = shown.flatMap(
+            (s) =>
+                // Only reads: making an item here would change state inside a derived.
+                this.image.segmentationItems.get(getSegmentationKey(s))
+                    ?.savedScanIndices ??
+                s.scan_indices ??
+                [],
+        );
+        return slices
+            .sort((a, b) => a - b)
+            .filter((slice, i, all) => slice !== all[i - 1]);
+    });
 
     // active mask indices for multi-label / multi-class segmentations
     public activeIndices: number | number[] = $state([]);

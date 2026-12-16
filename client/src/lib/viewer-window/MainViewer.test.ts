@@ -24,7 +24,12 @@ import { BlendStyles } from "$lib/layers/blendStyles";
 import { gridHistories } from "$lib/layers/editHistory.svelte";
 import { Line } from "$lib/layers/distanceLines.svelte";
 import { eyeKey, PointsetState } from "$lib/layers/pointsets";
-import { graderSegmentation, ME, reg } from "$lib/layers/testContexts";
+import {
+    graderSegmentation,
+    ME,
+    modelSegmentation,
+    reg,
+} from "$lib/layers/testContexts";
 import { Matrix } from "$lib/matrix";
 import { AffineRegistration } from "$lib/registration/affine";
 import { LinePhotoLocator } from "$lib/registration/photoLocators";
@@ -1658,4 +1663,76 @@ it("Reset view fits the viewport again and keeps its lines", async () => {
     workspace.toggleTool("reset");
     expect(viewer.transform).toEqual(viewer.getInitTransform());
     expect(layers.distance.lines).toHaveLength(1);
+});
+
+describe("the B-scans marked as having segmentation", () => {
+    afterEach(() => {
+        cleanup();
+        segmentations.clear();
+        modelSegmentations.clear();
+    });
+
+    it("are the selected segmentation's, or those of every shown one while none is selected", async () => {
+        const items = new SvelteMap<string, unknown>();
+        const { segmentationContext, layers } = renderViewport({
+            is3D: true,
+            is2D: false,
+            depth: 128,
+            orientation: "axial",
+            segmentationItems: items,
+            // As the real image: an item is made once, and its B-scans grow when one is saved.
+            getOrCreateSegmentationItem: (segmentation: {
+                id: number;
+                annotation_type: string;
+            }) => {
+                const key = `${segmentation.annotation_type}_${segmentation.id}`;
+                if (!items.has(key))
+                    items.set(key, {
+                        segmentation,
+                        savedScanIndices: [2, 30, 64],
+                        isEmptyForSlice: () => true,
+                        getMask: () => undefined,
+                    });
+                return items.get(key);
+            },
+        });
+        const mine = graderSegmentation(1, ME, "Drusen", {
+            scan_indices: [2, 64],
+        });
+        const ai = {
+            ...modelSegmentation(2, "Fluid"),
+            scan_indices: [64, 127],
+        };
+        const closed = graderSegmentation(3, 9, "Drusen", {
+            scan_indices: [9],
+        });
+        segmentations.set(1, mine);
+        modelSegmentations.set(2, ai);
+        segmentations.set(3, closed);
+        const marked = async () => {
+            await tick();
+            return [...document.querySelectorAll(".tick")].map((t) =>
+                t.getAttribute("title"),
+            );
+        };
+        expect(await marked()).toEqual([]);
+
+        segmentationContext.toggleShowSegmentation(mine);
+        segmentationContext.toggleShowSegmentation(ai);
+        expect(await marked()).toEqual(["B-scan 3", "B-scan 65", "B-scan 128"]);
+
+        segmentationContext.activateSegmentationItem(
+            segmentationContext.getSegmentationItem(mine),
+        );
+        expect(await marked()).toEqual(["B-scan 3", "B-scan 31", "B-scan 65"]);
+
+        // With a B-scan saved since the page loaded.
+        layers.selection.select(null);
+        expect(await marked()).toEqual([
+            "B-scan 3",
+            "B-scan 31",
+            "B-scan 65",
+            "B-scan 128",
+        ]);
+    });
 });
