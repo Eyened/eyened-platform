@@ -371,6 +371,26 @@ describe("G", () => {
         ]);
     });
 
+    it("places a whole grid with the keyboard cursor, and keeps focus on the viewport", async () => {
+        const { workspace, layers, el } = stage();
+        await armGrid(workspace);
+        el.focus();
+        const space = { key: " ", code: "Space" };
+        const right = { key: "ArrowRight", shiftKey: true };
+        // The cursor starts in the middle of a viewport of 100 × 100.
+        await fireEvent.keyDown(el, { key: "Enter" });
+        await fireEvent.keyDown(el, space);
+        await fireEvent.keyUp(el, space);
+        for (let i = 0; i < 3; i++) await fireEvent.keyDown(el, right);
+        await fireEvent.keyDown(el, space);
+        await fireEvent.keyUp(el, space);
+        await waitFor(() => expect(layers.selection.gridId()).toBe(99));
+        expect(created().map((body) => body.form_data)).toEqual([
+            gridAt(50, 50, 80, 50),
+        ]);
+        expect(el).toHaveFocus();
+    });
+
     it("places nothing when the disc edge is let go on the fovea's mark, and goes on asking for it", async () => {
         const { workspace, layers, el } = stage();
         await armGrid(workspace);

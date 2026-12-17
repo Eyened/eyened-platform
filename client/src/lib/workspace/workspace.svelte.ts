@@ -657,11 +657,13 @@ export class Workspace {
         const into =
             this.selectedViewport?.layers?.mainViewerContext
                 .segmentationContext;
-        // A waiting region box, the open list and a running create are instructions, until a press is refused.
+        // A waiting region box, the open list, a running create and a half-placed grid are instructions, until a press is refused.
         if (
             into?.regionToolActive ||
             this.paintInto ||
-            (this.isArmed("segment") && into?.creating)
+            (this.isArmed("segment") && into?.creating) ||
+            (this.isArmed("etdrs") &&
+                this.selectedViewport?.layers?.gridDraft.step === 2)
         )
             return null;
         return this.cantActReason() ?? this.warningUnderPointer();
@@ -676,9 +678,12 @@ export class Workspace {
             if (viewport === selected || !viewer?.active) continue;
             const reason = this.cantActReason(viewport);
             if (reason === null) continue;
-            // The registration view's Fixed and Moving have no number, so they give their own reason.
+            // The registration view's Fixed and Moving have no number, so they give their own reason. So does any viewport with G, which may go on another image.
             const here = selected?.layers?.viewerContext.image.image_id;
-            return position >= 0 && here && here !== viewer.image.image_id
+            return position >= 0 &&
+                !this.isArmed("etdrs") &&
+                here &&
+                here !== viewer.image.image_id
                 ? `Viewport ${position + 1} shows another image`
                 : reason;
         }
