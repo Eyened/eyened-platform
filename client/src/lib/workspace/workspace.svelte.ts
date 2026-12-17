@@ -368,11 +368,19 @@ export class Workspace {
     }
 
     select(position: number): void {
-        if (position !== this.selected) {
-            this.endRefusal();
-            this.endRegionBox();
-        }
+        if (position === this.selected) return;
+        this.endRefusal();
+        this.endRegionBox();
+        const before = this.selectedTarget;
         this.selected = position;
+        // At once, as the press that selects a viewport may start a stroke there.
+        if (this.selectedTarget !== before) this.resetDrawToggles();
+    }
+
+    /** The segmentation Segment writes into in the selected viewport; viewports of one image share it. */
+    private get selectedTarget() {
+        return this.selectedViewport?.layers?.mainViewerContext
+            .segmentationContext.segmentationItem;
     }
 
     toggleMaximise(position: number): void {

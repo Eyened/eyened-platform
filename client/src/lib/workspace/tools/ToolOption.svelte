@@ -43,6 +43,7 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
     import Add from "carbon-icons-svelte/lib/Add.svelte";
     import ChevronLeft from "carbon-icons-svelte/lib/ChevronLeft.svelte";
     import ChevronRight from "carbon-icons-svelte/lib/ChevronRight.svelte";
+    import Erase from "carbon-icons-svelte/lib/Erase.svelte";
     import { Dropdown } from "$lib/components/ui/dropdown/index.js";
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
     import { Slider } from "$lib/components/ui/slider/index.js";
@@ -177,7 +178,7 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
             >Size</span
         >
         <Slider
-            class="w-24"
+            class="w-12"
             values={[toStep(size)]}
             min={0}
             max={SIZE_STEPS}
@@ -191,8 +192,10 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
         >
     </div>
 {:else if id === "paintErase" || id === "increaseDecrease"}
-    {@const [add, cut] =
-        id === "paintErase" ? ["Paint", "Erase"] : ["Increase", "Decrease"]}
+    {@const [add, cut, cutIcon] =
+        id === "paintErase"
+            ? ["Paint", "Erase", Erase]
+            : ["Increase", "Decrease", Subtract]}
     <ToggleGroup
         equalWidth
         label="{add} or {cut.toLowerCase()}"
@@ -202,8 +205,8 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
             done();
         }}
         items={[
-            { value: "add", text: add, label: add, tooltip: `${add}  X` },
-            { value: "remove", text: cut, label: cut, tooltip: `${cut}  X` },
+            { value: "add", label: add, icon: Add, shortcut: "X" },
+            { value: "remove", label: cut, icon: cutIcon, shortcut: "X" },
         ]}
     />
 {:else if id === "dilateErode" || id === "questionable"}

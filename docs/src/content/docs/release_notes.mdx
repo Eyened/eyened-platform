@@ -284,6 +284,11 @@ database.
   bar, or with B, L and E as before; S goes back to the one you used last. Enhance works on
   probability segmentations only: for any other it is greyed out and says why, E changes nothing,
   and picking or creating one while on Enhance switches to Brush.
+- **What a Segment stroke writes stays in sight.** Paint / Erase (Increase / Decrease for Enhance)
+  is a switch of two icons right after the method, with Questionable beside it, and neither moves
+  into More. On a short bar the target's name is cut first, then Dilate / Erode and Size move into
+  More. The bar's second row says what a drag does now: paint or erase, and on which B-scan.
+  Questionable and Dilate / Erode also turn off when you select a viewport with another target.
 - **Tools act on the selection and say what they need.** With a grid selected, Segment says
   "Select a segmentation to draw" and paints nothing; Place ETDRS and Point say the same for
   grids and registrations.
@@ -317,7 +322,8 @@ database.
   The ETDRS circle's size is a list, and tags say that Scale is for this image and Radius
   fraction for every grid. Distance's Delete is gone from the bar: delete a line from its row,
   its pane, or with Del over it. On a short bar, options move into **More**, last first, before
-  the target's name is cut. Tab reaches the bar once, and ←/→ move between its controls.
+  the target's name is cut (Segment cuts the name first). Tab reaches the bar once, and ←/→ move
+  between its controls.
 - **On the left rail only the armed tool has the blue bar.** The Magnifier is filled while on,
   and an open panel's button joins its panel, on both rails. Tooltips say what each tool does.
   In a window under about 775 px tall, View and Measure fold into one button each with a chevron

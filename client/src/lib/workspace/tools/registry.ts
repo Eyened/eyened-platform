@@ -227,7 +227,9 @@ export interface MethodDef {
     /** Arms Segment with this method. */
     key: string;
     icon: Component;
-    /** The options bar's second row while Segment can act with this method. */
+    /** What a drag does now, per option of Paint / Erase or Increase / Decrease: the start of the options bar's second row while Segment can act. */
+    drag: { add: string; remove: string };
+    /** The keys that follow it there. */
     tip: string;
 }
 
@@ -238,21 +240,30 @@ export const METHODS: readonly MethodDef[] = [
         name: "Brush",
         key: "B",
         icon: PaintBrush,
-        tip: "Drag to paint or erase · hold Space to do it at the pointer · Alt+wheel changes the size",
+        drag: { add: "Drag to paint", remove: "Drag to erase" },
+        tip: "X switches Paint and Erase · [ ] or Alt + wheel sizes the brush",
     },
     {
         id: "polygon",
         name: "Polygon",
         key: "L",
         icon: AreaCustom,
-        tip: "Drag round an area to paint or erase it",
+        drag: {
+            add: "Drag round an area to fill it",
+            remove: "Drag round an area to erase it",
+        },
+        tip: "X switches Paint and Erase · Esc drops the outline",
     },
     {
         id: "enhance",
         name: "Enhance",
         key: "E",
         icon: MagicWand,
-        tip: "Drag to raise or lower the values · Alt+wheel changes the size",
+        drag: {
+            add: "Drag to increase the values",
+            remove: "Drag to decrease the values",
+        },
+        tip: "X switches Increase and Decrease · [ ] or Alt + wheel sizes the brush",
     },
 ];
 

@@ -112,6 +112,48 @@ describe("ViewportGrid", () => {
         );
     });
 
+    it.each([
+        ["another segmentation", { id: 2 }, false],
+        ["no segmentation", undefined, false],
+        ["the same segmentation", "same", true],
+    ])(
+        "a press in a viewport with %s as its target: Questionable and Dilate / Erode are already right when the stroke starts",
+        (_, other, kept) => {
+            const ws = workspaceWith(2, { layout: "1x2" });
+            const target = { id: 1 };
+            const items = [target, other === "same" ? target : other];
+            items.forEach((segmentationItem, position) =>
+                ws.attachViewport(position, {
+                    zoomPercent: 100,
+                    zoomBy: vi.fn(),
+                    reset: vi.fn(),
+                    layers: {
+                        mainViewerContext: {
+                            segmentationContext: { segmentationItem },
+                        },
+                        drawTarget: { reason: null },
+                    } as never,
+                }),
+            );
+            renderGrid(ws);
+            ws.arm("segment");
+            ws.questionable = true;
+            ws.dilateErode = true;
+            const atStroke: boolean[] = [];
+            for (const id of ["viewer-img01", "viewer-img02"]) {
+                const image = screen.getByTestId(id);
+                image.addEventListener("pointerdown", () =>
+                    atStroke.push(ws.questionable, ws.dilateErode),
+                );
+                image.dispatchEvent(
+                    new PointerEvent("pointerdown", { bubbles: true }),
+                );
+            }
+            // The first press is in the viewport that is selected already.
+            expect(atStroke).toEqual([true, true, kept, kept]);
+        },
+    );
+
     it("empties a viewport on close and offers to choose an image", async () => {
         const ws = workspaceWith(2, { layout: "2x1" });
         const { onchooseimage } = renderGrid(ws);

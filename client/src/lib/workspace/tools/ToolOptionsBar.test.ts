@@ -16,7 +16,7 @@ import {
     workspaceWith,
 } from "../testUtils";
 import type { DrawTarget } from "$lib/layers/drawBinding";
-import type { Workspace } from "../workspace.svelte";
+import { Workspace } from "../workspace.svelte";
 import { DistanceLines, Line } from "$lib/layers/distanceLines.svelte";
 import {
     LayerSelection,
@@ -38,7 +38,7 @@ import {
 } from "$lib/layers/testContexts";
 import type { Scale } from "$lib/layers/imageScale";
 import { PointTool } from "$lib/viewer/tools/PointTool.svelte";
-import type { ToolId } from "./registry";
+import type { SegmentMethod, ToolId } from "./registry";
 import ToolOptionsBar from "./ToolOptionsBar.svelte";
 import { LocalizerLines } from "$lib/layers/localizerLines.svelte";
 import { ImageHistory } from "$lib/webgl/imageHistory.svelte";
@@ -520,11 +520,58 @@ describe("ToolOptionsBar's method switch", () => {
         await fireEvent.click(method("Polygon"));
         expect(ws.method).toBe("polygon");
         expect(screen.queryByRole("slider", { name: "Size" })).toBeNull();
-        expect(
-            screen.getByText("Drag round an area to paint or erase it"),
-        ).toBeInTheDocument();
         await expectNoAxeViolations(container);
     });
+
+    /** Row 1's options, left to right. */
+    const settings = (container: Element) =>
+        [...container.querySelectorAll("[data-option]")].map((el) =>
+            el.getAttribute("data-option"),
+        );
+
+    it.each([
+        ["Brush", ["paintErase", "questionable", "size", "dilateErode"]],
+        ["Polygon", ["paintErase", "questionable", "dilateErode"]],
+        ["Enhance", ["increaseDecrease", "size", "hardness", "pressure"]],
+    ])(
+        "%s's settings follow the method, what a stroke writes first",
+        async (name, after) => {
+            const { container } = renderSegment({
+                ...EDITABLE,
+                representation: "Probability",
+            });
+            await fireEvent.click(method(name));
+            expect(settings(container)).toEqual(["method", ...after]);
+        },
+    );
+
+    it.each([
+        ["Brush", "Paint", "Erase"],
+        ["Enhance", "Increase", "Decrease"],
+    ])(
+        "with %s, %s and %s are icons with their names and X in tooltips",
+        async (name, add, remove) => {
+            const { ws, container } = renderSegment({
+                ...EDITABLE,
+                representation: "Probability",
+            });
+            await fireEvent.click(method(name));
+            for (const option of [add, remove]) {
+                const radio = screen.getByRole("radio", { name: option });
+                expect(radio.textContent?.trim()).toBe("");
+                expect(radio.querySelector("svg")).not.toBeNull();
+                radio.focus();
+                await vi.waitFor(() =>
+                    expect(
+                        document.querySelector('[data-slot="tooltip-content"]'),
+                    ).toHaveTextContent(new RegExp(`^${option}\\s*X$`)),
+                );
+            }
+            await fireEvent.click(screen.getByRole("radio", { name: remove }));
+            expect(ws.remove).toBe(true);
+            await expectNoAxeViolations(container);
+        },
+    );
 
     it("gives a method's name and key in its tooltip", async () => {
         renderSegment(EDITABLE);
@@ -686,6 +733,62 @@ describe("ToolOptionsBar's two rows", () => {
         expect(live).toBeEmptyDOMElement();
     });
 
+    it.each([
+        [
+            "brush",
+            "Drag to paint · X switches Paint and Erase · [ ] or Alt + wheel sizes the brush",
+            "Drag to erase · X switches Paint and Erase · [ ] or Alt + wheel sizes the brush",
+        ],
+        [
+            "polygon",
+            "Drag round an area to fill it · X switches Paint and Erase · Esc drops the outline",
+            "Drag round an area to erase it · X switches Paint and Erase · Esc drops the outline",
+        ],
+        [
+            "enhance",
+            "Drag to increase the values · X switches Increase and Decrease · [ ] or Alt + wheel sizes the brush",
+            "Drag to decrease the values · X switches Increase and Decrease · [ ] or Alt + wheel sizes the brush",
+        ],
+    ] as const)(
+        "with %s the tip says what a drag does now, as the switch does",
+        async (method, add, remove) => {
+            const ws = workspaceWith(1);
+            drawViewport(ws, { ...EDITABLE, representation: "Probability" });
+            ws.arm("segment", method);
+            render(ToolOptionsBar, { context: workspaceContext(ws) });
+            expect(screen.getByText(add)).toBeInTheDocument();
+            ws.remove = true;
+            expect(await screen.findByText(remove)).toBeInTheDocument();
+        },
+    );
+
+    it("on an OCT the tip names the B-scan, and follows it", async () => {
+        const ws = new Workspace();
+        const viewerContext = viewerOf("bscan", { workspace: ws });
+        viewerContext.setIndex(25);
+        ws.attachViewport(0, {
+            zoomPercent: 100,
+            zoomBy: vi.fn(),
+            reset: vi.fn(),
+            layers: {
+                viewerContext,
+                mainViewerContext: NO_BOX,
+                drawTarget: EDITABLE,
+                selection: new LayerSelection(),
+                distance: new DistanceLines(),
+            } as never,
+        });
+        ws.arm("segment");
+        render(ToolOptionsBar, { context: workspaceContext(ws) });
+        expect(
+            screen.getByText(/^Drag to paint on B-scan 26 · X switches/),
+        ).toBeInTheDocument();
+        viewerContext.setIndex(26);
+        expect(
+            await screen.findByText(/^Drag to paint on B-scan 27 · X switches/),
+        ).toBeInTheDocument();
+    });
+
     it("instructs while a region box waits or a line has only its start", async () => {
         const ws = workspaceWith(1);
         const box = drawViewport(ws, {
@@ -767,8 +870,8 @@ describe("ToolOptionsBar when short", () => {
         );
     }
 
-    // jsdom has no layout: the bar is `px` wide and each option in its row takes 100 px. A wrapped row fits.
-    function barWidth(px: number) {
+    // jsdom has no layout: the bar is `px` wide, each option in its row takes 100 px, and the target `target` px or, once cut, its least width. A wrapped row fits.
+    function barWidth(px: number, target = 0) {
         const isBar = (el: Element) => el.matches("[data-slot=tool-options]");
         vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(
             function (this: Element) {
@@ -779,12 +882,21 @@ describe("ToolOptionsBar when short", () => {
             function (this: Element) {
                 if (!isBar(this)) return 0;
                 const row = this.querySelector<HTMLElement>("[role=toolbar]");
-                return row?.style.flexWrap === "wrap"
-                    ? px
-                    : rowOptions(this).length * 100;
+                if (row?.style.flexWrap === "wrap") return px;
+                const cut = targetIn(this)?.style.minWidth;
+                return (
+                    rowOptions(this).length * 100 +
+                    (cut ? parseInt(cut) : target)
+                );
             },
         );
+        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+            () => ({ ...new DOMRect(), width: target }) as DOMRect,
+        );
     }
+
+    const targetIn = (container: Element) =>
+        container.querySelector<HTMLElement>("[data-slot=target]");
 
     function inRow(container: Element) {
         const bar = container.querySelector("[data-slot=tool-options]")!;
@@ -854,26 +966,66 @@ describe("ToolOptionsBar when short", () => {
     }
     afterEach(() => vi.unstubAllGlobals());
 
-    it("folds settings from the right into More, Paint | Erase last; the method never folds", async () => {
-        const { container } = renderBrush(450);
+    const PROBABILITY: DrawTarget = {
+        ...EDITABLE,
+        representation: "Probability",
+    };
+
+    /** Segment's bar with a 300 px target, until the row holds exactly `ids`. */
+    async function expectSegmentRow(
+        method: SegmentMethod,
+        px: number,
+        ids: string[],
+    ) {
+        barWidth(px, 300);
+        const ws = workspaceWith(1);
+        drawViewport(ws, PROBABILITY);
+        ws.arm("segment", method);
+        const { container } = render(ToolOptionsBar, {
+            context: workspaceContext(ws),
+        });
         await vi.waitFor(() =>
-            expect(inRow(container)).toEqual([
-                "method",
-                "paintErase",
-                "size",
-                "dilateErode",
-            ]),
+            expect(targetIn(container)).toHaveStyle({ minWidth: "120px" }),
         );
+        await vi.waitFor(() => expect(inRow(container)).toEqual(ids));
+        expect(targetIn(container)).not.toHaveClass("shrink-0");
+        const more = screen.queryByRole("button", { name: "More" });
         cleanup();
-        const narrow = renderBrush(250);
-        await vi.waitFor(() =>
-            expect(inRow(narrow.container)).toEqual(["method", "paintErase"]),
-        );
-        cleanup();
-        const narrowest = renderBrush(150);
-        await vi.waitFor(() =>
-            expect(inRow(narrowest.container)).toEqual(["method"]),
-        );
+        return more;
+    }
+
+    it("with Segment the target cuts to 120 px before anything folds", async () => {
+        const more = await expectSegmentRow("brush", 620, [
+            "method",
+            "paintErase",
+            "questionable",
+            "size",
+            "dilateErode",
+        ]);
+        expect(more).toBeNull();
+    });
+
+    it("then Brush folds Dilate / Erode, then Size, and nothing else", async () => {
+        const kept = ["method", "paintErase", "questionable"];
+        await expectSegmentRow("brush", 520, [...kept, "size"]);
+        await expectSegmentRow("brush", 420, kept);
+        await expectSegmentRow("brush", 50, kept);
+    });
+
+    it("then Polygon folds Dilate / Erode, and nothing else", async () => {
+        await expectSegmentRow("polygon", 50, [
+            "method",
+            "paintErase",
+            "questionable",
+        ]);
+    });
+
+    it("then Enhance folds Pressure, Hardness, then Size, and nothing else", async () => {
+        const kept = ["method", "increaseDecrease"];
+        await expectSegmentRow("enhance", 520, [...kept, "size", "hardness"]);
+        await expectSegmentRow("enhance", 420, [...kept, "size"]);
+        await expectSegmentRow("enhance", 320, kept);
+        await expectSegmentRow("enhance", 50, kept);
     });
 
     it("the scale and Fovea | Disc edge never fold: Place ETDRS folds Delete, then Radius fraction; the circle folds its sizes", async () => {
@@ -920,26 +1072,24 @@ describe("ToolOptionsBar when short", () => {
         );
     });
 
-    it("the target keeps its whole width until every setting is in More, then cuts to no less than 120 px", async () => {
-        vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({
-            width: 300,
-        } as DOMRect);
-        const { container, unmount } = renderBrush(250);
-        await vi.waitFor(() =>
-            expect(inRow(container)).toEqual(["method", "paintErase"]),
-        );
-        expect(screen.getByText("AMD grading")).toHaveClass("shrink-0");
-        unmount();
+    it("every other tool folds its settings before the target cuts, to no less than 120 px", async () => {
+        const renderEtdrs = (px: number) => {
+            barWidth(px, 300);
+            return armWith("etdrs", {
+                etdrsTarget: { name: "Yours · grid 7", reason: null },
+            });
+        };
+        const { container } = renderEtdrs(400);
+        await vi.waitFor(() => expect(inRow(container)).toEqual(["etdrsSlot"]));
+        expect(targetIn(container)).toHaveClass("shrink-0");
+        cleanup();
 
-        const { container: shorter } = renderBrush(-50);
+        const { container: shorter } = renderEtdrs(250);
         await vi.waitFor(() =>
-            expect(screen.getByText("AMD grading")).toHaveStyle({
-                minWidth: "120px",
-            }),
+            expect(targetIn(shorter)).toHaveStyle({ minWidth: "120px" }),
         );
-        expect(inRow(shorter)).toEqual(["method"]);
-        expect(screen.getByText("AMD grading")).not.toHaveClass("shrink-0");
-        expect(screen.getByText("Drusen")).toHaveClass("shrink-0");
+        expect(inRow(shorter)).toEqual(["etdrsSlot"]);
+        expect(targetIn(shorter)).not.toHaveClass("shrink-0");
     });
 
     it("wraps when it is too narrow with every setting in More, and is one line again once wide enough", async () => {
@@ -976,9 +1126,9 @@ describe("ToolOptionsBar when short", () => {
         expect(more).toHaveFocus();
         expect(screen.queryByRole("menu")).toBeNull();
         await fireEvent.click(
-            within(popover).getByRole("checkbox", { name: "Questionable" }),
+            within(popover).getByRole("checkbox", { name: "Dilate / Erode" }),
         );
-        expect(ws.questionable).toBe(true);
+        expect(ws.dilateErode).toBe(true);
         const slider = within(popover).getByRole("slider", { name: "Size" });
         const before = Number(slider.getAttribute("aria-valuenow"));
         await fireEvent.keyDown(slider, { key: "ArrowRight" });
@@ -1036,9 +1186,9 @@ describe("ToolOptionsBar when short", () => {
             expect(inRow(container)).toEqual([
                 "method",
                 "paintErase",
+                "questionable",
                 "size",
                 "dilateErode",
-                "questionable",
             ]),
         );
         expect(screen.queryByRole("button", { name: "More" })).toBeNull();
@@ -1049,12 +1199,10 @@ describe("ToolOptionsBar when short", () => {
     it("a control that folds away hands its focus and the Tab stop to More", async () => {
         const resize = mockResize();
         renderBrush(1000);
-        const questionable = screen.getByRole("checkbox", {
-            name: "Questionable",
-        });
-        questionable.focus();
+        const dilate = screen.getByRole("checkbox", { name: "Dilate / Erode" });
+        dilate.focus();
         await tick();
-        expect(tabStops()).toEqual([questionable]);
+        expect(tabStops()).toEqual([dilate]);
         await resize(150);
         const more = screen.getByRole("button", { name: "More" });
         expect(more).toHaveFocus();
@@ -1085,6 +1233,9 @@ describe("ToolOptionsBar's toolbar", () => {
         const brush = screen.getByRole("radio", { name: "Brush" });
         const paint = screen.getByRole("radio", { name: "Paint" });
         const erase = screen.getByRole("radio", { name: "Erase" });
+        const questionable = screen.getByRole("checkbox", {
+            name: "Questionable",
+        });
         const slider = screen.getByRole("slider", { name: "Size" });
         const dilate = screen.getByRole("checkbox", { name: "Dilate / Erode" });
         const keys = screen.getByRole("button", { name: "Keys" });
@@ -1098,6 +1249,8 @@ describe("ToolOptionsBar's toolbar", () => {
         await press("Enter");
         expect(ws.remove).toBe(true);
 
+        await press("ArrowRight");
+        expect(questionable).toHaveFocus();
         await press("ArrowRight");
         expect(slider).toHaveFocus();
         const size = Number(slider.getAttribute("aria-valuenow"));

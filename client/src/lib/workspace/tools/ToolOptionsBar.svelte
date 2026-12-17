@@ -1,6 +1,6 @@
 <!--
 @component
-The tool options bar: the armed tool's icon, then two rows. Row 1 holds every control: the tool's name, its target (the viewport number, then what it writes into), its options, More, then Undo and Redo for the selected viewport's image and Keys, which lists the keys without a button. Row 2 is one line of text that wraps: why the tool can't act, what it waits for, or a tip. When row 1 is short, options move into More one at a time, last first, then the target cuts with … to 120 px, then the row wraps; the viewport number, Scale, Segment's method, Undo, Redo and Keys always show. Row 1 is a toolbar with one Tab stop. A form's armed point field takes the bar instead of the armed tool.
+The tool options bar: the armed tool's icon, then two rows. Row 1 holds every control: the tool's name, its target (the viewport number, then what it writes into), its options, More, then Undo and Redo for the selected viewport's image and Keys, which lists the keys without a button. Row 2 is one line of text that wraps: why the tool can't act, what it waits for, or a tip. When row 1 is short, options move into More one at a time, last first, then the target cuts with … to 120 px, then the row wraps. With Segment the target cuts first, then only Dilate / Erode, Pressure, Hardness and Size fold. The viewport number, Scale, Fovea | Disc edge, Undo, Redo and Keys always show. Row 1 is a toolbar with one Tab stop. A form's armed point field takes the bar instead of the armed tool.
 -->
 <script lang="ts">
     import { getContext, tick, untrack } from "svelte";
@@ -134,10 +134,20 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         if (cursorOn) return "Arrows move · Space clicks · Esc leaves";
         // P can't place here, so its tip would be wrong.
         if (!formSession && point && !point.canEdit) return null;
-        return shownTool.id === "segment"
-            ? METHODS.find(({ id }) => id === workspace.method)?.tip
-            : shownTool.tip;
+        return shownTool.id === "segment" ? segmentTip() : shownTool.tip;
     });
+    /** What a drag does now, on which B-scan of an OCT, then the method's keys. */
+    function segmentTip(): string {
+        const { drag, tip } = METHODS.find(
+            ({ id }) => id === workspace.method,
+        )!;
+        const viewer = layers?.viewerContext;
+        const on =
+            viewer?.image?.is3D && viewer.image.orientation === "axial"
+                ? ` on B-scan ${Math.round(viewer.index) + 1}`
+                : "";
+        return `${workspace.remove ? drag.remove : drag.add}${on} · ${tip}`;
+    }
     // On a read-only pointset P only steps through the points, so Keys lists only [ / ].
     const shownKeys = $derived(
         point?.id != null && !point.canEdit
@@ -159,11 +169,11 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         { title: "With any tool", rows: ANY_TOOL_KEYS },
     ]);
 
-    /** Segment's settings with each method, left to right. */
+    /** Segment's settings with each method, left to right: what a stroke writes comes first. */
     const METHOD_SETTINGS: Record<SegmentMethod, OptionId[]> = {
-        brush: ["paintErase", "size", "dilateErode", "questionable"],
-        polygon: ["paintErase", "dilateErode", "questionable"],
-        enhance: ["size", "increaseDecrease", "hardness", "pressure"],
+        brush: ["paintErase", "questionable", "size", "dilateErode"],
+        polygon: ["paintErase", "questionable", "dilateErode"],
+        enhance: ["increaseDecrease", "size", "hardness", "pressure"],
     };
     /** Each tool's options, left to right. */
     function optionsFor(id: ToolId): OptionId[] {
@@ -228,19 +238,38 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     let row: HTMLElement | undefined = $state();
     let targetEl: HTMLElement | undefined = $state();
 
-    // The scale has to stay in sight, and so do the methods (Fovea | Disc edge is Place ETDRS's), so these never fold.
-    const PINNED: OptionId[] = ["scale", "etdrsSlot", "method"];
+    /** One way to make row 1 narrower: cut the target, or fold an option into More. */
+    type FitStep = "cutTarget" | OptionId;
+    /** Segment's steps, in order. An option that isn't listed never folds: what a stroke writes has to stay in sight. */
+    const SEGMENT_STEPS: FitStep[] = [
+        "cutTarget",
+        "dilateErode",
+        "pressure",
+        "hardness",
+        "size",
+    ];
+    // With every other tool the options fold, last first, then the target cuts. The scale has to stay in sight, and so does Place ETDRS's Fovea | Disc edge, so these never fold.
+    const PINNED: OptionId[] = ["scale", "etdrsSlot"];
     const optionIds = $derived(options.join());
-    const foldable = $derived(options.filter((id) => !PINNED.includes(id)));
-    /** How many trailing foldable options sit in More. */
-    let folds = $state(0);
-    /** The width in px the target may cut to once every foldable option is in More; null while it stays whole. */
+    const steps = $derived.by((): FitStep[] => {
+        if (tool.id === "segment" && !formSession)
+            return SEGMENT_STEPS.filter(
+                (step) => step === "cutTarget" || options.includes(step),
+            );
+        const foldable = options.filter((id) => !PINNED.includes(id));
+        return [...foldable.reverse(), "cutTarget"];
+    });
+    /** How many steps row 1 has taken to fit. */
+    let taken = $state(0);
+    /** The width in px the target may cut to; null while it stays whole. */
     let targetMin: number | null = $state(null);
-    /** Whether row 1 wraps because it is too wide even with every option folded and the target cut. */
+    /** Whether row 1 wraps because it is too wide even after every step. */
     let tooWide = $state(false);
     const wraps = $derived(!md.current || tooWide);
     let moreOpen = $state(false);
-    const folded = $derived(foldable.slice(foldable.length - folds));
+    const folded = $derived(
+        options.filter((id) => steps.slice(0, taken).includes(id)),
+    );
     const shown = $derived(options.filter((id) => !folded.includes(id)));
 
     /** Row 1's controls in order, without those inside its popovers and lists. */
@@ -340,7 +369,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
 
     let fitting = 0;
     let fitAfterMore = false;
-    /** Starts with nothing folded, then moves the last option in the row into More until the row fits; with none left to fold, the target cuts, then the row wraps. */
+    /** Starts with the target whole and nothing folded, then takes one step at a time until the row fits; with none left, the row wraps. */
     async function fit() {
         const el = bar;
         if (!el) return;
@@ -350,19 +379,20 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         // Unfolding would take the controls out of an open More, so that waits until it closes.
         fitAfterMore = moreOpen;
         if (!moreOpen) {
-            folds = 0;
+            taken = 0;
             targetMin = null;
             tooWide = false;
             await tick();
         }
         while (run === fitting && el.scrollWidth > el.clientWidth) {
-            if (folds < foldable.length) folds += 1;
-            else if (targetMin === null && targetEl)
-                targetMin = Math.min(
-                    120,
-                    Math.ceil(targetEl.getBoundingClientRect().width),
-                );
-            else if (!tooWide) tooWide = true;
+            if (taken < steps.length) {
+                if (steps[taken] === "cutTarget" && targetEl)
+                    targetMin = Math.min(
+                        120,
+                        Math.ceil(targetEl.getBoundingClientRect().width),
+                    );
+                taken += 1;
+            } else if (!tooWide) tooWide = true;
             else break;
             await tick();
         }
@@ -474,6 +504,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                         <!-- Below 42rem the row wraps, so the target cuts at once. -->
                         <span
                             bind:this={targetEl}
+                            data-slot="target"
                             class={[
                                 "truncate text-body-compact-01 text-text-primary",
                                 targetMin === null &&
