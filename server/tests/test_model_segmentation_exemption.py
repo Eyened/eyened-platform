@@ -149,6 +149,7 @@ def test_a_grader_can_correct_model_output(
         headers={"Content-Type": "application/octet-stream"},
     )
     assert resp.status_code == 200
+    assert resp.text == "null"
     assert len(fake_store.data) == 1
     # The exemption and its compensation ship together or not at all, and only
     # a route-level case reaches the factory that wires them that way: the

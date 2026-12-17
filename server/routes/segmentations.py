@@ -123,14 +123,14 @@ async def update_segmentation_data(
     scan_nr: Optional[int] = None,
     service: SegmentationService = Depends(get_segmentation_service),
     current_user: CurrentUser = Depends(get_current_user),
-):
+) -> None:
     content_type = request.headers.get("Content-Type", "").lower()
     if content_type != "application/octet-stream":
         raise HTTPException(
             status_code=400, detail=f"Unsupported media type: {content_type}"
         )
     np_image = np.load(io.BytesIO(await request.body()))
-    return service.write_data(
+    service.write_data(
         segmentation_id,
         np_image,
         axis=axis,
@@ -225,13 +225,13 @@ async def update_model_segmentation_data(
     scan_nr: Optional[int] = None,
     service: ModelSegmentationService = Depends(get_model_segmentation_service),
     current_user: CurrentUser = Depends(get_current_user),
-):
+) -> None:
     content_type = request.headers.get("Content-Type", "").lower()
     if content_type != "application/octet-stream":
         raise HTTPException(
             status_code=400, detail=f"Unsupported media type: {content_type}"
         )
     np_image = np.load(io.BytesIO(await request.body()))
-    return service.write_data(
+    service.write_data(
         model_segmentation_id, np_image, axis=axis, scan_nr=scan_nr
     )
