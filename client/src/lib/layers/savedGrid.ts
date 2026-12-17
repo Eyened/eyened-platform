@@ -22,7 +22,7 @@ function isImagePoint(value: unknown): value is ImagePoint {
     );
 }
 
-/** A grid's fovea and disc edge as a two-slot point list. */
+/** A grid's fovea and disc edge as a list of two points, null for one it lacks. */
 export function landmarksOf(formData: unknown): PointList {
     const data = (formData ?? {}) as Record<string, unknown>;
     return SLOTS.map((slot) => {

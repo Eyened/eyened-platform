@@ -69,11 +69,7 @@ function pointTool(addOverlay: ReturnType<typeof vi.fn>) {
 function renderSection(
     over: Parameters<typeof layersContexts>[1] = {},
     subTaskId?: number,
-    props: {
-        open?: boolean;
-        ontoggle?: () => void;
-        scale?: Scale | null;
-    } = {},
+    props: { scale?: Scale | null } = {},
 ) {
     formSchemasByName.set(SCHEMA_NAME, { id: 3, name: SCHEMA_NAME } as never);
     const ctx = layersContexts("inst-1", over);

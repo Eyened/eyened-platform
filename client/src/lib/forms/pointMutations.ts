@@ -19,10 +19,7 @@ export type PlacePointOptions = {
     enumExtras?: readonly PointEnumExtra[];
 };
 
-/**
- * Keep a valid enum from `existing` when a slot is rewritten.
- * Otherwise fill a required enum that the written point does not already have.
- */
+/** Fills a required enum that the written point does not already have. */
 function withEnumExtras(
     point: ImagePoint,
     options?: PlacePointOptions,

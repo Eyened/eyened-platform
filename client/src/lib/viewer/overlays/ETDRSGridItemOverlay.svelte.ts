@@ -29,7 +29,7 @@ export type ETDRSGridSource =
     | { kind: "snapshot"; data: etdrsGridType }
     | { kind: "draft"; draft: { readonly points: GridData } };
 
-/** A grid's stored points; either may be missing while it is being placed. */
+/** A grid's points. One being placed may have only its fovea, and an older stored one may lack either. */
 export type GridData = { fovea?: Position2D; disc_edge?: Position2D };
 
 /**
@@ -149,12 +149,13 @@ export class ETDRSGridItemOverlay implements Overlay {
         );
     }
 
-    private resolveGrid(): etdrsGridType | undefined {
-        if (this.source.kind === "draft") return undefined;
-        if (this.source.kind === "snapshot") {
-            return this.source.data;
+    private resolveGrid(
+        source: Exclude<ETDRSGridSource, { kind: "draft" }>,
+    ): etdrsGridType | undefined {
+        if (source.kind === "snapshot") {
+            return source.data;
         }
-        const annotation = formAnnotations.get(this.source.id);
+        const annotation = formAnnotations.get(source.id);
         if (!annotation?.form_data) return undefined;
         return {
             image_id: String(annotation.image_id ?? ""),
@@ -167,7 +168,7 @@ export class ETDRSGridItemOverlay implements Overlay {
             this.paintDraft(viewerContext, this.source.draft.points);
             return;
         }
-        const resolved = this.resolveGrid();
+        const resolved = this.resolveGrid(this.source);
         if (!resolved) return;
         const { fovea, discEdge } = gridPointsIn(
             this.registration,
