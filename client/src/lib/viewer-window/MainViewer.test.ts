@@ -47,6 +47,7 @@ import type { Mask } from "$lib/webgl/mask.svelte";
 import { SegmentationItem } from "$lib/webgl/segmentationItem.svelte";
 import { constructors } from "$lib/webgl/segmentationState.svelte";
 import type { ToolId } from "$lib/workspace/tools/registry";
+import ToolOptionsBar from "$lib/workspace/tools/ToolOptionsBar.svelte";
 import {
     VIEW_POSITIONS,
     Workspace,
@@ -1791,6 +1792,34 @@ describe("Esc", () => {
         expect(layers.selection.value).toEqual({ kind: "grid", id: 11 });
         await esc(el);
         expect(layers.selection.value).toBeNull();
+    });
+
+    it("G, a Radius fraction, Enter, Esc, Esc changes the fraction and keeps the grid selected", async () => {
+        addGrid(11, ME);
+        const { workspace, layers, el } = renderObjects();
+        render(ToolOptionsBar, {
+            context: new Map<string, unknown>([
+                ["workspace", workspace],
+                ["globalContext", { user: { id: ME }, canEdit: () => true }],
+            ]),
+        });
+        layers.grids.setShown(11, true);
+        layers.selection.select({ kind: "grid", id: 11 });
+        el.focus();
+        // Each key goes where the focus is, as in a browser.
+        const key = (init: object) =>
+            fireEvent.keyDown(document.activeElement!, init);
+        await key({ key: "g", code: "KeyG" });
+        const field = await screen.findByLabelText("Radius fraction");
+        field.focus();
+        await fireEvent.input(field, { target: { value: "0.7" } });
+        await key({ key: "Enter" });
+        await key({ key: "Escape" });
+        expect(workspace.armedTool).toBe("etdrs");
+        await key({ key: "Escape" });
+        expect(workspace.armedTool).toBe("cursor");
+        expect(workspace.etdrsFraction).toBe(0.7);
+        expect(layers.selection.value).toEqual({ kind: "grid", id: 11 });
     });
 
     it("drops a line's first point, and the next line starts afresh", async () => {
