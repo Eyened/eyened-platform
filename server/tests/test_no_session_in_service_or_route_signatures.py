@@ -52,7 +52,6 @@ Exemptions, and what would remove them:
 - One route handler, ``oidc_authenticate``, holds ``session`` only to forward
   it to ``check_oidc_login``. The six password-path handlers take
   ``Depends(get_auth_service)`` instead (``_is_di_factory``).
-
 Blind spot: both scans key on the bare names ``session``/``db`` (parameter
 name for guard 1, call-receiver name for guard 2), so a local alias (e.g.
 ``s = db; s.query(...)``) would evade both. Currently inert -- every DB entry

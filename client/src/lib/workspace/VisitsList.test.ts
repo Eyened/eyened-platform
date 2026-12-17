@@ -12,24 +12,12 @@ vi.mock("./patientStudies", () => ({
     loadPatientStudies,
     PATIENT_STUDY_LIMIT: 200,
 }));
-vi.mock("$lib/extensions", () => ({
-    default: {
-        viewer: {
-            panel_info: {
-                additional_data_sources: [
-                    {
-                        name: "External grades",
-                        url: "/external",
-                        conditions: [],
-                    },
-                ],
-            },
-        },
-    },
-}));
 vi.mock("$lib/browser/dataSources", async (importOriginal) => ({
     ...(await importOriginal<typeof import("$lib/browser/dataSources")>()),
-    loadDataSource: vi.fn(async () => ({ Scores: [] })),
+    loadDataSource: vi.fn(async () => ({
+        kind: "tables",
+        groups: { Scores: [] },
+    })),
 }));
 
 const { default: VisitsList } = await import("./VisitsList.svelte");
@@ -42,6 +30,7 @@ function study(id: number, date: string, identifier = "P1"): StudyGET {
         patient: { id: 1, identifier },
         series: [],
         tags: [],
+        data_sources: id === 10 ? [{ name: "External grades" }] : [],
     } as unknown as StudyGET;
 }
 const current = study(10, "2024-06-01");
