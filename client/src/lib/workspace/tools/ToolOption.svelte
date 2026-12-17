@@ -5,6 +5,7 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
 <script lang="ts" module>
     export type OptionId =
         | "zoom"
+        | "method"
         | "size"
         | "paintErase"
         | "increaseDecrease"
@@ -55,6 +56,7 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
     import { getContext, tick } from "svelte";
     import { pointArming } from "$lib/forms/pointArming.svelte";
     import { SIZE_MAX, SIZE_MIN, sizeKey } from "../paint";
+    import { METHODS, type SegmentMethod } from "./registry";
     import type { ViewportHandle, Workspace } from "../workspace.svelte";
 
     let {
@@ -149,6 +151,26 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
             <Add />
         </IconButton>
     </div>
+{:else if id === "method"}
+    <ToggleGroup
+        equalWidth
+        label="Method"
+        value={workspace.method}
+        onchange={(value) => {
+            workspace.arm("segment", value as SegmentMethod);
+            done();
+        }}
+        items={METHODS.map((method) => ({
+            value: method.id,
+            label: method.name,
+            icon: method.icon,
+            shortcut: method.key,
+            off:
+                method.id === "enhance"
+                    ? (workspace.cantEnhanceReason ?? undefined)
+                    : undefined,
+        }))}
+    />
 {:else if id === "size" && image && size !== null}
     <div class="flex items-center gap-2">
         <span class="text-label-01 text-text-secondary" title="Size  [ ]"

@@ -9,7 +9,7 @@ import type { WorkspaceView } from "$lib/viewer-window/viewerWindowContext.svelt
 import { stepHistory } from "$lib/layers/objectHistory";
 import { pointArming } from "$lib/forms/pointArming.svelte";
 import { SIZE_STEP, sizeKey } from "../paint";
-import { isDrawTool, toolForKey } from "./registry";
+import { methodForKey, toolForKey } from "./registry";
 
 /** Digits by physical key, so AZERTY works: 1 Original … 0 Blue. */
 export const RENDER_MODE_DIGITS: Record<string, RenderMode> =
@@ -21,9 +21,8 @@ const HIDE_OVERLAYS = "h";
 const LOCALIZER = "o";
 const MAGNIFIER = "m";
 const SWAP = "x";
-const SIZED = ["brush", "enhance"];
 
-/** The letters that act on the window, not on one viewport: M, X and the tools' own. `viewport` is the one the key was pressed in; from a strip tile it is the selected one. */
+/** The letters that act on the window, not on one viewport: M, X, the tools' own and those of Segment's methods. `viewport` is the one the key was pressed in; from a strip tile it is the selected one. */
 export function windowKey(
     view: WorkspaceView,
     key: string,
@@ -31,14 +30,19 @@ export function windowKey(
 ): void {
     if (key === MAGNIFIER) view.setMagnifier({ on: !view.magnifier.on });
     else if (key === SWAP) {
-        // X: the Draw tools switch between adding and removing; the tool stays armed.
-        if (isDrawTool(view.armedTool)) view.remove = !view.remove;
+        // X: Segment switches between adding and removing, and stays armed.
+        if (view.armedTool === "segment") view.remove = !view.remove;
     } else {
         // A letter does what a click on its button does: the armed tool's key returns to the Cursor.
-        const tool = toolForKey(key);
-        if (!tool || view.hiddenTools.includes(tool.id)) return;
-        if (view.cantArmReason(tool.id) === null) view.toggleTool(tool.id);
-        else view.refuse(viewport, () => view.cantArmReason(tool.id));
+        const method = methodForKey(key);
+        const id = method ? "segment" : toolForKey(key)?.id;
+        if (!id || view.hiddenTools.includes(id)) return;
+        const reason = () =>
+            view.cantArmReason(id) ??
+            (method === "enhance" ? view.cantEnhanceReason : null);
+        if (reason() !== null) view.refuse(viewport, reason);
+        else if (method) view.toggleMethod(method);
+        else view.toggleTool(id);
     }
 }
 
@@ -114,7 +118,8 @@ export class Keymap implements ViewerEventListener {
             }
             if (!view) return;
             const armed = view.armedTool;
-            if (SIZED.includes(armed)) {
+            if (armed === "segment") {
+                if (view.method === "polygon") return;
                 const size = view.paint[sizeKey(viewerContext.image)];
                 view.setSize(
                     viewerContext.image,

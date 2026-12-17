@@ -133,7 +133,7 @@ describe("ThumbnailStrip", () => {
         await fireEvent.keyDown(tile1, { key: "z", ctrlKey: true });
         expect(ws.armedTool).toBe("cursor");
         await fireEvent.keyDown(tile1, { key: "b" });
-        expect(ws.armedTool).toBe("brush");
+        expect(ws.armedTool).toBe("segment");
         await fireEvent.keyDown(tile1, { key: "x" });
         expect(ws.remove).toBe(true);
         await fireEvent.keyDown(tile1, { key: "m" });

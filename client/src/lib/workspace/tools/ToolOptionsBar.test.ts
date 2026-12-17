@@ -51,6 +51,7 @@ const GRID_SCHEMA = BUILTIN_VIEWER_FORM_SCHEMA_NAMES.ETDRS_GRID;
 const EDITABLE: DrawTarget = {
     name: { segmentation: "AMD grading", feature: "Drusen" },
     color: null,
+    representation: "MultiClass",
     reason: null,
 };
 
@@ -196,10 +197,10 @@ describe("ToolOptionsBar", () => {
         expect(keys).toHaveFocus();
     });
 
-    it("with the keyboard cursor on and Brush armed, Keys lists the cursor's keys first", async () => {
+    it("with the keyboard cursor on and Segment armed, Keys lists the cursor's keys first", async () => {
         const ws = workspaceWith(1);
         drawViewport(ws, EDITABLE, true);
-        ws.arm("brush");
+        ws.arm("segment");
         render(ToolOptionsBar, { context: workspaceContext(ws) });
         await fireEvent.click(screen.getByRole("button", { name: "Keys" }));
         const dialog = await screen.findByRole("dialog", { name: "Keys" });
@@ -312,7 +313,7 @@ describe("ToolOptionsBar", () => {
     it("names the selected viewport's target", async () => {
         const ws = workspaceWith(1);
         drawViewport(ws, EDITABLE);
-        ws.arm("brush");
+        ws.arm("segment");
         const { container } = render(ToolOptionsBar, {
             context: workspaceContext(ws),
         });
@@ -326,9 +327,10 @@ describe("ToolOptionsBar", () => {
         drawViewport(ws, {
             name: { segmentation: "Vessels", feature: null },
             color: "#e5c07b",
+            representation: "Binary",
             reason: "This model segmentation can't be edited. Duplicate it to edit.",
         });
-        ws.arm("brush");
+        ws.arm("segment");
         render(ToolOptionsBar, { context: workspaceContext(ws) });
         expect(screen.getByText("Vessels")).toBeInTheDocument();
         expect(screen.getByRole("status")).toHaveTextContent(
@@ -462,7 +464,7 @@ describe("ToolOptionsBar", () => {
     it("Dilate / Erode and Questionable are checkboxes that turn the option on", async () => {
         const ws = workspaceWith(1);
         drawViewport(ws, EDITABLE);
-        ws.arm("brush");
+        ws.arm("segment");
         render(ToolOptionsBar, { context: workspaceContext(ws) });
         await fireEvent.click(
             screen.getByRole("checkbox", { name: "Dilate / Erode" }),
@@ -471,6 +473,99 @@ describe("ToolOptionsBar", () => {
             screen.getByRole("checkbox", { name: "Questionable" }),
         );
         expect([ws.dilateErode, ws.questionable]).toEqual([true, true]);
+    });
+});
+
+describe("ToolOptionsBar's method switch", () => {
+    const method = (name: string) =>
+        within(screen.getByRole("group", { name: "Method" })).getByRole(
+            "radio",
+            { name },
+        );
+    function renderSegment(target: DrawTarget) {
+        const ws = workspaceWith(1);
+        drawViewport(ws, target);
+        ws.arm("segment");
+        return {
+            ws,
+            ...render(ToolOptionsBar, { context: workspaceContext(ws) }),
+        };
+    }
+
+    it("shows Brush, Polygon and Enhance as icons with their keys, and a pick switches the method and its settings", async () => {
+        const { ws, container } = renderSegment({
+            ...EDITABLE,
+            representation: "Probability",
+        });
+        expect(
+            within(screen.getByRole("group", { name: "Method" }))
+                .getAllByRole("radio")
+                .map((r) => [
+                    r.getAttribute("aria-label"),
+                    r.getAttribute("aria-keyshortcuts"),
+                    r.textContent?.trim(),
+                ]),
+        ).toEqual([
+            ["Brush", "B", ""],
+            ["Polygon", "L", ""],
+            ["Enhance", "E", ""],
+        ]);
+        expect(method("Brush")).toBeChecked();
+        await fireEvent.click(method("Enhance"));
+        expect([ws.armedTool, ws.method]).toEqual(["segment", "enhance"]);
+        expect(method("Enhance")).toBeChecked();
+        expect(
+            screen.getByRole("radio", { name: "Increase" }),
+        ).toBeInTheDocument();
+        await fireEvent.click(method("Polygon"));
+        expect(ws.method).toBe("polygon");
+        expect(screen.queryByRole("slider", { name: "Size" })).toBeNull();
+        expect(
+            screen.getByText("Drag round an area to paint or erase it"),
+        ).toBeInTheDocument();
+        await expectNoAxeViolations(container);
+    });
+
+    it("gives a method's name and key in its tooltip", async () => {
+        renderSegment(EDITABLE);
+        method("Polygon").focus();
+        await vi.waitFor(() =>
+            expect(
+                document.querySelector('[data-slot="tooltip-content"]'),
+            ).toHaveTextContent(/^Polygon\s*L$/),
+        );
+    });
+
+    it("greys out Enhance on a target that isn't a probability segmentation: it keeps its place, says why and can't be picked", async () => {
+        const { ws, container } = renderSegment(EDITABLE);
+        const enhance = method("Enhance");
+        const why = "Enhance works on probability segmentations only";
+        expect(enhance).toHaveAttribute("aria-disabled", "true");
+        expect(method("Brush")).not.toHaveAttribute("aria-disabled");
+        expect(enhance).toHaveAccessibleDescription(why);
+        enhance.focus();
+        expect(enhance).toHaveFocus();
+        await vi.waitFor(() =>
+            expect(
+                document.querySelector('[data-slot="tooltip-content"]'),
+            ).toHaveTextContent(new RegExp(`^Enhance\\s*E\\s*${why}$`)),
+        );
+        await fireEvent.click(enhance);
+        expect(ws.method).toBe("brush");
+        expect(method("Brush")).toBeChecked();
+        await expectNoAxeViolations(container);
+    });
+
+    it("stays, without the settings, while Segment can't act", () => {
+        renderSegment({
+            name: null,
+            color: null,
+            representation: null,
+            reason: "Select a segmentation to draw",
+        });
+        expect(method("Brush")).toBeChecked();
+        expect(screen.queryByRole("radio", { name: "Paint" })).toBeNull();
+        expect(screen.queryByRole("checkbox")).toBeNull();
     });
 });
 
@@ -507,7 +602,7 @@ describe("ToolOptionsBar's two rows", () => {
     it("names the selected viewport for a tool that acts in it, and Fixed or Moving in the registration view", async () => {
         const ws = workspaceWith(2, { layout: "1x2" });
         render(ToolOptionsBar, { context: workspaceContext(ws) });
-        ws.arm("brush");
+        ws.arm("segment");
         ws.select(1);
         expect(await screen.findByText("Viewport 2")).toBeInTheDocument();
         const named = (name: string) => screen.getByRole("button", { name });
@@ -562,6 +657,7 @@ describe("ToolOptionsBar's two rows", () => {
         drawViewport(ws, {
             name: null,
             color: null,
+            representation: null,
             reason: "Select a segmentation to draw",
         });
         const { container } = render(ToolOptionsBar, {
@@ -572,7 +668,7 @@ describe("ToolOptionsBar's two rows", () => {
         expect(screen.getByText(/^Drag to pan/)).toBeInTheDocument();
         expect(live).toBeEmptyDOMElement();
 
-        ws.arm("brush");
+        ws.arm("segment");
         await tick();
         expect(live).toHaveTextContent("Select a segmentation to draw");
         // Row 1 ends with Keys, so the reason is on row 2.
@@ -595,10 +691,11 @@ describe("ToolOptionsBar's two rows", () => {
         const box = drawViewport(ws, {
             name: null,
             color: null,
+            representation: null,
             reason: "Select a segmentation to draw",
         });
         box.regionToolActive = true;
-        ws.arm("brush");
+        ws.arm("segment");
         render(ToolOptionsBar, { context: workspaceContext(ws) });
         expect(screen.getByRole("status")).toHaveTextContent(
             "Drag a box on the image · Esc cancels",
@@ -698,7 +795,7 @@ describe("ToolOptionsBar when short", () => {
         barWidth(px);
         const ws = workspaceWith(1);
         drawViewport(ws, target);
-        ws.arm("brush");
+        ws.arm("segment");
         return {
             ws,
             ...render(ToolOptionsBar, { context: workspaceContext(ws) }),
@@ -757,19 +854,25 @@ describe("ToolOptionsBar when short", () => {
     }
     afterEach(() => vi.unstubAllGlobals());
 
-    it("folds settings from the right into More, Paint | Erase last", async () => {
-        const { container } = renderBrush(350);
+    it("folds settings from the right into More, Paint | Erase last; the method never folds", async () => {
+        const { container } = renderBrush(450);
         await vi.waitFor(() =>
             expect(inRow(container)).toEqual([
+                "method",
                 "paintErase",
                 "size",
                 "dilateErode",
             ]),
         );
         cleanup();
-        const narrow = renderBrush(150);
+        const narrow = renderBrush(250);
         await vi.waitFor(() =>
-            expect(inRow(narrow.container)).toEqual(["paintErase"]),
+            expect(inRow(narrow.container)).toEqual(["method", "paintErase"]),
+        );
+        cleanup();
+        const narrowest = renderBrush(150);
+        await vi.waitFor(() =>
+            expect(inRow(narrowest.container)).toEqual(["method"]),
         );
     });
 
@@ -821,9 +924,9 @@ describe("ToolOptionsBar when short", () => {
         vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({
             width: 300,
         } as DOMRect);
-        const { container, unmount } = renderBrush(150);
+        const { container, unmount } = renderBrush(250);
         await vi.waitFor(() =>
-            expect(inRow(container)).toEqual(["paintErase"]),
+            expect(inRow(container)).toEqual(["method", "paintErase"]),
         );
         expect(screen.getByText("AMD grading")).toHaveClass("shrink-0");
         unmount();
@@ -834,7 +937,7 @@ describe("ToolOptionsBar when short", () => {
                 minWidth: "120px",
             }),
         );
-        expect(inRow(shorter)).toEqual([]);
+        expect(inRow(shorter)).toEqual(["method"]);
         expect(screen.getByText("AMD grading")).not.toHaveClass("shrink-0");
         expect(screen.getByText("Drusen")).toHaveClass("shrink-0");
     });
@@ -931,6 +1034,7 @@ describe("ToolOptionsBar when short", () => {
         await fireEvent.keyDown(slider, { key: "Escape" });
         await vi.waitFor(() =>
             expect(inRow(container)).toEqual([
+                "method",
                 "paintErase",
                 "size",
                 "dilateErode",
@@ -973,17 +1077,18 @@ describe("ToolOptionsBar's toolbar", () => {
     it("is one Tab stop: ←/→ move through every control, segments too, without choosing, and Home and End go to the ends", async () => {
         const ws = workspaceWith(1);
         drawViewport(ws, EDITABLE);
-        ws.arm("brush");
+        ws.arm("segment");
         const { container } = render(ToolOptionsBar, {
             context: workspaceContext(ws),
         });
         await tick();
+        const brush = screen.getByRole("radio", { name: "Brush" });
         const paint = screen.getByRole("radio", { name: "Paint" });
         const erase = screen.getByRole("radio", { name: "Erase" });
         const slider = screen.getByRole("slider", { name: "Size" });
         const dilate = screen.getByRole("checkbox", { name: "Dilate / Erode" });
         const keys = screen.getByRole("button", { name: "Keys" });
-        expect(tabStops()).toEqual([paint]);
+        expect(tabStops()).toEqual([brush]);
 
         paint.focus();
         await press("ArrowRight");
@@ -1010,8 +1115,8 @@ describe("ToolOptionsBar's toolbar", () => {
         await press("ArrowRight");
         expect(keys).toHaveFocus();
         await press("Home");
-        expect(paint).toHaveFocus();
-        expect(tabStops()).toEqual([paint]);
+        expect(brush).toHaveFocus();
+        expect(tabStops()).toEqual([brush]);
         await expectNoAxeViolations(container);
     });
 
@@ -1141,7 +1246,7 @@ describe("ToolOptionsBar with a form's point field armed", () => {
                 drawTarget: EDITABLE,
             } as never,
         });
-        if (armBrush) ws.arm("brush");
+        if (armBrush) ws.arm("segment");
         pointArming.session = {
             key: "form:9101:lesions",
             label: "Lesion points",
@@ -1188,7 +1293,7 @@ describe("ToolOptionsBar with a form's point field armed", () => {
         ).toBeInTheDocument();
     });
 
-    it("with a Draw tool armed too, shows the form's target alone, not the segmentation's", () => {
+    it("with Segment armed too, shows the form's target alone, not the segmentation's", () => {
         renderFormPoints(true, true);
         const target = screen.getByText(
             "Lesion points · AMD lesion points #9101",

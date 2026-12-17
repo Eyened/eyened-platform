@@ -16,6 +16,7 @@ import Viewer from "$lib/viewer/Viewer.svelte";
 import { readPaint } from "../workspacePrefs";
 import { Workspace } from "../workspace.svelte";
 import { Keymap } from "./keymap";
+import { hiddenTools } from "./registry";
 
 type ViewerCtx = ReturnType<typeof viewerOf>;
 
@@ -45,6 +46,7 @@ function attachSelected(
     viewer: ViewerCtx,
     isDrawing = false,
     regionToolActive = false,
+    representation = "Binary",
 ) {
     const segmentationContext = { isDrawing, regionToolActive };
     workspace.attachViewport(0, {
@@ -55,9 +57,13 @@ function attachSelected(
             viewerContext: viewer,
             mainViewerContext: { segmentationContext },
             distance: new DistanceLines(),
+            drawTarget: { representation, reason: null },
         } as never,
     });
 }
+
+const ENHANCE_ONLY = "Enhance works on probability segmentations only";
+const armed = (workspace: Workspace) => [workspace.armedTool, workspace.method];
 
 /** Records three changes to the viewer's image, so each press has one to take back. */
 function changed({ image }: ViewerCtx) {
@@ -73,7 +79,7 @@ describe("Keymap", () => {
         const workspace = new Workspace();
         const viewer = viewerOf("colour", { workspace });
         press(viewer, { key: "b", code: "KeyB" });
-        expect(workspace.armedTool).toBe("brush");
+        expect(workspace.armedTool).toBe("segment");
         press(viewer, { key: "b", code: "KeyB" });
         expect(workspace.armedTool).toBe("cursor");
         press(viewer, { key: "z", code: "KeyZ" });
@@ -83,7 +89,7 @@ describe("Keymap", () => {
 
     it("arms a tool by its letter only while a viewport has focus, not while typing in a field", async () => {
         const workspace = new Workspace();
-        workspace.arm("brush");
+        workspace.arm("segment");
         const viewerContext = viewerOf("colour", { workspace });
         const { container } = render(Viewer, {
             context: new Map<string, unknown>([
@@ -96,7 +102,7 @@ describe("Keymap", () => {
         );
         field.focus();
         await fireEvent.keyDown(field, { key: "v", code: "KeyV" });
-        expect(workspace.armedTool).toBe("brush");
+        expect(workspace.armedTool).toBe("segment");
         field.remove();
         const viewport = container.querySelector<HTMLElement>(".viewer")!;
         viewport.focus();
@@ -191,10 +197,10 @@ describe("Keymap", () => {
     it("M shows and hides the Magnifier and keeps the armed tool; Esc leaves it on", () => {
         const workspace = new Workspace();
         const viewer = viewerOf("colour", { workspace });
-        workspace.arm("brush");
+        workspace.arm("segment");
         press(viewer, { key: "m", code: "KeyM" });
         expect(workspace.magnifier.on).toBe(true);
-        expect(workspace.armedTool).toBe("brush");
+        expect(workspace.armedTool).toBe("segment");
         press(viewer, { key: "Escape", code: "Escape" });
         expect(workspace.magnifier.on).toBe(true);
         press(viewer, { key: "M", code: "KeyM" });
@@ -220,19 +226,19 @@ describe("Keymap", () => {
     it("X switches Paint and Erase for Brush and Polygon, Increase and Decrease for Enhance; during a stroke X, a tool letter, ] and ⌘Z do nothing", () => {
         const workspace = new Workspace();
         const viewer = viewerOf("colour", { workspace });
-        workspace.arm("brush");
+        workspace.arm("segment");
         press(viewer, { key: "x" });
-        expect(workspace.armedTool).toBe("brush");
+        expect(workspace.armedTool).toBe("segment");
         expect(workspace.remove).toBe(true);
-        workspace.arm("polygon");
+        workspace.arm("segment", "polygon");
         press(viewer, { key: "X" });
         expect(workspace.remove).toBe(false);
-        workspace.arm("enhance");
+        workspace.method = "enhance";
         press(viewer, { key: "x" });
         expect(workspace.remove).toBe(true);
         workspace.remove = false;
 
-        workspace.arm("brush");
+        workspace.arm("segment");
         attachSelected(workspace, viewer, true);
         const step = changed(viewer);
         press(viewer, { key: "x" });
@@ -240,16 +246,97 @@ describe("Keymap", () => {
         press(viewer, { key: "]" });
         press(viewer, { key: "z", metaKey: true });
         expect(workspace.remove).toBe(false);
-        expect(workspace.armedTool).toBe("brush");
+        expect(workspace.armedTool).toBe("segment");
         expect(workspace.paint.size2D).toBe(4);
         expect(step.undo).not.toHaveBeenCalled();
+    });
+
+    it("B, L and E arm Segment with their method and switch the armed one; S, or the current method's key, returns to the Cursor", () => {
+        const workspace = new Workspace();
+        const viewer = viewerOf("colour", { workspace });
+        attachSelected(workspace, viewer, false, false, "Probability");
+        press(viewer, { key: "l" });
+        expect(armed(workspace)).toEqual(["segment", "polygon"]);
+        press(viewer, { key: "e" });
+        expect(armed(workspace)).toEqual(["segment", "enhance"]);
+        press(viewer, { key: "b" });
+        expect(armed(workspace)).toEqual(["segment", "brush"]);
+        press(viewer, { key: "b" });
+        expect(workspace.armedTool).toBe("cursor");
+        press(viewer, { key: "s" });
+        press(viewer, { key: "s" });
+        expect(workspace.armedTool).toBe("cursor");
+    });
+
+    it("S arms the method used last, with Brush in place of Enhance when the target isn't a probability segmentation", () => {
+        const workspace = new Workspace();
+        const viewer = viewerOf("colour", { workspace });
+        press(viewer, { key: "s" });
+        expect(armed(workspace)).toEqual(["segment", "brush"]);
+        press(viewer, { key: "l" });
+        press(viewer, { key: "z" });
+        press(viewer, { key: "s" });
+        expect(armed(workspace)).toEqual(["segment", "polygon"]);
+
+        attachSelected(workspace, viewer, false, false, "Probability");
+        press(viewer, { key: "e" });
+        press(viewer, { key: "v" });
+        press(viewer, { key: "s" });
+        expect(armed(workspace)).toEqual(["segment", "enhance"]);
+        press(viewer, { key: "v" });
+        attachSelected(workspace, viewer);
+        press(viewer, { key: "s" });
+        expect(armed(workspace)).toEqual(["segment", "brush"]);
+    });
+
+    it("E on a target that isn't a probability segmentation, or with none, changes nothing and says why", () => {
+        const workspace = new Workspace();
+        const viewer = viewerOf("colour", { workspace });
+        press(viewer, { key: "e" });
+        expect(armed(workspace)).toEqual(["cursor", "brush"]);
+        expect(workspace.warning).toBe(ENHANCE_ONLY);
+
+        attachSelected(workspace, viewer);
+        press(viewer, { key: "l" });
+        expect(workspace.warning).toBeNull();
+        press(viewer, { key: "e" });
+        expect(armed(workspace)).toEqual(["segment", "polygon"]);
+        expect(workspace.warning).toBe(ENHANCE_ONLY);
+    });
+
+    it("S, B, L and E do nothing in a task that hides Segmentation", () => {
+        const workspace = new Workspace({
+            hiddenTools: hiddenTools(["Segmentation"]),
+        });
+        const viewer = viewerOf("colour", { workspace });
+        attachSelected(workspace, viewer, false, false, "Probability");
+        for (const key of ["s", "b", "l", "e"]) {
+            press(viewer, { key });
+            expect(armed(workspace)).toEqual(["cursor", "brush"]);
+        }
+        expect(workspace.warning).toBeNull();
+    });
+
+    it("] sizes Brush and Enhance, and leaves the size alone with Polygon", () => {
+        const workspace = new Workspace();
+        const viewer = viewerOf("colour", { workspace });
+        attachSelected(workspace, viewer, false, false, "Probability");
+        press(viewer, { key: "s" });
+        press(viewer, { key: "]" });
+        expect(workspace.paint.size2D).toBe(5);
+        press(viewer, { key: "l" });
+        press(viewer, { key: "]" });
+        expect(workspace.paint.size2D).toBe(5);
+        press(viewer, { key: "e" });
+        press(viewer, { key: "]" });
+        expect(workspace.paint.size2D).toBe(6.25);
     });
 
     it("] and [ step the brush size for this image's kind only, and store it", () => {
         const workspace = new Workspace();
         const fundus = viewerOf("colour", { workspace });
         const bscan = viewerOf("bscan", { workspace });
-        workspace.arm("brush");
+        workspace.arm("segment");
         press(fundus, { key: "]" });
         expect(workspace.paint).toMatchObject({ size2D: 5, sizeBscan: 4 });
         press(bscan, { key: "[" });

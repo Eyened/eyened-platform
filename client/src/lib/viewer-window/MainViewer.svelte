@@ -44,7 +44,6 @@
     import { bindEtdrsTool } from "./panelETRDS/bindEtdrsTool";
     import { bindDrawTool } from "./panelSegmentation/bindDrawTool";
     import BarMessage from "$lib/workspace/tools/BarMessage.svelte";
-    import { isDrawTool } from "$lib/workspace/tools/registry";
     import { gridBinding, GridLayers } from "$lib/layers/gridLayers.svelte";
     import { ViewportBlend } from "$lib/layers/viewportBlend.svelte";
     import { LocalizerLines } from "$lib/layers/localizerLines.svelte";
@@ -406,7 +405,7 @@
         }),
     );
     const { segmentationContext } = mainViewerContext;
-    // Built whatever tool is armed, so the options bar names the target as soon as a Draw tool is picked.
+    // Built whatever tool is armed, so the options bar names the target as soon as Segment is picked.
     const drawTarget = $derived.by(() => {
         const segmentation =
             segmentationContext.segmentationItem?.segmentation ?? null;
@@ -417,7 +416,7 @@
             segmentation,
             color: color ? toHex(color) : null,
             activeIndices: segmentationContext.activeIndices,
-            toolId: armedTool,
+            method: workspace.method,
             canEdit: (segmentation) => globalContext.canEdit(segmentation),
         });
     });
@@ -425,13 +424,13 @@
     const drawEditable = $derived(
         drawTarget.reason === null && !segmentationContext.regionToolActive,
     );
-    // The armed Draw tool acts in every viewport that can take it.
+    // Segment acts in every viewport that can take it.
     $effect(() => {
-        const id = actingTool;
-        if (!id || !isDrawTool(id) || !drawEditable) return;
+        if (actingTool !== "segment" || !drawEditable) return;
+        const { method } = workspace;
         return untrack(() =>
             bindDrawTool({
-                toolId: id,
+                method,
                 viewerContext,
                 segmentationContext,
                 workspace,

@@ -9,14 +9,13 @@ const shape = (query: string) =>
     ]);
 
 describe("searchHelp", () => {
-    it('"space" finds the five key rows that press or hold Space', () => {
-        expect(searchHelp("space").count).toBe(5);
+    it('"space" finds the four key rows that press or hold Space', () => {
+        expect(searchHelp("space").count).toBe(4);
         expect(shape("space")).toEqual([
             [
                 "Make",
                 [
-                    ["Brush", ["Hold Space"]],
-                    ["Enhance", ["Hold Space"]],
+                    ["Segment", ["Hold Space"]],
                     ["Place ETDRS grid", ["Hold Space"]],
                 ],
                 [],
@@ -25,8 +24,16 @@ describe("searchHelp", () => {
         ]);
     });
 
+    it.each([
+        ["brush", "B"],
+        ["polygon", "L"],
+        ["enhance", "E"],
+    ])("finds the method key for %s under Segment", (name, key) => {
+        expect(shape(name)).toEqual([["Make", [["Segment", [key]]], []]]);
+    });
+
     it("ignores case, and a tool with no key rows still counts its own key", () => {
-        expect(searchHelp("SPACE").count).toBe(5);
+        expect(searchHelp("SPACE").count).toBe(4);
         expect(searchHelp("reset view").count).toBe(1);
     });
 

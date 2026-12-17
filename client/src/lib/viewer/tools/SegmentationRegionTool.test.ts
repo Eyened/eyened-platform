@@ -46,7 +46,7 @@ it("Esc cancels a waiting region box, also mid-drag, before it deselects or puts
             drawTarget: { reason: null },
         } as never,
     });
-    workspace.arm("brush");
+    workspace.arm("segment");
     viewer.addOverlay(
         new SegmentationRegionTool(viewer, segmentationContext as never),
     );
@@ -66,5 +66,5 @@ it("Esc cancels a waiting region box, also mid-drag, before it deselects or puts
         createDialog: null,
     });
     expect(selection.value).not.toBeNull();
-    expect(workspace.armedTool).toBe("brush");
+    expect(workspace.armedTool).toBe("segment");
 });

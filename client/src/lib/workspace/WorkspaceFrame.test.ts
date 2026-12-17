@@ -434,7 +434,7 @@ describe("WorkspaceFrame", () => {
     it("F1 with a tool armed scrolls to its Help group after focusing the heading, so the focus doesn't scroll back up", async () => {
         mockWidth({ md: true, xlg: true });
         const ws = workspaceWith(2);
-        ws.arm("brush");
+        ws.arm("segment");
         renderFrame(ws);
         const focusedAtScroll: (Element | null)[] = [];
         const original = Element.prototype.scrollIntoView;

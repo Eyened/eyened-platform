@@ -105,7 +105,7 @@ Layers › Segmentations for the selected viewport: opacity and Area, and rows g
         {count}
         {open}
         {ontoggle}
-        empty={workspace.isArmed("brush")
+        empty={workspace.isArmed("segment")
             ? undefined
             : "Use + to add one, then Brush (B) to draw."}
     >

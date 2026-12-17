@@ -9,6 +9,7 @@ import PaintBrush from "carbon-icons-svelte/lib/PaintBrush.svelte";
 import Ruler from "carbon-icons-svelte/lib/Ruler.svelte";
 import Target from "carbon-icons-svelte/lib/Target.svelte";
 import WatsonHealthCircleMeasurement from "carbon-icons-svelte/lib/WatsonHealthCircleMeasurement.svelte";
+import WatsonHealthContourDraw from "carbon-icons-svelte/lib/WatsonHealthContourDraw.svelte";
 import ZoomIn from "carbon-icons-svelte/lib/ZoomIn.svelte";
 import ZoomReset from "carbon-icons-svelte/lib/ZoomReset.svelte";
 import type { Component } from "svelte";
@@ -27,9 +28,7 @@ export type ToolId =
     | "reset"
     | "distance"
     | "circle"
-    | "brush"
-    | "polygon"
-    | "enhance"
+    | "segment"
     | "point"
     | "etdrs";
 
@@ -47,7 +46,7 @@ export interface ToolDef {
     icon: Component;
     /** The tooltip's second line: what the tool does. */
     does: string;
-    /** The options bar's second row while the tool can act: what it can do at any time. An action has none. */
+    /** The options bar's second row while the tool can act: what it can do at any time. An action has none, and Segment's comes from its method. */
     tip?: string;
     /** Why the tool can't act in a viewport while it is armed, or null when it can; a tool without this always can. The options bar, the pointer and the viewport's note all show it. Read it through `Workspace.cantActReason`. */
     cantAct?: (layers: LayersTarget) => string | null;
@@ -56,8 +55,6 @@ export interface ToolDef {
     /** The Keys popover's rows for keys and gestures that have no button; empty when there are none. */
     keys: readonly KeyRow[];
 }
-
-const cantDraw = (layers: LayersTarget) => layers.drawTarget.reason;
 
 export const TOOLS: readonly ToolDef[] = [
     {
@@ -145,52 +142,31 @@ export const TOOLS: readonly ToolDef[] = [
         keys: [{ keys: "[ / ]", action: "Previous / next size" }],
     },
     {
-        id: "brush",
-        name: "Brush",
-        key: "B",
+        id: "segment",
+        name: "Segment",
+        key: "S",
         group: "Make",
         kind: "modal",
-        icon: PaintBrush,
-        does: "Paints into or erases from the selected segmentation",
-        tip: "Drag to paint or erase · hold Space to do it at the pointer · Alt+wheel changes the size",
-        cantAct: cantDraw,
+        icon: WatsonHealthContourDraw,
+        does: "Paints into or erases from a segmentation",
+        cantAct: (layers) => layers.drawTarget.reason,
         offInRegistrationView: true,
         keys: [
-            { keys: "Hold Space", action: "Paint or erase" },
-            { keys: "X", action: "Paint / Erase" },
+            { keys: "B", action: "Brush: paint or erase as you drag" },
+            {
+                keys: "L",
+                action: "Polygon: paint or erase the area you drag round",
+            },
+            {
+                keys: "E",
+                action: "Enhance: raise or lower a probability segmentation",
+            },
+            { keys: "Hold Space", action: "Draw at the pointer" },
+            {
+                keys: "X",
+                action: "Paint / Erase, or Increase / Decrease",
+            },
             { keys: "I", action: "Pick the feature under the pointer" },
-        ],
-    },
-    {
-        id: "polygon",
-        name: "Polygon",
-        key: "L",
-        group: "Make",
-        kind: "modal",
-        icon: AreaCustom,
-        does: "Paints or erases an outlined area",
-        tip: "Drag round an area to paint or erase it",
-        cantAct: cantDraw,
-        offInRegistrationView: true,
-        keys: [
-            { keys: "Drag round an area", action: "Paint or erase it" },
-            { keys: "X", action: "Paint / Erase" },
-        ],
-    },
-    {
-        id: "enhance",
-        name: "Enhance",
-        key: "E",
-        group: "Make",
-        kind: "modal",
-        icon: MagicWand,
-        does: "Raises or lowers values in the selected probability segmentation",
-        tip: "Drag to raise or lower the values · Alt+wheel changes the size",
-        cantAct: cantDraw,
-        offInRegistrationView: true,
-        keys: [
-            { keys: "Hold Space", action: "Enhance" },
-            { keys: "X", action: "Switch increase / decrease" },
         ],
     },
     // ASSUMPTION: one key text for every platform, as the ⌘Z / Ctrl+Z shortcuts do.
@@ -242,10 +218,43 @@ export const GROUPS: readonly ToolGroup[] = [
     "Make",
 ];
 
-/** The tools that write into the selected segmentation. */
-export function isDrawTool(id: ToolId): boolean {
-    return id === "brush" || id === "polygon" || id === "enhance";
+/** How Segment draws. */
+export type SegmentMethod = "brush" | "polygon" | "enhance";
+
+export interface MethodDef {
+    id: SegmentMethod;
+    name: string;
+    /** Arms Segment with this method. */
+    key: string;
+    icon: Component;
+    /** The options bar's second row while Segment can act with this method. */
+    tip: string;
 }
+
+/** Segment's methods, in the order of the options bar's switch. */
+export const METHODS: readonly MethodDef[] = [
+    {
+        id: "brush",
+        name: "Brush",
+        key: "B",
+        icon: PaintBrush,
+        tip: "Drag to paint or erase · hold Space to do it at the pointer · Alt+wheel changes the size",
+    },
+    {
+        id: "polygon",
+        name: "Polygon",
+        key: "L",
+        icon: AreaCustom,
+        tip: "Drag round an area to paint or erase it",
+    },
+    {
+        id: "enhance",
+        name: "Enhance",
+        key: "E",
+        icon: MagicWand,
+        tip: "Drag to raise or lower the values · Alt+wheel changes the size",
+    },
+];
 
 /** Keys that work with every tool. */
 export const ANY_TOOL_KEYS: readonly KeyRow[] = [
@@ -280,14 +289,18 @@ export function toolForKey(key: string): ToolDef | undefined {
     return TOOLS.find((t) => t.kind === "modal" && t.key === k);
 }
 
+/** The method a letter arms Segment with, whatever its case. */
+export function methodForKey(key: string): SegmentMethod | undefined {
+    const k = key.toUpperCase();
+    return METHODS.find((m) => m.key === k)?.id;
+}
+
 /** The `layout.hide` name of the Layers section a tool works in; hiding the section hides the tool. */
 const HIDDEN_BY: Partial<Record<ToolId, string>> = {
     distance: "Measure",
     // ASSUMPTION: the circle is a Measure tool, so a task hiding Measure hides it too.
     circle: "Measure",
-    brush: "Segmentation",
-    polygon: "Segmentation",
-    enhance: "Segmentation",
+    segment: "Segmentation",
     etdrs: "ETDRS",
     point: "Registration",
 };

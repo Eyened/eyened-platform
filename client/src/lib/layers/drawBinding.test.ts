@@ -32,12 +32,13 @@ describe("drawBinding", () => {
                 segmentation: segmentation(),
                 color: null,
                 activeIndices: 1,
-                toolId: "brush",
+                method: "brush",
                 canEdit: mine,
             }),
         ).toEqual({
             name: { segmentation: "AMD grading", feature: "Drusen" },
             color: null,
+            representation: "MultiClass",
             reason: null,
         });
     });
@@ -48,7 +49,7 @@ describe("drawBinding", () => {
                 segmentation: segmentation({ data_representation }),
                 color: "#e5c07b",
                 activeIndices: [],
-                toolId: "brush",
+                method: "brush",
                 canEdit: mine,
             }).color;
         expect(color("Binary")).toBe("#e5c07b");
@@ -56,12 +57,12 @@ describe("drawBinding", () => {
     });
 
     it("gives the reason it can't, in order: none, model, another grader's, Enhance on a non-probability one", () => {
-        const reason = (s: Segmentation | null, toolId = "brush") =>
+        const reason = (s: Segmentation | null, method = "brush") =>
             drawBinding({
                 segmentation: s,
                 color: null,
                 activeIndices: [],
-                toolId: toolId as never,
+                method: method as never,
                 canEdit: mine,
             }).reason;
         expect(reason(null)).toBe("Select a segmentation to draw");
@@ -75,9 +76,7 @@ describe("drawBinding", () => {
         );
         expect(
             reason(segmentation({ data_representation: "Binary" }), "enhance"),
-        ).toBe(
-            "Enhance works on probability segmentations only. Choose one in Segmentations.",
-        );
+        ).toBe("Enhance works on probability segmentations only");
         expect(
             reason(
                 segmentation({ data_representation: "Probability" }),

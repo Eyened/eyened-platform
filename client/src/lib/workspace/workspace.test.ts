@@ -136,22 +136,15 @@ describe("Workspace tools", () => {
         expect(ws.armedTool).toBe("cursor");
         ws.toggleTool("cursor");
         expect(ws.armedTool).toBe("cursor");
-        ws.arm("brush");
+        ws.arm("segment");
         ws.toggleTool("reset");
         expect(reset).toHaveBeenCalledOnce();
-        expect(ws.armedTool).toBe("brush");
+        expect(ws.armedTool).toBe("segment");
     });
 });
 
 describe("Workspace.arm", () => {
-    it.each([
-        "distance",
-        "circle",
-        "brush",
-        "polygon",
-        "enhance",
-        "etdrs",
-    ] as const)(
+    it.each(["distance", "circle", "segment", "etdrs"] as const)(
         "the registration view refuses %s, by button or key, and gives the reason; the grid takes it",
         (tool) => {
             const ws = workspaceWith(2);
@@ -202,23 +195,23 @@ describe("Workspace.arm", () => {
 });
 
 describe("Draw toggles", () => {
-    it("stay on between Brush, Polygon and Enhance and turn off when another tool is armed", () => {
+    it("stay on between Segment's methods and turn off when another tool is armed", () => {
         const ws = new Workspace();
-        ws.arm("brush");
+        ws.arm("segment");
         ws.questionable = true;
         ws.dilateErode = true;
-        ws.arm("polygon");
+        ws.arm("segment", "polygon");
         expect([ws.questionable, ws.dilateErode]).toEqual([true, true]);
         ws.arm("point");
         expect([ws.questionable, ws.dilateErode]).toEqual([false, false]);
     });
 
-    it("turn off when the armed Draw tool is toggled back to the Cursor", () => {
+    it("turn off when Segment is toggled back to the Cursor", () => {
         const ws = new Workspace();
-        ws.arm("brush");
+        ws.arm("segment");
         ws.questionable = true;
         ws.dilateErode = true;
-        ws.toggleTool("brush");
+        ws.toggleTool("segment");
         expect(ws.armedTool).toBe("cursor");
         expect([ws.questionable, ws.dilateErode]).toEqual([false, false]);
     });

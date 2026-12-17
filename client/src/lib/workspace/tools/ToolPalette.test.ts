@@ -30,14 +30,14 @@ afterEach(() => {
 describe("ToolPalette", () => {
     it("the Magnifier toggle shows its state and never arms or disarms a tool", async () => {
         const ws = workspaceWith(1);
-        ws.arm("brush");
+        ws.arm("segment");
         renderPalette(ws);
         const magnifier = screen.getByRole("button", { name: "Magnifier" });
         expect(magnifier).toHaveAttribute("aria-pressed", "false");
         await fireEvent.click(magnifier);
         expect(ws.magnifier.on).toBe(true);
         expect(magnifier).toHaveAttribute("aria-pressed", "true");
-        expect(ws.armedTool).toBe("brush");
+        expect(ws.armedTool).toBe("segment");
         await fireEvent.click(magnifier);
         expect(ws.magnifier.on).toBe(false);
     });
@@ -55,9 +55,7 @@ describe("ToolPalette", () => {
             "Reset view",
             "Distance",
             "ETDRS circle",
-            "Brush",
-            "Polygon",
-            "Enhance",
+            "Segment",
             "Point",
             "Place ETDRS grid",
             "Magnifier",
@@ -82,9 +80,7 @@ describe("ToolPalette", () => {
             "Reset view",
             "Distance",
             "Measure tools",
-            "Brush",
-            "Polygon",
-            "Enhance",
+            "Segment",
             "Point",
             "Place ETDRS grid",
             "Magnifier",
@@ -138,14 +134,14 @@ describe("ToolPalette", () => {
 
     it("while a form question places points no tool is pressed, and a click on the suspended tool arms it again", async () => {
         const ws = workspaceWith(1);
-        ws.arm("brush");
+        ws.arm("segment");
         pointArming.arm({ key: "form-point", persist: vi.fn() } as never);
         renderPalette(ws);
         expect(screen.queryAllByRole("button", { pressed: true })).toEqual([]);
-        await fireEvent.click(button("Brush"));
-        expect(ws.armedTool).toBe("brush");
+        await fireEvent.click(button("Segment"));
+        expect(ws.armedTool).toBe("segment");
         expect(pointArming.session).toBeNull();
-        expect(button("Brush")).toHaveAttribute("aria-pressed", "true");
+        expect(button("Segment")).toHaveAttribute("aria-pressed", "true");
     });
 
     it("focus opens a tooltip with the tool's name, its key and what it does", async () => {
@@ -156,6 +152,18 @@ describe("ToolPalette", () => {
                 document.querySelector('[data-slot="tooltip-content"]'),
             ).toHaveTextContent(
                 /^Cursor\s*V\s*Drag to pan, click an object to select it$/,
+            ),
+        );
+    });
+
+    it("Segment's tooltip gives its name, its key and that it paints or erases", async () => {
+        renderPalette(workspaceWith(1));
+        button("Segment").focus();
+        await waitFor(() =>
+            expect(
+                document.querySelector('[data-slot="tooltip-content"]'),
+            ).toHaveTextContent(
+                /^Segment\s*S\s*Paints into or erases from a segmentation$/,
             ),
         );
     });
@@ -196,9 +204,7 @@ describe("ToolPalette", () => {
         expect(off()).toEqual([
             "Distance",
             "ETDRS circle",
-            "Brush",
-            "Polygon",
-            "Enhance",
+            "Segment",
             "Place ETDRS grid",
         ]);
         expect(button("Distance")).toHaveAccessibleDescription(
@@ -251,7 +257,20 @@ describe("ToolPalette", () => {
             screen.queryByRole("button", { name: "ETDRS circle" }),
         ).toBeNull();
         expect(
-            screen.getByRole("button", { name: "Brush" }),
+            screen.getByRole("button", { name: "Segment" }),
         ).toBeInTheDocument();
+    });
+
+    it("a task that hides Segmentation has no Segment on the rail", () => {
+        const ws = new Workspace({
+            hiddenTools: hiddenTools(["Segmentation"]),
+        });
+        ws.hydrate(entries(1), NO_URL);
+        renderPalette(ws);
+        expect(names().slice(-3)).toEqual([
+            "Point",
+            "Place ETDRS grid",
+            "Magnifier",
+        ]);
     });
 });

@@ -179,7 +179,11 @@ async function drag(el: HTMLElement, init: PointerEventInit = {}) {
 }
 
 /** Selects an editable segmentation in a viewport and returns a spy on its strokes. */
-function segmentationIn(workspace: Workspace, position: number) {
+function segmentationIn(
+    workspace: Workspace,
+    position: number,
+    data_representation = "Binary",
+) {
     const { segmentationContext } =
         workspace.handleAt(position)!.layers!.mainViewerContext;
     segmentations.set(7, { id: 7 } as never);
@@ -187,7 +191,7 @@ function segmentationIn(workspace: Workspace, position: number) {
         segmentation: {
             id: 7,
             annotation_type: "grader_segmentation",
-            data_representation: "Binary",
+            data_representation,
             feature: { id: 1, name: "Drusen", subfeatures: [] },
             image_projection_matrix: null,
         },
@@ -237,7 +241,7 @@ afterEach(() => {
 describe("a refused click or stroke", () => {
     it("selects its viewport and says why in a note there for about 4 s, and on row 2 after that", async () => {
         const { workspace } = stage({ a: "colour", b: "colour" }, ["a", "b"]);
-        workspace.arm("brush");
+        workspace.arm("segment");
         await tick();
         vi.useFakeTimers();
         await drag(imageIn(viewport(2)));
@@ -264,7 +268,7 @@ describe("a refused click or stroke", () => {
                         announced.push(node.textContent.trim());
         });
         observer.observe(row2(), { childList: true, subtree: true });
-        workspace.arm("brush");
+        workspace.arm("segment");
         await tick();
         const el = imageIn(viewport(1));
         await drag(el);
@@ -278,9 +282,22 @@ describe("a refused click or stroke", () => {
         observer.disconnect();
     });
 
+    it("names Enhance where a press lands on a target it can't work on, and leaves the method", async () => {
+        const { workspace } = stage({ a: "colour", b: "colour" }, ["a", "b"]);
+        segmentationIn(workspace, 0, "Probability");
+        const draw = segmentationIn(workspace, 1);
+        await fireEvent.keyDown(imageIn(viewport(1)), { key: "e" });
+        await drag(imageIn(viewport(2)));
+        expect(workspace.method).toBe("enhance");
+        const text = "Enhance works on probability segmentations only";
+        expect(noteIn(viewport(2))).toHaveTextContent(text);
+        expect(row2()).toHaveTextContent(text);
+        expect(draw).not.toHaveBeenCalled();
+    });
+
     it("loses its note at once when a target is picked or another tool is armed, and it doesn't come back", async () => {
         const { workspace } = stage({ a: "colour" }, ["a"]);
-        workspace.arm("brush");
+        workspace.arm("segment");
         await drag(imageIn(viewport(1)));
         expect(noteIn(viewport(1))).not.toBeNull();
         segmentationIn(workspace, 0);
@@ -293,14 +310,14 @@ describe("a refused click or stroke", () => {
         await drag(imageIn(viewport(1)));
         expect(noteIn(viewport(1))).not.toBeNull();
         // Polygon's reason reads the same; the note was Brush's.
-        workspace.arm("polygon");
+        workspace.arm("segment", "polygon");
         await tick();
         expect(noteIn(viewport(1))).toBeNull();
     });
 
     it("is also the keyboard cursor's Space, and a held Space with the pointer over the image", async () => {
         const { workspace } = stage({ a: "colour", b: "colour" }, ["a", "b"]);
-        workspace.arm("brush");
+        workspace.arm("segment");
         await tick();
         const space = { key: " ", code: "Space" };
         const first = imageIn(viewport(1));
@@ -340,7 +357,7 @@ describe("a refused click or stroke", () => {
 
     it("still pans when Shift goes down during the drag", async () => {
         const { workspace } = stage({ a: "colour" }, ["a"]);
-        workspace.arm("brush");
+        workspace.arm("segment");
         await tick();
         const viewer = viewerAt(workspace, 0);
         const left = () => viewer.imageToViewerCoordinates({ x: 0, y: 0 }).x;
@@ -371,7 +388,7 @@ describe("a refused click or stroke", () => {
             "These points go on an OCT volume. Select one.",
         );
 
-        workspace.arm("brush");
+        workspace.arm("segment");
         armFormPoints("volume");
         await tick();
         await drag(el);
@@ -407,7 +424,7 @@ describe("a form's point field that can place here", () => {
         expect.soft(distance.lines).toHaveLength(0);
 
         const draw = segmentationIn(workspace, 0);
-        workspace.arm("brush");
+        workspace.arm("segment");
         armFormPoints("enface2d");
         await tick();
         await drag(el);
@@ -442,7 +459,7 @@ describe("the pointer over an image", () => {
     it("is not-allowed only where the armed tool can't act, overlays hidden or not", () => {
         const { workspace } = stage({ a: "colour", b: "colour" }, ["a", "b"]);
         segmentationIn(workspace, 0);
-        workspace.arm("brush");
+        workspace.arm("segment");
         expect(pointer(workspace, 0)).not.toBe("not-allowed");
         expect(pointer(workspace, 1)).toBe("not-allowed");
         viewerAt(workspace, 1).hideHeld = true;
@@ -468,7 +485,7 @@ describe("the pointer over an image", () => {
         expect(pointer(workspace, 1)).toBe("not-allowed");
         // Over a Brush that could paint, whose outline hides the pointer.
         segmentationIn(workspace, 0);
-        workspace.arm("brush");
+        workspace.arm("segment");
         armFormPoints("volume");
         expect(pointer(workspace, 0)).toBe("not-allowed");
     });
@@ -477,7 +494,7 @@ describe("the pointer over an image", () => {
         const { workspace, context } = stage({ a: "colour", b: "colour" }, [
             "a",
         ]);
-        workspace.arm("brush");
+        workspace.arm("segment");
         const { segmentationContext } =
             workspace.handleAt(0)!.layers!.mainViewerContext;
         segmentationContext.regionToolActive = true;
@@ -522,7 +539,7 @@ describe("row 2 while the pointer is over another viewport", () => {
     it("says that viewport shows another image, and goes back when the pointer leaves", async () => {
         const { workspace } = stage({ a: "colour", b: "colour" }, ["a", "b"]);
         segmentationIn(workspace, 0);
-        workspace.arm("brush");
+        workspace.arm("segment");
         await tick();
         expect(row2()).toBeEmptyDOMElement();
         await hover(imageIn(viewport(2)));
@@ -539,7 +556,7 @@ describe("row 2 while the pointer is over another viewport", () => {
     it("gives that viewport's own reason when it shows the same image", async () => {
         const { workspace } = stage({ a: "colour" }, ["a", "a"]);
         segmentationIn(workspace, 0);
-        workspace.arm("brush");
+        workspace.arm("segment");
         await hover(imageIn(viewport(2)));
         expect(row2()).toHaveTextContent(NO_SEGMENTATION);
     });
@@ -784,7 +801,7 @@ describe("a viewport's Hide overlays toggle", () => {
         },
         brush: (workspace: Workspace) => {
             const draw = segmentationIn(workspace, 0);
-            workspace.arm("brush");
+            workspace.arm("segment");
             return () => draw.mock.calls.length;
         },
         etdrs: (workspace: Workspace) => {

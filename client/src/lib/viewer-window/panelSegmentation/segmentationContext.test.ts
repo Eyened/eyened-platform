@@ -69,3 +69,43 @@ describe("SegmentationContext draw toggles", () => {
         ]);
     });
 });
+
+describe("SegmentationContext and Segment's method", () => {
+    const segmentation = (data_representation: string) =>
+        ({
+            id: 3,
+            annotation_type: "grader_segmentation",
+            data_representation,
+        }) as SegmentationGET;
+
+    it.each([
+        [
+            "picking",
+            (ctx: SegmentationContext, representation: string) =>
+                ctx.activateSegmentationItem({
+                    segmentation: segmentation(representation),
+                } as never),
+        ],
+        [
+            "creating",
+            (ctx: SegmentationContext, representation: string) =>
+                ctx.activateForDrawing(segmentation(representation), ME),
+        ],
+    ])(
+        "%s a segmentation turns Enhance into Brush unless it is a probability one, and leaves Polygon and the armed tool",
+        (_, target) => {
+            const workspace = new Workspace();
+            const ctx = context({ viewState: workspace });
+            workspace.arm("segment");
+            workspace.method = "enhance";
+            target(ctx, "Probability");
+            expect(workspace.method).toBe("enhance");
+            target(ctx, "Binary");
+            expect(workspace.method).toBe("brush");
+            workspace.method = "polygon";
+            target(ctx, "Binary");
+            expect(workspace.method).toBe("polygon");
+            expect(workspace.armedTool).toBe("segment");
+        },
+    );
+});

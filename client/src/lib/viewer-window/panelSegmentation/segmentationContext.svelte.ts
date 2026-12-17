@@ -56,7 +56,7 @@ export class SegmentationContext {
     /** Multi-class overlay opacity for the selected class vs other visible classes. */
     public multiClassActiveAlpha = $state(1);
     public multiClassInactiveAlpha = $state(0.2);
-    /** The selected segmentation: the one Draw tools and the pipette act on. Setting it selects it; clearing it ends only a segmentation selection. */
+    /** The selected segmentation: the one Segment and the pipette act on. Setting it selects it; clearing it ends only a segmentation selection. */
     get segmentationItem(): SegmentationItem | undefined {
         return this.selection.segmentationItem();
     }
@@ -184,7 +184,7 @@ export class SegmentationContext {
         } else {
             this.activeIndices = [];
         }
-        this.viewerWindowContext.viewState?.resetDrawToggles();
+        this.viewerWindowContext.viewState?.segmentationPicked(rep);
     }
 
     private activeSegmentationKey(): string | undefined {
@@ -211,7 +211,7 @@ export class SegmentationContext {
         } else {
             this.activeIndices = [];
         }
-        this.viewerWindowContext.viewState?.resetDrawToggles();
+        this.viewerWindowContext.viewState?.segmentationPicked(rep);
     }
 
     toggleActive(segmentationItem: SegmentationItem) {

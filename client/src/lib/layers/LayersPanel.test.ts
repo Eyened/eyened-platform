@@ -69,7 +69,12 @@ function attach(
             projectionSources: [],
             localizer: new LocalizerLines(() => []),
             pointTarget: { id: null, canEdit: false, reason: null },
-            drawTarget: { name: null, color: null, reason: null },
+            drawTarget: {
+                name: null,
+                color: null,
+                representation: null,
+                reason: null,
+            },
             etdrsTarget: { name: null, reason: null },
             etdrsTool: undefined,
             pointTool: undefined,
@@ -171,7 +176,7 @@ describe("LayersPanel", () => {
             "segmentations",
             "segmentations",
             "Use + to add one, then Brush (B) to draw.",
-            "brush",
+            "segment",
         ],
         [
             "overlays",

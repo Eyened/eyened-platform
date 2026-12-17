@@ -215,7 +215,7 @@ describe("MainViewer", () => {
         });
         expect(workspace.cantActReason()).toBeNull();
 
-        workspace.arm("brush");
+        workspace.arm("segment");
         expect(workspace.cantActReason()).toBe("Select a segmentation to draw");
         // A waiting region box takes the drag, so nothing is refused.
         segmentationContext.regionToolActive = true;
@@ -441,7 +441,7 @@ describe("a click with the Cursor", () => {
         expect(await drag(viewer, el)).toBeCloseTo(40);
         expect(layers.selection.value).toBeNull();
         await click(el, 60, 20);
-        workspace.arm("brush");
+        workspace.arm("segment");
         expect(workspace.cantActReason()).toBeNull();
         expect(layers.drawTarget.name?.segmentation).toBe("Mask 1");
     });
@@ -1464,7 +1464,7 @@ describe("another tool armed in mid-drag", () => {
         });
         await tick();
         await dragWithoutRelease(el, 100, 120);
-        workspace.arm("brush");
+        workspace.arm("segment");
         await tick();
         expect(save).toHaveBeenLastCalledWith({
             "inst-1": [{ x: 120, y: 120 }],

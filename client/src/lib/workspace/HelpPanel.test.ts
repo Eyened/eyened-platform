@@ -22,7 +22,7 @@ const expanded = () =>
 describe("HelpPanel", () => {
     it("opens on the armed tool's band; a search opens every match and counts them; clearing it brings the open sections back", async () => {
         const ws = workspaceWith(1);
-        ws.arm("brush");
+        ws.arm("segment");
         render(HelpPanel, {
             props: { shown: true },
             context: workspaceContext(ws),
@@ -31,7 +31,7 @@ describe("HelpPanel", () => {
 
         const box = screen.getByRole("searchbox", { name: "Search keys" });
         await fireEvent.input(box, { target: { value: "space" } });
-        expect(screen.getByText("5 results")).toBeInTheDocument();
+        expect(screen.getByText("4 results")).toBeInTheDocument();
         expect(expanded()).toEqual(["Make", "Keyboard cursor"]);
 
         await fireEvent.keyDown(box, { key: "Escape" });

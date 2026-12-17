@@ -63,7 +63,7 @@ describe("CursorOverlay", () => {
         expect(strokes(viewer, 0)).toBe(0);
         viewer.keyboardCursor.on = true;
         expect(strokes(viewer, 0)).toBe(2);
-        workspace.arm("brush");
+        workspace.arm("segment");
         expect(strokes(viewer, 0)).toBe(2);
         vi.unstubAllGlobals();
     });

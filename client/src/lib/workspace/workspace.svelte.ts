@@ -1,7 +1,7 @@
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { pointArming } from "$lib/forms/pointArming.svelte";
 import { canPlaceOnViewer } from "$lib/forms/pointSchema";
-import type { DrawTarget } from "$lib/layers/drawBinding";
+import { ENHANCE_ONLY, type DrawTarget } from "$lib/layers/drawBinding";
 import type { GridLayers, GridTarget } from "$lib/layers/gridLayers.svelte";
 import type { LayerSelection } from "$lib/layers/layerSelection.svelte";
 import type { Scale, ScalePick } from "$lib/layers/imageScale";
@@ -56,8 +56,8 @@ import {
     writePaint,
 } from "./workspacePrefs";
 import {
-    isDrawTool,
     toolById,
+    type SegmentMethod,
     type ToolGroup,
     type ToolId,
 } from "./tools/registry";
@@ -95,7 +95,7 @@ export interface LayersTarget {
     readonly localizer: LocalizerLines;
     /** The registration this viewport shows and P binds, and why P can't place. */
     readonly pointTarget: PointTarget;
-    /** The current segmentation a Draw tool writes into here, or why it can't. */
+    /** The current segmentation Segment writes into here, or why it can't. */
     readonly drawTarget: DrawTarget;
     /** The grid Place ETDRS writes here, or why it can't. */
     readonly etdrsTarget: GridTarget;
@@ -164,9 +164,9 @@ export class Workspace {
     magnifierSource: MagnifierSource | null = $state.raw(null);
     /** Brush and Enhance settings, stored per browser. */
     paint: PaintPrefs = $state.raw({ ...PAINT_DEFAULTS });
-    /** X for every Draw tool: Erase and Decrease instead of Paint and Increase. This session only. */
+    /** X for every Segment method: Erase and Decrease instead of Paint and Increase. This session only. */
     remove = $state(false);
-    /** Questionable and Dilate / Erode: off again when the target changes or another kind of tool is armed. */
+    /** Questionable and Dilate / Erode: off again when the target changes or a tool other than Segment is armed. */
     questionable = $state(false);
     dilateErode = $state(false);
     /** One ETDRS fraction for the viewer: fovea to disc edge × fraction = 3 mm. This session only. */
@@ -196,12 +196,14 @@ export class Workspace {
     announcement = $state("");
     /** The armed palette tool; the Cursor whenever no other is. */
     armedTool: ToolId = $state("cursor");
+    /** How Segment draws: the method used last. This session only. */
+    method: SegmentMethod = $state("brush");
     /** Each band's last picked tool, shown by its slot when the band is folded. */
     lastPick: Record<ToolGroup, ToolId> = $state({
         Cursor: "cursor",
         View: "zoom",
         Measure: "distance",
-        Make: "brush",
+        Make: "segment",
     });
     /** Tools this task hides; they never arm. */
     readonly hiddenTools: readonly ToolId[];
@@ -476,8 +478,8 @@ export class Workspace {
             if (lines.drawing) lines.remove(lines.drawing);
     }
 
-    /** A key or a menu pick: arms a modal tool; Reset view, the one action, resets the selected viewport. */
-    arm(id: ToolId): void {
+    /** A key or a menu pick: arms a modal tool; Reset view, the one action, resets the selected viewport. Segment takes the method used last unless given one, and Brush where Enhance can't work. */
+    arm(id: ToolId, method: SegmentMethod = this.method): void {
         // One gate for the palette, the keys and Layers' buttons.
         if (this.hiddenTools.includes(id) || this.cantArmReason(id)) return;
         const tool = toolById(id);
@@ -489,7 +491,12 @@ export class Workspace {
         this.notes.clear();
         // One tool at a time: an armed form point field saves and stops.
         pointArming.disarm();
-        if (!isDrawTool(id)) this.resetDrawToggles();
+        if (id === "segment")
+            this.method =
+                method === "enhance" && this.cantEnhanceReason
+                    ? "brush"
+                    : method;
+        else this.resetDrawToggles();
         if (id !== this.armedTool) this.dropHalfDrawnLines();
         this.armedTool = id;
         this.lastPick = { ...this.lastPick, [tool.group]: id };
@@ -613,6 +620,19 @@ export class Workspace {
         this.arm(this.isArmed(id) ? "cursor" : id);
     }
 
+    /** A method's key: arms Segment with it, or switches the armed Segment to it; the current method's key returns to the Cursor. */
+    toggleMethod(method: SegmentMethod): void {
+        if (this.isArmed("segment") && this.method === method)
+            this.arm("cursor");
+        else this.arm("segment", method);
+    }
+
+    /** Why Enhance can't be chosen for the selected viewport's target; null when it can. */
+    get cantEnhanceReason(): string | null {
+        const target = this.selectedViewport?.layers?.drawTarget;
+        return target?.representation === "Probability" ? null : ENHANCE_ONLY;
+    }
+
     /** Opens the registration view and arms P; the grid stays mounted underneath, as with maximise. An empty Moving takes the first strip pick. */
     openRegistrationView(
         id: number,
@@ -680,6 +700,13 @@ export class Workspace {
     resetDrawToggles(): void {
         this.questionable = false;
         this.dilateErode = false;
+    }
+
+    /** A segmentation became a viewport's target by a pick or a create: what was set for the last one doesn't carry over. */
+    segmentationPicked(representation: DrawTarget["representation"]): void {
+        this.resetDrawToggles();
+        if (this.method === "enhance" && representation !== "Probability")
+            this.method = "brush";
     }
 
     setLayerSection(id: LayerSectionId, open: boolean): void {

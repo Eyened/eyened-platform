@@ -34,6 +34,7 @@ import {
     constructors,
     SegmentationState,
 } from "$lib/webgl/segmentationState.svelte";
+import type { SegmentMethod } from "$lib/workspace/tools/registry";
 import { Workspace } from "$lib/workspace/workspace.svelte";
 import { bindDrawTool } from "./bindDrawTool";
 import { SegmentationContext } from "./segmentationContext.svelte";
@@ -47,9 +48,11 @@ const fake2d = new Proxy(
     },
 );
 
-type DrawId = "brush" | "polygon" | "enhance";
-
-function setup(toolId: DrawId, editable = true, kind: ImageKind = "colour") {
+function setup(
+    method: SegmentMethod,
+    editable = true,
+    kind: ImageKind = "colour",
+) {
     const workspace = new Workspace();
     const viewerContext = viewerOf(kind, { workspace });
     vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(
@@ -72,13 +75,14 @@ function setup(toolId: DrawId, editable = true, kind: ImageKind = "colour") {
             viewerContext,
             mainViewerContext: { segmentationContext },
             drawTarget: {
+                representation: "Probability",
                 reason: editable ? null : "Select a segmentation to draw",
             },
         } as never,
     });
-    workspace.arm(toolId);
+    workspace.arm("segment", method);
     bindDrawTool({
-        toolId,
+        method,
         viewerContext,
         segmentationContext,
         workspace,
@@ -169,8 +173,8 @@ describe("bindDrawTool", () => {
 
     it.each(["brush", "polygon"] as const)(
         "Esc drops a %s stroke and keeps the view and the tool; losing focus writes the stroke",
-        (tool) => {
-            const { workspace, viewerContext, draw } = setup(tool);
+        (method) => {
+            const { workspace, viewerContext, draw } = setup(method);
             viewerContext.zoom(10, 10, 3);
             const view = viewerContext.transform;
             send(viewerContext, "pointerdown");
@@ -179,7 +183,7 @@ describe("bindDrawTool", () => {
             send(viewerContext, "pointerup");
             expect(draw).not.toHaveBeenCalled();
             expect(viewerContext.transform).toEqual(view);
-            expect(workspace.armedTool).toBe(tool);
+            expect(workspace.armedTool).toBe("segment");
             send(viewerContext, "pointerdown");
             send(viewerContext, "blur");
             expect(draw).toHaveBeenCalledTimes(1);

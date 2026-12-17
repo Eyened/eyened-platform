@@ -65,7 +65,12 @@ function renderOverlays(
                 manager: { octImage: { depth: 49 }, source: undefined },
             })) as never,
             pointTarget: { id: null, canEdit: false, reason: null },
-            drawTarget: { name: null, color: null, reason: null },
+            drawTarget: {
+                name: null,
+                color: null,
+                representation: null,
+                reason: null,
+            },
             etdrsTarget: { name: null, reason: null },
             etdrsTool: undefined,
             pointTool: undefined,

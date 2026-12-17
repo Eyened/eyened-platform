@@ -1,6 +1,6 @@
 <!--
 @component
-The tool options bar: the armed tool's icon, then two rows. Row 1 holds every control: the tool's name, its target (the viewport number, then what it writes into), its options, More, then Undo and Redo for the selected viewport's image and Keys, which lists the keys without a button. Row 2 is one line of text that wraps: why the tool can't act, what it waits for, or a tip. When row 1 is short, options move into More one at a time, last first, then the target cuts with … to 120 px, then the row wraps; the viewport number, Scale, Undo, Redo and Keys always show. Row 1 is a toolbar with one Tab stop. A form's armed point field takes the bar instead of the armed tool.
+The tool options bar: the armed tool's icon, then two rows. Row 1 holds every control: the tool's name, its target (the viewport number, then what it writes into), its options, More, then Undo and Redo for the selected viewport's image and Keys, which lists the keys without a button. Row 2 is one line of text that wraps: why the tool can't act, what it waits for, or a tip. When row 1 is short, options move into More one at a time, last first, then the target cuts with … to 120 px, then the row wraps; the viewport number, Scale, Segment's method, Undo, Redo and Keys always show. Row 1 is a toolbar with one Tab stop. A form's armed point field takes the bar instead of the armed tool.
 -->
 <script lang="ts">
     import { getContext, tick, untrack } from "svelte";
@@ -18,9 +18,10 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     import type { Workspace } from "../workspace.svelte";
     import {
         ANY_TOOL_KEYS,
-        isDrawTool,
         KEYBOARD_CURSOR_KEYS,
+        METHODS,
         toolById,
+        type SegmentMethod,
         type ToolId,
     } from "./registry";
     import ToolOption, {
@@ -61,10 +62,10 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     const point = $derived(
         tool.id === "point" ? (layers?.pointTarget ?? null) : null,
     );
-    // A Draw tool names the selected viewport's current segmentation, unless
+    // Segment names the selected viewport's current segmentation, unless
     // a form's point field is armed, which names itself.
     const draw = $derived(
-        isDrawTool(tool.id) && !formSession
+        tool.id === "segment" && !formSession
             ? (layers?.drawTarget ?? null)
             : null,
     );
@@ -133,7 +134,9 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         if (cursorOn) return "Arrows move · Space clicks · Esc leaves";
         // P can't place here, so its tip would be wrong.
         if (!formSession && point && !point.canEdit) return null;
-        return shownTool.tip;
+        return shownTool.id === "segment"
+            ? METHODS.find(({ id }) => id === workspace.method)?.tip
+            : shownTool.tip;
     });
     // On a read-only pointset P only steps through the points, so Keys lists only [ / ].
     const shownKeys = $derived(
@@ -156,6 +159,12 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         { title: "With any tool", rows: ANY_TOOL_KEYS },
     ]);
 
+    /** Segment's settings with each method, left to right. */
+    const METHOD_SETTINGS: Record<SegmentMethod, OptionId[]> = {
+        brush: ["paintErase", "size", "dilateErode", "questionable"],
+        polygon: ["paintErase", "dilateErode", "questionable"],
+        enhance: ["size", "increaseDecrease", "hardness", "pressure"],
+    };
     /** Each tool's options, left to right. */
     function optionsFor(id: ToolId): OptionId[] {
         switch (id) {
@@ -166,12 +175,8 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                     : ["hide", "options"];
             case "zoom":
                 return ["zoom"];
-            case "brush":
-                return ["paintErase", "size", "dilateErode", "questionable"];
-            case "polygon":
-                return ["paintErase", "dilateErode", "questionable"];
-            case "enhance":
-                return ["size", "increaseDecrease", "hardness", "pressure"];
+            case "segment":
+                return ["method", ...METHOD_SETTINGS[workspace.method]];
             case "distance":
                 return ["scale"];
             case "circle":
@@ -185,7 +190,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                 return [];
         }
     }
-    // A reason replaces the options, but the circle keeps its scale and Place ETDRS its fraction, so they can be set here. Size shows nothing without an image, so it is left out.
+    // A reason replaces the options, but the circle keeps its scale, Place ETDRS its fraction and Segment its method, so they can be set here. Size shows nothing without an image, so it is left out.
     const options = $derived<OptionId[]>(
         formSession
             ? reason
@@ -196,7 +201,9 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                   ? ["scale"]
                   : tool.id === "etdrs"
                     ? ["radiusFraction"]
-                    : []
+                    : tool.id === "segment"
+                      ? ["method"]
+                      : []
               : optionsFor(tool.id).filter(
                     (id) => id !== "size" || layers?.viewerContext.image,
                 ),
@@ -221,8 +228,8 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     let row: HTMLElement | undefined = $state();
     let targetEl: HTMLElement | undefined = $state();
 
-    // The scale has to stay in sight, and Fovea | Disc edge is Place ETDRS's method, so these never fold.
-    const PINNED: OptionId[] = ["scale", "etdrsSlot"];
+    // The scale has to stay in sight, and so do the methods (Fovea | Disc edge is Place ETDRS's), so these never fold.
+    const PINNED: OptionId[] = ["scale", "etdrsSlot", "method"];
     const optionIds = $derived(options.join());
     const foldable = $derived(options.filter((id) => !PINNED.includes(id)));
     /** How many trailing foldable options sit in More. */

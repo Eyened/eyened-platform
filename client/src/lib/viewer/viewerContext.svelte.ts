@@ -13,7 +13,6 @@ import type { Registration } from "../registration/registration.svelte";
 import type { ViewerWindowContext } from "../viewer-window/viewerWindowContext.svelte";
 import { pointArming } from "$lib/forms/pointArming.svelte";
 import { Keymap } from "$lib/workspace/tools/keymap";
-import { isDrawTool } from "$lib/workspace/tools/registry";
 import { ScrollOCT } from "./controls/scrollOCT";
 import { UpdatePosition } from "./controls/updatePosition";
 import { ZoomPan } from "./controls/zoomPan";
@@ -518,7 +517,7 @@ export class ViewerContext {
         const view = this.viewerWindowContext.viewState!;
         // An armed form point field takes the tool's place, and has no use for Space or Alt.
         const tool = pointArming.session ? null : view.armedTool;
-        const draws = tool !== null && isDrawTool(tool);
+        const draws = tool === "segment";
         const acts = press
             ? // Alt sizes the brush.
               !(draws && modifiers.alt)
