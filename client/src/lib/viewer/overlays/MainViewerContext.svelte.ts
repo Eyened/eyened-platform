@@ -175,8 +175,7 @@ export class MainViewerContext implements Overlay {
         const multiClassOpacity =
             segmentation.data_representation === "MultiClass"
                 ? {
-                      u_multi_active_alpha:
-                          this.segmentationContext.multiClassActiveAlpha,
+                      u_multi_active_alpha: 1,
                       u_multi_inactive_alpha:
                           this.segmentationContext.multiClassInactiveAlpha,
                   }

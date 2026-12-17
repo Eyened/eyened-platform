@@ -6,7 +6,7 @@ import {
     waitFor,
     within,
 } from "@testing-library/svelte";
-import { createRawSnippet, flushSync, tick } from "svelte";
+import { createRawSnippet, tick } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
 import { putFormAnnotationValue } from "$lib/data";
@@ -461,8 +461,6 @@ describe("The save-failure toast", () => {
                     segmentationContext.getSegmentationItem(
                         segmentations.get(1)!,
                     );
-                // The Selected pane's class choice starts on 1.
-                flushSync();
                 segmentationContext.activeIndices = 3;
                 ws.questionable = true;
             });

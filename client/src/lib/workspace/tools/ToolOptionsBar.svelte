@@ -1,6 +1,6 @@
 <!--
 @component
-The tool options bar: the armed tool's icon, then two rows. Row 1 holds every control: the tool's name, its target (the viewport number, then what it writes into), its options, More, then Undo and Redo for the selected viewport's image and Keys, which lists the keys without a button. Row 2 is one line of text that wraps: why the tool can't act, what it waits for, or a tip. When row 1 is short, options move into More one at a time, last first, then the target cuts with … to 120 px, then the row wraps. With Segment the target cuts first, then only Dilate / Erode, Pressure, Hardness and Size fold. The viewport number, Scale, Fovea | Disc edge, Undo, Redo and Keys always show. Row 1 is a toolbar with one Tab stop. A form's armed point field takes the bar instead of the armed tool.
+The tool options bar: the armed tool's icon, then two rows. Row 1 holds every control: the tool's name, its target (the viewport number, then what it writes into), its options, More, then Undo and Redo for the selected viewport's image and Keys, which lists the keys without a button. Row 2 is one line of text that wraps: why the tool can't act, what it waits for, or a tip. When row 1 is short, options move into More one at a time, last first, then the target cuts with … to 120 px, then the row wraps. With Segment the target cuts first, then Class to 96 px, then only Dilate / Erode, Pressure, Hardness and Size fold. The viewport number, Scale, Fovea | Disc edge, Undo, Redo and Keys always show. Row 1 is a toolbar with one Tab stop. A form's armed point field takes the bar instead of the armed tool.
 -->
 <script lang="ts">
     import { getContext, tick, untrack } from "svelte";
@@ -113,13 +113,6 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         if (view) return view.target === "fixed" ? "Fixed" : "Moving";
         return workspace.selected + 1;
     });
-    const fullName = $derived(
-        draw?.name
-            ? [draw.name.segmentation, draw.name.feature]
-                  .filter(Boolean)
-                  .join(" › ")
-            : "",
-    );
     const cursorOn = $derived(layers?.viewerContext.keyboardCursor.on ?? false);
     // The one action the next press has to be, when there is one.
     const instruction = $derived.by(() => {
@@ -175,6 +168,13 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         polygon: ["paintErase", "questionable", "dilateErode"],
         enhance: ["increaseDecrease", "size", "hardness", "pressure"],
     };
+    /** What Segment paints and how: the class, if the target has classes, then the method. They stay while it can't act. */
+    const chooseOptions = $derived<OptionId[]>(
+        draw?.representation === "MultiClass" ||
+            draw?.representation === "MultiLabel"
+            ? ["class", "method"]
+            : ["method"],
+    );
     /** Each tool's options, left to right. */
     function optionsFor(id: ToolId): OptionId[] {
         switch (id) {
@@ -186,7 +186,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
             case "zoom":
                 return ["zoom"];
             case "segment":
-                return ["method", ...METHOD_SETTINGS[workspace.method]];
+                return [...chooseOptions, ...METHOD_SETTINGS[workspace.method]];
             case "distance":
                 return ["scale"];
             case "circle":
@@ -200,7 +200,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                 return [];
         }
     }
-    // A reason replaces the options, but the circle keeps its scale, Place ETDRS its fraction and Segment its method, so they can be set here. Size shows nothing without an image, so it is left out.
+    // A reason replaces the options, but the circle keeps its scale, Place ETDRS its fraction and Segment its class and method, so they can be set here. Size shows nothing without an image, so it is left out.
     const options = $derived<OptionId[]>(
         formSession
             ? reason
@@ -212,7 +212,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                   : tool.id === "etdrs"
                     ? ["radiusFraction"]
                     : tool.id === "segment"
-                      ? ["method"]
+                      ? chooseOptions
                       : []
               : optionsFor(tool.id).filter(
                     (id) => id !== "size" || layers?.viewerContext.image,
@@ -238,11 +238,12 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     let row: HTMLElement | undefined = $state();
     let targetEl: HTMLElement | undefined = $state();
 
-    /** One way to make row 1 narrower: cut the target, or fold an option into More. */
-    type FitStep = "cutTarget" | OptionId;
+    /** One way to make row 1 narrower: cut the target or the class, or fold an option into More. */
+    type FitStep = "cutTarget" | "cutClass" | OptionId;
     /** Segment's steps, in order. An option that isn't listed never folds: what a stroke writes has to stay in sight. */
     const SEGMENT_STEPS: FitStep[] = [
         "cutTarget",
+        "cutClass",
         "dilateErode",
         "pressure",
         "hardness",
@@ -254,7 +255,9 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     const steps = $derived.by((): FitStep[] => {
         if (tool.id === "segment" && !formSession)
             return SEGMENT_STEPS.filter(
-                (step) => step === "cutTarget" || options.includes(step),
+                (step) =>
+                    step === "cutTarget" ||
+                    options.includes(step === "cutClass" ? "class" : step),
             );
         const foldable = options.filter((id) => !PINNED.includes(id));
         return [...foldable.reverse(), "cutTarget"];
@@ -263,6 +266,8 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     let taken = $state(0);
     /** The width in px the target may cut to; null while it stays whole. */
     let targetMin: number | null = $state(null);
+    /** The same for the Class field. */
+    let classMin: number | null = $state(null);
     /** Whether row 1 wraps because it is too wide even after every step. */
     let tooWide = $state(false);
     const wraps = $derived(!md.current || tooWide);
@@ -381,6 +386,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         if (!moreOpen) {
             taken = 0;
             targetMin = null;
+            classMin = null;
             tooWide = false;
             await tick();
         }
@@ -390,6 +396,13 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                     targetMin = Math.min(
                         120,
                         Math.ceil(targetEl.getBoundingClientRect().width),
+                    );
+                const classEl = row?.querySelector('[data-option="class"]');
+                // ASSUMPTION: 96 px still tells the classes apart.
+                if (steps[taken] === "cutClass" && classEl)
+                    classMin = Math.min(
+                        96,
+                        Math.ceil(classEl.getBoundingClientRect().width),
                     );
                 taken += 1;
             } else if (!tooWide) tooWide = true;
@@ -412,7 +425,10 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     $effect(() => {
         void optionIds;
         void targetText;
-        void fullName;
+        // The class or labels Segment's bar names.
+        void (
+            draw && layers?.mainViewerContext.segmentationContext.activeIndices
+        );
         void layers?.scale;
         void place;
         if (!bar) return;
@@ -513,22 +529,16 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                             style:min-width={targetMin === null
                                 ? undefined
                                 : `${targetMin}px`}
-                            title={fullName || targetText}>{targetText}</span
+                            style:flex-shrink={classMin === null
+                                ? undefined
+                                : 9999}
+                            title={targetText}>{targetText}</span
                         >
-                        {#if draw?.name?.feature}
-                            <!-- The class stays whole. -->
-                            <span aria-hidden="true" class="text-text-secondary"
-                                >›</span
-                            >
-                            <span
-                                class="shrink-0 text-body-compact-01 text-text-primary"
-                                title={fullName}>{draw.name.feature}</span
-                            >
-                        {/if}
                     {/if}
                 </span>
             {/if}
-            {#if shown.length > 0 || folded.length > 0}
+            <!-- Class belongs to the target, so the divider comes after it. -->
+            {#if (shown.length > 0 || folded.length > 0) && shown[0] !== "class"}
                 {@render divider()}
             {/if}
             {#each shown as id (id)}
@@ -536,9 +546,18 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                 <span
                     data-option={id}
                     data-stop={id}
-                    class={["flex items-center", !wraps && "shrink-0"]}
+                    class={[
+                        "flex items-center",
+                        id === "class" && (wraps || classMin !== null)
+                            ? "min-w-0"
+                            : !wraps && "shrink-0",
+                    ]}
+                    style:min-width={id === "class" && classMin !== null
+                        ? `${classMin}px`
+                        : undefined}
                     ><ToolOption {id} {viewport} object={objectActions} /></span
                 >
+                {#if id === "class"}{@render divider()}{/if}
             {/each}
             {#if folded.length}
                 <span data-stop="more" class="flex shrink-0">

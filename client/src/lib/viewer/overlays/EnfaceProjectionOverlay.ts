@@ -85,7 +85,7 @@ export class EnfaceProjectionOverlay implements Overlay {
                         ...common,
                         u_thickness: layer.texture,
                         u_active_class: layer.active,
-                        u_multi_active_alpha: layer.activeAlpha,
+                        u_multi_active_alpha: 1,
                         u_multi_inactive_alpha: layer.inactiveAlpha,
                         u_alpha: source.mainViewerContext.alpha,
                         u_mode: 2,

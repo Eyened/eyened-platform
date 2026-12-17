@@ -5,6 +5,7 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
 <script lang="ts" module>
     export type OptionId =
         | "zoom"
+        | "class"
         | "method"
         | "size"
         | "paintErase"
@@ -57,6 +58,7 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
     import { getContext, tick } from "svelte";
     import { pointArming } from "$lib/forms/pointArming.svelte";
     import { SIZE_MAX, SIZE_MIN, sizeKey } from "../paint";
+    import ClassField from "./ClassField.svelte";
     import { METHODS, type SegmentMethod } from "./registry";
     import type { ViewportHandle, Workspace } from "../workspace.svelte";
 
@@ -152,6 +154,8 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
             <Add />
         </IconButton>
     </div>
+{:else if id === "class" && layers}
+    <ClassField {layers} />
 {:else if id === "method"}
     <ToggleGroup
         equalWidth
