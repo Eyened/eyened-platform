@@ -64,7 +64,7 @@ async function copy(
     duplicateVolume = false,
 ) {
     return duplicate(
-        { busy: null, failed: null } as never,
+        {} as never,
         segmentation,
         item,
         source,
@@ -142,14 +142,14 @@ describe("duplicate", () => {
         expect(Array.from(array.data)).toEqual([...first, ...second]);
     });
 
-    it("a failed copy clears the header's progress and leaves the section notice", async () => {
+    it("a failed copy ends the header's progress and leaves the section notice", async () => {
         vi.mocked(createSegmentation).mockRejectedValueOnce(
             new Error("offline"),
         );
         vi.spyOn(console, "error").mockImplementation(() => {});
         const context = {
-            busy: null as string | null,
-            failed: null as string | null,
+            duplicating: false,
+            duplicateFailed: false,
         };
 
         const result = await duplicate(
@@ -166,8 +166,8 @@ describe("duplicate", () => {
 
         expect(result).toBeUndefined();
         expect(context).toEqual({
-            busy: null,
-            failed: "Couldn't duplicate the segmentation",
+            duplicating: false,
+            duplicateFailed: true,
         });
     });
 });

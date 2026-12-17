@@ -21,6 +21,18 @@ function context(viewerWindowContext: unknown = {}) {
     );
 }
 
+/** The context of a workspace's selected viewport. */
+function selectedIn(workspace: Workspace) {
+    const ctx = context({ viewState: workspace });
+    workspace.attachViewport(0, {
+        layers: {
+            mainViewerContext: { segmentationContext: ctx },
+            drawTarget: { name: null },
+        },
+    } as never);
+    return ctx;
+}
+
 describe("SegmentationContext groups", () => {
     it("opens AI and the grader's own group, keeps colleagues closed, and toggles each", () => {
         const ctx = context();
@@ -53,7 +65,7 @@ describe("SegmentationContext groups", () => {
 describe("SegmentationContext draw toggles", () => {
     it("choosing another current segmentation turns Questionable and Dilate / Erode off", () => {
         const workspace = new Workspace();
-        const ctx = context({ viewState: workspace });
+        const ctx = selectedIn(workspace);
         workspace.questionable = true;
         workspace.dilateErode = true;
         ctx.activateSegmentationItem({
@@ -115,7 +127,7 @@ describe("SegmentationContext and Segment's method", () => {
         "%s a segmentation turns Enhance into Brush unless it is a probability one, and leaves Polygon and the armed tool",
         (_, target) => {
             const workspace = new Workspace();
-            const ctx = context({ viewState: workspace });
+            const ctx = selectedIn(workspace);
             workspace.arm("segment");
             workspace.method = "enhance";
             target(ctx, "Probability");

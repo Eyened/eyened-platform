@@ -662,6 +662,7 @@ function segmentOnClasses(
                     activeIndices: segmentationContext.activeIndices,
                     method: ws.method,
                     canEdit: () => true,
+                    creating: segmentationContext.creating,
                 });
             },
         } as never,

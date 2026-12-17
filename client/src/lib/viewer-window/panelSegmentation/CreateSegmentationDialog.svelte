@@ -1,6 +1,6 @@
 <!--
 @component
-The New segmentation modal, from New › Advanced… or a drawn region box: Type, then Feature, then Placement.
+The New segmentation modal, from "With options…" in the "Paint into" list or a drawn region box: Type, then Feature, then Placement.
 The viewport remounts it for each open, so every open starts fresh.
 -->
 <script lang="ts">
@@ -115,8 +115,6 @@ The viewport remounts it for each open, so every open starts fresh.
         const feature = features.get(Number(featureId));
         if (!feature) return false;
         segmentationContext.regionToolActive = false;
-        // An earlier quick create's notice is stale once this one starts.
-        segmentationContext.failed = null;
         return createSegmentationFromDialog(
             globalContext,
             segmentationContext,

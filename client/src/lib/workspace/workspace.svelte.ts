@@ -16,6 +16,7 @@ import { OPEN_FLOATING, OPEN_TOOLTIP } from "$lib/viewer/viewer-utils";
 import { DistanceLines } from "$lib/layers/distanceLines.svelte";
 import type { PointTool } from "$lib/viewer/tools/PointTool.svelte";
 import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
+import type { SegmentationContext } from "$lib/viewer-window/panelSegmentation/segmentationContext.svelte";
 import { instanceIdFromImageId } from "$lib/viewer-window/viewerViewState";
 import {
     DEFAULT_PRESET_ID,
@@ -495,6 +496,14 @@ export class Workspace {
                     false;
     }
 
+    /** The options bar stops warning about creates that failed, in every viewport. */
+    private endFailedCreates(): void {
+        for (const { layers } of this.viewports.values())
+            if (layers)
+                layers.mainViewerContext.segmentationContext.createFailed =
+                    null;
+    }
+
     private dropHalfDrawnLines(): void {
         for (const lines of this.distanceLines.values())
             if (lines.drawing) lines.remove(lines.drawing);
@@ -513,10 +522,12 @@ export class Workspace {
         this.endRegionBox();
         this.notes.clear();
         // Segment without a target starts with choosing one; a switch of method is no new start.
+        const layers = this.selectedViewport?.layers;
         this.paintInto =
             id === "segment" &&
             !this.isArmed("segment") &&
-            this.selectedViewport?.layers?.drawTarget.name === null
+            layers?.drawTarget.name === null &&
+            !layers.mainViewerContext.segmentationContext.creating
                 ? { typed: "" }
                 : null;
         // One tool at a time: an armed form point field saves and stops.
@@ -527,7 +538,10 @@ export class Workspace {
                     ? "brush"
                     : method;
         else this.resetDrawToggles();
-        if (id !== this.armedTool) this.dropHalfDrawnLines();
+        if (id !== this.armedTool) {
+            this.dropHalfDrawnLines();
+            this.endFailedCreates();
+        }
         this.armedTool = id;
         this.lastPick = { ...this.lastPick, [tool.group]: id };
     }
@@ -614,11 +628,17 @@ export class Workspace {
         if (this.notes.get(viewport) === note) this.notes.delete(viewport);
     }
 
-    /** The options bar's warning: the last refusal, why the armed tool can't act in the selected viewport, or why not in the one under the pointer. */
+    /** The options bar's warning: the last refusal, a create that failed in the selected viewport, why the armed tool can't act in the selected viewport, or why not in the one under the pointer. */
     get warning(): string | null {
         if (this.refusal && stands(this.refusal)) return this.refusal.text;
-        // The open list says what to do about a missing target.
-        if (this.paintInto) return null;
+        const into =
+            this.selectedViewport?.layers?.mainViewerContext
+                .segmentationContext;
+        if (into?.createFailed)
+            return `Couldn't create ${into.createFailed}. Pick it again to retry`;
+        // The open list says what to do about a missing target, and a running create is an instruction until a press is refused.
+        if (this.paintInto || (this.isArmed("segment") && into?.creating))
+            return null;
         return this.cantActReason() ?? this.warningUnderPointer();
     }
 
@@ -735,8 +755,16 @@ export class Workspace {
         this.dilateErode = false;
     }
 
-    /** A segmentation became a viewport's target by a pick or a create: what was set for the last one doesn't carry over. */
-    segmentationPicked(representation: DrawTarget["representation"]): void {
+    /** A segmentation became a viewport's target by a pick or a create: what was set for the last one doesn't carry over. A create that ends in another viewport than the selected one changes nothing. */
+    segmentationPicked(
+        into: SegmentationContext,
+        representation: DrawTarget["representation"],
+    ): void {
+        if (
+            this.selectedViewport?.layers?.mainViewerContext
+                .segmentationContext !== into
+        )
+            return;
         this.resetDrawToggles();
         if (this.method === "enhance" && representation !== "Probability")
             this.method = "brush";

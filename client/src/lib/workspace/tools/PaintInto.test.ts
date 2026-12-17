@@ -87,6 +87,7 @@ function stage({
                         activeIndices: segmentationContext.activeIndices,
                         method: ws.method,
                         canEdit: layers.globalContext.canEdit,
+                        creating: segmentationContext.creating,
                     });
                 },
             } as never,
@@ -605,5 +606,217 @@ describe("the Paint into field", () => {
                 /^Geographic atrophy\s*Paint into · I picks the segmentation under the pointer$/,
             ),
         );
+    });
+});
+
+describe("a create from the Paint into list", () => {
+    /** Holds the next create until it is made to work or fail. */
+    function holdCreate() {
+        let resolve!: () => void;
+        let reject!: (e: Error) => void;
+        vi.mocked(createSegmentationFrom).mockReturnValueOnce(
+            new Promise((done, fail) => {
+                resolve = () => done(add(2, ME, "Geographic atrophy"));
+                reject = fail;
+            }),
+        );
+        return {
+            works: async () => {
+                resolve();
+                await new Promise((done) => setTimeout(done));
+            },
+            fails: async () => {
+                vi.spyOn(console, "error").mockImplementation(() => {});
+                reject(new Error("500"));
+                await new Promise((done) => setTimeout(done));
+            },
+        };
+    }
+    /** Picks Geographic atrophy in the selected viewport's list. */
+    async function pickFeature() {
+        if (!list()) await fireEvent.click(field());
+        await type("geo");
+        await key("Enter");
+    }
+
+    it("shows in the field, with a loading mark, and in row 2, which alone announces it", async () => {
+        const { ws, container } = stage();
+        ws.arm("segment");
+        await tick();
+        const create = holdCreate();
+        await pickFeature();
+        expect(field()).toHaveAccessibleName(
+            "Paint into Creating Geographic atrophy…",
+        );
+        expect(
+            field().querySelector("[data-slot=inline-loading]"),
+        ).toBeInTheDocument();
+        expect(row2()).toHaveTextContent(/^Creating Geographic atrophy…$/);
+        expect(
+            [...container.querySelectorAll("[role=status], [aria-live]")]
+                .filter((el) => el.textContent?.includes("Creating"))
+                .map((el) => el.getAttribute("role")),
+        ).toEqual(["status"]);
+        await expectNoAxeViolations(container);
+
+        await create.works();
+        expect(field()).toHaveAccessibleName("Paint into Geographic atrophy");
+        expect(row2()).toBeEmptyDOMElement();
+    });
+
+    const FAILED = "Couldn't create Geographic atrophy. Pick it again to retry";
+
+    it("that fails warns in row 2 and gives the field back what it showed; picking the feature again retries", async () => {
+        const { ws, viewports, container } = stage();
+        target(
+            viewports[0],
+            add(1, ME, "AMD", { data_representation: "MultiClass" }),
+        );
+        ws.arm("segment");
+        await tick();
+        const create = holdCreate();
+        await pickFeature();
+        // Class belongs to the old target.
+        expect(screen.queryByRole("combobox", { name: "Class" })).toBeNull();
+        await create.fails();
+        expect(row2()).toHaveTextContent(FAILED);
+        expect(field()).toHaveAccessibleName("Paint into AMD");
+        expect(
+            screen.getByRole("combobox", { name: "Class" }),
+        ).toBeInTheDocument();
+        await expectNoAxeViolations(container);
+
+        const retry = holdCreate();
+        await pickFeature();
+        expect(row2()).toHaveTextContent(/^Creating Geographic atrophy…$/);
+        await retry.works();
+        expect(field()).toHaveAccessibleName("Paint into Geographic atrophy");
+        expect(row2()).toBeEmptyDOMElement();
+        expect(createSegmentationFrom).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+        ["one of Yours", "Vessels"],
+        ["With options…", "With options…"],
+        ["In a region box…", "In a region box…"],
+    ])("that failed is over once %s is picked", async (_, name) => {
+        const { ws } = stage();
+        add(1, ME, "Vessels");
+        ws.arm("segment");
+        await tick();
+        const create = holdCreate();
+        await pickFeature();
+        await create.fails();
+        await fireEvent.click(field());
+        expect(row2()).toHaveTextContent(FAILED);
+        await click(screen.getByRole("option", { name }));
+        expect(row2()).not.toHaveTextContent(FAILED);
+    });
+
+    it("that failed is over once another tool is armed, not on a switch of method", async () => {
+        const { ws } = stage();
+        ws.arm("segment");
+        await tick();
+        const create = holdCreate();
+        await pickFeature();
+        await create.fails();
+        ws.arm("segment", "polygon");
+        await tick();
+        expect(row2()).toHaveTextContent(FAILED);
+        ws.arm("cursor");
+        await tick();
+        expect(row2()).toBeEmptyDOMElement();
+        ws.arm("segment");
+        await tick();
+        expect(row2()).not.toHaveTextContent(FAILED);
+    });
+
+    it("keeps the list of its viewport closed until it is done, so no second pick can start", async () => {
+        const { ws } = stage();
+        ws.arm("segment");
+        await tick();
+        const create = holdCreate();
+        await pickFeature();
+        expect(field()).toHaveAttribute("aria-disabled", "true");
+        await fireEvent.click(field());
+        expect(list()).toBeNull();
+        await fireEvent.keyDown(field(), { key: "ArrowDown" });
+        expect(list()).toBeNull();
+        ws.arm("cursor");
+        await tick();
+        expect(row2()).toBeEmptyDOMElement();
+        ws.arm("segment");
+        await tick();
+        expect(list()).toBeNull();
+        expect(row2()).toHaveTextContent(/^Creating Geographic atrophy…$/);
+
+        await create.works();
+        expect(field()).not.toHaveAttribute("aria-disabled");
+        await fireEvent.click(field());
+        expect(list()).toBeInTheDocument();
+    });
+
+    it("belongs to the viewport it was picked in, also when it fails", async () => {
+        const { ws, viewports } = stage({ n: 2 });
+        target(viewports[1], add(1, ME, "Vessels", { image_id: "inst-2" }));
+        ws.arm("segment");
+        await tick();
+        const create = holdCreate();
+        await pickFeature();
+        ws.select(1);
+        await tick();
+        expect(field()).toHaveAccessibleName("Paint into Vessels");
+        expect(row2()).toBeEmptyDOMElement();
+        await fireEvent.click(field());
+        expect(list()).toBeInTheDocument();
+        await key("Escape");
+        ws.select(0);
+        await tick();
+        expect(field()).toHaveAccessibleName(
+            "Paint into Creating Geographic atrophy…",
+        );
+        ws.select(1);
+        await create.fails();
+        expect(row2()).toBeEmptyDOMElement();
+        ws.select(0);
+        await tick();
+        expect(row2()).toHaveTextContent(FAILED);
+        expect(field()).toHaveTextContent("Choose a segmentation");
+    });
+
+    it("that ends while another viewport is painted in leaves the method and Questionable there", async () => {
+        const { ws, viewports } = stage({ n: 2 });
+        target(
+            viewports[1],
+            add(1, ME, "Vessels", {
+                image_id: "inst-2",
+                data_representation: "Probability",
+            }),
+        );
+        ws.arm("segment");
+        await tick();
+        const create = holdCreate();
+        await pickFeature();
+        ws.select(1);
+        ws.arm("segment", "enhance");
+        ws.questionable = true;
+        await create.works();
+        expect(
+            viewports[0].segmentationContext.segmentationItem?.segmentation.id,
+        ).toBe(2);
+        expect(ws.method).toBe("enhance");
+        expect(ws.questionable).toBe(true);
+    });
+
+    it("takes the place of a waiting region box", async () => {
+        const { ws, segmentationContext } = stage();
+        ws.arm("segment");
+        await tick();
+        await click(screen.getByRole("option", { name: "In a region box…" }));
+        await tick();
+        holdCreate();
+        await pickFeature();
+        expect(segmentationContext.regionToolActive).toBe(false);
+        expect(row2()).toHaveTextContent(/^Creating Geographic atrophy…$/);
     });
 });

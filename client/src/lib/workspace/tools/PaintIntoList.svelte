@@ -109,11 +109,14 @@ The open "Paint into" list under its field: the Feature box, then New and the gr
     function pick(value: string) {
         close();
         layers.viewerContext.focus();
-        if (value === "region") segmentationContext.regionToolActive = true;
-        else if (value === "options") segmentationContext.createDialog = {};
+        segmentationContext.createFailed = null;
+        // Any other pick takes the place of a waiting box.
+        segmentationContext.regionToolActive = value === "region";
+        if (value === "options") segmentationContext.createDialog = {};
         else if (value.startsWith("feature:"))
             void create(features.get(Number(value.slice("feature:".length)))!);
-        else paintInto(yours.find((s) => getSegmentationKey(s) === value)!);
+        else if (value !== "region")
+            paintInto(yours.find((s) => getSegmentationKey(s) === value)!);
     }
 
     /** Makes one of the grader's own the target and opens its eye; the current target keeps its class and settings. */
@@ -130,8 +133,7 @@ The open "Paint into" list under its field: the Feature box, then New and the gr
         // The viewport the pick was made in; another may be selected by the time it is done.
         const { image, axis } = layers.viewerContext;
         const into = segmentationContext;
-        into.failed = null;
-        into.busy = "Creating…";
+        into.creating = feature.name;
         try {
             await createQuestionableSegmentation(
                 globalContext,
@@ -142,9 +144,9 @@ The open "Paint into" list under its field: the Feature box, then New and the gr
                 taskContext?.subTask.id,
             );
         } catch {
-            into.failed = "Couldn't create the segmentation";
+            into.createFailed = feature.name;
         } finally {
-            into.busy = null;
+            into.creating = null;
         }
     }
 

@@ -309,10 +309,13 @@ describe("MainViewer", () => {
         expect(pointArming.session).toBeNull();
         expect(segmentationContext.regionToolActive).toBe(true);
 
+        segmentationContext.createFailed = "Drusen";
         pointArming.session = session();
         await tick();
         expect(pointArming.session).not.toBeNull();
         expect(segmentationContext.regionToolActive).toBe(false);
+        // Another tool, so the options bar stops warning about a create.
+        expect(segmentationContext.createFailed).toBeNull();
     });
 
     it("says why the armed tool can't act in a viewport, without the options bar", async () => {

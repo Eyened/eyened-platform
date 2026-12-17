@@ -1,8 +1,9 @@
 <!--
 @component
-Segment's target in row 1: a field with the colour and name of the segmentation it paints into, which opens the "Paint into" list.
+Segment's target in row 1: a field with the colour and name of the segmentation it paints into, which opens the "Paint into" list. While a create runs it names that.
 -->
 <script lang="ts">
+    import { InlineLoading } from "$lib/components/ui/inline-loading/index.js";
     import Field from "$lib/components/ui/select/select-field.svelte";
     import * as Tooltip from "$lib/components/ui/tooltip/index.js";
     import type { DrawTarget } from "$lib/layers/drawBinding";
@@ -33,8 +34,11 @@ Segment's target in row 1: a field with the colour and name of the segmentation 
     const uid = $props.id();
     const workspace = getContext<Workspace>("workspace");
     const open = $derived(workspace.paintInto !== null);
+    const { creating } = $derived(layers.mainViewerContext.segmentationContext);
 
     function setOpen(on: boolean) {
+        // One create at a time in a viewport: its segmentation becomes the target.
+        if (creating) return;
         workspace.paintInto = on ? { typed: "" } : null;
         if (!on) layers.viewerContext.focus();
     }
@@ -64,9 +68,15 @@ Segment's target in row 1: a field with the colour and name of the segmentation 
                     data-slot="target"
                     aria-labelledby="{uid}-label {uid}-field"
                     aria-haspopup="listbox"
+                    aria-disabled={creating ? "true" : undefined}
                     aria-expanded={open}
                     aria-controls={open ? `${uid}-list` : undefined}
-                    class={cn("h-6 w-auto max-w-80 ps-2 pe-9", className)}
+                    class={cn(
+                        "h-6 w-auto max-w-80 ps-2 pe-9",
+                        creating &&
+                            "cursor-not-allowed text-text-secondary hover:bg-field-01 [&>svg]:text-icon-disabled",
+                        className,
+                    )}
                     style={[
                         minWidth !== null && `min-width: ${minWidth}px`,
                         shrink && `flex-shrink: ${shrink}`,
@@ -74,7 +84,16 @@ Segment's target in row 1: a field with the colour and name of the segmentation 
                         .filter(Boolean)
                         .join("; ")}
                 >
-                    {#if target.name}
+                    {#if creating}
+                        <!-- Only for the eyes: row 2 announces the create. -->
+                        <span aria-hidden="true">
+                            <InlineLoading
+                                class="me-1.5 inline-flex min-h-0 w-auto align-[-3px]"
+                                status="active"
+                                live={false}
+                            />
+                        </span>Creating {creating}…
+                    {:else if target.name}
                         {#if target.color}
                             <span
                                 aria-hidden="true"
@@ -92,8 +111,12 @@ Segment's target in row 1: a field with the colour and name of the segmentation 
             {/snippet}
         </Tooltip.Trigger>
         <Tooltip.Content side="bottom">
-            {#if target.name}<p>{target.name.segmentation}</p>{/if}
-            <p>Paint into · I picks the segmentation under the pointer</p>
+            {#if creating}
+                <p>Creating {creating}…</p>
+            {:else}
+                {#if target.name}<p>{target.name.segmentation}</p>{/if}
+                <p>Paint into · I picks the segmentation under the pointer</p>
+            {/if}
         </Tooltip.Content>
     </Tooltip.Root>
 </Tooltip.Provider>

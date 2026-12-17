@@ -83,21 +83,21 @@ function copyMaskData(
     }
 }
 
-/** Copies a segmentation into a new one. The header shows progress meanwhile; a failure becomes the section notice. */
+/** Copies a segmentation into a new one. Segmentations shows its progress, then its failure. */
 export async function duplicate(
     segmentationContext: SegmentationContext,
     ...args: Parameters<typeof postCopy>
 ) {
-    segmentationContext.failed = null;
-    segmentationContext.busy = "Duplicating…";
+    segmentationContext.duplicateFailed = false;
+    segmentationContext.duplicating = true;
     try {
         return await postCopy(...args);
     } catch (err) {
         console.error(err);
-        segmentationContext.failed = "Couldn't duplicate the segmentation";
+        segmentationContext.duplicateFailed = true;
         return undefined;
     } finally {
-        segmentationContext.busy = null;
+        segmentationContext.duplicating = false;
     }
 }
 

@@ -103,10 +103,14 @@ export class SegmentationContext {
     public regionToolActive = $state(false);
     /** Opens the New segmentation modal, with the drawn region box if there is one; assign a new object per open. */
     public createDialog: { box?: ImageBox } | null = $state(null);
-    /** The header's progress text while a quick create or a duplicate saves; New is hidden meanwhile. */
-    public busy: "Creating…" | "Duplicating…" | null = $state(null);
-    /** The last quick create or duplicate failure, shown at the top of the section until the next one starts. */
-    public failed: string | null = $state(null);
+    /** The feature of the segmentation a "Paint into" pick is creating in this viewport. Nothing is drawn here meanwhile. */
+    public creating: string | null = $state(null);
+    /** The feature of the last such create that failed, until the next pick in the list or another tool is armed. */
+    public createFailed: string | null = $state(null);
+    /** True while a duplicate saves; only Segmentations shows it. */
+    public duplicating = $state(false);
+    /** Whether the last duplicate failed, shown at the top of Segmentations until the next one starts. */
+    public duplicateFailed = $state(false);
     /** The last stroke's failure in this viewport, shown at its top until closed or until a stroke works. */
     public drawFailed: string | null = $state(null);
 
@@ -188,7 +192,7 @@ export class SegmentationContext {
 
         const rep = segmentation.data_representation;
         this.activeIndices = firstClass(rep);
-        this.viewerWindowContext.viewState?.segmentationPicked(rep);
+        this.viewerWindowContext.viewState?.segmentationPicked(this, rep);
     }
 
     private activeSegmentationKey(): string | undefined {
@@ -211,7 +215,7 @@ export class SegmentationContext {
 
         const rep = segmentationItem.segmentation.data_representation;
         this.activeIndices = firstClass(rep);
-        this.viewerWindowContext.viewState?.segmentationPicked(rep);
+        this.viewerWindowContext.viewState?.segmentationPicked(this, rep);
     }
 
     toggleActive(segmentationItem: SegmentationItem) {

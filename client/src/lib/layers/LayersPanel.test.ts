@@ -174,7 +174,7 @@ describe("LayersPanel", () => {
         [
             "segmentations",
             "segmentations",
-            "Use + to add one, then Brush (B) to draw.",
+            "Use Segment (S) to draw on this image.",
             "segment",
         ],
         [

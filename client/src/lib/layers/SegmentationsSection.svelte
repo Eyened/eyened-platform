@@ -10,7 +10,6 @@ Layers › Segmentations for the selected viewport: opacity and Area, and rows g
     import { Toggle } from "$lib/components/ui/toggle/index.js";
     import type { GlobalContext } from "$lib/data/globalContext.svelte";
     import type { MainViewerContext } from "$lib/viewer/overlays/MainViewerContext.svelte";
-    import NewSegmentation from "$lib/viewer-window/panelSegmentation/NewSegmentation.svelte";
     import SegmentationItem from "$lib/viewer-window/panelSegmentation/SegmentationItem.svelte";
     import {
         getSegmentationKey,
@@ -54,25 +53,10 @@ Layers › Segmentations for the selected viewport: opacity and Area, and rows g
     let deleteOpen = $state(false);
     let header: HTMLElement | undefined = $state();
 
-    // Looked up each time: New unmounts while a create or duplicate saves.
-    function focusNew() {
-        header
-            ?.querySelector<HTMLElement>('[aria-label="New segmentation"]')
-            ?.focus();
-    }
-
-    // If New took focus with it when it unmounted, focus goes back to it once the save ends.
-    let wasBusy = false;
-    $effect(() => {
-        const busy = segmentationContext.busy !== null;
-        if (wasBusy && !busy && document.activeElement === document.body)
-            focusNew();
-        wasBusy = busy;
-    });
-
     // The notice is in the body, so a collapsed section opens to show it; collapsing again is up to the user.
     $effect(() => {
-        if (segmentationContext.failed) untrack(() => !open && ontoggle());
+        if (segmentationContext.duplicateFailed)
+            untrack(() => !open && ontoggle());
     });
     let fallback = () => {};
     function askDelete(segmentation: Segmentation, event: MouseEvent) {
@@ -93,26 +77,24 @@ Layers › Segmentations for the selected viewport: opacity and Area, and rows g
         {ontoggle}
         empty={workspace.isArmed("segment")
             ? undefined
-            : "Use + to add one, then Brush (B) to draw."}
+            : "Use Segment (S) to draw on this image."}
     >
         {#snippet action()}
             <!-- Stays mounted so the progress text is announced. -->
             <div role="status">
-                {#if segmentationContext.busy}
+                {#if segmentationContext.duplicating}
                     <InlineLoading
                         class="w-auto"
                         status="active"
-                        description={segmentationContext.busy}
+                        description="Duplicating…"
                     />
-                {:else}
-                    <NewSegmentation />
                 {/if}
             </div>
         {/snippet}
-        {#if segmentationContext.failed}
+        {#if segmentationContext.duplicateFailed}
             <div class="py-2 ps-8 pe-4">
                 <InlineNotification
-                    title={segmentationContext.failed}
+                    title="Couldn't duplicate the segmentation"
                     subtitle="Try again."
                     role="status"
                 />

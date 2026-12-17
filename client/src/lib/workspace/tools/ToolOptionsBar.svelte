@@ -114,12 +114,19 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         if (view) return view.target === "fixed" ? "Fixed" : "Moving";
         return workspace.selected + 1;
     });
+    /** What row 1 and row 2 say while a "Paint into" pick creates its segmentation in the selected viewport. */
+    const creatingText = $derived.by(() => {
+        const creating =
+            draw && layers?.mainViewerContext.segmentationContext.creating;
+        return creating ? `Creating ${creating}…` : null;
+    });
     const cursorOn = $derived(layers?.viewerContext.keyboardCursor.on ?? false);
     // The one action the next press has to be, when there is one.
     const instruction = $derived.by(() => {
         if (!layers) return null;
         if (layers.mainViewerContext.segmentationContext.regionToolActive)
             return "Drag a box, or click two corners · Esc cancels";
+        if (creatingText) return creatingText;
         if (workspace.paintInto)
             return workspace.paintInto.typed.trim()
                 ? "Enter or a click picks the feature and starts a new segmentation"
@@ -232,6 +239,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                 .join(" · ");
         if (object && layers)
             return selectedName(object, layers, globalContext.user.id);
+        if (creatingText) return creatingText;
         if (draw?.name) return draw.name.segmentation;
         if (etdrs?.name) return etdrs.name;
         if (point && point.id !== null && !point.reason)

@@ -210,9 +210,12 @@ database.
 - **Maximise always hides the other viewports**, also with the thumbnail strip off. To show
   another one, press it again and maximise that one.
 - **Dropping an image on a viewport always shows it there.** Start a blend in Display › Blend.
-- **Creating a segmentation shows its progress in the Segmentations header**, not in a box
-  over the page; so does duplicating one. A failure shows a notice at the top of the section.
-  New › Advanced… is a modal: Type, then one Feature combo box, then Placement. Create stays
+- **Creating a segmentation shows its progress in the options bar**, not in a box over the page:
+  in the Paint into field and on the second row. Until it is done that viewport takes no strokes
+  and no other pick; other viewports do. If it fails, the second row says so; pick the feature
+  again to retry. Duplicating shows its progress in the Segmentations header, and a failure at the
+  top of that section.
+- **The New segmentation dialog asks for Type, then Feature, then Placement.** Create stays
   unavailable until a feature is picked and, for a region box, a box is drawn.
 - **Draw a region box by dragging or with two clicks**, one on a corner and one on the opposite
   corner. Picking a tool or selecting another viewport cancels it, as Esc does. The box, the New
@@ -297,7 +300,7 @@ database.
 - **Pick what to paint into, or start a segmentation, in the options bar.** Segment's target is a
   field that opens the Paint into list: type a feature to start a segmentation, draw a region box,
   open the full dialog, or pick one of your own on this image. The list opens by itself when you
-  arm Segment with nothing to paint into.
+  arm Segment with nothing to paint into. The + on the Segmentations header is gone.
 - **Tools act on the selection and say what they need.** With nothing to paint into, Segment says
   so, with the viewport's number, and paints nothing; Place ETDRS and Point say what they need for
   grids and registrations.
@@ -307,8 +310,8 @@ database.
   use; it is tagged In use.
 - **The Layers list is compact.** Rows and headers are 24 px; each level steps in with its own
   chevron and a guide line under the open one. An empty type shows one hint that
-  names its tool, gone while that tool is armed. The grey + on the Segmentations, ETDRS grids
-  and Registration headers is how you create one.
+  names its tool, gone while that tool is armed. The grey + on the ETDRS grids and
+  Registration headers is how you create one.
 - **The options bar starts at the window's left edge with the armed tool's icon**, under the
   tool column, and has two rows. The first holds the tool's name, its target (the viewport's
   number, then the name) and its options; a **Keys** button at the end lists the armed tool's

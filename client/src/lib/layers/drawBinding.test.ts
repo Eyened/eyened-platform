@@ -35,6 +35,7 @@ describe("drawBinding", () => {
                 activeIndices: 1,
                 method: "brush",
                 canEdit: mine,
+                creating: null,
             }),
         ).toEqual({
             name: { segmentation: "AMD grading" },
@@ -53,6 +54,7 @@ describe("drawBinding", () => {
                 activeIndices: [],
                 method: "brush",
                 canEdit: mine,
+                creating: null,
             }).color;
         expect(color("Binary")).toBe("#e5c07b");
         expect(color("MultiClass")).toBeNull();
@@ -71,6 +73,7 @@ describe("drawBinding", () => {
                 activeIndices,
                 method: method as never,
                 canEdit: mine,
+                creating: null,
             }).reason;
         expect(reason(null)).toBe(
             "Viewport 2 has nothing to paint into. Choose one in the list, or press I over a mask",
@@ -103,5 +106,29 @@ describe("drawBinding", () => {
             "No class is chosen. Choose one in Class to paint",
         );
         expect(reason(segmentation(labels), "brush", [2])).toBeNull();
+    });
+
+    it("while a create runs names no target and gives that as the reason, before any other", () => {
+        const binding = (target: Segmentation | null) =>
+            drawBinding({
+                viewport: 2,
+                segmentation: target,
+                color: "#e5c07b",
+                activeIndices: 1,
+                method: "enhance",
+                canEdit: mine,
+                creating: "Geographic atrophy",
+            });
+        for (const target of [
+            null,
+            segmentation(),
+            segmentation({ creator: { id: 9 } }),
+        ])
+            expect(binding(target)).toEqual({
+                name: null,
+                color: null,
+                representation: null,
+                reason: "Geographic atrophy is still being created. Try again in a moment",
+            });
     });
 });

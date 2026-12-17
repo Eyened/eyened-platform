@@ -187,7 +187,7 @@ export async function createMultiFeatureSegmentation(
     });
 }
 
-// Callers show the failure: the section notice for a quick create, the modal's error for Advanced.
+// Callers show the failure: the options bar for a "Paint into" pick, the modal's error for the New segmentation dialog.
 async function runCreate(fn: () => Promise<void>) {
     try {
         await fn();

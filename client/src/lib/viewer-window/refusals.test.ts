@@ -329,6 +329,52 @@ describe("a refused click or stroke", () => {
         expect(draw).toHaveBeenCalled();
     });
 
+    it("says a segmentation is still being created where a press lands meanwhile, and paints nothing; another viewport paints", async () => {
+        const { workspace } = stage({ a: "colour", b: "colour" }, ["a", "b"]);
+        const draw = segmentationIn(workspace, 0);
+        const elsewhere = segmentationIn(workspace, 1);
+        const { segmentationContext } =
+            workspace.handleAt(0)!.layers!.mainViewerContext;
+        workspace.arm("segment");
+        segmentationContext.creating = "Geographic atrophy";
+        await tick();
+        await drag(imageIn(viewport(1)));
+        const text =
+            "Geographic atrophy is still being created. Try again in a moment";
+        expect(noteIn(viewport(1))).toHaveTextContent(text);
+        expect(row2()).toHaveTextContent(text);
+        expect(pointer(workspace, 0)).toBe("not-allowed");
+        expect(draw).not.toHaveBeenCalled();
+
+        await drag(imageIn(viewport(2)));
+        expect(noteIn(viewport(2))).toBeNull();
+        expect(elsewhere).toHaveBeenCalled();
+
+        // Another tool's own reason still shows there.
+        workspace.select(0);
+        workspace.arm("point");
+        await tick();
+        expect(row2()).toHaveTextContent("Select a registration to add points");
+        workspace.arm("segment");
+
+        segmentationContext.creating = null;
+        await tick();
+        await drag(imageIn(viewport(1)));
+        expect(draw).toHaveBeenCalled();
+    });
+
+    it("isn't given while a duplicate runs: the stroke paints", async () => {
+        const { workspace } = stage({ a: "colour" }, ["a"]);
+        const draw = segmentationIn(workspace, 0);
+        workspace.handleAt(
+            0,
+        )!.layers!.mainViewerContext.segmentationContext.duplicating = true;
+        workspace.arm("segment");
+        await drag(imageIn(viewport(1)));
+        expect(noteIn(viewport(1))).toBeNull();
+        expect(draw).toHaveBeenCalled();
+    });
+
     it("loses its note at once when a target is picked or another tool is armed, and it doesn't come back", async () => {
         const { workspace } = stage({ a: "colour" }, ["a"]);
         await armSegment(workspace);

@@ -3,7 +3,7 @@ import type { SegmentMethod } from "$lib/workspace/tools/registry";
 
 /** What the options bar names for a viewport, and why Segment can't write there; a null reason means it can. */
 export interface DrawTarget {
-    /** Null when the viewport has no segmentation selected. */
+    /** Null when the viewport has no segmentation selected, or while one is being created. */
     name: { segmentation: string } | null;
     /** A one-class segmentation's colour for the bar's chip; null for a class mask, or before it has a colour. */
     color: string | null;
@@ -29,13 +29,19 @@ export function drawBinding(input: {
     activeIndices: number | number[];
     method: SegmentMethod;
     canEdit: (segmentation: Segmentation) => boolean;
+    /** The feature of the segmentation being created here, which becomes the target; null when none is. */
+    creating: string | null;
 }): DrawTarget {
+    const none = { name: null, color: null, representation: null };
+    if (input.creating)
+        return {
+            ...none,
+            reason: `${input.creating} is still being created. Try again in a moment`,
+        };
     const s = input.segmentation;
     if (!s)
         return {
-            name: null,
-            color: null,
-            representation: null,
+            ...none,
             reason: `Viewport ${input.viewport} has nothing to paint into. Choose one in the list, or press I over a mask`,
         };
     const name = { segmentation: s.feature.name };

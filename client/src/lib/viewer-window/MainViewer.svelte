@@ -443,6 +443,7 @@
             activeIndices: segmentationContext.activeIndices,
             method: workspace.method,
             canEdit: (segmentation) => globalContext.canEdit(segmentation),
+            creating: segmentationContext.creating,
         });
     });
     // A primitive, so a new class or a new editable target never rebuilds the tool mid-stroke.
@@ -580,6 +581,7 @@
         const session = pointArming.session;
         if (!session || viewRole === "blend") return;
         segmentationContext.regionToolActive = false;
+        segmentationContext.createFailed = null;
         const sessionKey = session.key;
         const { analysis } = session;
         void sessionKey;
