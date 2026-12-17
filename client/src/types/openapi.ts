@@ -1830,22 +1830,9 @@ export interface components {
             /** Sop Instance Uid */
             sop_instance_uid?: string | null;
         };
-        /**
-         * ImportOptions
-         * @description Options for the import process
-         */
-        ImportOptions: {
-            /**
-             * Include Stack Trace
-             * @description If True, include stack trace in the error response
-             * @default false
-             */
-            include_stack_trace: boolean;
-        };
         /** ImportRequest */
         ImportRequest: {
             data: components["schemas"]["ImportRow"];
-            options: components["schemas"]["ImportOptions"];
         };
         /** ImportResponse */
         ImportResponse: {
@@ -1859,8 +1846,6 @@ export interface components {
             } | null;
             /** Error */
             error?: string | null;
-            /** Stack Trace */
-            stack_trace?: string | null;
         };
         /**
          * ImportRow

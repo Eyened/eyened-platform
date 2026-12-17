@@ -31,7 +31,6 @@ export type FormAnnotationPUT = components["schemas"]["FormAnnotationPUT"];
 export type FormSchemaGET = components["schemas"]["FormSchemaGET"];
 export type HTTPValidationError = components["schemas"]["HTTPValidationError"];
 export type ImportRow = components["schemas"]["ImportRow"];
-export type ImportOptions = components["schemas"]["ImportOptions"];
 export type ImportRequest = components["schemas"]["ImportRequest"];
 export type ImportResponse = components["schemas"]["ImportResponse"];
 export type ImageGET = components["schemas"]["ImageGET"];
