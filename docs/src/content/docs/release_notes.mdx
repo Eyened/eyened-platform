@@ -257,8 +257,9 @@ database.
   and press the arrows.
 - **Each Esc takes back one step and never loses finished work.** It closes a tooltip or popover,
   else cancels what is half done (a line's first point, an outline, a region box, a drag, which
-  puts things back and saves nothing), else leaves the keyboard cursor, deselects, goes back to the
-  Cursor, or leaves the registration view. After that it does nothing. Reset view has no key any
+  puts things back and saves nothing), else leaves the keyboard cursor, goes back to the Cursor,
+  deselects, or leaves the registration view. So what you selected before picking up a tool is still
+  selected when you put it down. After the last step it does nothing. Reset view has no key any
   more: its button resets the selected viewport's zoom and pan, and keeps the distance lines.
 - **Picking another tool leaves nothing half done**: a distance line without its end goes, and a
   point you were dragging is saved where it is.
@@ -273,8 +274,8 @@ database.
   you made them. Ctrl+Z takes back the last change to the image in the selected viewport, whatever is
   selected, and Ctrl+Shift+Z or Ctrl+Y (⌘ on a Mac) does it again. Undo and Redo are also in the
   options bar, just before Keys, with every tool. A change on another B-scan takes you to that
-  B-scan, and a change to a hidden segmentation opens its eye. Undoing a grid's change saves it;
-  placing a grid can't be undone. Of the strokes on one B-scan, the last nine can be taken back.
+  B-scan, and a change to a hidden segmentation or grid opens its eye. Undoing a grid's change saves
+  it; placing a grid can't be undone. Of the strokes on one B-scan, the last nine can be taken back.
 - **A deleted distance line can be brought back** with Undo. It goes from the image and the list at
   once. Segmentations, grids and registrations still ask before they are deleted, and can't be
   brought back.
@@ -285,7 +286,9 @@ database.
 - **Layers rows show colour, name and eye; Delete appears on hover or focus.** A hidden
   layer has a crossed eye. Long names keep to one line, with the full name in a tooltip.
 - **The ETDRS radius fraction is in the ETDRS grid and ETDRS circle options bar**, no longer
-  in ETDRS grids. Arming a tool no longer opens its Layers section.
+  in ETDRS grids. Enter applies the number and stays in the field; Esc puts back what isn't applied
+  and returns to the image, with the tool still armed. Arming a tool no longer opens its Layers
+  section.
 - **Layers has one selection per viewport, and a Selected pane under the list.** Clicking a
   row selects it; the pane shows its options, everyday ones open and rare ones folded, with
   Duplicate, Import and Delete in its header. Drag, arrow keys or click-to-place resize the

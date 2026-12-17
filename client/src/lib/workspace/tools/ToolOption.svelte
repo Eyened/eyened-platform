@@ -289,7 +289,9 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
             step={0.01}
             min={0.01}
             max={1}
+            title="every grid, 0.01 to 1"
             oncommit={(v) => (workspace.etdrsFraction = v)}
+            onleave={() => layers?.viewerContext.focus()}
         />
         <Tag class="shrink-0">every grid</Tag>
     </div>

@@ -232,7 +232,7 @@ describe("EtdrsSection", () => {
         const dialog = await screen.findByRole("dialog");
         expect(within(dialog).getByText("Delete grid")).toBeInTheDocument();
         expect(
-            within(dialog).getByText("ETDRS grid · Yours [11]"),
+            within(dialog).getByText("ETDRS grid · Yours"),
         ).toBeInTheDocument();
         expect(deleteFormAnnotation).not.toHaveBeenCalled();
         await fireEvent.click(
@@ -241,5 +241,24 @@ describe("EtdrsSection", () => {
         await vi.waitFor(() => expect(grids.currentId).toBeUndefined());
         expect(deleteFormAnnotation).toHaveBeenCalledWith(11);
         expect(grids.isShown(11)).toBe(false);
+    });
+
+    it("the delete dialog numbers one of your several grids, also once it is deleted", async () => {
+        formAnnotations.set(11, grid(11, ME));
+        formAnnotations.set(12, grid(12, ME));
+        renderSection();
+        await fireEvent.click(
+            within(
+                screen.getByRole("group", { name: "ETDRS grid, Yours [12]" }),
+            ).getByRole("button", { name: "Delete" }),
+        );
+        const dialog = await screen.findByRole("dialog");
+        const name = "ETDRS grid · Yours · grid 12";
+        expect(within(dialog).getByText(name)).toBeInTheDocument();
+        await fireEvent.click(
+            within(dialog).getByRole("button", { name: "Delete" }),
+        );
+        await within(dialog).findByText("Deleted");
+        expect(within(dialog).getByText(name)).toBeInTheDocument();
     });
 });

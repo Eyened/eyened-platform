@@ -46,6 +46,7 @@ import type { AbstractImage } from "$lib/webgl/abstractImage";
 import type { Mask } from "$lib/webgl/mask.svelte";
 import { SegmentationItem } from "$lib/webgl/segmentationItem.svelte";
 import { constructors } from "$lib/webgl/segmentationState.svelte";
+import ToolOptionsBar from "$lib/workspace/tools/ToolOptionsBar.svelte";
 import {
     VIEW_POSITIONS,
     Workspace,
@@ -1335,6 +1336,43 @@ describe("a drag with the Cursor", () => {
             expect(layers.selection.value).toBeNull();
         }));
 
+    it("undo and redo open the eye of the grid they change, and leave the selection and the other grids' eyes alone", async () => {
+        for (const id of [11, 12, 13]) addGrid(id, ME);
+        const { layers, el } = renderObjects();
+        const { grids, selection } = layers;
+        const line = new Line({ x: 100, y: 100 }, { x: 200, y: 100 }, 0);
+        layers.distance.add(line);
+        grids.setShown(11, true);
+        // The fovea, then the whole grid by its inside.
+        await dragTo(el, [300, 300], [320, 320]);
+        await dragTo(el, [340, 340], [350, 350]);
+        await dragTo(el, [150, 100], [150, 120]);
+        grids.hideAll();
+        grids.setShown(13, true);
+
+        // Only the line changes, so no eye opens.
+        await undo(el);
+        expect(grids.shownKeys()).toEqual([13]);
+
+        selection.select({ kind: "grid", id: 12 });
+        await undo(el);
+        expect(formData(11)).toEqual(gridAt(320, 320, 400, 300));
+        expect(grids.shownKeys()).toEqual([13, 11]);
+        expect(selection.gridId()).toBe(12);
+
+        grids.setShown(11, false);
+        await undo(el);
+        expect(formData(11)).toEqual(gridAt(300, 300, 400, 300));
+        expect(grids.shownKeys()).toEqual([13, 11]);
+
+        grids.setShown(11, false);
+        selection.select(null);
+        await redo(el);
+        expect(formData(11)).toEqual(gridAt(320, 320, 400, 300));
+        expect(grids.shownKeys()).toEqual([13, 11]);
+        expect(selection.value).toBeNull();
+    });
+
     it("undo opens the eye under hidden overlays and leaves them hidden, by H or by the toggle", () =>
         withMasks(async () => {
             const { segmentationContext, viewer, el } = renderObjects();
@@ -1667,15 +1705,15 @@ describe("Esc", () => {
             [
                 viewer.keyboardCursor.pressed && "press",
                 viewer.keyboardCursor.on && "keyboard cursor",
-                layers.selection.value && "selection",
                 workspace.armedTool !== "cursor" && "tool",
+                layers.selection.value && "selection",
                 workspace.registrationView && "registration view",
             ].filter(Boolean);
         const all = [
             "press",
             "keyboard cursor",
-            "selection",
             "tool",
+            "selection",
             "registration view",
         ];
         expect(open()).toEqual(all);
@@ -1691,6 +1729,48 @@ describe("Esc", () => {
         expect(open()).toEqual([]);
         expect(viewer.transform).toEqual(view);
         expect(layers.distance.lines).toEqual([line]);
+    });
+
+    it("puts ETDRS grid down and keeps the grid selected; the next one deselects", async () => {
+        addGrid(11, ME);
+        const { workspace, layers, el } = renderObjects();
+        layers.grids.setShown(11, true);
+        layers.selection.select({ kind: "grid", id: 11 });
+        workspace.arm("etdrs");
+        await tick();
+        await esc(el);
+        expect(workspace.armedTool).toBe("cursor");
+        expect(layers.selection.value).toEqual({ kind: "grid", id: 11 });
+        await esc(el);
+        expect(layers.selection.value).toBeNull();
+    });
+
+    it("G, a Radius fraction, Enter, Esc, Esc changes the fraction and keeps the grid selected", async () => {
+        addGrid(11, ME);
+        const { workspace, layers, el } = renderObjects();
+        render(ToolOptionsBar, {
+            context: new Map<string, unknown>([
+                ["workspace", workspace],
+                ["globalContext", { user: { id: ME }, canEdit: () => true }],
+            ]),
+        });
+        layers.grids.setShown(11, true);
+        layers.selection.select({ kind: "grid", id: 11 });
+        el.focus();
+        // Each key goes where the focus is, as in a browser.
+        const key = (init: object) =>
+            fireEvent.keyDown(document.activeElement!, init);
+        await key({ key: "g", code: "KeyG" });
+        const field = await screen.findByLabelText("Radius fraction");
+        field.focus();
+        await fireEvent.input(field, { target: { value: "0.7" } });
+        await key({ key: "Enter" });
+        await key({ key: "Escape" });
+        expect(workspace.armedTool).toBe("etdrs");
+        await key({ key: "Escape" });
+        expect(workspace.armedTool).toBe("cursor");
+        expect(workspace.etdrsFraction).toBe(0.7);
+        expect(layers.selection.value).toEqual({ kind: "grid", id: 11 });
     });
 
     it("drops a line's first point, and the next line starts afresh", async () => {

@@ -13,6 +13,8 @@ export interface Step {
     index?: number;
     /** The segmentation it changed, if it changed one. */
     segmentation?: SegmentationGET | ModelSegmentationGET;
+    /** The ETDRS grid it changed, if it changed one. */
+    gridId?: number;
     /** Whether it can still be taken back or done again; left out when it always can. */
     can?(way: Way): boolean;
 }

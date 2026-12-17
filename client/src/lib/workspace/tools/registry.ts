@@ -276,7 +276,7 @@ export const ANY_TOOL_KEYS: readonly KeyRow[] = [
     { keys: "O", action: "Localizer lines" },
     {
         keys: "Esc",
-        action: "Take back one step: cancel, deselect, back to the Cursor, leave the registration view",
+        action: "Take back one step: cancel, back to the Cursor, deselect, leave the registration view",
     },
 ];
 

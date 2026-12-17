@@ -125,7 +125,7 @@ it("a finished box under 2 image px is ignored, and the box keeps waiting", () =
     expect(tool.draftBox).toBeUndefined();
 });
 
-it("Esc cancels a waiting region box, also mid-drag and between its clicks, before it deselects or puts the tool away", () => {
+it("Esc cancels a waiting region box, also mid-drag and between its clicks, before it puts the tool away or deselects", () => {
     for (const midway of ["drag", "clicks"]) {
         const { workspace, segmentationContext, selection, tool, send } =
             waitingBox();

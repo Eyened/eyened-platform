@@ -8,7 +8,15 @@ import {
     within,
 } from "@testing-library/svelte";
 import { tick } from "svelte";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    onTestFinished,
+    vi,
+} from "vitest";
 import {
     expectNoAxeViolations,
     mockWidth,
@@ -158,7 +166,10 @@ function armWith(tool: ToolId, layers: object) {
         } as never,
     });
     ws.arm(tool);
-    return render(ToolOptionsBar, { context: workspaceContext(ws) });
+    return {
+        ws,
+        ...render(ToolOptionsBar, { context: workspaceContext(ws) }),
+    };
 }
 
 describe("ToolOptionsBar", () => {
@@ -218,7 +229,7 @@ describe("ToolOptionsBar", () => {
         expect(
             within(dialog).getByRole("row", { name: /^Esc/ }),
         ).toHaveTextContent(
-            "Take back one step: cancel, deselect, back to the Cursor, leave the registration view",
+            "Take back one step: cancel, back to the Cursor, deselect, leave the registration view",
         );
         expect(keys).toHaveFocus();
     });
@@ -464,6 +475,78 @@ describe("ToolOptionsBar", () => {
         armWith("circle", { scale: STORED });
         expect(screen.getByLabelText("Radius fraction")).toBeInTheDocument();
         expect(screen.getByText("every grid")).toBeInTheDocument();
+    });
+
+    describe.each([
+        ["etdrs", { gridDraft: { step: 1 } }] as const,
+        ["circle", { scale: STORED }] as const,
+    ])("Radius fraction on the %s bar", (tool, layers) => {
+        /** The field, and a stand-in for the image that takes the focus. */
+        function renderField() {
+            const image = document.body.appendChild(
+                document.createElement("div"),
+            );
+            image.tabIndex = 0;
+            onTestFinished(() => image.remove());
+            const { viewerContext } = CIRCLE_LAYERS;
+            const { ws } = armWith(tool, {
+                ...layers,
+                viewerContext: { ...viewerContext, focus: () => image.focus() },
+            });
+            const field = screen.getByLabelText("Radius fraction");
+            field.focus();
+            return { ws, image, field };
+        }
+        const type = (field: HTMLElement, value: string) =>
+            fireEvent.input(field, { target: { value } });
+
+        it("Esc puts back a number that isn't applied and goes to the image, with the tool still armed", async () => {
+            const { ws, image, field } = renderField();
+            await type(field, "0.7");
+            await fireEvent.keyDown(field, { key: "Escape" });
+            expect(field).toHaveValue(0.85);
+            expect(image).toHaveFocus();
+            expect(ws.etdrsFraction).toBe(0.85);
+            expect(ws.armedTool).toBe(tool);
+        });
+
+        it("Enter applies and stays in the field; Esc then keeps the new number", async () => {
+            const { ws, image, field } = renderField();
+            await type(field, "0.7");
+            await fireEvent.keyDown(field, { key: "Enter" });
+            expect(ws.etdrsFraction).toBe(0.7);
+            expect(field).toHaveFocus();
+            await fireEvent.keyDown(field, { key: "Escape" });
+            expect(field).toHaveValue(0.7);
+            expect(ws.etdrsFraction).toBe(0.7);
+            expect(image).toHaveFocus();
+        });
+
+        it("focus, a click and Enter each select the number, so the next one typed replaces it", async () => {
+            const { field } = renderField();
+            // A number field has no selectionStart, so this notes the text each selection covers.
+            const selected: string[] = [];
+            vi.spyOn(field as HTMLInputElement, "select").mockImplementation(
+                function (this: HTMLInputElement) {
+                    selected.push(this.value);
+                },
+            );
+            field.blur();
+            field.focus();
+            expect(selected).toEqual(["0.85"]);
+            await fireEvent.click(field);
+            expect(selected).toEqual(["0.85", "0.85"]);
+            await type(field, "0.70");
+            await fireEvent.keyDown(field, { key: "Enter" });
+            // The number as applied: writing it after the selection would drop the selection.
+            expect(selected).toEqual(["0.85", "0.85", "0.7"]);
+        });
+
+        it("says what it applies to and its range", () => {
+            const { field } = renderField();
+            expect(field).toHaveAccessibleDescription("every grid, 0.01 to 1");
+            expect(field).toHaveAttribute("title", "every grid, 0.01 to 1");
+        });
     });
 
     it("Point steps through the registration's points: Point – / 3, then Point 1 / 3", async () => {
@@ -1487,6 +1570,18 @@ describe("ToolOptionsBar when short", () => {
         expect(more).toHaveFocus();
     });
 
+    it("in More, Esc puts Radius fraction's number back and closes More", async () => {
+        renderShortCircle();
+        const { more, popover } = await openMore();
+        const field = within(popover).getByLabelText("Radius fraction");
+        field.focus();
+        await fireEvent.input(field, { target: { value: "0.7" } });
+        await fireEvent.keyDown(field, { key: "Escape" });
+        expect(field).toHaveValue(0.85);
+        await vi.waitFor(() => expect(popover).not.toBeInTheDocument());
+        expect(more).toHaveFocus();
+    });
+
     it("a resize while More is open leaves it open with the same control focused, and it folds again once closed", async () => {
         const resize = mockResize();
         const { container } = renderBrush(150);
@@ -1926,6 +2021,9 @@ describe("the Cursor's bar with an object selected", () => {
         await fireEvent.click(button("Delete")!);
         const dialog = await screen.findByRole("dialog");
         expect(within(dialog).getByText("Delete grid")).toBeInTheDocument();
+        expect(
+            within(dialog).getByText("ETDRS grid · Yours · grid 11"),
+        ).toBeInTheDocument();
         expect(formAnnotations.has(11)).toBe(true);
     });
 

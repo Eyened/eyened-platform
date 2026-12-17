@@ -97,6 +97,7 @@ export function recordGridMove(
         },
         // Not once it is deleted, or on an image it is only linked to.
         {
+            gridId,
             can: () =>
                 formAnnotations.get(gridId)?.image_id === image.instance.id,
         },
