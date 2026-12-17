@@ -858,7 +858,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         {/if}
     </main>
     <div class="pager" inert={overlayOpen}><Pager /></div>
-    <aside class="right" aria-label="Layers and {formsName.toLowerCase()}">
+    <aside class="right" aria-label="Right panel">
         {#if !narrow}
             <div class="right-rail">{@render panelSwitch("left")}</div>
         {/if}
