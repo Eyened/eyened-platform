@@ -51,7 +51,7 @@ export default defineConfig({
                         { slug: 'orm/configuration' },
                         {
                             label: 'Data model',
-                            autogenerate: { directory: 'orm/data_model' },
+                            items: [{ autogenerate: { directory: 'orm/data_model' } }],
                         },
                         { slug: 'orm/importer' },
                         { slug: 'orm/dicom_export' },
@@ -85,7 +85,7 @@ export default defineConfig({
                         { slug: 'client' },
                         {
                             label: 'Panels',
-                            autogenerate: { directory: 'client/panels' },
+                            items: [{ autogenerate: { directory: 'client/panels' } }],
                         },
                     ],
                 },
