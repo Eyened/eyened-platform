@@ -1893,6 +1893,9 @@ describe("the Cursor's bar with an object selected", () => {
         await fireEvent.click(button("Delete")!);
         const dialog = await screen.findByRole("dialog");
         expect(within(dialog).getByText("Delete grid")).toBeInTheDocument();
+        expect(
+            within(dialog).getByText("ETDRS grid · Yours · grid 11"),
+        ).toBeInTheDocument();
         expect(formAnnotations.has(11)).toBe(true);
     });
 

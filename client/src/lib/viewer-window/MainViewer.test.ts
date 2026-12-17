@@ -1402,6 +1402,43 @@ describe("a drag with the Cursor", () => {
             expect(layers.selection.value).toBeNull();
         }));
 
+    it("undo and redo open the eye of the grid they change, and leave the selection and the other grids' eyes alone", async () => {
+        for (const id of [11, 12, 13]) addGrid(id, ME);
+        const { layers, el } = renderObjects();
+        const { grids, selection } = layers;
+        const line = new Line({ x: 100, y: 100 }, { x: 200, y: 100 }, 0);
+        layers.distance.add(line);
+        grids.setShown(11, true);
+        // The fovea, then the whole grid by its inside.
+        await dragTo(el, [300, 300], [320, 320]);
+        await dragTo(el, [340, 340], [350, 350]);
+        await dragTo(el, [150, 100], [150, 120]);
+        grids.hideAll();
+        grids.setShown(13, true);
+
+        // Only the line changes, so no eye opens.
+        await undo(el);
+        expect(grids.shownKeys()).toEqual([13]);
+
+        selection.select({ kind: "grid", id: 12 });
+        await undo(el);
+        expect(formData(11)).toEqual(gridAt(320, 320, 400, 300));
+        expect(grids.shownKeys()).toEqual([13, 11]);
+        expect(selection.gridId()).toBe(12);
+
+        grids.setShown(11, false);
+        await undo(el);
+        expect(formData(11)).toEqual(gridAt(300, 300, 400, 300));
+        expect(grids.shownKeys()).toEqual([13, 11]);
+
+        grids.setShown(11, false);
+        selection.select(null);
+        await redo(el);
+        expect(formData(11)).toEqual(gridAt(320, 320, 400, 300));
+        expect(grids.shownKeys()).toEqual([13, 11]);
+        expect(selection.value).toBeNull();
+    });
+
     it("undo opens the eye under hidden overlays and leaves them hidden, by H or by the toggle", () =>
         withMasks(async () => {
             const { segmentationContext, viewer, el } = renderObjects();
