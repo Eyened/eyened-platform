@@ -91,7 +91,7 @@ export class SegmentationContext {
     /** True while a segmentation stroke is in progress (pointer/keyboard). Used by multi-label overlay. */
     public isDrawing = $state(false);
 
-    /** Drag-to-define region tool for new segmentations. */
+    /** True while the viewport waits for a region box; set it to start one, with focus on the image so Esc cancels. */
     public regionToolActive = $state(false);
     /** Opens the New segmentation modal, with the drawn region box if there is one; assign a new object per open. */
     public createDialog: { box?: ImageBox } | null = $state(null);

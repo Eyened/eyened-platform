@@ -16,7 +16,7 @@ import type { ObjectMove } from "./moveObject";
 /** Zoom factor per pixel of vertical drag. */
 const ZOOM_PER_PX = 1.01;
 /** Viewer pixels a press may move and still count as a click. */
-const CLICK_PX = 4;
+export const CLICK_PX = 4;
 
 /** Shift+drag pans with any tool, so a tool leaves Shift presses and other buttons alone. */
 const isToolPress = (e: ViewerEvent<PointerEvent>) =>

@@ -19,14 +19,12 @@ Provides the selected viewport's viewer and segmentation contexts to the section
     let {
         target,
         sections,
-        shown,
         open,
         ontoggle,
         pane = null,
     }: {
         target: LayersTarget;
         sections: LayerSectionId[];
-        shown: boolean;
         open: Record<LayerSectionId, boolean>;
         ontoggle: (id: LayerSectionId) => void;
         /** The panel whose Selected pane sits under the list; null for none. */
@@ -44,7 +42,6 @@ Provides the selected viewport's viewer and segmentation contexts to the section
         <SegmentationsSection
             open={open.segmentations}
             ontoggle={() => ontoggle("segmentations")}
-            {shown}
         />
     {/if}
     {#if sections.includes("etdrs")}

@@ -89,7 +89,6 @@ function renderOverlays(
             panel: "overlays",
             name: "Overlays",
             reach: { where: "Viewport 1", image: "test" },
-            shown: true,
             titleId: "layers-title",
         },
         context,

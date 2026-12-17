@@ -27,6 +27,7 @@
     import { FeaturePipetteOverlay } from "./panelSegmentation/FeaturePipetteOverlay";
     import { pointArming } from "$lib/forms/pointArming.svelte";
     import { PointTool } from "$lib/viewer/tools/PointTool.svelte";
+    import { SegmentationRegionTool } from "$lib/viewer/tools/SegmentationRegionTool";
     import { MeasureTool } from "$lib/viewer/tools/Measure.svelte";
     import { canvasObjects } from "$lib/viewer/tools/canvasObjects";
     import { startMove } from "$lib/viewer/tools/moveObject";
@@ -43,6 +44,7 @@
     import { bindRegistrationPointTool } from "./panelRegistration/bindRegistrationPointTool";
     import { bindEtdrsTool } from "./panelETRDS/bindEtdrsTool";
     import { bindDrawTool } from "./panelSegmentation/bindDrawTool";
+    import CreateSegmentationDialog from "./panelSegmentation/CreateSegmentationDialog.svelte";
     import BarMessage from "$lib/workspace/tools/BarMessage.svelte";
     import { gridBinding, GridLayers } from "$lib/layers/gridLayers.svelte";
     import { ViewportBlend } from "$lib/layers/viewportBlend.svelte";
@@ -89,8 +91,6 @@
             ? null
             : workspace.armedTool,
     );
-    // An armed form point field takes the clicks, so the tool armed under it does nothing.
-    const actingTool = $derived(pointArming.session ? null : armedTool);
 
     const mainViewerContext = new MainViewerContext(
         viewerContext.instance.id,
@@ -99,6 +99,13 @@
         viewerContext.image,
     );
     setContext("mainViewerContext", mainViewerContext);
+    const { segmentationContext } = mainViewerContext;
+    // An armed form point field or a waiting region box takes the clicks, so the tool armed under it does nothing.
+    const actingTool = $derived(
+        pointArming.session || segmentationContext.regionToolActive
+            ? null
+            : armedTool,
+    );
     onDestroy(viewerContext.addOverlay(mainViewerContext));
     // This viewport's localizer lines: the B-scan positions of loaded OCTs on this 2D image.
     const isOpen = (octId: string) =>
@@ -216,7 +223,8 @@
 
     // The ETDRS circle follows the shared pointer in every viewport, each sized with its own image's scale.
     $effect(() => {
-        if (armedTool !== "circle") return;
+        if (armedTool !== "circle" || segmentationContext.regionToolActive)
+            return;
         return untrack(() =>
             viewerContext.addOverlay(
                 new EtdrsCircleOverlay(
@@ -258,11 +266,16 @@
             );
     }
 
-    onDestroy(
-        viewerContext.addOverlay(
-            new FeaturePipetteOverlay(mainViewerContext, globalContext.user.id),
-        ),
-    );
+    // I picks a mask with any tool, whichever right panel is open, unless the task hides Segmentation.
+    if (!clientConfig.layout.hide.includes("Segmentation"))
+        onDestroy(
+            viewerContext.addOverlay(
+                new FeaturePipetteOverlay(
+                    mainViewerContext,
+                    globalContext.user.id,
+                ),
+            ),
+        );
 
     // The OCT projections this image shows: its own `_proj`, or linked by registration; in strip order.
     // resolveEnfaceOverlaySources reads registration.revision, so this re-runs when registrations import.
@@ -384,6 +397,18 @@
         };
     });
 
+    // The region box mounts with the viewport, so it waits whichever right panel is open.
+    $effect(() => {
+        if (!segmentationContext.regionToolActive) return;
+        return untrack(() => {
+            // One thing takes the clicks at a time: an armed form point field saves and stops.
+            pointArming.disarm();
+            return viewerContext.addOverlay(
+                new SegmentationRegionTool(viewerContext, segmentationContext),
+            );
+        });
+    });
+
     const selectedPointset = $derived.by(() => {
         // In the registration view P edits the view's registration.
         const id = viewRole
@@ -404,7 +429,6 @@
             canEdit: (annotation) => globalContext.canEdit(annotation),
         }),
     );
-    const { segmentationContext } = mainViewerContext;
     // Built whatever tool is armed, so the options bar names the target as soon as Segment is picked.
     const drawTarget = $derived.by(() => {
         const segmentation =
@@ -421,9 +445,7 @@
         });
     });
     // A primitive, so a new class or a new editable target never rebuilds the tool mid-stroke.
-    const drawEditable = $derived(
-        drawTarget.reason === null && !segmentationContext.regionToolActive,
-    );
+    const drawEditable = $derived(drawTarget.reason === null);
     // Segment acts in every viewport that can take it.
     $effect(() => {
         if (actingTool !== "segment" || !drawEditable) return;
@@ -556,6 +578,7 @@
     $effect(() => {
         const session = pointArming.session;
         if (!session || viewRole === "blend") return;
+        segmentationContext.regionToolActive = false;
         const sessionKey = session.key;
         const { analysis } = session;
         void sessionKey;
@@ -662,6 +685,11 @@
         <ViewControls />
     </section>
 </div>
+{#if segmentationContext.createDialog}
+    {#key segmentationContext.createDialog}
+        <CreateSegmentationDialog />
+    {/key}
+{/if}
 
 <style>
     /* Base layout styles */

@@ -304,6 +304,22 @@ describe("Keymap", () => {
         expect(workspace.warning).toBe(ENHANCE_ONLY);
     });
 
+    it.each(["s", "b", "l"])(
+        "%s cancels a waiting region box, also when it switches the armed Segment; an E that is refused leaves it",
+        (key) => {
+            const workspace = new Workspace();
+            const viewer = viewerOf("colour", { workspace });
+            workspace.arm("segment", key === "b" ? "polygon" : "brush");
+            attachSelected(workspace, viewer, false, true);
+            const { segmentationContext } =
+                workspace.selectedViewport!.layers!.mainViewerContext;
+            press(viewer, { key: "e" });
+            expect(segmentationContext.regionToolActive).toBe(true);
+            press(viewer, { key });
+            expect(segmentationContext.regionToolActive).toBe(false);
+        },
+    );
+
     it("S, B, L and E do nothing in a task that hides Segmentation", () => {
         const workspace = new Workspace({
             hiddenTools: hiddenTools(["Segmentation"]),

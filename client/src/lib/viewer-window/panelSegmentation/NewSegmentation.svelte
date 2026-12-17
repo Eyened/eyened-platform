@@ -78,9 +78,11 @@ New on the Segmentations header: a popover with the Feature combo box, where foc
 
     let trigger: HTMLElement | null = $state(null);
     // Safari doesn't focus a clicked button, so bits-ui would return focus to the body; send it to New.
+    // A waiting region box needs the keys on the image, where Esc cancels it.
     function onCloseAutoFocus(e: Event) {
         e.preventDefault();
-        trigger?.focus();
+        if (segmentationContext.regionToolActive) viewerContext.focus();
+        else trigger?.focus();
     }
 </script>
 

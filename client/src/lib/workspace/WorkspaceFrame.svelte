@@ -892,7 +892,6 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
                             panel={id}
                             name={LAYER_NAMES[id]}
                             reach={viewReach ?? selectedReach}
-                            shown={rightShown}
                             titleId="{uid}-{id}-title"
                         />
                     {/if}

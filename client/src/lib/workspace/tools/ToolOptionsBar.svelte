@@ -125,7 +125,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     const instruction = $derived.by(() => {
         if (!layers) return null;
         if (layers.mainViewerContext.segmentationContext.regionToolActive)
-            return "Drag a box on the image · Esc cancels";
+            return "Drag a box, or click two corners · Esc cancels";
         if (!formSession && tool.id === "distance" && layers.distance.drawing)
             return "Click where the line ends · Esc cancels";
         return null;

@@ -694,11 +694,11 @@ describe("ToolOptionsBar's two rows", () => {
             representation: null,
             reason: "Select a segmentation to draw",
         });
-        box.regionToolActive = true;
         ws.arm("segment");
+        box.regionToolActive = true;
         render(ToolOptionsBar, { context: workspaceContext(ws) });
         expect(screen.getByRole("status")).toHaveTextContent(
-            "Drag a box on the image · Esc cancels",
+            "Drag a box, or click two corners · Esc cancels",
         );
         cleanup();
 

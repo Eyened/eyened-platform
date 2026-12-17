@@ -102,7 +102,6 @@ function renderPanel(
             panel,
             name: "Segmentations",
             reach: { where: "Viewport 1", image: "test" },
-            shown: true,
             titleId: "layers-title",
         },
         context,

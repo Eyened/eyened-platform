@@ -52,19 +52,6 @@ export type EnfaceProjectionMode = "off" | "binary" | "heatmap";
 /** Normalized window. 0 is black, 1 is the full sample of that image. */
 export type WindowLevel = { min: number; max: number };
 
-export type BuiltinPanelName =
-    | "Info"
-    | "Rendering"
-    | "ETDRS"
-    | "Registration"
-    | "Measure"
-    | "Form"
-    | "Segmentation"
-    | "LayerSegmentation";
-
-/** Builtin names or task-configured custom panel titles (e.g. "Grading"). */
-export type PanelName = BuiltinPanelName | (string & {});
-
 export type ToolName = "brush" | "polygon" | "AV nicking tool" | "point";
 
 export type Dimension2D = { width: number; height: number };
