@@ -2007,6 +2007,20 @@ describe("the Cursor's bar with an object selected", () => {
         },
     );
 
+    it.each([
+        [
+            "grid",
+            /^Drag the grid to move it, or its fovea or disc edge to reshape it · drag beside it to pan$/,
+        ],
+        ["colleague", /^Drag to pan · /],
+        ["linked", /^Drag to pan · /],
+        ["ai", /^Drag to pan · /],
+        ["line", /^Drag to pan · /],
+    ])("with %s selected, row 2 says what a drag does", async (key, tip) => {
+        await scene.select(scene.objects[key]);
+        expect(screen.getByText(tip)).toBeInTheDocument();
+    });
+
     it.each(["mine", "model", "line", "grid", "ai", "registration"])(
         "Hide closes the %s's eye, then shows it again; the selection stays",
         async (key) => {

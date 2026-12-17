@@ -163,6 +163,13 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         if (cursorOn) return "Arrows move · Space clicks · Esc leaves";
         // P can't place here, so its tip would be wrong.
         if (!formSession && point && !point.canEdit) return null;
+        // A drag inside a grid the grader can change moves it, where the Cursor's tip says it pans.
+        if (
+            layers &&
+            object?.kind === "grid" &&
+            canEditSelected(object, layers, globalContext)
+        )
+            return "Drag the grid to move it, or its fovea or disc edge to reshape it · drag beside it to pan";
         return shownTool.id === "segment" ? segmentTip() : shownTool.tip;
     });
     /** What a drag does now, on which B-scan of an OCT, then the method's keys. */
