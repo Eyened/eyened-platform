@@ -1,4 +1,5 @@
 import type { PointList } from "$lib/forms/pointSchema";
+import { getSegmentationKey } from "$lib/viewer-window/panelSegmentation/segmentationContext.svelte";
 import type { ImageHistory, Step, Way } from "$lib/webgl/imageHistory.svelte";
 import type { LayersTarget } from "$lib/workspace/workspace.svelte";
 import type { DistanceLines, Line } from "./distanceLines.svelte";
@@ -75,11 +76,17 @@ export function canStep(layers: LayersTarget, way: Way): boolean {
     );
 }
 
-/** Takes back, or does again, the last change to a viewport's image, whatever is selected, and goes to the B-scan it was made on. */
+/** Takes back, or does again, the last change to a viewport's image, whatever is selected. Goes to the B-scan it was made on and opens the eye of the segmentation it changed. */
 export function stepHistory(layers: LayersTarget, way: Way): void {
     if (!canStep(layers, way)) return;
-    const { viewerContext } = layers;
-    const index = viewerContext.image.history.go(way)?.index;
+    const { viewerContext, mainViewerContext } = layers;
+    const step = viewerContext.image.history.go(way);
+    if (!step) return;
+    const { index, segmentation } = step;
+    if (segmentation)
+        mainViewerContext.segmentationContext.shownSegmentations.add(
+            getSegmentationKey(segmentation),
+        );
     if (
         index !== undefined &&
         viewerContext.hasSlices &&

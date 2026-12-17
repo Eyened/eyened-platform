@@ -226,6 +226,7 @@ export class SegmentationItem {
     ): Promise<void> {
         return this.image.history.recordAfter(written, {
             index: scanNr,
+            segmentation: this.segmentation,
             undo: () => void state.undo(),
             redo: () => void state.redo(),
             can: (way) =>
