@@ -147,9 +147,14 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                 : "Pick what to paint into, or type a feature to start one";
         if (!formSession && tool.id === "distance" && layers.distance.drawing)
             return "Click where the line ends · Esc cancels";
-        if (gridStep === 1) return "1 of 2 · Click the fovea";
+        if (gridStep === 1)
+            return cursorOn
+                ? "1 of 2 · Arrows move, Space places the fovea"
+                : "1 of 2 · Click the fovea";
         if (gridStep === 2)
-            return "2 of 2 · Click the disc edge · Esc cancels the grid";
+            return cursorOn
+                ? "2 of 2 · Arrows move, Space places the disc edge · Esc cancels the grid"
+                : "2 of 2 · Click the disc edge · Esc cancels the grid";
         return null;
     });
     const tip = $derived.by(() => {

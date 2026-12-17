@@ -1100,6 +1100,24 @@ describe("row 2 while the pointer is over another viewport", () => {
         expect(row2()).toHaveTextContent("Viewport 2 shows another image");
     });
 
+    it("gives the B-scan's reason while G asks for the fovea, and goes on asking for the disc edge over one", async () => {
+        const { workspace } = stage({ a: "colour", b: "bscan" }, ["a", "b"]);
+        workspace.arm("etdrs");
+        await tick();
+        await hover(imageIn(viewport(2)));
+        expect(row2()).toHaveTextContent(
+            "An ETDRS grid goes on a fundus or en-face image, not a B-scan.",
+        );
+        await leave(imageIn(viewport(2)));
+        expect(row2()).toHaveTextContent("1 of 2 · Click the fovea");
+
+        await drag(imageIn(viewport(1)));
+        await hover(imageIn(viewport(2)));
+        expect(row2()).toHaveTextContent(
+            "2 of 2 · Click the disc edge · Esc cancels the grid",
+        );
+    });
+
     it("gives that viewport's own reason when it shows the same image", async () => {
         const { workspace } = stage({ a: "colour" }, ["a", "a"]);
         segmentationIn(workspace, 0);

@@ -451,6 +451,26 @@ describe("ToolOptionsBar", () => {
         await expectNoAxeViolations(second.container);
     });
 
+    it.each([
+        [1, "1 of 2 · Arrows move, Space places the fovea"],
+        [
+            2,
+            "2 of 2 · Arrows move, Space places the disc edge · Esc cancels the grid",
+        ],
+    ])(
+        "with the keyboard cursor on, G says how to place from the keyboard at step %i",
+        (step, text) => {
+            armWith("etdrs", {
+                gridDraft: { step },
+                viewerContext: {
+                    image: { is3D: false, history: new ImageHistory() },
+                    keyboardCursor: { on: true },
+                },
+            });
+            expect(screen.getByRole("status")).toHaveTextContent(text);
+        },
+    );
+
     it("G and the circle set the radius fraction on commit; it stays beside G's reason, and so do the steps", async () => {
         const { unmount } = armWith("etdrs", { gridDraft: { step: 1 } });
         const field = screen.getByLabelText("Radius fraction");

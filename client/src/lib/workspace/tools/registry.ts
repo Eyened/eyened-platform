@@ -206,6 +206,10 @@ export const TOOLS: readonly ToolDef[] = [
                 action: "Move it, before the disc edge is placed",
             },
             { keys: "Hold Space", action: "Press at the pointer" },
+            {
+                keys: "Enter, arrows, Space",
+                action: "Place with the keyboard cursor",
+            },
         ],
     },
 ];
