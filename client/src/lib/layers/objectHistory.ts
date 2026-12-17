@@ -67,12 +67,13 @@ export function deleteLine(
     });
 }
 
-/** Whether Undo or Redo can act in a viewport now: not while a stroke or a line is being drawn. */
+/** Whether Undo or Redo can act in a viewport now: not while a stroke or a line is being drawn or a new grid waits for its disc edge. */
 export function canStep(layers: LayersTarget, way: Way): boolean {
     return (
         !layers.mainViewerContext.segmentationContext.isDrawing &&
         !layers.distance.drawing &&
-        layers.viewerContext.image.history.can(way)
+        layers.viewerContext.image.history.can(way) &&
+        layers.gridDraft.step !== 2
     );
 }
 

@@ -85,6 +85,7 @@
     const registrationHidden =
         clientConfig.layout.hide.includes("Registration");
     const workspace = getContext<Workspace>("workspace");
+    const position = getContext<(() => number) | undefined>("viewportPosition");
     // In the registration view: which of its viewers this is; undefined in the grid.
     const viewRole = getContext<ViewRole | undefined>("registrationViewRole");
     // The view's Blend takes only the Cursor.
@@ -160,11 +161,8 @@
     // The grid G places here; always mounted, so it works whichever panel is open.
     const gridDraft = new GridDraft({
         armed: () => actingTool === "etdrs",
-        start() {
-            // One half-placed grid at a time in the whole viewer, and the new one shows alone here.
-            workspace.dropGridDrafts();
-            grids.hideAll();
-        },
+        // The new grid shows alone here.
+        start: () => grids.hideAll(),
         create: (points) =>
             createGrid(image.instance, taskContext?.subTask?.id, points),
         saved(id) {
@@ -184,6 +182,14 @@
             ),
         ),
     );
+    // G places in the selected viewport only, so one grid is half placed at a time in the whole viewer.
+    const placing = $derived(
+        actingTool === "etdrs" && workspace.selected === (position?.() ?? 0),
+    );
+    // Leaving G, the viewport or the image drops a half-placed grid. A pre effect ends before the Viewer goes, whose keyboard cursor then releases a held press.
+    $effect.pre(() => {
+        if (placing) return () => gridDraft.drop();
+    });
     // Layers' state for this viewport lives here, because Layers remounts its sections when the selection moves.
     const distance = workspace.distanceLinesFor(image.image_id);
     const layers: LayersTarget = {
@@ -260,9 +266,6 @@
         );
     });
 
-    // While mounted, this viewport is a source for its OCT's projection; the newest one wins.
-    const position = getContext<(() => number) | undefined>("viewportPosition");
-
     onDestroy(
         viewerContext.addOverlay(
             magnifierFeed(
@@ -277,6 +280,7 @@
         if (workspace.magnifierSource?.viewerContext === viewerContext)
             workspace.magnifierSource = null;
     });
+    // While mounted, this viewport is a source for its OCT's projection; the newest one wins.
     if (image.is3D) {
         const enfaceManager = viewerWindowContext.enfaceProjectionManagers.get(
             image.instance.id,

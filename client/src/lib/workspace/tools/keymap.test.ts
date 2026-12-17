@@ -57,6 +57,7 @@ function attachSelected(
             viewerContext: viewer,
             mainViewerContext: { segmentationContext },
             distance: new DistanceLines(),
+            gridDraft: { step: 1 },
             drawTarget: { representation, reason: null },
         } as never,
     });

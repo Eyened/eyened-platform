@@ -504,12 +504,6 @@ export class Workspace {
                     null;
     }
 
-    /** Drops the half-placed grid, in whichever viewport it is. */
-    dropGridDrafts(): void {
-        for (const { layers } of this.viewports.values())
-            layers?.gridDraft.drop();
-    }
-
     private dropHalfDrawnLines(): void {
         for (const lines of this.distanceLines.values())
             if (lines.drawing) lines.remove(lines.drawing);

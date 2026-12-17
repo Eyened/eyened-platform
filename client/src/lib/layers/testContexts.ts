@@ -322,6 +322,7 @@ export function layersContexts(
         globalContext,
         grids,
         distance,
+        gridDraft: { step: 1 },
         selection,
         win,
         workspace,

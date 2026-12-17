@@ -14,8 +14,10 @@ import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas
 import { createFormAnnotation } from "$lib/data/api";
 import { putFormAnnotationValue } from "$lib/data/helpers";
 import { formAnnotations, formSchemasByName } from "$lib/data/stores.svelte";
+import { FormPointSession, pointArming } from "$lib/forms/pointArming.svelte";
 import { BlendStyles } from "$lib/layers/blendStyles";
 import { AI_GRID } from "$lib/layers/gridLayers.svelte";
+import { canStep } from "$lib/layers/objectHistory";
 import { PointsetState } from "$lib/layers/pointsets";
 import { ME } from "$lib/layers/testContexts";
 import { Matrix } from "$lib/matrix";
@@ -84,6 +86,7 @@ function stage(count = 1) {
             v: ids.map((id) => ({ id })),
         },
     );
+    const unmounts: (() => void)[] = [];
     const els = ids.map((id, position) => {
         const { image } = viewerOf("colour", { workspace, imageId: id });
         Object.assign(image, {
@@ -99,7 +102,7 @@ function stage(count = 1) {
             modality: "ColorFundus",
             cf_keypoints: KEYPOINTS,
         });
-        const { container } = render(MainViewer, {
+        const { container, unmount } = render(MainViewer, {
             props: { image },
             context: new Map<string, unknown>([
                 [
@@ -149,11 +152,19 @@ function stage(count = 1) {
         });
         const { viewerContext } = workspace.handleAt(position)!.layers!;
         viewerContext.transform = Matrix.identity;
+        unmounts.push(unmount);
         return container.querySelector<HTMLElement>(".viewer")!;
     });
     const layersAt = (position: number) =>
         workspace.handleAt(position)!.layers!;
-    return { workspace, els, el: els[0], layersAt, layers: layersAt(0) };
+    return {
+        workspace,
+        els,
+        el: els[0],
+        layersAt,
+        layers: layersAt(0),
+        unmount: unmounts[0],
+    };
 }
 
 type At = [x: number, y: number];
@@ -231,6 +242,7 @@ beforeEach(() => {
         );
 });
 afterEach(() => {
+    pointArming.session = null;
     formAnnotations.clear();
     formAnnotationSavers.clear();
     formSchemasByName.clear();
@@ -515,5 +527,113 @@ describe("G", () => {
             gridAt(100, 100, 150, 100),
         );
         expect(layers.viewerContext.image.history.can("undo")).toBe(false);
+    });
+});
+
+describe("leaving G half way", () => {
+    const space = { key: " ", code: "Space" };
+    const formPoint = () =>
+        new FormPointSession({
+            key: "lesions",
+            canEdit: true,
+            pointStyle: "dot",
+            radius: 4,
+            color: "#fff",
+            form: "Lesions #1",
+            analysis: {
+                cardinality: "list",
+                coordinateSpace: "enface2d",
+                addressing: "byImage",
+                sparse: false,
+                enumExtras: [],
+            } as never,
+            initialValue: {},
+            setFieldValue: () => {},
+        });
+
+    const WAYS: [string, (workspace: Workspace) => void][] = [
+        ["another tool is armed", (ws) => ws.arm("distance")],
+        ["G is pressed again", (ws) => ws.toggleTool("etdrs")],
+        ["a form point is armed", () => pointArming.arm(formPoint())],
+        [
+            "a region box waits for its drag",
+            (ws) => {
+                ws.handleAt(
+                    0,
+                )!.layers!.mainViewerContext.segmentationContext.regionToolActive =
+                    true;
+            },
+        ],
+        ["another viewport is selected", (ws) => ws.select(1)],
+    ];
+
+    it.each(WAYS)("drops the fovea when %s", async (_, leave) => {
+        const { workspace, layers, el } = stage(2);
+        await armGrid(workspace);
+        await click(el, 300, 300);
+        leave(workspace);
+        await tick();
+        expect(marks(layers.viewerContext)).toEqual([]);
+    });
+
+    it.each(WAYS)(
+        "saves nothing when %s while the disc edge is held",
+        async (_, leave) => {
+            const { workspace, layers, el } = stage(2);
+            await armGrid(workspace);
+            await click(el, 300, 300);
+            await press(el, [400, 300]);
+            leave(workspace);
+            await tick();
+            await fireEvent.pointerUp(el, at([400, 300]));
+            expect(created()).toEqual([]);
+            expect(marks(layers.viewerContext)).toEqual([]);
+        },
+    );
+
+    /** Places the fovea, then holds the disc edge with the keyboard cursor's Space. */
+    async function holdWithKeys(el: HTMLElement) {
+        await click(el, 300, 300);
+        await fireEvent.keyDown(el, { key: "Enter" });
+        await fireEvent.pointerMove(el, at([400, 300]));
+        await fireEvent.keyDown(el, space);
+    }
+
+    it("saves nothing when focus leaves while the keyboard cursor holds the disc edge", async () => {
+        const { workspace, layers, el } = stage();
+        await armGrid(workspace);
+        await holdWithKeys(el);
+        await fireEvent.blur(el);
+        expect(created()).toEqual([]);
+        expect(marks(layers.viewerContext)).toEqual([[300, 300]]);
+    });
+
+    it("saves nothing when the image goes while the keyboard cursor holds the disc edge", async () => {
+        const { workspace, el, unmount } = stage();
+        await armGrid(workspace);
+        await holdWithKeys(el);
+        unmount();
+        expect(created()).toEqual([]);
+    });
+
+    it("keeps Undo and Redo off while the fovea waits, and their keys do nothing", async () => {
+        addGrid(11);
+        const { workspace, layers, el } = stage();
+        const fovea = () => formAnnotations.get(11)!.form_data.fovea;
+        const steps = () =>
+            (["undo", "redo"] as const).map((way) => canStep(layers, way));
+        layers.grids.setShown(11, true);
+        await dragTo(el, [300, 300], [320, 300]);
+        await dragTo(el, [320, 300], [340, 300]);
+        await fireEvent.keyDown(el, { key: "z", ctrlKey: true });
+        await armGrid(workspace);
+        await click(el, 100, 100);
+        expect(steps()).toEqual([false, false]);
+        for (const key of ["z", "y"]) {
+            await fireEvent.keyDown(el, { key, ctrlKey: true });
+            expect(fovea()).toEqual({ x: 320, y: 300 });
+        }
+        await esc(el);
+        expect(steps()).toEqual([true, true]);
     });
 });
