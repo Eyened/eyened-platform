@@ -34,6 +34,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     import DeleteSelected from "$lib/layers/DeleteSelected.svelte";
     import type { Selected } from "$lib/layers/layerSelection.svelte";
     import { canStep, stepHistory } from "$lib/layers/objectHistory";
+    import { PLACE_AGAIN } from "$lib/viewer/tools/GridDraft.svelte";
     import type { Way } from "$lib/webgl/imageHistory.svelte";
     import {
         canEditSelected,
@@ -116,7 +117,10 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     $effect(() => {
         if (workspace.failure !== announced) announced = null;
     });
-    const known = $derived(warning !== null && warning === announced);
+    // The viewport grid announces a grid lost after the grader left.
+    const known = $derived(
+        warning !== null && (warning === announced || warning === PLACE_AGAIN),
+    );
     // Cross-hair, and the Cursor with nothing selected, have no options for the selected viewport, so they name none.
     const place = $derived.by(() => {
         if (

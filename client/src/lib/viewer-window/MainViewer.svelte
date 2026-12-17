@@ -19,6 +19,7 @@
     import { EnfaceProjectionOverlay } from "$lib/viewer/overlays/EnfaceProjectionOverlay";
     import { instanceIdFromImageId } from "./viewerViewState";
     import { getContext, onDestroy, setContext, tick, untrack } from "svelte";
+    import { toast } from "svelte-sonner";
     import { ViewerWindowContext } from "./viewerWindowContext.svelte";
 
     import { magnifierFeed } from "$lib/workspace/magnifier";
@@ -28,7 +29,7 @@
     import { pointArming } from "$lib/forms/pointArming.svelte";
     import { PointTool } from "$lib/viewer/tools/PointTool.svelte";
     import { SegmentationRegionTool } from "$lib/viewer/tools/SegmentationRegionTool";
-    import { GridDraft } from "$lib/viewer/tools/GridDraft.svelte";
+    import { GridDraft, PLACE_AGAIN } from "$lib/viewer/tools/GridDraft.svelte";
     import { MeasureTool } from "$lib/viewer/tools/Measure.svelte";
     import { canvasObjects } from "$lib/viewer/tools/canvasObjects";
     import { startMove } from "$lib/viewer/tools/moveObject";
@@ -197,6 +198,16 @@
                 viewerContext.focus();
             }
             void announce(back ? "Grid saved and selected" : "Grid saved");
+        },
+        lost() {
+            // The note would go with the viewer.
+            if (gone()) {
+                toast.error(PLACE_AGAIN);
+                return;
+            }
+            gridDraft.failed = PLACE_AGAIN;
+            // Row 2 shows only the selected viewport's failure, so it is read out here.
+            void announce(PLACE_AGAIN);
         },
     });
     onDestroy(viewerContext.addOverlay(gridDraft));
@@ -626,12 +637,22 @@
         };
     });
     const viewport = $derived(workspace.viewportOf(viewerContext));
-    // Closing the note unmounts its button; focus goes back to this viewport's image.
-    function closeDrawFailed() {
-        segmentationContext.drawFailed = null;
-        viewerContext.focus();
-    }
 </script>
+
+<!-- Without a live role, as the text is announced elsewhere; screen readers can still read and close it. -->
+{#snippet failureNote(text: string, clear: () => void)}
+    <div data-slot="failure-note" class="note">
+        <BarMessage
+            kind="warning"
+            {text}
+            onclose={() => {
+                clear();
+                // Closing the note unmounts its button; focus goes back to this viewport's image.
+                viewerContext.focus();
+            }}
+        />
+    </div>
+{/snippet}
 
 <div class="main">
     <!-- ASSUMPTION: the sidebar is removed, not hidden, so the panel header component can be deleted (plan decision 12). -->
@@ -644,14 +665,16 @@
                 </p>
             {/if}
             {#if segmentationContext.drawFailed}
-                <!-- Without a live role, as the options bar announces the same text, after a failed create's warning if there is one; screen readers can still read and close it. -->
-                <div data-slot="failure-note" class="note">
-                    <BarMessage
-                        kind="warning"
-                        text={segmentationContext.drawFailed}
-                        onclose={closeDrawFailed}
-                    />
-                </div>
+                {@render failureNote(
+                    segmentationContext.drawFailed,
+                    () => (segmentationContext.drawFailed = null),
+                )}
+            {/if}
+            {#if gridDraft.failed}
+                {@render failureNote(
+                    gridDraft.failed,
+                    () => (gridDraft.failed = null),
+                )}
             {/if}
             <RefusalNote at={viewport} />
         </div>

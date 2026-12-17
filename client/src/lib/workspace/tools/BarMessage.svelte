@@ -1,6 +1,6 @@
 <!--
 @component
-One line in Carbon's low-contrast notification look that wraps: the options bar's second row, and a viewport's notes. Only a failed stroke's note has a Close button.
+One line in Carbon's low-contrast notification look that wraps: the options bar's second row, and a viewport's notes. Only the note of a failed stroke or a failed grid save has a Close button.
 -->
 <script lang="ts">
     import { IconButton } from "$lib/components/ui/icon-button/index.js";

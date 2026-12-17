@@ -169,11 +169,32 @@ const imageIn = (frame: HTMLElement) =>
 /** The refusal's note in a viewport, or null. */
 const noteIn = (frame: HTMLElement) =>
     frame.querySelector<HTMLElement>("[data-slot=refusal-note]");
+/** A failed stroke's or a failed grid's note in a viewport, or null. */
+const failureIn = (frame: HTMLElement) =>
+    frame.querySelector<HTMLElement>("[data-slot=failure-note]");
 /** Row 2's live region. */
 const row2 = () =>
     document.querySelector<HTMLElement>(
         "[data-slot=tool-options] [role=status]",
     )!;
+/** What row 2 shows, in its live region or after it. */
+const shownInRow2 = () => row2().parentElement!.textContent;
+/** Every text a live region gets from now on, row 2's by default. */
+function announcements(region = row2()) {
+    const texts: string[] = [];
+    let last = "";
+    const observer = new MutationObserver(() => {
+        const text = region.textContent!.trim();
+        if (text && text !== last) texts.push(text);
+        last = text;
+    });
+    observer.observe(region, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+    });
+    return texts;
+}
 
 const viewerAt = (workspace: Workspace, position: number): ViewerContext =>
     workspace.handleAt(position)!.layers!.viewerContext;
@@ -563,8 +584,6 @@ describe("a refused click or stroke", () => {
 
 describe("a stroke that fails", () => {
     const FAILED = "Couldn't draw on Drusen. Try the stroke again";
-    const failureIn = (frame: HTMLElement) =>
-        frame.querySelector<HTMLElement>("[data-slot=failure-note]");
     const contextAt = (workspace: Workspace, position: number) =>
         workspace.handleAt(position)!.layers!.mainViewerContext
             .segmentationContext;
@@ -584,24 +603,6 @@ describe("a stroke that fails", () => {
         await tick();
         return { workspace, draw, announced };
     }
-    /** Every text row 2's live region gets from now on. */
-    function announcements() {
-        const texts: string[] = [];
-        let last = "";
-        const observer = new MutationObserver(() => {
-            const text = row2().textContent!.trim();
-            if (text && text !== last) texts.push(text);
-            last = text;
-        });
-        observer.observe(row2(), {
-            childList: true,
-            subtree: true,
-            characterData: true,
-        });
-        return texts;
-    }
-    /** What row 2 shows, in its live region or after it. */
-    const shownInRow2 = () => row2().parentElement!.textContent;
 
     it("warns in row 2 and in a note in its viewport, which stays until a stroke there works", async () => {
         const { workspace } = await failed();
@@ -707,6 +708,234 @@ describe("a stroke that fails", () => {
         context.drawFailed = null;
         await tick();
         expect(row2()).toHaveTextContent(noTarget(1));
+    });
+});
+
+describe("a grid that doesn't save", () => {
+    const RETRY =
+        "Couldn't save the grid. Click the disc edge again to retry · Esc cancels";
+    const PLACE_AGAIN = "Couldn't save the grid. Place it again with G";
+    const SAVING = "Saving the grid…";
+    const STEP_2 = "2 of 2 · Click the disc edge · Esc cancels the grid";
+    const settled = () => new Promise((done) => setTimeout(done));
+
+    /** A colour image in viewport 1 and a B-scan in viewport 2, G armed and the fovea placed at (60, 20). Each create waits until the test ends it. */
+    async function placing() {
+        const { workspace } = stage({ a: "colour", b: "bscan" }, ["a", "b"]);
+        formSchemasByName.set(BUILTIN_VIEWER_FORM_SCHEMA_NAMES.ETDRS_GRID, {
+            id: 3,
+        } as never);
+        let end!: PromiseWithResolvers<{ id: number }>;
+        const create = vi
+            .mocked(createFormAnnotation)
+            .mockReset()
+            .mockImplementation(
+                () => (end = Promise.withResolvers<{ id: number }>()).promise,
+            );
+        workspace.arm("etdrs");
+        await tick();
+        const image = imageIn(viewport(1));
+        await drag(image);
+        const announced = announcements();
+        return {
+            workspace,
+            create,
+            image,
+            announced,
+            async disc() {
+                const at = {
+                    pointerId: 1,
+                    button: 0,
+                    clientX: 20,
+                    clientY: 90,
+                };
+                await fireEvent.pointerMove(image, at);
+                await fireEvent.pointerDown(image, at);
+                await fireEvent.pointerUp(image, at);
+            },
+            async fail() {
+                end.reject(new Error("500"));
+                await settled();
+            },
+            async answer() {
+                end.resolve({ id: 99 });
+                await settled();
+            },
+        };
+    }
+    const draftIn = (workspace: Workspace) =>
+        workspace.handleAt(0)!.layers!.gridDraft;
+
+    it("warns in row 2 and in its viewport's note until a retry, which says it saves and makes one grid", async () => {
+        const { workspace, create, disc, fail, answer } = await placing();
+        await disc();
+        await fail();
+        expect(row2()).toHaveTextContent(RETRY);
+        expect(failureIn(viewport(1))).toHaveTextContent(RETRY);
+        expect(failureIn(viewport(2))).toBeNull();
+
+        await disc();
+        expect(row2()).toHaveTextContent(SAVING);
+        expect(failureIn(viewport(1))).toBeNull();
+        await answer();
+        expect(create).toHaveBeenCalledTimes(2);
+        expect(workspace.armedTool).toBe("cursor");
+        expect(failureIn(viewport(1))).toBeNull();
+    });
+
+    it("has a Close button in its note, which brings step 2 back, gives the image the focus and leaves the grid for a retry", async () => {
+        const { workspace, create, disc, fail } = await placing();
+        await disc();
+        await fail();
+        const note = within(failureIn(viewport(1))!);
+        await fireEvent.click(note.getByRole("button", { name: "Close" }));
+        expect(failureIn(viewport(1))).toBeNull();
+        expect(row2()).toHaveTextContent(STEP_2);
+        expect(imageIn(viewport(1))).toHaveFocus();
+        expect(Object.keys(draftIn(workspace).points)).toEqual([
+            "fovea",
+            "disc_edge",
+        ]);
+        await disc();
+        expect(create).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+        [
+            "Esc",
+            (_: Workspace, image: HTMLElement) =>
+                fireEvent.keyDown(image, { key: "Escape" }),
+        ],
+        ["another tool", (workspace: Workspace) => workspace.arm("cursor")],
+    ])("loses its note when %s cancels it", async (_, cancel) => {
+        const { workspace, image, disc, fail } = await placing();
+        await disc();
+        await fail();
+        expect(failureIn(viewport(1))).toHaveTextContent(RETRY);
+        await cancel(workspace, image);
+        await tick();
+        expect(draftIn(workspace).points).toEqual({});
+        expect(failureIn(viewport(1))).toBeNull();
+        expect(shownInRow2()).not.toContain("Couldn't save");
+    });
+
+    it("says to place it again when the grader had left G, with any tool, until a new grid is started there", async () => {
+        const { workspace, image, disc, fail } = await placing();
+        await disc();
+        workspace.arm("distance");
+        await tick();
+        await fail();
+        expect(draftIn(workspace).points).toEqual({});
+        expect(failureIn(viewport(1))).toHaveTextContent(PLACE_AGAIN);
+        expect(shownInRow2()).toContain(PLACE_AGAIN);
+
+        // Looking at G and leaving it again starts nothing.
+        workspace.arm("etdrs");
+        await tick();
+        workspace.arm("cursor");
+        await tick();
+        expect(failureIn(viewport(1))).toHaveTextContent(PLACE_AGAIN);
+
+        workspace.arm("etdrs");
+        await tick();
+        await drag(image);
+        expect(failureIn(viewport(1))).toBeNull();
+        expect(row2()).toHaveTextContent(STEP_2);
+    });
+
+    it("is heard once each time it fails; the note has no live role", async () => {
+        const { announced, disc, fail } = await placing();
+        await disc();
+        await fail();
+        const note = failureIn(viewport(1))!;
+        expect(note.closest("[aria-hidden=true]")).toBeNull();
+        expect(note.closest("[role=status], [role=alert], [aria-live]")).toBe(
+            null,
+        );
+        await disc();
+        await fail();
+        expect(announced).toEqual([SAVING, RETRY, SAVING, RETRY]);
+    });
+
+    it.each([
+        [
+            "another viewport is selected",
+            (workspace: Workspace) => workspace.select(1),
+        ],
+        [
+            "another tool is armed",
+            (workspace: Workspace) => workspace.arm("cursor"),
+        ],
+    ])(
+        "is heard once when it fails after %s, also when its viewport is selected again",
+        async (_, leave) => {
+            const { workspace, announced, disc, fail } = await placing();
+            const inGrid = announcements(
+                document.querySelector<HTMLElement>("[aria-live=polite]")!,
+            );
+            await disc();
+            leave(workspace);
+            await tick();
+            await fail();
+            for (const position of [0, 1, 0]) {
+                workspace.select(position);
+                await tick();
+            }
+            expect(shownInRow2()).toContain(PLACE_AGAIN);
+            await settled();
+            expect(
+                [...announced, ...inGrid].filter((text) =>
+                    text.includes("Couldn't save"),
+                ),
+            ).toEqual([PLACE_AGAIN]);
+        },
+    );
+
+    it("comes in row 2 after a refused press and before step 2, the B-scan's reason under the pointer and step 1", async () => {
+        const { image, disc, fail } = await placing();
+        await disc();
+        await fail();
+        await hover(imageIn(viewport(2)));
+        // The same pointer stays over the B-scan to the end.
+        await fireEvent.keyDown(image, { key: "e" });
+        expect(row2()).toHaveTextContent(
+            "Enhance works on probability segmentations only",
+        );
+        await fireEvent.keyDown(image, { key: "x" });
+        expect(shownInRow2()).toContain(RETRY);
+        const note = within(failureIn(viewport(1))!);
+        await fireEvent.click(note.getByRole("button", { name: "Close" }));
+        expect(row2()).toHaveTextContent(STEP_2);
+        await disc();
+        expect(row2()).toHaveTextContent(SAVING);
+        await fail();
+        expect(row2()).toHaveTextContent(RETRY);
+        await fireEvent.keyDown(image, { key: "Escape" });
+        expect(row2()).toHaveTextContent(
+            "An ETDRS grid goes on a fundus or en-face image, not a B-scan.",
+        );
+        await leave(imageIn(viewport(2)));
+        expect(row2()).toHaveTextContent("1 of 2 · Click the fovea");
+    });
+
+    it("comes in row 2 before a failed stroke there, and each keeps its own note", async () => {
+        const { workspace, disc, fail } = await placing();
+        const { segmentationContext } =
+            workspace.handleAt(0)!.layers!.mainViewerContext;
+        const STROKE = "Couldn't draw on Drusen. Try the stroke again";
+        segmentationContext.drawFailed = STROKE;
+        await disc();
+        await fail();
+        expect(row2()).toHaveTextContent(RETRY);
+        const [stroke, grid] = viewport(1).querySelectorAll<HTMLElement>(
+            "[data-slot=failure-note]",
+        );
+        expect(stroke).toHaveTextContent(STROKE);
+        await fireEvent.click(
+            within(grid).getByRole("button", { name: "Close" }),
+        );
+        expect(failureIn(viewport(1))).toHaveTextContent(STROKE);
+        expect(row2()).toHaveTextContent(STROKE);
     });
 });
 

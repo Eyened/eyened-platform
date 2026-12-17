@@ -87,6 +87,7 @@ function drawViewport(ws: Workspace, drawTarget: DrawTarget, cursor = false) {
                 keyboardCursor: { on: cursor },
             },
             mainViewerContext: { segmentationContext },
+            gridDraft: { step: 1 },
             selection: new LayerSelection(),
             distance: new DistanceLines(),
         } as never,
@@ -108,6 +109,7 @@ const STORED: Scale = {
 const CIRCLE_LAYERS = {
     scale: STORED,
     mainViewerContext: NO_BOX,
+    gridDraft: { step: 1 },
     viewerContext: {
         image: {
             image_id: "inst-1",
@@ -160,6 +162,7 @@ function armWith(tool: ToolId, layers: object) {
                 keyboardCursor: { on: false },
             },
             mainViewerContext: NO_BOX,
+            gridDraft: { step: 1 },
             selection: new LayerSelection(),
             distance: new DistanceLines(),
             ...layers,
@@ -200,6 +203,7 @@ describe("ToolOptionsBar", () => {
                 selection: new LayerSelection(),
                 distance: new DistanceLines(),
                 mainViewerContext: NO_BOX,
+                gridDraft: { step: 1 },
                 viewerContext: {
                     image: { history: new ImageHistory() },
                     keyboardCursor: { on: true },
@@ -261,6 +265,7 @@ describe("ToolOptionsBar", () => {
                     distance: new DistanceLines(),
                     pointTarget,
                     mainViewerContext: NO_BOX,
+                    gridDraft: { step: 1 },
                     viewerContext: {
                         image: { history: new ImageHistory() },
                         keyboardCursor: { on: false },
@@ -296,6 +301,7 @@ describe("ToolOptionsBar", () => {
                 distance: new DistanceLines(),
                 pointTarget: { id: 640, canEdit: false, reason: null },
                 mainViewerContext: NO_BOX,
+                gridDraft: { step: 1 },
                 viewerContext: {
                     image: { history: new ImageHistory() },
                     keyboardCursor: { on: false },
@@ -334,6 +340,7 @@ describe("ToolOptionsBar", () => {
                     reason: "Select a registration to add points",
                 },
                 mainViewerContext: NO_BOX,
+                gridDraft: { step: 1 },
                 viewerContext: {
                     image: { history: new ImageHistory() },
                     keyboardCursor: { on: true },
@@ -768,6 +775,7 @@ function segmentOnClasses(
         reset: vi.fn(),
         layers: {
             mainViewerContext: ctx.mainViewerContext,
+            gridDraft: { step: 1 },
             selection: ctx.selection,
             distance: ctx.distance,
             viewerContext: {
@@ -1133,6 +1141,7 @@ describe("ToolOptionsBar's two rows", () => {
             layers: {
                 viewerContext,
                 mainViewerContext: NO_BOX,
+                gridDraft: { step: 1 },
                 drawTarget: EDITABLE,
                 selection: new LayerSelection(),
                 distance: new DistanceLines(),
@@ -1441,6 +1450,7 @@ describe("ToolOptionsBar when short", () => {
                     selection: new LayerSelection(),
                     distance: new DistanceLines(),
                     mainViewerContext: NO_BOX,
+                    gridDraft: { step: 1 },
                     viewerContext: {
                         image: { history: new ImageHistory() },
                         keyboardCursor: { on: false },
@@ -1819,6 +1829,7 @@ describe("ToolOptionsBar with a form's point field armed", () => {
                 selection: new LayerSelection(),
                 distance: new DistanceLines(),
                 mainViewerContext: NO_BOX,
+                gridDraft: { step: 1 },
                 viewerContext: {
                     image: { is3D, history: new ImageHistory() },
                     keyboardCursor: { on: false },

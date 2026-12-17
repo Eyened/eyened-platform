@@ -9,6 +9,12 @@ export interface GridPoints {
     disc_edge: Position2D;
 }
 
+/** A failed save while the grader is still with G: the grid stays drawn. */
+const CLICK_AGAIN =
+    "Couldn't save the grid. Click the disc edge again to retry · Esc cancels";
+/** A failed save after the grader left G or the viewport: the grid is gone. */
+export const PLACE_AGAIN = "Couldn't save the grid. Place it again with G";
+
 /** What a viewport does for the grid placed in it. */
 interface GridDraftHost {
     /** Whether G takes the clicks in this viewport. */
@@ -21,6 +27,8 @@ interface GridDraftHost {
     create(points: GridPoints): Promise<number>;
     /** Runs once the grid is saved and the draft is gone. */
     saved(id: number): void;
+    /** Runs when the save failed after the grader left, once the draft is gone. */
+    lost(): void;
 }
 
 type Points = Partial<GridPoints>;
@@ -33,6 +41,8 @@ export class GridDraft implements Overlay {
     step: 1 | 2 = $state(1);
     /** Whether the whole grid is on its way to the server. It stays drawn, and leaving G or the viewport doesn't drop it. */
     saving = $state(false);
+    /** The last failed save, shown in the viewport's note and on the options bar until the note is closed, the grid goes, or a retry or a new grid starts. */
+    failed: string | null = $state(null);
     /** The point a press holds, how far it is from the pointer, and the points before the press. */
     private press: {
         point: keyof GridPoints;
@@ -47,6 +57,8 @@ export class GridDraft implements Overlay {
     /** Takes the half-placed grid away and saves nothing; does nothing while a grid is being saved. */
     drop(): void {
         if (this.saving) return;
+        // With no grid here, the failure is about one that has gone, so it stays.
+        if (this.step === 2) this.failed = null;
         this.points = {};
         this.step = 1;
         this.press = null;
@@ -82,7 +94,10 @@ export class GridDraft implements Overlay {
         space: boolean,
     ): void {
         if (this.press) return;
-        if (this.step === 1) this.host.start();
+        if (this.step === 1) {
+            this.failed = null;
+            this.host.start();
+        }
         const { fovea } = this.points;
         const { x, y } = e.position;
         // On the fovea's mark the press drags the fovea, from where it was grabbed.
@@ -125,13 +140,18 @@ export class GridDraft implements Overlay {
 
     private async save(): Promise<void> {
         this.saving = true;
+        this.failed = null;
         let id: number;
         try {
             id = await this.host.create(this.points as GridPoints);
         } catch {
             this.saving = false;
             // The grid stays drawn, and the next disc edge sends it again; not after the grader left.
-            if (!this.host.placing()) this.drop();
+            if (this.host.placing()) this.failed = CLICK_AGAIN;
+            else {
+                this.drop();
+                this.host.lost();
+            }
             return;
         }
         this.saving = false;

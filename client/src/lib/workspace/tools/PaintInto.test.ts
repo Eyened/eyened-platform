@@ -75,6 +75,7 @@ function stage({
             layers: {
                 viewerContext,
                 mainViewerContext,
+                gridDraft: { step: 1 },
                 selection: layers.selection,
                 distance: new DistanceLines(),
                 get drawTarget() {

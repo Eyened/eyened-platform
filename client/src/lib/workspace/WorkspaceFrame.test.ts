@@ -870,6 +870,7 @@ describe("right rail", () => {
                         keyboardCursor: { on: false },
                     },
                     mainViewerContext: ctx.mainViewerContext,
+                    gridDraft: { step: 1 },
                     selection: ctx.selection,
                     grids: ctx.grids,
                     distance: ctx.distance,

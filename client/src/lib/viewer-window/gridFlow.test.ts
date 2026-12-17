@@ -30,6 +30,8 @@ import { entry, NO_URL } from "$lib/workspace/testUtils";
 import { Workspace } from "$lib/workspace/workspace.svelte";
 import MainViewer from "./MainViewer.svelte";
 
+const { toast } = vi.hoisted(() => ({ toast: { error: vi.fn() } }));
+vi.mock("svelte-sonner", () => ({ toast }));
 vi.mock("$lib/webgl/imageRenderer", () => ({
     BaseImageRenderer: class {
         renderImage() {}
@@ -242,6 +244,7 @@ beforeAll(() => {
 beforeEach(() => {
     formSchemasByName.set(SCHEMA, { id: 3, name: SCHEMA } as never);
     vi.mocked(putFormAnnotationValue).mockClear();
+    toast.error.mockClear();
     // The server answers with the grid it stored.
     let next = 99;
     vi.mocked(createFormAnnotation)
@@ -886,5 +889,16 @@ describe("while the grid saves", () => {
         await fail();
         expect(marks(layers.viewerContext)).toEqual([]);
         expect(canStep(layers, "undo")).toBe(true);
+    });
+
+    it("says so in an error toast when it couldn't be saved after its viewport closed or showed another image", async () => {
+        const { workspace, el, unmount } = stage();
+        const { fail } = holdCreate();
+        await place(workspace, el);
+        unmount();
+        await fail();
+        expect(toast.error.mock.calls).toEqual([
+            ["Couldn't save the grid. Place it again with G"],
+        ]);
     });
 });
