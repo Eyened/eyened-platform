@@ -1,6 +1,6 @@
 <!--
 @component
-A number field that applies a positive, in-range value on Enter, blur or a step, and otherwise puts the last value back.
+A number field that applies a positive, in-range value on Enter, blur or a step, and otherwise puts the last value back. Esc puts back what isn't applied and leaves the field; in a popover it closes the popover.
 -->
 <script lang="ts">
     import { NumberInput } from "$lib/components/ui/number-input/index.js";
@@ -13,7 +13,9 @@ A number field that applies a positive, in-range value on Enter, blur or a step,
         step,
         min,
         max,
+        title,
         oncommit,
+        onleave,
     }: {
         labelText: string;
         hideLabel?: boolean;
@@ -22,7 +24,11 @@ A number field that applies a positive, in-range value on Enter, blur or a step,
         step: number;
         min?: number;
         max?: number;
+        /** The tooltip; screen readers read it as the field's description. */
+        title?: string;
         oncommit: (value: number) => void;
+        /** Esc outside a popover: moves the focus on. */
+        onleave?: () => void;
     } = $props();
 
     function commit(input: HTMLInputElement) {
@@ -36,6 +42,16 @@ A number field that applies a positive, in-range value on Enter, blur or a step,
         if (valid) oncommit(next);
         else input.value = String(value);
     }
+
+    function onkeydown(e: KeyboardEvent & { currentTarget: HTMLInputElement }) {
+        const input = e.currentTarget;
+        if (e.key === "Enter") commit(input);
+        else if (e.key === "Escape") {
+            input.value = String(value);
+            // In a popover, Esc closes it and focus goes back to its button.
+            if (!input.closest("[role=dialog]")) onleave?.();
+        }
+    }
 </script>
 
 <NumberInput
@@ -47,7 +63,6 @@ A number field that applies a positive, in-range value on Enter, blur or a step,
     min={min === undefined ? undefined : String(min)}
     max={max === undefined ? undefined : String(max)}
     onchange={(e) => commit(e.currentTarget)}
-    onkeydown={(e) => {
-        if (e.key === "Enter") commit(e.currentTarget);
-    }}
+    {title}
+    {onkeydown}
 />

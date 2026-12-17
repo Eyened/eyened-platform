@@ -8,7 +8,15 @@ import {
     within,
 } from "@testing-library/svelte";
 import { tick } from "svelte";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    onTestFinished,
+    vi,
+} from "vitest";
 import {
     expectNoAxeViolations,
     mockWidth,
@@ -141,7 +149,10 @@ function armWith(tool: ToolId, layers: object) {
         } as never,
     });
     ws.arm(tool);
-    return render(ToolOptionsBar, { context: workspaceContext(ws) });
+    return {
+        ws,
+        ...render(ToolOptionsBar, { context: workspaceContext(ws) }),
+    };
 }
 
 describe("ToolOptionsBar", () => {
@@ -434,6 +445,61 @@ describe("ToolOptionsBar", () => {
         armWith("circle", { scale: STORED });
         expect(screen.getByLabelText("Radius fraction")).toBeInTheDocument();
         expect(screen.getByText("every grid")).toBeInTheDocument();
+    });
+
+    describe.each([
+        [
+            "etdrs",
+            { etdrsTarget: { name: "Yours · grid 7", reason: null } },
+        ] as const,
+        ["circle", { scale: STORED }] as const,
+    ])("Radius fraction on the %s bar", (tool, layers) => {
+        /** The field, and a stand-in for the image that takes the focus. */
+        function renderField() {
+            const image = document.body.appendChild(
+                document.createElement("div"),
+            );
+            image.tabIndex = 0;
+            onTestFinished(() => image.remove());
+            const { viewerContext } = CIRCLE_LAYERS;
+            const { ws } = armWith(tool, {
+                ...layers,
+                viewerContext: { ...viewerContext, focus: () => image.focus() },
+            });
+            const field = screen.getByLabelText("Radius fraction");
+            field.focus();
+            return { ws, image, field };
+        }
+        const type = (field: HTMLElement, value: string) =>
+            fireEvent.input(field, { target: { value } });
+
+        it("Esc puts back a number that isn't applied and goes to the image, with the tool still armed", async () => {
+            const { ws, image, field } = renderField();
+            await type(field, "0.7");
+            await fireEvent.keyDown(field, { key: "Escape" });
+            expect(field).toHaveValue(0.85);
+            expect(image).toHaveFocus();
+            expect(ws.etdrsFraction).toBe(0.85);
+            expect(ws.armedTool).toBe(tool);
+        });
+
+        it("Enter applies and stays in the field; Esc then keeps the new number", async () => {
+            const { ws, image, field } = renderField();
+            await type(field, "0.7");
+            await fireEvent.keyDown(field, { key: "Enter" });
+            expect(ws.etdrsFraction).toBe(0.7);
+            expect(field).toHaveFocus();
+            await fireEvent.keyDown(field, { key: "Escape" });
+            expect(field).toHaveValue(0.7);
+            expect(ws.etdrsFraction).toBe(0.7);
+            expect(image).toHaveFocus();
+        });
+
+        it("says what it applies to and its range", () => {
+            const { field } = renderField();
+            expect(field).toHaveAccessibleDescription("every grid, 0.01 to 1");
+            expect(field).toHaveAttribute("title", "every grid, 0.01 to 1");
+        });
     });
 
     it("Point steps through the registration's points: Point – / 3, then Point 1 / 3", async () => {
@@ -1448,6 +1514,18 @@ describe("ToolOptionsBar when short", () => {
         );
         expect(popover).toBeInTheDocument();
         await fireEvent.keyDown(list, { key: "Escape" });
+        await vi.waitFor(() => expect(popover).not.toBeInTheDocument());
+        expect(more).toHaveFocus();
+    });
+
+    it("in More, Esc puts Radius fraction's number back and closes More", async () => {
+        renderShortCircle();
+        const { more, popover } = await openMore();
+        const field = within(popover).getByLabelText("Radius fraction");
+        field.focus();
+        await fireEvent.input(field, { target: { value: "0.7" } });
+        await fireEvent.keyDown(field, { key: "Escape" });
+        expect(field).toHaveValue(0.85);
         await vi.waitFor(() => expect(popover).not.toBeInTheDocument());
         expect(more).toHaveFocus();
     });
