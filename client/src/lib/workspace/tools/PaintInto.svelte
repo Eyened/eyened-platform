@@ -40,7 +40,7 @@ Segment's target in row 1: a field with the colour and name of the segmentation 
     function setOpen(on: boolean) {
         // One create at a time in a viewport: its segmentation becomes the target.
         if (creating) return;
-        workspace.paintInto = on ? { typed: "" } : null;
+        workspace.paintInto = on ? { typed: "", choosing: false } : null;
         if (!on) layers.viewerContext.focus();
     }
     function onkeydown(e: KeyboardEvent) {

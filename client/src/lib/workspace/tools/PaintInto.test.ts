@@ -516,6 +516,7 @@ describe("the Paint into list", () => {
 
     it("row 2 says what to do while it is open, then what is missing", async () => {
         const { ws } = stage();
+        add(1, ME, "Drusen");
         ws.arm("segment");
         await tick();
         expect(row2()).toHaveTextContent(
@@ -523,7 +524,16 @@ describe("the Paint into list", () => {
         );
         await type("geo");
         expect(row2()).toHaveTextContent(
-            /^Enter or a click picks the feature and starts a new segmentation$/,
+            /^Enter or a click picks the highlighted entry$/,
+        );
+        // Enter does nothing without a match, until an arrow highlights an entry.
+        await type("zzz");
+        expect(row2()).toHaveTextContent(
+            /^Pick what to paint into, or type a feature to start one$/,
+        );
+        await key("ArrowDown");
+        expect(row2()).toHaveTextContent(
+            /^Enter or a click picks the highlighted entry$/,
         );
         await key("Escape");
         expect(row2()).toHaveTextContent(NO_TARGET);

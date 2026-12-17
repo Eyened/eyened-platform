@@ -628,7 +628,7 @@ describe("a stroke that fails", () => {
         );
         context.creating = null;
         workspace.endRefusal();
-        workspace.paintInto = { typed: "" };
+        workspace.paintInto = { typed: "", choosing: false };
         await tick();
         expect(shownInRow2()).toContain(FAILED);
         workspace.paintInto = null;

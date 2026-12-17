@@ -139,8 +139,8 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
             return "Drag a box, or click two corners · Esc cancels";
         if (creatingText) return creatingText;
         if (workspace.paintInto)
-            return workspace.paintInto.typed.trim()
-                ? "Enter or a click picks the feature and starts a new segmentation"
+            return workspace.paintInto.choosing
+                ? "Enter or a click picks the highlighted entry"
                 : "Pick what to paint into, or type a feature to start one";
         if (!formSession && tool.id === "distance" && layers.distance.drawing)
             return "Click where the line ends · Esc cancels";

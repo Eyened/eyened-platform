@@ -156,7 +156,7 @@ describe("ThumbnailStrip", () => {
         });
         // fireEvent is false when the key's default, typing it, is off.
         expect(await fireEvent.keyDown(titles()[0], { key: "s" })).toBe(false);
-        expect(ws.paintInto).toEqual({ typed: "" });
+        expect(ws.paintInto).toEqual({ typed: "", choosing: false });
     });
 
     it("a click without a pointer (screen reader, voice control) loads the tile", async () => {

@@ -70,11 +70,9 @@ The open "Paint into" list under its field: the Feature box, then New and the gr
     const matches = $derived(
         features.filter((f) => f.name.toLowerCase().includes(typed)),
     );
-    // bits-ui always highlights an entry. It counts only once a match is typed or an arrow key is pressed, so Enter right after S picks nothing.
-    let choosing = $state(false);
 
-    /** No outline on an entry that doesn't count as highlighted. */
-    const quiet = $derived(!choosing && "data-highlighted:outline-0");
+    /** bits-ui always highlights an entry. It counts, and gets its outline, only once a match is typed or an arrow key is pressed, so Enter right after S picks nothing. */
+    const quiet = $derived(!list.choosing && "data-highlighted:outline-0");
 
     /** The entry under the pointer, or the highlighted one, while its name is cut. */
     let cut: { entry: HTMLElement; name: string } | null = $state.raw(null);
@@ -89,7 +87,7 @@ The open "Paint into" list under its field: the Feature box, then New and the gr
     async function showHighlighted() {
         await tick();
         showWhole(
-            choosing
+            list.choosing
                 ? (panel?.querySelector<HTMLElement>("[data-highlighted]") ??
                       null)
                 : null,
@@ -155,10 +153,11 @@ The open "Paint into" list under its field: the Feature box, then New and the gr
         if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
             // The first arrow shows the entry bits-ui already highlights.
-            if (choosing) move(e);
-            choosing = true;
+            if (list.choosing) move(e);
+            list.choosing = true;
             void showHighlighted();
-        } else if (e.key === "Tab" || (e.key === "Enter" && choosing)) move(e);
+        } else if (e.key === "Tab" || (e.key === "Enter" && list.choosing))
+            move(e);
     }
 </script>
 
@@ -219,7 +218,7 @@ The open "Paint into" list under its field: the Feature box, then New and the gr
                                     autocomplete="off"
                                     aria-haspopup="listbox"
                                     aria-controls={id}
-                                    aria-activedescendant={choosing
+                                    aria-activedescendant={list.choosing
                                         ? (props[
                                               "aria-activedescendant"
                                           ] as string)
@@ -227,7 +226,7 @@ The open "Paint into" list under its field: the Feature box, then New and the gr
                                     value={list.typed}
                                     oninput={(e) => {
                                         list.typed = e.currentTarget.value;
-                                        choosing =
+                                        list.choosing =
                                             typed !== "" && matches.length > 0;
                                         flushSync(); // render the matches before bits-ui highlights the first one
                                         (props.oninput as (e: Event) => void)(

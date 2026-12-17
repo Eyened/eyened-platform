@@ -199,8 +199,8 @@ export class Workspace {
     armedTool: ToolId = $state("cursor");
     /** How Segment draws: the method used last. This session only. */
     method: SegmentMethod = $state("brush");
-    /** The open "Paint into" list and what is typed in its Feature box; null while it is closed. */
-    paintInto: { typed: string } | null = $state(null);
+    /** The open "Paint into" list: what is typed in its Feature box, and whether Enter picks the highlighted entry. Null while it is closed. */
+    paintInto: { typed: string; choosing: boolean } | null = $state(null);
     /** Each band's last picked tool, shown by its slot when the band is folded. */
     lastPick: Record<ToolGroup, ToolId> = $state({
         Cursor: "cursor",
@@ -528,7 +528,7 @@ export class Workspace {
             !this.isArmed("segment") &&
             layers?.drawTarget.name === null &&
             !layers.mainViewerContext.segmentationContext.creating
-                ? { typed: "" }
+                ? { typed: "", choosing: false }
                 : null;
         // One tool at a time: an armed form point field saves and stops.
         pointArming.disarm();
