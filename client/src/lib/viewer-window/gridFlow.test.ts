@@ -556,7 +556,7 @@ describe("leaving G half way", () => {
         new FormPointSession({
             key: "lesions",
             canEdit: true,
-            pointStyle: "dot",
+            pointStyle: "circle",
             radius: 4,
             color: "#fff",
             form: "Lesions #1",
@@ -639,7 +639,7 @@ describe("leaving G half way", () => {
     it("keeps Undo and Redo off while the fovea waits, and their keys do nothing", async () => {
         addGrid(11);
         const { workspace, layers, el } = stage();
-        const fovea = () => formAnnotations.get(11)!.form_data.fovea;
+        const form = () => formAnnotations.get(11)!.form_data;
         const steps = () =>
             (["undo", "redo"] as const).map((way) => canStep(layers, way));
         layers.grids.setShown(11, true);
@@ -651,7 +651,7 @@ describe("leaving G half way", () => {
         expect(steps()).toEqual([false, false]);
         for (const key of ["z", "y"]) {
             await fireEvent.keyDown(el, { key, ctrlKey: true });
-            expect(fovea()).toEqual({ x: 320, y: 300 });
+            expect(form()).toEqual(gridAt(320, 300, 400, 300));
         }
         await esc(el);
         expect(steps()).toEqual([true, true]);
