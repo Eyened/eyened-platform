@@ -13,9 +13,8 @@
 - **Problem:** `check_new_password` enforces length 15–128 and a context blocklist but not the NIST 800-63B-4 §3.1.1.2 SHALL for a compromised/common-password blocklist.
 - **Fix:** in `check_new_password`, either a bundled public list filtered to ≥15 chars (offline, deterministic) or the HIBP k-anonymity range API (outbound call per change; may be blocked on SURF Research Cloud).
 
-### Move OIDC login into `AuthService` and pin the auth cookie attributes
-- **Status:** partial — password path is in `AuthService`; OIDC path and cookie tests left
+### Move OIDC login into `AuthService`
+- **Status:** partial — password path is in `AuthService`; OIDC path left
 - **Source:** auth service-layer conversion (2026-07-27) + RBAC admin P1 review (2026-09-17)
-- **Problem:** `check_oidc_login` / `oidc_authenticate` in `server/routes/auth.py` still take a `Session` (allow-listed in `server/tests/test_no_session_in_service_or_route_signatures.py`). No test asserts the `Set-Cookie` attributes (`HttpOnly`, `SameSite`, `Max-Age`, `Path`) of `login`, `oidc_authenticate` or `refresh`, so a refactor can weaken them silently.
-- **Fix:** add wire-contract tests on the response `Set-Cookie` headers first, then extract a `resolve_oidc()` into `AuthService` and delete the two allow-list entries.
-- **Note:** no deployment uses OIDC and there is no token-validation harness; build one for the extraction.
+- **Problem:** `check_oidc_login` / `oidc_authenticate` in `server/routes/auth.py` still take a `Session` (allow-listed in `server/tests/test_no_session_in_service_or_route_signatures.py`).
+- **Fix:** extract a `resolve_oidc()` into `AuthService` and delete the two allow-list entries.
