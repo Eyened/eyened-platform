@@ -301,7 +301,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     );
     const shown = $derived(options.filter((id) => !folded.includes(id)));
 
-    /** Row 1's controls in order, without those inside its popovers and lists. */
+    /** Row 1's controls in order, without those inside its popovers and listboxes; an open Paint into list's Feature box is included. */
     function controls(): HTMLElement[] {
         if (!row) return [];
         return [

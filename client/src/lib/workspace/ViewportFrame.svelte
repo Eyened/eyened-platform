@@ -109,6 +109,17 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
         }
     }
 
+    /** A press on the image while another viewport waits for a region box only cancels the box and selects; the tool doesn't get it. */
+    function onpointerdowncapture(e: PointerEvent) {
+        const boxWaits =
+            !selected &&
+            workspace.selectedViewport?.layers?.mainViewerContext
+                .segmentationContext.regionToolActive;
+        workspace.select(position);
+        if (boxWaits && (e.target as Element).closest(".viewer"))
+            e.stopPropagation();
+    }
+
     function choose() {
         workspace.select(position);
         onchooseimage();
@@ -172,7 +183,7 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
     class:selected
     class:drop-target={dropTarget}
     {style}
-    onpointerdowncapture={() => workspace.select(position)}
+    {onpointerdowncapture}
     onpointerenter={() => (hovered = true)}
     onpointerleave={() => (hovered = false)}
     {onfocusin}

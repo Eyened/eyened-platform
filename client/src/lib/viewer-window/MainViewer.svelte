@@ -657,7 +657,7 @@
                 </p>
             {/if}
             {#if segmentationContext.drawFailed}
-                <!-- Without a live role, as the options bar announces the same text; screen readers can still read and close it. -->
+                <!-- Without a live role, as the options bar announces the same text, after a failed create's warning if there is one; screen readers can still read and close it. -->
                 <div data-slot="failure-note" class="note">
                     <BarMessage
                         kind="warning"

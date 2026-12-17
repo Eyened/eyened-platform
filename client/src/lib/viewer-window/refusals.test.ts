@@ -18,16 +18,20 @@ import {
 } from "vitest";
 import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
 import { formAnnotations } from "$lib/data";
+import { getSegmentationData } from "$lib/data/helpers";
 import { formSchemasByName, segmentations } from "$lib/data/stores.svelte";
 import { pointArming } from "$lib/forms/pointArming.svelte";
 import { BlendStyles } from "$lib/layers/blendStyles";
 import { Line } from "$lib/layers/distanceLines.svelte";
 import { PointsetState } from "$lib/layers/pointsets";
-import { reg } from "$lib/layers/testContexts";
+import { graderSegmentation, ME, reg } from "$lib/layers/testContexts";
 import { Matrix } from "$lib/matrix";
 import { viewerOf, type ImageKind } from "$lib/viewer/testViewer";
 import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
-import type { AbstractImage } from "$lib/webgl/abstractImage";
+import { AbstractImage } from "$lib/webgl/abstractImage";
+import { ProbabilityMask, type PaintSettings } from "$lib/webgl/mask.svelte";
+import { SegmentationItem } from "$lib/webgl/segmentationItem.svelte";
+import { constructors } from "$lib/webgl/segmentationState.svelte";
 import { entry, NO_URL } from "$lib/workspace/testUtils";
 import ThumbnailStrip from "$lib/workspace/ThumbnailStrip.svelte";
 import ToolOptionsBar from "$lib/workspace/tools/ToolOptionsBar.svelte";
@@ -41,6 +45,18 @@ vi.mock("$lib/webgl/imageRenderer", () => ({
         renderImage() {}
     },
     getBaseUniforms: () => ({}),
+}));
+vi.mock("$lib/data/helpers", async (original) => ({
+    ...(await original<typeof import("$lib/data/helpers")>()),
+    getSegmentationData: vi.fn(async () => null),
+    updateSegmentationData: vi.fn(async () => ({ json: async () => ({}) })),
+}));
+vi.mock("$lib/webgl/imageEncoder", () => ({
+    Base64Serializer: class {
+        serialize() {
+            return "";
+        }
+    },
 }));
 vi.mock("cornerstone-wado-image-loader", () => ({
     external: {},
@@ -628,6 +644,197 @@ describe("a stroke that fails", () => {
         context.drawFailed = null;
         await tick();
         expect(row2()).toHaveTextContent(noTarget(1));
+    });
+});
+
+describe("a stroke and the segmentation it goes into", () => {
+    const real = { ...constructors };
+    /** The heights at which each canvas was painted since it was last cleared. */
+    let ink: WeakMap<object, Set<number>>;
+    beforeEach(() => {
+        ink = new WeakMap();
+        vi.stubGlobal(
+            "Path2D",
+            class {
+                y = 0;
+                ellipse(_x: number, y: number) {
+                    this.y = y;
+                }
+            },
+        );
+    });
+    afterEach(() => void Object.assign(constructors, real));
+
+    /** Gives every canvas its own pixels, as far as the tests look at them: the heights painted. */
+    function realCanvases() {
+        vi.mocked(HTMLCanvasElement.prototype.getContext).mockImplementation(
+            function (this: HTMLCanvasElement) {
+                ink.set(this, new Set());
+                return new Proxy(
+                    {
+                        canvas: this,
+                        clearRect: () => void ink.set(this, new Set()),
+                        fill: (path: { y: number }) =>
+                            void ink.get(this)!.add(path.y),
+                    },
+                    {
+                        get: (target, prop) =>
+                            prop in target
+                                ? target[prop as "canvas"]
+                                : () => {},
+                        set: () => true,
+                    },
+                ) as never;
+            },
+        );
+    }
+
+    /** Picks a real segmentation in a viewport and returns the strokes written into its mask. */
+    function pickIn(
+        workspace: Workspace,
+        position: number,
+        id: number,
+        data_representation: "Binary" | "Probability" = "Binary",
+    ) {
+        const { viewerContext, mainViewerContext } =
+            workspace.handleAt(position)!.layers!;
+        const { image } = viewerContext;
+        // The synthetic image has no methods of its own.
+        Object.setPrototypeOf(image, AbstractImage.prototype);
+        viewerContext.transform = Matrix.identity;
+        const written: { at: number[]; settings: PaintSettings }[] = [];
+        const { Binary } = constructors;
+        constructors.Binary = function (of: never, its: { id: number }) {
+            if (its.id !== id) return new Binary(of, its as never);
+            return {
+                planeWidth: 2,
+                planeHeight: 2,
+                exportData: () => new Uint8Array(4),
+                importData: () => {},
+                draw: (drawing: object, settings: PaintSettings) =>
+                    void written.push({ at: [...ink.get(drawing)!], settings }),
+            };
+        } as never;
+        const segmentation = graderSegmentation(id, ME, `Mask ${id}`, {
+            data_representation,
+            scan_indices: [],
+        });
+        segmentations.set(id, segmentation);
+        mainViewerContext.segmentationContext.segmentationItem =
+            new SegmentationItem(image, segmentation);
+        return written;
+    }
+
+    it("keeps the Questionable and Dilate / Erode it started with when a press in another viewport ends it", async () => {
+        const { workspace } = stage({ a: "colour", b: "colour" }, ["a", "b"]);
+        const written = pickIn(workspace, 0, 31);
+        segmentationIn(workspace, 1);
+        realCanvases();
+        workspace.arm("segment");
+        workspace.questionable = true;
+        workspace.dilateErode = true;
+        await tick();
+        const first = imageIn(viewport(1));
+        const second = imageIn(viewport(2));
+        first.focus();
+        await hover(first);
+        await fireEvent.keyDown(first, { key: " ", code: "Space" });
+        await fireEvent.pointerDown(second, { pointerId: 1, button: 0 });
+        second.focus();
+        await fireEvent.pointerUp(second, { pointerId: 1, button: 0 });
+        await waitFor(() => expect(written).toHaveLength(1));
+        expect(written[0].settings).toMatchObject({
+            questionable: true,
+            dilateErode: true,
+        });
+        expect(workspace.questionable).toBe(false);
+        expect(workspace.dilateErode).toBe(false);
+    });
+
+    it("loads the B-scan's masks again for the stroke after one that failed on them, and the failed one writes nothing", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const { workspace } = stage({ a: "bscan" }, ["a"]);
+        const written = pickIn(workspace, 0, 31);
+        realCanvases();
+        workspace.arm("segment");
+        await tick();
+        const image = imageIn(viewport(1));
+        const note = () =>
+            viewport(1).querySelector("[data-slot=failure-note]");
+        vi.mocked(getSegmentationData).mockRejectedValueOnce(new Error("500"));
+        await drag(image);
+        await waitFor(() =>
+            expect(note()).toHaveTextContent(
+                "Couldn't draw on Mask 31. Try the stroke again",
+            ),
+        );
+        expect(written).toHaveLength(0);
+
+        await drag(image);
+        await waitFor(() => expect(note()).toBeNull());
+        expect(written).toHaveLength(1);
+    });
+
+    it("does the same for an Enhance stroke, which writes while it is held", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const { workspace } = stage({ a: "bscan" }, ["a"]);
+        pickIn(workspace, 0, 31, "Probability");
+        const drawEnhance = vi.fn();
+        constructors.Probability = function () {
+            return Object.assign(Object.create(ProbabilityMask.prototype), {
+                exportData: () => new Uint8Array(4),
+                importData: () => {},
+                drawEnhance,
+            });
+        } as never;
+        workspace.arm("segment", "enhance");
+        await tick();
+        const image = imageIn(viewport(1));
+        const note = () =>
+            viewport(1).querySelector("[data-slot=failure-note]");
+        const at = { pointerId: 1, button: 0, clientX: 20, clientY: 20 };
+        vi.mocked(getSegmentationData).mockRejectedValueOnce(new Error("500"));
+        await fireEvent.pointerDown(image, at);
+        await new Promise((done) => setTimeout(done, 100));
+        await fireEvent.pointerUp(image, at);
+        await waitFor(() =>
+            expect(note()).toHaveTextContent(
+                "Couldn't draw on Mask 31. Try the stroke again",
+            ),
+        );
+        expect(drawEnhance).not.toHaveBeenCalled();
+
+        await fireEvent.pointerDown(image, at);
+        await waitFor(() => expect(drawEnhance).toHaveBeenCalled());
+        await fireEvent.pointerUp(image, at);
+        await waitFor(() => expect(note()).toBeNull());
+    });
+});
+
+describe("a press in another viewport while a region box waits", () => {
+    it("cancels the box and selects that viewport, and paints or places nothing there", async () => {
+        const { workspace } = stage({ a: "colour", b: "colour" }, ["a", "b"]);
+        const { segmentationContext } =
+            workspace.handleAt(0)!.layers!.mainViewerContext;
+        // With a target in each, the Paint into list stays closed.
+        segmentationIn(workspace, 0);
+        const draw = segmentationIn(workspace, 1);
+        for (const tool of ["segment", "distance"] as const) {
+            workspace.select(0);
+            workspace.arm(tool);
+            segmentationContext.regionToolActive = true;
+            await tick();
+            await drag(imageIn(viewport(2)));
+            expect(segmentationContext.regionToolActive).toBe(false);
+            expect(workspace.selected).toBe(1);
+            expect.soft(draw).not.toHaveBeenCalled();
+            expect.soft(workspace.distanceLinesFor("b").lines).toHaveLength(0);
+        }
+        // The next press is the tool's again.
+        workspace.arm("segment");
+        await tick();
+        await drag(imageIn(viewport(2)));
+        expect(draw).toHaveBeenCalledOnce();
     });
 });
 

@@ -18,6 +18,7 @@ export class EnhanceTool extends BrushTool {
         if (!(mask instanceof ProbabilityMask)) return;
         // Esc and undo go back to the loaded slice, so nothing is written before it is there; a failed load just skips it.
         let loaded = false;
+        state?.retryLoad();
         void state?.loaded.then(
             () => {
                 state.ensureInitialCheckpoint();
@@ -25,7 +26,7 @@ export class EnhanceTool extends BrushTool {
             },
             () => {},
         );
-        this.stroke = { mode: this.nextMode(), size: this.size };
+        this.stroke = this.newStroke();
         this.setDrawing(true);
         this.drawInterval = setInterval(() => {
             if (!loaded || !this.lastPosition || !this.stroke) return;

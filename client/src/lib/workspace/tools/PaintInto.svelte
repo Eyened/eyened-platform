@@ -89,7 +89,7 @@ Segment's target in row 1: a field with the colour and name of the segmentation 
                         <!-- Only for the eyes: row 2 announces the create. -->
                         <span aria-hidden="true">
                             <InlineLoading
-                                class="me-1.5 inline-flex min-h-0 w-auto align-[-3px]"
+                                class="me-1.5 inline-flex min-h-0 w-auto align-middle"
                                 status="active"
                                 live={false}
                             />

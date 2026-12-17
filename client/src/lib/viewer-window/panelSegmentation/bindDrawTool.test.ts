@@ -152,7 +152,7 @@ describe("bindDrawTool", () => {
         stroke(open.viewerContext);
         expect(open.draw).toHaveBeenCalledWith(
             expect.anything(),
-            "paint",
+            expect.objectContaining({ mode: "paint" }),
             open.viewerContext.index,
         );
     });
@@ -165,7 +165,7 @@ describe("bindDrawTool", () => {
         stroke(viewerContext);
         workspace.remove = true;
         stroke(viewerContext);
-        expect(draw.mock.calls.map((call) => call[1])).toEqual([
+        expect(draw.mock.calls.map((call) => call[1].mode)).toEqual([
             "paint",
             "erase",
         ]);

@@ -101,7 +101,7 @@ describe("cased cursor drawing", () => {
         const tool = new PolygonTool({
             viewerContext,
             segmentationContext: {} as never,
-            view: { paint: {} as never, remove: false, setSize: vi.fn() },
+            view: { paint: {}, remove: false } as never,
             report: vi.fn(),
         });
         tool.currentPoints = [

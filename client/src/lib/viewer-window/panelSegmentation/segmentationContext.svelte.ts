@@ -1,6 +1,7 @@
 import { modelSegmentations, segmentations } from "$lib/data/stores.svelte";
 import { segmentationPlaneSize } from "$lib/webgl/segmentationProjection";
 import { SegmentationItem } from "$lib/webgl/segmentationItem.svelte";
+import type { Stroke } from "$lib/viewer/tools/segmentation";
 import type { AbstractImage } from "$lib/webgl/abstractImage";
 import type { LayerSelection } from "$lib/layers/layerSelection.svelte";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
@@ -62,7 +63,7 @@ export class SegmentationContext {
         ),
     );
 
-    /** Multi-class overlay opacity for the selected class vs other visible classes. */
+    /** Multi-class overlay opacity of the visible classes other than the selected one. */
     public multiClassInactiveAlpha = $state(0.2);
     /** The selected segmentation: the one Segment and the pipette act on. Setting it selects it; clearing it ends only a segmentation selection. */
     get segmentationItem(): SegmentationItem | undefined {
@@ -241,16 +242,15 @@ export class SegmentationContext {
     /** Writes one stroke into the current segmentation on slice `index`. */
     async draw(
         ctx: CanvasRenderingContext2D,
-        mode: "paint" | "erase",
+        stroke: Stroke,
         index: number,
     ): Promise<void> {
         const item = this.segmentationItem;
         if (!item) return;
-        const view = this.viewerWindowContext.viewState;
         await item.draw(index, ctx.canvas, {
-            paint: mode === "paint",
-            dilateErode: view?.dilateErode ?? false,
-            questionable: view?.questionable ?? false,
+            paint: stroke.mode === "paint",
+            dilateErode: stroke.dilateErode,
+            questionable: stroke.questionable,
             activeIndices: this.activeIndices,
         });
     }

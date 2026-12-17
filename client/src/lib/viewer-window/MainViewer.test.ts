@@ -545,7 +545,7 @@ describe("a click with the Cursor", () => {
         expect(selection.value).toBeNull();
     });
 
-    it("selects the mask a Draw tool paints in next, but a drag that starts on it pans", async () => {
+    it("selects the mask Segment paints in next, but a drag that starts on it pans", async () => {
         const mask = addMask(1, 0, 100);
         const { workspace, viewer, segmentationContext, layers, el } =
             renderObjects();

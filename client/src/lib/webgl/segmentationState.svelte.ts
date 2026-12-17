@@ -55,8 +55,9 @@ export class SegmentationState {
     /** Sends the mask 2 s after the last change; the mask is exported when it is sent. */
     public readonly saver: DebouncedSaver<void>;
     public isEmptyForSlice = $state(false);
-    /** Settles when this slice's first fetch is done; resolved at once when it started with data. */
-    public readonly loaded: Promise<void>;
+    /** Settles when this slice's latest fetch is done; resolved at once when it started with data. */
+    public loaded: Promise<void> = Promise.resolve();
+    private loadFailed = false;
 
     constructor(
         readonly image: AbstractImage,
@@ -80,9 +81,8 @@ export class SegmentationState {
         if (initialData) {
             this.mask.importData(initialData);
         } else {
-            this.isDrawing = this.initialize();
+            this.load();
         }
-        this.loaded = this.isDrawing;
         this.saver = new DebouncedSaver<void>({
             kind: "segmentation",
             group: `${segmentation.annotation_type}_${segmentation.id}`,
@@ -107,6 +107,19 @@ export class SegmentationState {
 
     private notifySliceChanged(): void {
         this.segmentationItem?.notifySliceChanged(this.scanNr);
+    }
+
+    private load() {
+        this.loadFailed = false;
+        this.loaded = this.isDrawing = this.initialize().catch((error) => {
+            this.loadFailed = true;
+            throw error;
+        });
+    }
+
+    /** Fetches the slice again if that failed, so a new stroke isn't lost to the old failure. */
+    retryLoad() {
+        if (this.loadFailed) this.load();
     }
 
     private async initialize() {
@@ -136,6 +149,8 @@ export class SegmentationState {
     }
 
     async draw(drawing: HTMLCanvasElement, settings: PaintSettings) {
+        // Enhance passes no drawing: it wrote while held, and tried the load when it started.
+        if (drawing) this.retryLoad();
         await this.isDrawing; // wait for previous drawing to finish
         await this.restoring;
         this.ensureInitialCheckpoint();

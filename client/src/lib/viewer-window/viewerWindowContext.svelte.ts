@@ -55,8 +55,6 @@ export type WorkspaceView = Pick<
     | "setPaint"
     | "setSize"
     | "remove"
-    | "questionable"
-    | "dilateErode"
     | "resetDrawToggles"
     | "segmentationPicked"
     | "stepCircle"
