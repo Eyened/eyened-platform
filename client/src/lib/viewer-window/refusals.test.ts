@@ -49,7 +49,8 @@ vi.mock("cornerstone-wado-image-loader", () => ({
 vi.mock("cornerstone-core", () => ({}));
 vi.mock("dicom-parser", () => ({}));
 
-const NO_SEGMENTATION = "Select a segmentation to draw";
+const noTarget = (viewport: number) =>
+    `Viewport ${viewport} has nothing to paint into. Choose one in the list, or press I over a mask`;
 const IN_VIEW = "Not available in the registration view";
 
 /** A 2D context whose every method does nothing. */
@@ -201,6 +202,13 @@ function segmentationIn(
     return vi.spyOn(segmentationContext, "draw").mockResolvedValue();
 }
 
+/** Arms Segment and closes the list, which opens where there is no target. */
+async function armSegment(workspace: Workspace) {
+    workspace.arm("segment");
+    workspace.paintInto = null;
+    await tick();
+}
+
 /** Arms a form's point field that goes on this kind of image. */
 function armFormPoints(coordinateSpace: "volume" | "enface2d") {
     pointArming.session = {
@@ -241,21 +249,20 @@ afterEach(() => {
 describe("a refused click or stroke", () => {
     it("selects its viewport and says why in a note there for about 4 s, and on row 2 after that", async () => {
         const { workspace } = stage({ a: "colour", b: "colour" }, ["a", "b"]);
-        workspace.arm("segment");
-        await tick();
+        await armSegment(workspace);
         vi.useFakeTimers();
         await drag(imageIn(viewport(2)));
-        expect(noteIn(viewport(2))).toHaveTextContent(NO_SEGMENTATION);
+        expect(noteIn(viewport(2))).toHaveTextContent(noTarget(2));
         expect(noteIn(viewport(1))).toBeNull();
         expect(workspace.selected).toBe(1);
         // A second refusal starts the 4 s again.
         await vi.advanceTimersByTimeAsync(3000);
         await drag(imageIn(viewport(2)));
         await vi.advanceTimersByTimeAsync(3000);
-        expect(noteIn(viewport(2))).toHaveTextContent(NO_SEGMENTATION);
+        expect(noteIn(viewport(2))).toHaveTextContent(noTarget(2));
         await vi.advanceTimersByTimeAsync(1500);
         expect(noteIn(viewport(2))).toBeNull();
-        expect(row2()).toHaveTextContent(NO_SEGMENTATION);
+        expect(row2()).toHaveTextContent(noTarget(2));
     });
 
     it("is announced by row 2 only, once", async () => {
@@ -268,8 +275,7 @@ describe("a refused click or stroke", () => {
                         announced.push(node.textContent.trim());
         });
         observer.observe(row2(), { childList: true, subtree: true });
-        workspace.arm("segment");
-        await tick();
+        await armSegment(workspace);
         const el = imageIn(viewport(1));
         await drag(el);
         await hover(el);
@@ -278,7 +284,7 @@ describe("a refused click or stroke", () => {
         expect(note).toHaveAttribute("aria-hidden", "true");
         expect(note.closest("[role=status], [aria-live]")).toBeNull();
         expect(note.querySelector("button")).toBeNull();
-        expect(announced).toEqual([NO_SEGMENTATION]);
+        expect(announced).toEqual([noTarget(1)]);
         observer.disconnect();
     });
 
@@ -297,7 +303,7 @@ describe("a refused click or stroke", () => {
 
     it("loses its note at once when a target is picked or another tool is armed, and it doesn't come back", async () => {
         const { workspace } = stage({ a: "colour" }, ["a"]);
-        workspace.arm("segment");
+        await armSegment(workspace);
         await drag(imageIn(viewport(1)));
         expect(noteIn(viewport(1))).not.toBeNull();
         segmentationIn(workspace, 0);
@@ -317,8 +323,7 @@ describe("a refused click or stroke", () => {
 
     it("is also the keyboard cursor's Space, and a held Space with the pointer over the image", async () => {
         const { workspace } = stage({ a: "colour", b: "colour" }, ["a", "b"]);
-        workspace.arm("segment");
-        await tick();
+        await armSegment(workspace);
         const space = { key: " ", code: "Space" };
         const first = imageIn(viewport(1));
         // Without the pointer over it, Space does nothing here.
@@ -326,13 +331,13 @@ describe("a refused click or stroke", () => {
         expect(noteIn(viewport(1))).toBeNull();
         await hover(first);
         await fireEvent.keyDown(first, space);
-        expect(noteIn(viewport(1))).toHaveTextContent(NO_SEGMENTATION);
+        expect(noteIn(viewport(1))).toHaveTextContent(noTarget(1));
 
         const second = imageIn(viewport(2));
         await fireEvent.keyDown(second, { key: "Enter", code: "Enter" });
         expect(noteIn(viewport(2))).toBeNull();
         await fireEvent.keyDown(second, space);
-        expect(noteIn(viewport(2))).toHaveTextContent(NO_SEGMENTATION);
+        expect(noteIn(viewport(2))).toHaveTextContent(noTarget(2));
     });
 
     it("leaves Shift+drag, the right button and a held Space of a tool that has no use for it alone", async () => {
@@ -357,8 +362,7 @@ describe("a refused click or stroke", () => {
 
     it("still pans when Shift goes down during the drag", async () => {
         const { workspace } = stage({ a: "colour" }, ["a"]);
-        workspace.arm("segment");
-        await tick();
+        await armSegment(workspace);
         const viewer = viewerAt(workspace, 0);
         const left = () => viewer.imageToViewerCoordinates({ x: 0, y: 0 }).x;
         const el = imageIn(viewport(1));
@@ -549,8 +553,8 @@ describe("row 2 while the pointer is over another viewport", () => {
         // A press there selects it, so its own reason takes over.
         await hover(imageIn(viewport(2)));
         await drag(imageIn(viewport(2)));
-        expect(row2()).toHaveTextContent(NO_SEGMENTATION);
-        expect(noteIn(viewport(2))).toHaveTextContent(NO_SEGMENTATION);
+        expect(row2()).toHaveTextContent(noTarget(2));
+        expect(noteIn(viewport(2))).toHaveTextContent(noTarget(2));
     });
 
     it("gives that viewport's own reason when it shows the same image", async () => {
@@ -558,7 +562,7 @@ describe("row 2 while the pointer is over another viewport", () => {
         segmentationIn(workspace, 0);
         workspace.arm("segment");
         await hover(imageIn(viewport(2)));
-        expect(row2()).toHaveTextContent(NO_SEGMENTATION);
+        expect(row2()).toHaveTextContent(noTarget(2));
     });
 
     it("keeps the selected viewport's reason when that one can't act either", async () => {

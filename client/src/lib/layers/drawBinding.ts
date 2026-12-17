@@ -17,6 +17,8 @@ export const ENHANCE_ONLY = "Enhance works on probability segmentations only";
 
 /** The viewport's selected segmentation and whether Segment can write into it with this method. */
 export function drawBinding(input: {
+    /** The viewport's number, from 1. */
+    viewport: number;
     segmentation: Segmentation | null;
     /** The segmentation's colour as hex, when it has one. */
     color: string | null;
@@ -30,7 +32,7 @@ export function drawBinding(input: {
             name: null,
             color: null,
             representation: null,
-            reason: "Select a segmentation to draw",
+            reason: `Viewport ${input.viewport} has nothing to paint into. Choose one in the list, or press I over a mask`,
         };
     const name = {
         segmentation: s.feature.name,

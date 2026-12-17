@@ -198,6 +198,8 @@ export class Workspace {
     armedTool: ToolId = $state("cursor");
     /** How Segment draws: the method used last. This session only. */
     method: SegmentMethod = $state("brush");
+    /** The open "Paint into" list and what is typed in its Feature box; null while it is closed. */
+    paintInto: { typed: string } | null = $state(null);
     /** Each band's last picked tool, shown by its slot when the band is folded. */
     lastPick: Record<ToolGroup, ToolId> = $state({
         Cursor: "cursor",
@@ -369,6 +371,7 @@ export class Workspace {
 
     select(position: number): void {
         if (position === this.selected) return;
+        this.paintInto = null;
         this.endRefusal();
         this.endRegionBox();
         const before = this.selectedTarget;
@@ -509,6 +512,13 @@ export class Workspace {
         this.endRefusal();
         this.endRegionBox();
         this.notes.clear();
+        // Segment without a target starts with choosing one; a switch of method is no new start.
+        this.paintInto =
+            id === "segment" &&
+            !this.isArmed("segment") &&
+            this.selectedViewport?.layers?.drawTarget.name === null
+                ? { typed: "" }
+                : null;
         // One tool at a time: an armed form point field saves and stops.
         pointArming.disarm();
         if (id === "segment")
@@ -607,6 +617,8 @@ export class Workspace {
     /** The options bar's warning: the last refusal, why the armed tool can't act in the selected viewport, or why not in the one under the pointer. */
     get warning(): string | null {
         if (this.refusal && stands(this.refusal)) return this.refusal.text;
+        // The open list says what to do about a missing target.
+        if (this.paintInto) return null;
         return this.cantActReason() ?? this.warningUnderPointer();
     }
 

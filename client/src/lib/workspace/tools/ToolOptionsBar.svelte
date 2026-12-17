@@ -15,6 +15,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     import BarMessage from "./BarMessage.svelte";
     import BarPopover from "./BarPopover.svelte";
     import KeysPopover from "./KeysPopover.svelte";
+    import PaintInto from "./PaintInto.svelte";
     import type { Workspace } from "../workspace.svelte";
     import {
         ANY_TOOL_KEYS,
@@ -126,6 +127,10 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         if (!layers) return null;
         if (layers.mainViewerContext.segmentationContext.regionToolActive)
             return "Drag a box, or click two corners · Esc cancels";
+        if (workspace.paintInto)
+            return workspace.paintInto.typed.trim()
+                ? "Enter or a click picks the feature and starts a new segmentation"
+                : "Pick what to paint into, or type a feature to start one";
         if (!formSession && tool.id === "distance" && layers.distance.drawing)
             return "Click where the line ends · Esc cancels";
         return null;
@@ -493,14 +498,22 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                             <span class="sr-only">Viewport {place}</span>
                         {:else}{place}{/if}
                     </span>
-                    {#if targetText}
-                        {#if draw?.name && draw.color}
-                            <span
-                                aria-hidden="true"
-                                class="size-3 shrink-0 rounded-full border border-border-inverse"
-                                style:background-color={draw.color}
-                            ></span>
-                        {/if}
+                    {#if draw && layers}
+                        <span data-stop="target" class="contents">
+                            <PaintInto
+                                {layers}
+                                target={draw}
+                                {fullName}
+                                minWidth={targetMin}
+                                class={targetMin === null
+                                    ? md.current
+                                        ? "shrink-0"
+                                        : "min-w-8"
+                                    : undefined}
+                                bind:field={targetEl}
+                            />
+                        </span>
+                    {:else if targetText}
                         <!-- Below 42rem the row wraps, so the target cuts at once. -->
                         <span
                             bind:this={targetEl}
@@ -513,18 +526,18 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                             style:min-width={targetMin === null
                                 ? undefined
                                 : `${targetMin}px`}
-                            title={fullName || targetText}>{targetText}</span
+                            title={targetText}>{targetText}</span
                         >
-                        {#if draw?.name?.feature}
-                            <!-- The class stays whole. -->
-                            <span aria-hidden="true" class="text-text-secondary"
-                                >›</span
-                            >
-                            <span
-                                class="shrink-0 text-body-compact-01 text-text-primary"
-                                title={fullName}>{draw.name.feature}</span
-                            >
-                        {/if}
+                    {/if}
+                    {#if draw?.name?.feature}
+                        <!-- The class stays whole. -->
+                        <span aria-hidden="true" class="text-text-secondary"
+                            >›</span
+                        >
+                        <span
+                            class="shrink-0 text-body-compact-01 text-text-primary"
+                            title={fullName}>{draw.name.feature}</span
+                        >
                     {/if}
                 </span>
             {/if}

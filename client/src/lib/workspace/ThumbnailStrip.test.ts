@@ -142,6 +142,23 @@ describe("ThumbnailStrip", () => {
         expect(ws.armedTool).toBe("cursor");
     });
 
+    it("an S that opens the Paint into list isn't typed into it", async () => {
+        const ws = workspaceWith(2);
+        ws.attachViewport(0, {
+            layers: {
+                drawTarget: { name: null },
+                mainViewerContext: { segmentationContext: {} },
+            },
+        } as never);
+        render(ThumbnailStrip, {
+            props: { tile, titleFor },
+            context: workspaceContext(ws),
+        });
+        // fireEvent is false when the key's default, typing it, is off.
+        expect(await fireEvent.keyDown(titles()[0], { key: "s" })).toBe(false);
+        expect(ws.paintInto).toEqual({ typed: "" });
+    });
+
     it("a click without a pointer (screen reader, voice control) loads the tile", async () => {
         const ws = workspaceWith(3, { layout: "2x1" });
         render(ThumbnailStrip, {

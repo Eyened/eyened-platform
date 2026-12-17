@@ -1,0 +1,106 @@
+<!--
+@component
+Segment's target in row 1: a field with the colour and name of the segmentation it paints into, which opens the "Paint into" list.
+-->
+<script lang="ts">
+    import Field from "$lib/components/ui/select/select-field.svelte";
+    import * as Tooltip from "$lib/components/ui/tooltip/index.js";
+    import type { DrawTarget } from "$lib/layers/drawBinding";
+    import { cn } from "$lib/utils.js";
+    import { mergeProps } from "bits-ui";
+    import { getContext } from "svelte";
+    import type { LayersTarget, Workspace } from "../workspace.svelte";
+    import PaintIntoList from "./PaintIntoList.svelte";
+
+    let {
+        layers,
+        target,
+        fullName,
+        minWidth,
+        field = $bindable(),
+        class: className,
+    }: {
+        /** The selected viewport's. */
+        layers: LayersTarget;
+        target: DrawTarget;
+        fullName: string;
+        /** The width in px the field may cut to; null while it stays whole. */
+        minWidth: number | null;
+        field?: HTMLElement;
+        class?: string;
+    } = $props();
+    const uid = $props.id();
+    const workspace = getContext<Workspace>("workspace");
+    const open = $derived(workspace.paintInto !== null);
+
+    function setOpen(on: boolean) {
+        workspace.paintInto = on ? { typed: "" } : null;
+        if (!on) layers.viewerContext.focus();
+    }
+    function onkeydown(e: KeyboardEvent) {
+        if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+        e.preventDefault();
+        setOpen(true);
+    }
+</script>
+
+<span id="{uid}-label" class="sr-only">Paint into</span>
+<Tooltip.Provider delayDuration={100}>
+    <Tooltip.Root disabled={open}>
+        <Tooltip.Trigger>
+            {#snippet child({ props })}
+                <!-- A 24 px Carbon dropdown field; the tighter padding leaves the name more of the 120 px it cuts to. -->
+                <Field
+                    {...mergeProps(props, {
+                        onclick: () => setOpen(!open),
+                        onkeydown,
+                    })}
+                    bind:ref={
+                        () => (field as HTMLButtonElement) ?? null,
+                        (el) => (field = el ?? undefined)
+                    }
+                    id="{uid}-field"
+                    data-slot="target"
+                    aria-labelledby="{uid}-label {uid}-field"
+                    aria-haspopup="listbox"
+                    aria-expanded={open}
+                    aria-controls={open ? `${uid}-list` : undefined}
+                    class={cn(
+                        "h-6 w-auto max-w-80 ps-2 pe-8 [&>svg]:right-2",
+                        className,
+                    )}
+                    style={minWidth === null
+                        ? undefined
+                        : `min-width: ${minWidth}px`}
+                >
+                    {#if target.name}
+                        {#if target.color}
+                            <span
+                                aria-hidden="true"
+                                class="me-1.5 inline-block size-3 rounded-full border border-border-inverse align-[-1px]"
+                                style:background-color={target.color}
+                            ></span>
+                        {/if}{target.name.segmentation}
+                    {:else}
+                        <!-- text-helper, as text-placeholder is below 4.5:1 here. -->
+                        <span class="text-text-helper"
+                            >Choose a segmentation</span
+                        >
+                    {/if}
+                </Field>
+            {/snippet}
+        </Tooltip.Trigger>
+        <Tooltip.Content side="bottom">
+            {#if fullName}<p>{fullName}</p>{/if}
+            <p>Paint into · I picks the segmentation under the pointer</p>
+        </Tooltip.Content>
+    </Tooltip.Root>
+</Tooltip.Provider>
+{#if workspace.paintInto && field}
+    <PaintIntoList
+        id="{uid}-list"
+        {layers}
+        list={workspace.paintInto}
+        {field}
+    />
+{/if}

@@ -1331,3 +1331,34 @@ describe("deleting saved work", () => {
         },
     );
 });
+
+describe("Segment on the rail", () => {
+    it("opens the Paint into list, whose Feature box keeps the focus a mouse click would give the image", async () => {
+        mockWidth({ md: true, xlg: true });
+        const ws = workspaceWith(1);
+        const layers = layersContexts("img01");
+        Object.assign(layers, {
+            localizer: { locators: () => [] },
+            projectionSources: [],
+            drawTarget: { name: null, representation: null, reason: "None" },
+        });
+        Object.assign(layers.viewerContext, { keyboardCursor: { on: false } });
+        const context = workspaceContext(ws);
+        context.set("globalContext", layers.globalContext);
+        ws.attachViewport(0, {
+            zoomPercent: 100,
+            zoomBy: vi.fn(),
+            reset: vi.fn(),
+            layers: layers as never,
+        });
+        renderFrame(ws, null, {}, context);
+        const segment = screen.getByRole("button", { name: "Segment" });
+        segment.focus();
+        await fireEvent.click(segment, { detail: 1 });
+        await new Promise((done) => requestAnimationFrame(done));
+        expect(screen.getByRole("combobox", { name: "Feature" })).toHaveFocus();
+        expect(
+            screen.getByRole("listbox", { name: "Paint into" }),
+        ).toBeInTheDocument();
+    });
+});

@@ -437,6 +437,7 @@
             ? mainViewerContext.assignedFeatureColor(segmentation)
             : undefined;
         return drawBinding({
+            viewport: (position?.() ?? 0) + 1,
             segmentation,
             color: color ? toHex(color) : null,
             activeIndices: segmentationContext.activeIndices,

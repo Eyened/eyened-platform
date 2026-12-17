@@ -135,6 +135,8 @@ export class Keymap implements ViewerEventListener {
         }
         if (view)
             windowKey(view, key, view.viewportOf(viewerContext) ?? undefined);
+        // The list has taken the focus, and the letter would be typed into it.
+        if (view?.paintInto) event.preventDefault();
     }
 
     keyup(e: ViewerEvent<KeyboardEvent>) {

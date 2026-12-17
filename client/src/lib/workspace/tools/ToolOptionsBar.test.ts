@@ -48,6 +48,13 @@ vi.mock("$lib/webgl/imageRenderer", () => ({ BaseImageRenderer: class {} }));
 
 const GRID_SCHEMA = BUILTIN_VIEWER_FORM_SCHEMA_NAMES.ETDRS_GRID;
 
+const READ_ONLY: DrawTarget = {
+    name: { segmentation: "Vessels", feature: null },
+    color: "#e5c07b",
+    representation: "Binary",
+    reason: "This model segmentation can't be edited. Duplicate it to edit.",
+};
+
 const EDITABLE: DrawTarget = {
     name: { segmentation: "AMD grading", feature: "Drusen" },
     color: null,
@@ -324,12 +331,7 @@ describe("ToolOptionsBar", () => {
 
     it("can't edit: a model segmentation's target stays and the reason replaces the options", () => {
         const ws = workspaceWith(1);
-        drawViewport(ws, {
-            name: { segmentation: "Vessels", feature: null },
-            color: "#e5c07b",
-            representation: "Binary",
-            reason: "This model segmentation can't be edited. Duplicate it to edit.",
-        });
+        drawViewport(ws, READ_ONLY);
         ws.arm("segment");
         render(ToolOptionsBar, { context: workspaceContext(ws) });
         expect(screen.getByText("Vessels")).toBeInTheDocument();
@@ -604,12 +606,7 @@ describe("ToolOptionsBar's method switch", () => {
     });
 
     it("stays, without the settings, while Segment can't act", () => {
-        renderSegment({
-            name: null,
-            color: null,
-            representation: null,
-            reason: "Select a segmentation to draw",
-        });
+        renderSegment(READ_ONLY);
         expect(method("Brush")).toBeChecked();
         expect(screen.queryByRole("radio", { name: "Paint" })).toBeNull();
         expect(screen.queryByRole("checkbox")).toBeNull();
@@ -701,12 +698,7 @@ describe("ToolOptionsBar's two rows", () => {
 
     it("warns from the moment a tool that can't act is armed, and drops the warning with its tool", async () => {
         const ws = workspaceWith(1);
-        drawViewport(ws, {
-            name: null,
-            color: null,
-            representation: null,
-            reason: "Select a segmentation to draw",
-        });
+        drawViewport(ws, READ_ONLY);
         const { container } = render(ToolOptionsBar, {
             context: workspaceContext(ws),
         });
@@ -717,12 +709,12 @@ describe("ToolOptionsBar's two rows", () => {
 
         ws.arm("segment");
         await tick();
-        expect(live).toHaveTextContent("Select a segmentation to draw");
+        expect(live).toHaveTextContent(READ_ONLY.reason!);
         // Row 1 ends with Keys, so the reason is on row 2.
         expect(
             inOrder(
                 screen.getByRole("button", { name: "Keys" }),
-                screen.getByText("Select a segmentation to draw"),
+                screen.getByText(READ_ONLY.reason!),
             ),
         ).toBe(true);
         expect(screen.queryByText(/^Drag to paint/)).toBeNull();
@@ -791,12 +783,7 @@ describe("ToolOptionsBar's two rows", () => {
 
     it("instructs while a region box waits or a line has only its start", async () => {
         const ws = workspaceWith(1);
-        const box = drawViewport(ws, {
-            name: null,
-            color: null,
-            representation: null,
-            reason: "Select a segmentation to draw",
-        });
+        const box = drawViewport(ws, READ_ONLY);
         ws.arm("segment");
         box.regionToolActive = true;
         render(ToolOptionsBar, { context: workspaceContext(ws) });
@@ -1230,7 +1217,9 @@ describe("ToolOptionsBar's toolbar", () => {
             context: workspaceContext(ws),
         });
         await tick();
-        const brush = screen.getByRole("radio", { name: "Brush" });
+        const field = screen.getByRole("button", {
+            name: "Paint into AMD grading",
+        });
         const paint = screen.getByRole("radio", { name: "Paint" });
         const erase = screen.getByRole("radio", { name: "Erase" });
         const questionable = screen.getByRole("checkbox", {
@@ -1239,7 +1228,7 @@ describe("ToolOptionsBar's toolbar", () => {
         const slider = screen.getByRole("slider", { name: "Size" });
         const dilate = screen.getByRole("checkbox", { name: "Dilate / Erode" });
         const keys = screen.getByRole("button", { name: "Keys" });
-        expect(tabStops()).toEqual([brush]);
+        expect(tabStops()).toEqual([field]);
 
         paint.focus();
         await press("ArrowRight");
@@ -1268,8 +1257,8 @@ describe("ToolOptionsBar's toolbar", () => {
         await press("ArrowRight");
         expect(keys).toHaveFocus();
         await press("Home");
-        expect(brush).toHaveFocus();
-        expect(tabStops()).toEqual([brush]);
+        expect(field).toHaveFocus();
+        expect(tabStops()).toEqual([field]);
         await expectNoAxeViolations(container);
     });
 

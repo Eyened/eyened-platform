@@ -29,6 +29,7 @@ describe("drawBinding", () => {
     it("names the segmentation and the class it draws when it can be drawn in", () => {
         expect(
             drawBinding({
+                viewport: 2,
                 segmentation: segmentation(),
                 color: null,
                 activeIndices: 1,
@@ -46,6 +47,7 @@ describe("drawBinding", () => {
     it("gives a one-class target its colour for the bar's chip; a class mask has none", () => {
         const color = (data_representation: string) =>
             drawBinding({
+                viewport: 2,
                 segmentation: segmentation({ data_representation }),
                 color: "#e5c07b",
                 activeIndices: [],
@@ -59,13 +61,16 @@ describe("drawBinding", () => {
     it("gives the reason it can't, in order: none, model, another grader's, Enhance on a non-probability one", () => {
         const reason = (s: Segmentation | null, method = "brush") =>
             drawBinding({
+                viewport: 2,
                 segmentation: s,
                 color: null,
                 activeIndices: [],
                 method: method as never,
                 canEdit: mine,
             }).reason;
-        expect(reason(null)).toBe("Select a segmentation to draw");
+        expect(reason(null)).toBe(
+            "Viewport 2 has nothing to paint into. Choose one in the list, or press I over a mask",
+        );
         expect(
             reason(segmentation({ annotation_type: "model_segmentation" })),
         ).toBe(

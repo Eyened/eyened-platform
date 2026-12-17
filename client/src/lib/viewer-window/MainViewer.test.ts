@@ -322,7 +322,9 @@ describe("MainViewer", () => {
         expect(workspace.cantActReason()).toBeNull();
 
         workspace.arm("segment");
-        expect(workspace.cantActReason()).toBe("Select a segmentation to draw");
+        expect(workspace.cantActReason()).toBe(
+            "Viewport 1 has nothing to paint into. Choose one in the list, or press I over a mask",
+        );
         // A waiting region box takes the drag, so nothing is refused.
         segmentationContext.regionToolActive = true;
         expect(workspace.cantActReason()).toBeNull();

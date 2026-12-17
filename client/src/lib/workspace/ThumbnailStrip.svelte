@@ -105,6 +105,8 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
         if (next === null) {
             if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat)
                 windowKey(workspace, e.key.toLowerCase());
+            // The list has taken the focus, and the letter would be typed into it.
+            if (workspace.paintInto) e.preventDefault();
             return;
         }
         e.preventDefault();

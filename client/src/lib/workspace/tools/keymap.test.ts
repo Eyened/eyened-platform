@@ -87,6 +87,19 @@ describe("Keymap", () => {
         expect(workspace.armedTool).toBe("cursor");
     });
 
+    it("a letter that opens the Paint into list isn't typed into it", () => {
+        const workspace = new Workspace();
+        const viewer = viewerOf("colour", { workspace });
+        attachSelected(workspace, viewer);
+        Object.assign(workspace.handleAt(0)!.layers!.drawTarget, {
+            name: null,
+        });
+        const preventDefault = vi.fn();
+        press(viewer, { key: "s", code: "KeyS", preventDefault });
+        expect(workspace.paintInto).not.toBeNull();
+        expect(preventDefault).toHaveBeenCalled();
+    });
+
     it("arms a tool by its letter only while a viewport has focus, not while typing in a field", async () => {
         const workspace = new Workspace();
         workspace.arm("segment");

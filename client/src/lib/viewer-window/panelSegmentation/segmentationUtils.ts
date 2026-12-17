@@ -1,7 +1,12 @@
 import type {
     ModelSegmentationGET,
+    SegmentationDataRepresentation,
     SegmentationGET,
 } from "../../../types/openapi_types";
+import {
+    dataRepresentationForType,
+    SEGMENTATION_TYPE_OPTIONS,
+} from "./createSegmentationHelpers";
 
 export type Segmentation = SegmentationGET | ModelSegmentationGET;
 /**
@@ -113,4 +118,13 @@ const LETTERS: Record<string, string> = {
 /** The short type shown on a row's badge and in the pickers. */
 export function representationLetter(representation: string): string {
     return LETTERS[representation] ?? representation;
+}
+
+/** The type's name, as the New segmentation modal gives it. */
+export function representationName(
+    representation: SegmentationDataRepresentation,
+): string {
+    return SEGMENTATION_TYPE_OPTIONS.find(
+        ({ value }) => dataRepresentationForType(value) === representation,
+    )!.label;
 }
