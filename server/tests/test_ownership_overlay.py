@@ -30,6 +30,9 @@ import pytest
 from eyened_orm.authz.roles import ProjectRole
 from eyened_orm.utils.factories import admin_scope, scope_for
 
+import server.services.segmentation_service as segmentation_service
+from server.tests.test_segmentation_service import FakeSegmentationDataStore
+
 
 @pytest.fixture()
 def owned(session):
@@ -516,6 +519,26 @@ def test_a_project_admin_can_delete_another_users_segmentation(
     assert client.delete(
         f"/segmentations/{foreign_segmentation['id']}"
     ).status_code == 204
+
+
+def test_the_owner_saves_segmentation_data_and_gets_null_back(
+    client_scoped, owned, monkeypatch
+):
+    """Clients parse the reply as JSON, so it is ``null`` and not an empty body."""
+    store = FakeSegmentationDataStore()
+    monkeypatch.setattr(
+        segmentation_service, "get_segmentation_data_store", lambda: store
+    )
+    client, set_scope = client_scoped
+    set_scope(
+        scope_for(
+            owned["project"], role=ProjectRole.grader, actor_id=owned["actor"]
+        )
+    )
+    resp = _send(client, _FLOORS["segmentation_data"](owned, "own"))
+    assert resp.status_code == 200
+    assert resp.text == "null"
+    assert len(store.data) == 1
 
 
 # --- TagService: delete binds on ownership, update does not ----------------
