@@ -355,7 +355,8 @@ describe("the Paint into list", () => {
         const { ws } = stage();
         add(1, ME, "Vessels");
         ws.arm("segment");
-        await tick();
+        // Until the open list has settled.
+        await new Promise((done) => setTimeout(done));
         await key("ArrowDown");
         expect(highlighted()).toHaveTextContent("In a region box…");
         await key("ArrowDown");
