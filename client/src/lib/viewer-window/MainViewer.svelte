@@ -14,6 +14,7 @@
     import type { AbstractImage } from "$lib/webgl/abstractImage";
     import { instances } from "$lib/data/stores.svelte";
     import { resolveEnfaceOverlaySources } from "$lib/registration/resolveEnfaceOverlaySources";
+    import { ETDRSGridItemOverlay } from "$lib/viewer/overlays/ETDRSGridItemOverlay.svelte";
     import { EtdrsCircleOverlay } from "$lib/viewer/overlays/EtdrsCircleOverlay";
     import { EnfaceProjectionOverlay } from "$lib/viewer/overlays/EnfaceProjectionOverlay";
     import { instanceIdFromImageId } from "./viewerViewState";
@@ -27,6 +28,7 @@
     import { pointArming } from "$lib/forms/pointArming.svelte";
     import { PointTool } from "$lib/viewer/tools/PointTool.svelte";
     import { SegmentationRegionTool } from "$lib/viewer/tools/SegmentationRegionTool";
+    import { GridDraft } from "$lib/viewer/tools/GridDraft.svelte";
     import { MeasureTool } from "$lib/viewer/tools/Measure.svelte";
     import { canvasObjects } from "$lib/viewer/tools/canvasObjects";
     import { startMove } from "$lib/viewer/tools/moveObject";
@@ -41,12 +43,12 @@
     import { drawBinding } from "$lib/layers/drawBinding";
     import { cantMoveReason } from "$lib/layers/selectedObject";
     import { bindRegistrationPointTool } from "./panelRegistration/bindRegistrationPointTool";
-    import { bindEtdrsTool } from "./panelETRDS/bindEtdrsTool";
     import { bindDrawTool } from "./panelSegmentation/bindDrawTool";
     import CreateSegmentationDialog from "./panelSegmentation/CreateSegmentationDialog.svelte";
     import RefusalNote from "$lib/workspace/RefusalNote.svelte";
     import BarMessage from "$lib/workspace/tools/BarMessage.svelte";
-    import { gridBinding, GridLayers } from "$lib/layers/gridLayers.svelte";
+    import { GridLayers } from "$lib/layers/gridLayers.svelte";
+    import { createGrid } from "$lib/layers/savedGrid";
     import { ViewportBlend } from "$lib/layers/viewportBlend.svelte";
     import { LocalizerLines } from "$lib/layers/localizerLines.svelte";
     import { OCTLinesOverlay } from "$lib/viewer/overlays/OCTLinesOverlays";
@@ -155,6 +157,33 @@
         },
         mainViewerContext.selection,
     );
+    // The grid G places here; always mounted, so it works whichever panel is open.
+    const gridDraft = new GridDraft({
+        armed: () => actingTool === "etdrs",
+        start() {
+            // One half-placed grid at a time in the whole viewer, and the new one shows alone here.
+            workspace.dropGridDrafts();
+            grids.hideAll();
+        },
+        create: (points) =>
+            createGrid(image.instance, taskContext?.subTask?.id, points),
+        saved(id) {
+            grids.setShown(id, true);
+            grids.setCurrent(id);
+            workspace.arm("cursor");
+            viewerContext.focus();
+        },
+    });
+    onDestroy(viewerContext.addOverlay(gridDraft));
+    onDestroy(
+        viewerContext.addOverlay(
+            new ETDRSGridItemOverlay(
+                { kind: "draft", draft: gridDraft },
+                viewerWindowContext.registration,
+                grids,
+            ),
+        ),
+    );
     // Layers' state for this viewport lives here, because Layers remounts its sections when the selection moves.
     const distance = workspace.distanceLinesFor(image.image_id);
     const layers: LayersTarget = {
@@ -176,12 +205,7 @@
         get drawTarget() {
             return drawTarget;
         },
-        get etdrsTarget() {
-            return etdrsTarget;
-        },
-        get etdrsTool() {
-            return etdrsTool?.tool;
-        },
+        gridDraft,
         get pointTool() {
             return pointTool?.tool;
         },
@@ -502,56 +526,6 @@
                 ? undefined
                 : formAnnotations.get(pointId)?.form_data;
         const binding = pointTool;
-        if (binding) untrack(() => binding.sync(formData));
-    });
-
-    // Built whatever tool is armed, so the options bar names the grid as soon as G is picked.
-    const etdrsTarget = $derived(
-        gridBinding({
-            grid:
-                grids.currentId === undefined
-                    ? undefined
-                    : formAnnotations.get(grids.currentId),
-            instanceId: image.instance.id,
-            is3D: image.is3D,
-            userId: globalContext.user.id,
-            canEdit: (grid) => globalContext.canEdit(grid),
-        }),
-    );
-    // A primitive, so a save of the grid never rebuilds the tool mid-drag.
-    const etdrsWritable = $derived(
-        etdrsTarget.reason === null ? grids.currentId : undefined,
-    );
-    let etdrsTool = $state.raw<ReturnType<typeof bindEtdrsTool>>();
-    // Place ETDRS acts in every viewport that can take it.
-    $effect(() => {
-        if (actingTool !== "etdrs") return;
-        const id = etdrsWritable;
-        if (id === undefined) return;
-        return untrack(() => {
-            const binding = bindEtdrsTool({
-                viewerContext,
-                gridId: id,
-            });
-            etdrsTool = binding;
-            return () => {
-                binding.dispose();
-                if (etdrsTool === binding) etdrsTool = undefined;
-            };
-        });
-    });
-    // The bar's Fovea | Disc edge reaches this viewport's tool.
-    $effect(() => {
-        const slot = workspace.etdrsSlot;
-        if (etdrsTool) etdrsTool.tool.placementIndex = slot;
-    });
-    // Another viewport's edit of the grid reaches this viewport's tool.
-    $effect(() => {
-        const formData =
-            etdrsWritable === undefined
-                ? undefined
-                : formAnnotations.get(etdrsWritable)?.form_data;
-        const binding = etdrsTool;
         if (binding) untrack(() => binding.sync(formData));
     });
 

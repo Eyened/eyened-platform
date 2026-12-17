@@ -57,7 +57,7 @@ describe("ToolPalette", () => {
             "ETDRS circle",
             "Segment",
             "Point",
-            "Place ETDRS grid",
+            "ETDRS grid",
             "Magnifier",
         ]);
         expect(screen.getAllByRole("button", { pressed: true })).toHaveLength(
@@ -82,7 +82,7 @@ describe("ToolPalette", () => {
             "Measure tools",
             "Segment",
             "Point",
-            "Place ETDRS grid",
+            "ETDRS grid",
             "Magnifier",
         ]);
         await expectNoAxeViolations(container);
@@ -205,7 +205,7 @@ describe("ToolPalette", () => {
             "Distance",
             "ETDRS circle",
             "Segment",
-            "Place ETDRS grid",
+            "ETDRS grid",
         ]);
         expect(button("Distance")).toHaveAccessibleDescription(
             "Not available in the registration view",
@@ -267,10 +267,6 @@ describe("ToolPalette", () => {
         });
         ws.hydrate(entries(1), NO_URL);
         renderPalette(ws);
-        expect(names().slice(-3)).toEqual([
-            "Point",
-            "Place ETDRS grid",
-            "Magnifier",
-        ]);
+        expect(names().slice(-3)).toEqual(["Point", "ETDRS grid", "Magnifier"]);
     });
 });

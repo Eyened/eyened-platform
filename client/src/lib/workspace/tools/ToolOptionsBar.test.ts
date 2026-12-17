@@ -113,6 +113,23 @@ const CIRCLE_LAYERS = {
     distance: new DistanceLines(),
 };
 
+/** What G's bar reads on a B-scan. */
+const ON_BSCAN = {
+    gridDraft: { step: 1 },
+    viewerContext: {
+        image: { is3D: true, history: new ImageHistory() },
+        keyboardCursor: { on: false },
+    },
+};
+
+/** What a screen reader reads in an element. */
+function heard(el: Element): string {
+    const copy = el.cloneNode(true) as Element;
+    for (const hidden of copy.querySelectorAll("[aria-hidden=true]"))
+        hidden.remove();
+    return copy.textContent!.replace(/\s+/g, " ").trim();
+}
+
 /** Arms a tool with one selected viewport whose layers handle carries `layers`. */
 function armWith(tool: ToolId, layers: object) {
     const ws = workspaceWith(1);
@@ -391,26 +408,41 @@ describe("ToolOptionsBar", () => {
         await expectNoAxeViolations(container);
     });
 
-    it("Place ETDRS names the grid, or says why it can't write it in place of the options", () => {
-        armWith("etdrs", {
-            etdrsTarget: {
-                name: "Yours · grid 7",
-                reason: "This grid is on another image.",
-            },
-        });
-        expect(screen.getByText("Yours · grid 7")).toBeInTheDocument();
+    it("G shows its two steps, the current one marked, and asks for that click; Radius fraction follows, and nothing to delete", async () => {
+        const steps = () =>
+            within(screen.getByRole("list", { name: "Steps" }))
+                .getAllByRole("listitem")
+                .map((item) => [
+                    item.getAttribute("aria-current"),
+                    heard(item),
+                ]);
+        const first = armWith("etdrs", { gridDraft: { step: 1 } });
+        expect(steps()).toEqual([
+            ["step", "1 Fovea, current"],
+            [null, "2 Disc edge, to do"],
+        ]);
         expect(screen.getByRole("status")).toHaveTextContent(
-            "This grid is on another image.",
+            "1 of 2 · Click the fovea",
         );
-        expect(screen.queryByRole("radio", { name: "Fovea" })).toBeNull();
+        expect(screen.getByText("every grid")).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+        await expectNoAxeViolations(first.container);
+        cleanup();
+
+        const second = armWith("etdrs", { gridDraft: { step: 2 } });
+        expect(steps()).toEqual([
+            [null, "1 Fovea, done"],
+            ["step", "2 Disc edge, current"],
+        ]);
+        expect(screen.getByRole("status")).toHaveTextContent(
+            "2 of 2 · Click the disc edge · Esc cancels the grid",
+        );
+        await expectNoAxeViolations(second.container);
     });
 
-    it("Place ETDRS and the circle set the radius fraction on commit; it stays beside Place ETDRS's reason", async () => {
-        const { unmount } = armWith("etdrs", {
-            etdrsTarget: { name: "Yours · grid 7", reason: null },
-        });
+    it("G and the circle set the radius fraction on commit; it stays beside G's reason, and so do the steps", async () => {
+        const { unmount } = armWith("etdrs", { gridDraft: { step: 1 } });
         const field = screen.getByLabelText("Radius fraction");
-        expect(screen.getByText("every grid")).toBeInTheDocument();
         await fireEvent.input(field, { target: { value: "0.9" } });
         await fireEvent.change(field);
         expect(field).toHaveValue(0.9);
@@ -421,14 +453,12 @@ describe("ToolOptionsBar", () => {
         }
         unmount();
 
-        armWith("etdrs", {
-            etdrsTarget: {
-                name: "Yours · grid 7",
-                reason: "This grid is on another image.",
-            },
-        });
+        armWith("etdrs", ON_BSCAN);
+        expect(screen.getByRole("status")).toHaveTextContent(
+            "An ETDRS grid goes on a fundus or en-face image, not a B-scan.",
+        );
         expect(screen.getByLabelText("Radius fraction")).toBeInTheDocument();
-        expect(screen.queryByRole("radio", { name: "Fovea" })).toBeNull();
+        expect(screen.getByRole("list", { name: "Steps" })).toBeInTheDocument();
         cleanup();
 
         armWith("circle", { scale: STORED });
@@ -849,17 +879,29 @@ describe("ToolOptionsBar's two rows", () => {
     }
 
     it("row 1 runs name, viewport number, target, settings, actions, Keys; row 2 follows", () => {
-        armWith("etdrs", {
-            etdrsTarget: { name: "Yours · grid 7", reason: null },
+        armWith("point", {
+            pointTarget: { id: 4, canEdit: true, reason: null },
+            pointTool: new PointTool(),
         });
         expect(
             inOrder(
-                screen.getByText("Place ETDRS grid"),
+                screen.getByText("Point"),
                 screen.getByText("Viewport 1"),
-                screen.getByText("Yours · grid 7"),
-                screen.getByRole("radio", { name: "Fovea" }),
-                screen.getByLabelText("Radius fraction"),
+                screen.getByText("Registration [4]"),
+                screen.getByRole("group", { name: "Points" }),
                 screen.getByRole("button", { name: "Delete" }),
+                screen.getByRole("button", { name: "Keys" }),
+                screen.getByRole("status"),
+            ),
+        ).toBe(true);
+        cleanup();
+        armWith("etdrs", { gridDraft: { step: 1 } });
+        expect(
+            inOrder(
+                screen.getByText("ETDRS grid"),
+                screen.getByText("Viewport 1"),
+                screen.getByRole("list", { name: "Steps" }),
+                screen.getByLabelText("Radius fraction"),
                 screen.getByRole("button", { name: "Keys" }),
                 screen.getByRole("status"),
             ),
@@ -901,7 +943,7 @@ describe("ToolOptionsBar's two rows", () => {
     it.each(["cursor", "etdrs", "crosshair"] as const)(
         "Undo and Redo sit just before Keys with %s, with nothing to take back",
         (tool) => {
-            armWith(tool, { etdrsTarget: { name: null, reason: "Why" } });
+            armWith(tool, tool === "etdrs" ? ON_BSCAN : {});
             const undo = screen.getByRole("button", {
                 name: "Undo in viewport 1",
             });
@@ -1284,7 +1326,7 @@ describe("ToolOptionsBar when short", () => {
         );
     });
 
-    it("the scale and Fovea | Disc edge never fold: Place ETDRS folds Delete, then Radius fraction; the circle folds its sizes", async () => {
+    it("the scale and G's steps never fold: G folds Radius fraction; the circle folds its sizes", async () => {
         const renderTool = (px: number, tool: ToolId, layers: object) => {
             barWidth(px);
             const ws = workspaceWith(1);
@@ -1306,21 +1348,13 @@ describe("ToolOptionsBar when short", () => {
             ws.arm(tool);
             return render(ToolOptionsBar, { context: workspaceContext(ws) });
         };
-        const etdrs = {
-            etdrsTarget: { name: "Yours · grid 12", reason: null },
-        };
-        const wide = renderTool(250, "etdrs", etdrs);
-        await vi.waitFor(() =>
-            expect(inRow(wide.container)).toEqual([
-                "etdrsSlot",
-                "radiusFraction",
-            ]),
-        );
-        cleanup();
-        const narrow = renderTool(50, "etdrs", etdrs);
-        await vi.waitFor(() =>
-            expect(inRow(narrow.container)).toEqual(["etdrsSlot"]),
-        );
+        const narrow = renderTool(50, "etdrs", { gridDraft: { step: 1 } });
+        await vi.waitFor(() => expect(inRow(narrow.container)).toEqual([]));
+        expect(
+            within(screen.getByRole("toolbar")).getByRole("list", {
+                name: "Steps",
+            }),
+        ).toBeInTheDocument();
         cleanup();
         const circle = renderTool(150, "circle", { scale: STORED });
         await vi.waitFor(() =>
@@ -1329,22 +1363,23 @@ describe("ToolOptionsBar when short", () => {
     });
 
     it("every other tool folds its settings before the target cuts, to no less than 120 px", async () => {
-        const renderEtdrs = (px: number) => {
+        const renderPoint = (px: number) => {
             barWidth(px, 300);
-            return armWith("etdrs", {
-                etdrsTarget: { name: "Yours · grid 7", reason: null },
+            return armWith("point", {
+                pointTarget: { id: 4, canEdit: true, reason: null },
+                pointTool: new PointTool(),
             });
         };
-        const { container } = renderEtdrs(400);
-        await vi.waitFor(() => expect(inRow(container)).toEqual(["etdrsSlot"]));
+        const { container } = renderPoint(400);
+        await vi.waitFor(() => expect(inRow(container)).toEqual(["pointStep"]));
         expect(targetIn(container)).toHaveClass("shrink-0");
         cleanup();
 
-        const { container: shorter } = renderEtdrs(250);
+        const { container: shorter } = renderPoint(250);
         await vi.waitFor(() =>
             expect(targetIn(shorter)).toHaveStyle({ minWidth: "120px" }),
         );
-        expect(inRow(shorter)).toEqual(["etdrsSlot"]);
+        expect(inRow(shorter)).toEqual([]);
         expect(targetIn(shorter)).not.toHaveClass("shrink-0");
     });
 
@@ -1555,16 +1590,14 @@ describe("ToolOptionsBar's toolbar", () => {
     });
 
     it("←/→ leave a number field, and leave an open Keys list, which closes", async () => {
-        armWith("etdrs", {
-            etdrsTarget: { name: "Yours · grid 7", reason: null },
-        });
+        armWith("etdrs", { gridDraft: { step: 1 } });
         const field = screen.getByLabelText("Radius fraction");
-        const remove = screen.getByRole("button", { name: "Delete" });
+        const undo = screen.getByRole("button", { name: /^Undo/ });
         const redo = screen.getByRole("button", { name: /^Redo/ });
         const keys = screen.getByRole("button", { name: "Keys" });
         field.focus();
         await press("ArrowRight");
-        expect(remove).toHaveFocus();
+        expect(undo).toHaveFocus();
         expect(field).toHaveValue(0.85);
 
         await press("End");
@@ -1600,12 +1633,12 @@ describe("ToolOptionsBar's toolbar", () => {
             layers: {
                 selection: new LayerSelection(),
                 ...CIRCLE_LAYERS,
-                etdrsTarget: { name: "Yours · grid 7", reason: null },
+                gridDraft: { step: 1 },
             } as never,
         });
         ws.arm("etdrs");
         render(ToolOptionsBar, { context: workspaceContext(ws) });
-        screen.getByRole("button", { name: "Delete" }).focus();
+        screen.getByLabelText("Radius fraction").focus();
         ws.arm("zoom");
         const zoomOut = await screen.findByRole("button", { name: "Zoom out" });
         await vi.waitFor(() => expect(zoomOut).toHaveFocus());

@@ -15,33 +15,33 @@ The ETDRS panel is available when the current image is **2D enface** (not a volu
 
 ### AI grid and your grids
 
-When AI keypoints are present, the list starts with an **AI grid** row. It is a read-only preview. Your own grids are saved when you release a point.
+When AI keypoints are present, the list starts with an **AI grid** row. It is a read-only preview. A new grid is saved when you place its disc edge, and after that each time you release a point you moved.
 
 ### Workflow
 
 1. Open a 2D enface image in the viewer.
-2. Open **Overlays › ETDRS grids**.
-3. Optionally show the **AI grid** to preview AI-detected landmarks.
-4. Click **+** (**New ETDRS grid**) on the **ETDRS grids** header: the new grid is selected and shown, and **Place ETDRS grid** (`G`) arms at **Fovea**.
-5. Click the fovea. Press `]` (or **Disc edge** in the options bar) and click the optic disc edge. Drag a point to move it; **Del** removes the point under the pointer.
-6. Use the eye button on a grid row to show or hide its overlay.
+2. Optionally show the **AI grid** in **Overlays › ETDRS grids** to preview AI-detected landmarks.
+3. Pick **ETDRS grid** (`G`). It always makes a new grid, so nothing has to be selected first.
+4. Click the fovea. The other grids in that viewport hide; their eyes bring them back. To move the fovea, drag its mark. **Esc** drops it.
+5. Click the optic disc edge. The whole grid is saved, and the **Cursor** comes back with the new grid selected.
+6. With the Cursor, drag the fovea or the disc edge to move that point, or drag inside the grid to move all of it.
+7. Use the eye button on a grid row in **Overlays › ETDRS grids** to show or hide its overlay.
 
-**Shift**+drag pans without placing a point.
+A point counts when you release the button, so you can press and drag to the exact place. **Shift**+drag pans without placing a point. An ETDRS grid can't be placed on a B-scan. Undo doesn't remove a new grid: delete it from its row.
 
 Annotations from registered linked images may appear when registration connects them to the current view.
 
 ### Grid geometry
 
-Three concentric circles represent **1 mm** (central), **3 mm** (inner), and **6 mm** (outer) ETDRS subfields. Scale uses the fovea–disc distance; the **Radius fraction** in the options bar of **Place ETDRS grid** and **ETDRS circle** (default **0.85**, one for the whole viewer) treats that fraction of the distance as 3 mm.
+Three concentric circles represent **1 mm** (central), **3 mm** (inner), and **6 mm** (outer) ETDRS subfields. Scale uses the fovea–disc distance; the **Radius fraction** in the options bar of **ETDRS grid** and **ETDRS circle** (default **0.85**, one for the whole viewer) treats that fraction of the distance as 3 mm.
 
 ### Keyboard shortcuts
 
 | Keys | Action |
 |------|--------|
-| `G` | Place ETDRS grid |
-| `[` / `]` | Fovea / Disc edge |
-| Hold `Space` | Place the selected point and follow the pointer |
-| `Del` | Remove the point under the pointer |
+| `G` | ETDRS grid: click the fovea, then the disc edge |
+| Hold `Space` | Press at the pointer: place a point, or drag the fovea |
+| `Esc` | Drop the fovea before the disc edge is placed |
 | `C`, then `[` / `]` | ETDRS circle at the pointer, C0 to O2 |
 
 ### Scale

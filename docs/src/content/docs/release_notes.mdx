@@ -18,7 +18,7 @@ The viewer's keys changed with the new tool palette. Character keys act while an
 | R L E B H S M render modes | Digits 1–0; M toggles the Magnifier |
 | Hold Q / W paint / erase | Hold Space; X swaps (brush ↔ eraser; add ↔ remove for Polygon and Enhance) |
 | A pipette | I |
-| f / d ETDRS fovea / disc | G, then `[` `]` |
+| f / d ETDRS fovea / disc | G, then click the fovea and the disc edge |
 | C point grade | Click on the point |
 | Digits 1–9 brush radius and point jump | `[` `]` |
 | + / − brush radius | `[` `]` |
@@ -263,6 +263,12 @@ database.
 - **Picking another tool leaves nothing half done**: a distance line without its end goes, and a
   point you were dragging is saved where it is.
 - **Distance draws one line, then goes back to the Cursor** with the line selected, ready to adjust.
+- **ETDRS grid (G) makes a new grid in two clicks**: the fovea, then the disc edge. The options bar
+  shows which one is next. The grid is saved whole on the second click, and the Cursor comes back
+  with it selected, ready to adjust. Nothing has to be selected first, and G never changes a grid you
+  already have. The first click hides the other grids in that viewport; their eyes bring them back.
+  Drag the fovea's mark to move it before the second click, or press Esc to drop it. The + on the
+  ETDRS grids header, and the Fovea and Disc edge buttons with their `[` and `]` keys, are gone.
 - **Each image has one undo history**: strokes, imports, distance lines and grid changes, in the order
   you made them. Ctrl+Z takes back the last change to the image in the selected viewport, whatever is
   selected, and Ctrl+Shift+Z or Ctrl+Y (⌘ on a Mac) does it again. Undo and Redo are also in the
@@ -278,7 +284,7 @@ database.
   and region boxes have a dark edge, so they show on bright images.
 - **Layers rows show colour, name and eye; Delete appears on hover or focus.** A hidden
   layer has a crossed eye. Long names keep to one line, with the full name in a tooltip.
-- **The ETDRS radius fraction is in the Place ETDRS and ETDRS circle options bar**, no longer
+- **The ETDRS radius fraction is in the ETDRS grid and ETDRS circle options bar**, no longer
   in ETDRS grids. Arming a tool no longer opens its Layers section.
 - **Layers has one selection per viewport, and a Selected pane under the list.** Clicking a
   row selects it; the pane shows its options, everyday ones open and rare ones folded, with
@@ -303,16 +309,15 @@ database.
   open the full dialog, or pick one of your own on this image. The list opens by itself when you
   arm Segment with nothing to paint into. The + on the Segmentations header is gone.
 - **Tools act on the selection and say what they need.** With nothing to paint into, Segment says
-  so, with the viewport's number, and paints nothing; Place ETDRS and Point say what they need for
-  grids and registrations.
+  so, with the viewport's number, and paints nothing; Point says what it needs for registrations.
 - **Scale and registration no longer follow the selection.** The scale comes from the Scale
   picker (or the stored resolution, or the only grid shown); the grid that gives it is tagged
   Scale. Display › Registration · OD / OS picks the registration Blend and the shown points
   use; it is tagged In use.
 - **The Layers list is compact.** Rows and headers are 24 px; each level steps in with its own
   chevron and a guide line under the open one. An empty type shows one hint that
-  names its tool, gone while that tool is armed. The grey + on the ETDRS grids and
-  Registration headers is how you create one.
+  names its tool, gone while that tool is armed. The grey + on the Registration header is how you
+  create one.
 - **The options bar starts at the window's left edge with the armed tool's icon**, under the
   tool column, and has two rows. The first holds the tool's name, its target (the viewport's
   number, then the name) and its options; a **Keys** button at the end lists the armed tool's

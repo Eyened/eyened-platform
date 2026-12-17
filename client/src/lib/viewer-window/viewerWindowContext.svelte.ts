@@ -58,7 +58,6 @@ export type WorkspaceView = Pick<
     | "resetDrawToggles"
     | "segmentationPicked"
     | "stepCircle"
-    | "etdrsSlot"
 >;
 
 export class ViewerWindowContext {

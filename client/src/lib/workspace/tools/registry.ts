@@ -13,6 +13,7 @@ import WatsonHealthContourDraw from "carbon-icons-svelte/lib/WatsonHealthContour
 import ZoomIn from "carbon-icons-svelte/lib/ZoomIn.svelte";
 import ZoomReset from "carbon-icons-svelte/lib/ZoomReset.svelte";
 import type { Component } from "svelte";
+import { cantPlaceGridReason } from "$lib/layers/cantPlaceGrid";
 import type { LayersTarget } from "../workspace.svelte";
 
 /** One row of the Keys popover: a key or gesture, then what it does. */
@@ -46,7 +47,7 @@ export interface ToolDef {
     icon: Component;
     /** The tooltip's second line: what the tool does. */
     does: string;
-    /** The options bar's second row while the tool can act: what it can do at any time. An action has none, and Segment's comes from its method. */
+    /** The options bar's second row while the tool can act: what it can do at any time. An action has none, Segment's comes from its method, and the ETDRS grid always has an instruction there. */
     tip?: string;
     /** Why the tool can't act in a viewport while it is armed, or null when it can; a tool without this always can. The options bar, the pointer and the viewport's note all show it. Read it through `Workspace.cantActReason`. */
     cantAct?: (layers: LayersTarget) => string | null;
@@ -190,23 +191,21 @@ export const TOOLS: readonly ToolDef[] = [
     },
     {
         id: "etdrs",
-        name: "Place ETDRS grid",
+        name: "ETDRS grid",
         key: "G",
         group: "Make",
         kind: "modal",
         icon: Target,
-        does: "Places the selected grid's fovea and disc edge",
-        tip: "Click to place the fovea or the disc edge · drag a point to move it",
-        cantAct: (layers) => layers.etdrsTarget.reason,
+        does: "Makes a new grid; click the fovea, then the disc edge",
+        cantAct: (layers) => cantPlaceGridReason(layers.viewerContext.image),
         offInRegistrationView: true,
         keys: [
-            { keys: "Click", action: "Place the selected point" },
+            { keys: "Click, then click", action: "Fovea, then disc edge" },
             {
-                keys: "Hold Space",
-                action: "Place the selected point and follow the pointer",
+                keys: "Drag the fovea",
+                action: "Move it, before the disc edge is placed",
             },
-            { keys: "[ / ]", action: "Fovea / Disc edge" },
-            { keys: "Del", action: "Remove the point under the pointer" },
+            { keys: "Hold Space", action: "Press at the pointer" },
         ],
     },
 ];

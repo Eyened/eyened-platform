@@ -163,7 +163,7 @@ The scale control for Distance and the ETDRS circle: a button that looks like th
     <p
         class="border-t border-border-subtle-01 pt-2 text-helper-text-01 text-text-secondary"
     >
-        From a grid: fovea to disc edge × {workspace.etdrsFraction} = 3 mm. Fraction
-        is set in ETDRS grids.
+        From a grid: fovea to disc edge × {workspace.etdrsFraction} = 3 mm. The fraction
+        is set with ETDRS grid (G).
     </p>
 </BarPopover>

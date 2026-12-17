@@ -373,19 +373,13 @@ describe("Keymap", () => {
         expect(readPaint()).toMatchObject({ size2D: 5, sizeBscan: 3.2 });
     });
 
-    it("] and [ step the ETDRS circle size and stop at the ends; with Place ETDRS they pick Disc edge and Fovea", () => {
+    it("] and [ step the ETDRS circle size and stop at the ends", () => {
         const workspace = new Workspace();
         const viewer = viewerOf("colour", { workspace });
         workspace.arm("circle");
         for (let i = 0; i < 8; i++) press(viewer, { key: "]" });
         expect(workspace.circleSize).toBe("O2");
         press(viewer, { key: "[" });
-        expect(workspace.circleSize).toBe("O1");
-        workspace.arm("etdrs");
-        press(viewer, { key: "]" });
-        expect(workspace.etdrsSlot).toBe(1);
-        press(viewer, { key: "[" });
-        expect(workspace.etdrsSlot).toBe(0);
         expect(workspace.circleSize).toBe("O1");
     });
 });

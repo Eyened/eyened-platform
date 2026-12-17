@@ -46,7 +46,6 @@ import type { AbstractImage } from "$lib/webgl/abstractImage";
 import type { Mask } from "$lib/webgl/mask.svelte";
 import { SegmentationItem } from "$lib/webgl/segmentationItem.svelte";
 import { constructors } from "$lib/webgl/segmentationState.svelte";
-import type { ToolId } from "$lib/workspace/tools/registry";
 import {
     VIEW_POSITIONS,
     Workspace,
@@ -338,7 +337,7 @@ describe("MainViewer", () => {
             "Select a registration to add points",
         );
         workspace.arm("etdrs");
-        expect(workspace.cantActReason()).toBe("Select an ETDRS grid to place");
+        expect(workspace.cantActReason()).toBeNull();
         workspace.arm("circle");
         expect(workspace.cantActReason()).toBe(
             "This image has no scale. Pick one in Scale.",
@@ -1110,30 +1109,25 @@ describe("a drag with the Cursor", () => {
         },
     );
 
-    it.each(["cursor", "etdrs"] as const)(
-        "a drag of a grid's point that Esc cancels leaves no undo step, and no key undoes during a drag (%s)",
-        async (tool) => {
-            addGrid(11, ME);
-            const { workspace, layers, el } = renderObjects();
-            layers.grids.setShown(11, true);
-            layers.grids.setCurrent(11);
-            workspace.arm(tool);
-            await tick();
-            await dragTo(el, [300, 300], [320, 320]);
-            await press(el, [320, 320], [340, 340]);
-            await undo(el);
-            expect(formData(11)).toEqual(gridAt(340, 340, 400, 300));
-            await fireEvent.keyDown(el, { key: "Escape" });
-            await fireEvent.pointerUp(el, at([340, 340]));
-            expect(formData(11)).toEqual(gridAt(320, 320, 400, 300));
-            await undo(el);
-            expect(formData(11)).toEqual(gridAt(300, 300, 400, 300));
-            // The next drag starts its step from here, not from the cancelled one.
-            await dragTo(el, [300, 300], [350, 350]);
-            await undo(el);
-            expect(formData(11)).toEqual(gridAt(300, 300, 400, 300));
-        },
-    );
+    it("a drag of a grid's point that Esc cancels leaves no undo step, and no key undoes during a drag", async () => {
+        addGrid(11, ME);
+        const { layers, el } = renderObjects();
+        layers.grids.setShown(11, true);
+        layers.grids.setCurrent(11);
+        await dragTo(el, [300, 300], [320, 320]);
+        await press(el, [320, 320], [340, 340]);
+        await undo(el);
+        expect(formData(11)).toEqual(gridAt(340, 340, 400, 300));
+        await fireEvent.keyDown(el, { key: "Escape" });
+        await fireEvent.pointerUp(el, at([340, 340]));
+        expect(formData(11)).toEqual(gridAt(320, 320, 400, 300));
+        await undo(el);
+        expect(formData(11)).toEqual(gridAt(300, 300, 400, 300));
+        // The next drag starts its step from here, not from the cancelled one.
+        await dragTo(el, [300, 300], [350, 350]);
+        await undo(el);
+        expect(formData(11)).toEqual(gridAt(300, 300, 400, 300));
+    });
 
     it("undo leaves your grid alone on an image it is only linked to", async () => {
         addGrid(13, ME);
@@ -1181,67 +1175,6 @@ describe("a drag with the Cursor", () => {
             [100, 100],
             [220, 150],
         ]);
-    });
-
-    it("with Place ETDRS grid, undo takes back each change to a placed grid and saves, but not the placing", async () => {
-        addGrid(11, ME);
-        formAnnotations.set(11, {
-            ...formAnnotations.get(11)!,
-            form_data: {},
-        });
-        const { workspace, layers, el } = renderObjects();
-        layers.grids.setShown(11, true);
-        layers.grids.setCurrent(11);
-        workspace.arm("etdrs");
-        await tick();
-        await click(el, 300, 300);
-        workspace.etdrsSlot = 1;
-        await tick();
-        await click(el, 400, 300);
-        await undo(el);
-        expect(formData(11)).toEqual(gridAt(300, 300, 400, 300));
-
-        await dragTo(el, [300, 300], [310, 310], [320, 330]);
-        await click(el, 450, 300);
-        expect(formData(11)).toEqual(gridAt(320, 330, 450, 300));
-        await undo(el);
-        expect(formData(11)).toEqual(gridAt(320, 330, 400, 300));
-        // The tool goes on from what undo left.
-        await dragTo(el, [400, 300], [400, 340]);
-        await undo(el);
-        await undo(el);
-        expect(formData(11)).toEqual(gridAt(300, 300, 400, 300));
-        await vi.waitFor(() =>
-            expect(sent().at(-1)).toEqual(gridAt(300, 300, 400, 300)),
-        );
-        // A press that moves nothing is no step, so redo is still there.
-        await click(el, 300, 300);
-        await redo(el);
-        expect(formData(11)).toEqual(gridAt(320, 330, 400, 300));
-    });
-
-    it("placing a deleted grid point again is an undo step, so undo and redo keep the new place", async () => {
-        addGrid(11, ME);
-        const { workspace, layers, el } = renderObjects();
-        layers.grids.setShown(11, true);
-        layers.grids.setCurrent(11);
-        workspace.arm("etdrs");
-        await tick();
-        const fovea = { fovea: { x: 300, y: 300 } };
-        workspace.etdrsSlot = 1;
-        await tick();
-        layers.etdrsTool!.deleteCurrent();
-        expect(formData(11)).toEqual(fovea);
-        await click(el, 450, 300);
-        const placed = gridAt(300, 300, 450, 300);
-        expect(formData(11)).toEqual(placed);
-        await undo(el);
-        expect(formData(11)).toEqual(fovea);
-        await undo(el);
-        expect(formData(11)).toEqual(gridAt(300, 300, 400, 300));
-        await redo(el);
-        await redo(el);
-        expect(formData(11)).toEqual(placed);
     });
 
     /** A viewport with a line moved once, then deleted with Del while Distance is armed. */
@@ -1583,25 +1516,6 @@ describe("another tool armed in mid-drag", () => {
         await fireEvent.pointerMove(el, at(to));
     }
 
-    it("saves a grid's point where Place ETDRS grid left it, as one undo step", async () => {
-        addGrid(11, ME);
-        const { layers, workspace, el } = renderObjects();
-        layers.grids.setShown(11, true);
-        layers.grids.setCurrent(11);
-        workspace.arm("etdrs");
-        await tick();
-        await dragWithoutRelease(el, 300, 320);
-        await fireEvent.keyDown(el, { key: "v" });
-        expect(vi.mocked(putFormAnnotationValue).mock.calls).toEqual([
-            [11, { fovea: { x: 320, y: 320 }, disc_edge: { x: 400, y: 300 } }],
-        ]);
-        await fireEvent.pointerUp(el);
-        await fireEvent.keyDown(el, { key: "z", ctrlKey: true });
-        expect(formAnnotations.get(11)!.form_data).toMatchObject({
-            fovea: { x: 300, y: 300 },
-        });
-    });
-
     it("saves a registration's point where Point left it", async () => {
         showRegistration();
         reg(21, ME, { "inst-1": [{ x: 100, y: 100 }] });
@@ -1826,29 +1740,20 @@ describe("Esc", () => {
         },
     );
 
-    it.each([
-        ["cursor", 300, "moves the fovea"],
-        ["etdrs", 300, "moves the fovea"],
-        ["etdrs", 150, "places the fovea"],
-    ] satisfies [ToolId, number, string][])(
-        "puts a grid back and saves nothing while %s, at %i px, %s",
-        async (tool, from, _) => {
-            addGrid(11, ME);
-            const { workspace, layers, el } = renderObjects();
-            layers.grids.setShown(11, true);
-            layers.selection.select({ kind: "grid", id: 11 });
-            workspace.arm(tool);
-            await tick();
-            const before = formData(11);
-            await pressAndMove(el, from, from);
-            expect(formData(11)).not.toEqual(before);
-            await esc(el);
-            await moveOnAndRelease(el);
-            expect(formData(11)).toEqual(before);
-            expect(putFormAnnotationValue).not.toHaveBeenCalled();
-            expect(workspace.armedTool).toBe(tool);
-        },
-    );
+    it("puts a grid back and saves nothing while the Cursor moves its fovea", async () => {
+        addGrid(11, ME);
+        const { workspace, layers, el } = renderObjects();
+        layers.grids.setShown(11, true);
+        layers.selection.select({ kind: "grid", id: 11 });
+        const before = formData(11);
+        await pressAndMove(el, 300, 300);
+        expect(formData(11)).not.toEqual(before);
+        await esc(el);
+        await moveOnAndRelease(el);
+        expect(formData(11)).toEqual(before);
+        expect(putFormAnnotationValue).not.toHaveBeenCalled();
+        expect(workspace.armedTool).toBe("cursor");
+    });
 
     it.each([
         ["moves", 100],

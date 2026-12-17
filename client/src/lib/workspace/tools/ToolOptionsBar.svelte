@@ -1,6 +1,6 @@
 <!--
 @component
-The tool options bar: the armed tool's icon, then two rows. Row 1 holds every control: the tool's name, its target (the viewport number, then what it writes into), its options, More, then Undo and Redo for the selected viewport's image and Keys, which lists the keys without a button. Row 2 is one line of text that wraps: why the tool can't act, what it waits for, or a tip. When row 1 is short, options move into More one at a time, last first, then the target cuts with … to 120 px, then More and Keys drop their words, then the row wraps. With Segment the target cuts first, then Class to 96 px, then only Dilate / Erode, Pressure, Hardness and Size fold. The viewport number, Scale, Fovea | Disc edge, Undo, Redo and Keys always show. Row 1 is a toolbar with one Tab stop. A form's armed point field takes the bar instead of the armed tool.
+The tool options bar: the armed tool's icon, then two rows. Row 1 holds every control: the tool's name, its target (the viewport number, then what it writes into), its options, More, then Undo and Redo for the selected viewport's image and Keys, which lists the keys without a button. Row 2 is one line of text that wraps: why the tool can't act, what it waits for, or a tip. When row 1 is short, options move into More one at a time, last first, then the target cuts with … to 120 px, then More and Keys drop their words, then the row wraps. With Segment the target cuts first, then Class to 96 px, then only Dilate / Erode, Pressure, Hardness and Size fold. The viewport number, Scale, the ETDRS grid's two steps, Undo, Redo and Keys always show. Row 1 is a toolbar with one Tab stop. A form's armed point field takes the bar instead of the armed tool.
 -->
 <script lang="ts">
     import { getContext, tick, untrack } from "svelte";
@@ -14,6 +14,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     import { rovingIndex } from "../rovingIndex";
     import BarMessage from "./BarMessage.svelte";
     import BarPopover from "./BarPopover.svelte";
+    import GridSteps from "./GridSteps.svelte";
     import KeysPopover from "./KeysPopover.svelte";
     import PaintInto from "./PaintInto.svelte";
     import type { Workspace } from "../workspace.svelte";
@@ -70,9 +71,11 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
             ? (layers?.drawTarget ?? null)
             : null,
     );
-    // Place ETDRS names the grid it writes.
-    const etdrs = $derived(
-        tool.id === "etdrs" ? (layers?.etdrsTarget ?? null) : null,
+    // G makes a new grid, so it names its step in place of a target.
+    const gridStep = $derived(
+        tool.id === "etdrs" && !formSession
+            ? (layers?.gridDraft.step ?? 1)
+            : null,
     );
     // The Cursor names the selected viewport's selection and acts on it.
     const object = $derived(
@@ -144,6 +147,9 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                 : "Pick what to paint into, or type a feature to start one";
         if (!formSession && tool.id === "distance" && layers.distance.drawing)
             return "Click where the line ends · Esc cancels";
+        if (gridStep === 1) return "1 of 2 · Click the fovea";
+        if (gridStep === 2)
+            return "2 of 2 · Click the disc edge · Esc cancels the grid";
         return null;
     });
     const tip = $derived.by(() => {
@@ -215,7 +221,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
             case "circle":
                 return ["circleSize", "scale", "radiusFraction"];
             case "etdrs":
-                return ["etdrsSlot", "radiusFraction", "delete"];
+                return ["radiusFraction"];
             case "point":
                 if (point?.id == null) return [];
                 return point.canEdit ? ["pointStep", "delete"] : ["pointStep"];
@@ -223,7 +229,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                 return [];
         }
     }
-    // A reason replaces the options, but the circle keeps its scale, Place ETDRS its fraction and Segment its class and method, so they can be set here. Size shows nothing without an image, so it is left out.
+    // A reason replaces the options, but the circle keeps its scale, the ETDRS grid its fraction and Segment its class and method, so they can be set here. Size shows nothing without an image, so it is left out.
     const options = $derived<OptionId[]>(
         formSession
             ? reason
@@ -252,7 +258,6 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
             return selectedName(object, layers, globalContext.user.id);
         if (creatingText) return creatingText;
         if (draw?.name) return draw.name;
-        if (etdrs?.name) return etdrs.name;
         if (point && point.id !== null && !point.reason)
             return `Registration [${point.id}]${point.canEdit ? "" : " · read only"}`;
         return null;
@@ -273,8 +278,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         "hardness",
         "size",
     ];
-    // With every other tool the options fold, last first, then the target cuts. The scale has to stay in sight, and so does Place ETDRS's Fovea | Disc edge, so these never fold.
-    const PINNED: OptionId[] = ["scale", "etdrsSlot"];
+    // With every other tool the options fold, last first, then the target cuts. The scale has to stay in sight, so it never folds.
     const optionIds = $derived(options.join());
     const steps = $derived.by((): FitStep[] => {
         if (tool.id === "segment" && !formSession)
@@ -283,7 +287,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                     step === "cutTarget" ||
                     options.includes(step === "cutClass" ? "class" : step),
             );
-        const foldable = options.filter((id) => !PINNED.includes(id));
+        const foldable = options.filter((id) => id !== "scale");
         return [...foldable.reverse(), "cutTarget"];
     });
     /** How many steps row 1 has taken to fit. */
@@ -552,6 +556,8 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                                 bind:field={targetEl}
                             />
                         </span>
+                    {:else if gridStep !== null}
+                        <GridSteps current={gridStep} />
                     {:else if targetText}
                         <!-- Below 42rem the row wraps, so the target cuts at once. -->
                         <span

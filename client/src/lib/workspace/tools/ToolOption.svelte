@@ -16,7 +16,6 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
         | "pressure"
         | "scale"
         | "circleSize"
-        | "etdrsSlot"
         | "radiusFraction"
         | "delete"
         | "hide"
@@ -93,12 +92,9 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
     const image = $derived(layers?.viewerContext.image);
     const size = $derived(image ? workspace.paint[sizeKey(image)] : null);
 
-    // The bar's Delete: Place ETDRS's slot point, or P's current point.
+    // P's Delete: its current point.
     const remove = $derived.by(() => {
-        const points =
-            workspace.armedTool === "etdrs"
-                ? layers?.etdrsTool
-                : layers?.pointTool;
+        const points = layers?.pointTool;
         return points?.hasCurrent ? () => points.deleteCurrent() : null;
     });
 
@@ -281,25 +277,6 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
             />
         </div>
     </div>
-{:else if id === "etdrsSlot"}
-    <ToggleGroup
-        equalWidth
-        label="Point to place"
-        value={String(workspace.etdrsSlot)}
-        onchange={(value) => {
-            workspace.etdrsSlot = value === "1" ? 1 : 0;
-            done();
-        }}
-        items={[
-            { value: "0", text: "Fovea", label: "Fovea", tooltip: "Fovea  [" },
-            {
-                value: "1",
-                text: "Disc edge",
-                label: "Disc edge",
-                tooltip: "Disc edge  ]",
-            },
-        ]}
-    />
 {:else if id === "radiusFraction"}
     <!-- One fraction for the viewer: fovea to disc edge × fraction = 3 mm. -->
     <div class="flex items-center gap-2">

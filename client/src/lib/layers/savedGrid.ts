@@ -1,7 +1,14 @@
-import { formAnnotations } from "$lib/data";
+import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
+import {
+    createFormAnnotation,
+    formAnnotations,
+    formSchemasByName,
+} from "$lib/data";
 import type { ImagePoint, PointList } from "$lib/forms/pointSchema";
 import { formAnnotationSaver } from "$lib/saving/formAnnotationSavers";
+import type { GridPoints } from "$lib/viewer/tools/GridDraft.svelte";
 import type { AbstractImage } from "$lib/webgl/abstractImage";
+import type { ImageGET } from "../../types/openapi_types";
 import { recordMove } from "./objectHistory";
 
 const SLOTS = ["fovea", "disc_edge"] as const;
@@ -41,6 +48,28 @@ export function storeLandmarks(
     return data;
 }
 
+/** Saves a new, whole grid on an image and returns its id. */
+export async function createGrid(
+    instance: ImageGET,
+    subTaskId: number | undefined,
+    form_data: GridPoints,
+): Promise<number> {
+    const schema = formSchemasByName.get(
+        BUILTIN_VIEWER_FORM_SCHEMA_NAMES.ETDRS_GRID,
+    );
+    if (!schema) throw new Error("The ETDRS grid form schema is missing");
+    const grid = await createFormAnnotation({
+        form_schema_id: schema.id,
+        patient_id: instance.patient.id,
+        study_id: instance.study?.id ?? undefined,
+        image_id: instance.id,
+        laterality: instance.laterality ?? undefined,
+        sub_task_id: subTaskId,
+        form_data,
+    });
+    return grid.id;
+}
+
 /** A grid's saver; a failed save shows on the grid's pane, where Retry sends it again. */
 export function gridSaver(gridId: number, imageId: string) {
     return formAnnotationSaver(gridId, "ETDRS grid", {
@@ -51,9 +80,6 @@ export function gridSaver(gridId: number, imageId: string) {
     });
 }
 
-/** Each image's grids with a step in its history. */
-export const edited = new WeakMap<AbstractImage, Set<number>>();
-
 /** Records a grid's move or reshape in its image's history; undo and redo save the grid too. */
 export function recordGridMove(
     image: AbstractImage,
@@ -61,7 +87,6 @@ export function recordGridMove(
     from: PointList,
     to: PointList,
 ): void {
-    edited.set(image, (edited.get(image) ?? new Set()).add(gridId));
     recordMove(
         image.history,
         from,

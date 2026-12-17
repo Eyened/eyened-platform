@@ -131,7 +131,6 @@ export class Keymap implements ViewerEventListener {
                     delta > 0 ? size * SIZE_STEP : size / SIZE_STEP,
                 );
             } else if (armed === "circle") view.stepCircle(delta);
-            else if (armed === "etdrs") view.etdrsSlot = delta > 0 ? 1 : 0;
             else if (armed === "point") {
                 const layers = view.selectedViewport?.layers;
                 layers?.pointTool?.step(delta, layers.viewerContext);

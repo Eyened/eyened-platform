@@ -379,6 +379,23 @@ describe("a refused click or stroke", () => {
         expect(draw).toHaveBeenCalled();
     });
 
+    it("is G's on a B-scan, with the same reason in the note and on row 2; a fundus beside it takes the fovea", async () => {
+        const { workspace } = stage({ a: "bscan", b: "colour" }, ["a", "b"]);
+        workspace.arm("etdrs");
+        await tick();
+        await drag(imageIn(viewport(1)));
+        const text =
+            "An ETDRS grid goes on a fundus or en-face image, not a B-scan.";
+        expect(noteIn(viewport(1))).toHaveTextContent(text);
+        expect(row2()).toHaveTextContent(text);
+        expect(pointer(workspace, 0)).toBe("not-allowed");
+        await drag(imageIn(viewport(2)));
+        expect(noteIn(viewport(2))).toBeNull();
+        expect(row2()).toHaveTextContent(
+            "2 of 2 · Click the disc edge · Esc cancels the grid",
+        );
+    });
+
     it("isn't given while a duplicate runs: the stroke paints", async () => {
         const { workspace } = stage({ a: "colour" }, ["a"]);
         const draw = segmentationIn(workspace, 0);
@@ -891,14 +908,7 @@ describe("a form's point field that can place here", () => {
     it("is the one tool that acts: the tool armed under it draws, paints and places nothing", async () => {
         const { workspace } = stage({ a: "colour" }, ["a"]);
         const el = imageIn(viewport(1));
-        const grid = {
-            id: 9,
-            image_id: "inst-a",
-            creator: { id: 5 },
-            form_data: {},
-        };
-        formAnnotations.set(9, grid as never);
-        const { selection, distance } = workspace.handleAt(0)!.layers!;
+        const { distance } = workspace.handleAt(0)!.layers!;
 
         workspace.arm("distance");
         armFormPoints("enface2d");
@@ -913,18 +923,17 @@ describe("a form's point field that can place here", () => {
         await drag(el);
         expect.soft(draw).not.toHaveBeenCalled();
 
-        selection.select({ kind: "grid", id: 9 });
         workspace.arm("etdrs");
         armFormPoints("enface2d");
         await tick();
         await drag(el);
-        expect.soft(formAnnotations.get(9)!.form_data).toEqual({});
 
         // Once the form lets go of the clicks, the armed tool takes them again.
         pointArming.session = null;
         await tick();
+        expect(row2()).toHaveTextContent("1 of 2 · Click the fovea");
         await drag(el);
-        expect(formAnnotations.get(9)!.form_data).toHaveProperty("fovea");
+        expect(row2()).toHaveTextContent("2 of 2 · Click the disc edge");
     });
 });
 
@@ -1356,18 +1365,8 @@ describe("a viewport's Hide overlays toggle", () => {
             return () => draw.mock.calls.length;
         },
         etdrs: (workspace: Workspace) => {
-            formAnnotations.set(9, {
-                id: 9,
-                image_id: "inst-a",
-                creator: { id: 5 },
-                form_data: {},
-            } as never);
-            workspace
-                .handleAt(0)!
-                .layers!.selection.select({ kind: "grid", id: 9 });
             workspace.arm("etdrs");
-            return () =>
-                Object.keys(formAnnotations.get(9)!.form_data as object).length;
+            return () => (row2().textContent?.includes("2 of 2") ? 1 : 0);
         },
         "form points": () => {
             armFormPoints("enface2d");
@@ -1404,7 +1403,7 @@ describe("a viewport's Hide overlays toggle", () => {
         expect(placed()).toBeGreaterThan(0);
     });
 
-    it.each(["distance", "etdrs", "point", "form points"] as const)(
+    it.each(["distance", "point", "form points"] as const)(
         "takes Del over an object with %s while the toggle is on",
         async (tool) => {
             const { workspace } = stage({ a: "colour" }, ["a"]);
@@ -1417,17 +1416,6 @@ describe("a viewport's Hide overlays toggle", () => {
                 const lines = workspace.distanceLinesFor("a");
                 lines.add(new Line({ ...here }, { x: 90, y: 90 }, 0));
                 left = () => lines.lines.length;
-            } else if (tool === "etdrs") {
-                formAnnotations.set(9, {
-                    id: 9,
-                    image_id: "inst-a",
-                    creator: { id: 5 },
-                    form_data: { fovea: here },
-                } as never);
-                selection.select({ kind: "grid", id: 9 });
-                left = () =>
-                    Object.keys(formAnnotations.get(9)!.form_data as object)
-                        .length;
             } else if (tool === "point") {
                 const name =
                     BUILTIN_VIEWER_FORM_SCHEMA_NAMES.POINTSET_REGISTRATION;

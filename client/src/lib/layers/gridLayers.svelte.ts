@@ -58,40 +58,6 @@ export function gridRowName(
     return several ? gridName(grid, me) : authorName(grid, me);
 }
 
-/** The grid Place ETDRS writes in a viewport, or why it can't. */
-export interface GridTarget {
-    name: string | null;
-    reason: string | null;
-}
-
-/** Place ETDRS writes the viewport's selected grid only if it is yours and on this image. */
-export function gridBinding(input: {
-    grid: FormAnnotationGET | undefined;
-    instanceId: string | number;
-    is3D?: boolean;
-    userId: number;
-    canEdit: (grid: FormAnnotationGET) => boolean;
-}): GridTarget {
-    const { grid } = input;
-    // First: a B-scan lists no grids, so asking for one would never get past this.
-    if (input.is3D)
-        return {
-            name: null,
-            reason: "Place ETDRS goes on a fundus or en-face image. Select one.",
-        };
-    if (!grid)
-        return {
-            name: null,
-            reason: "Select an ETDRS grid to place",
-        };
-    const name = gridName(grid, input.userId);
-    if (!input.canEdit(grid))
-        return { name, reason: "Another grader's grid can't be edited." };
-    if (String(grid.image_id) !== String(input.instanceId))
-        return { name, reason: "This grid is on another image." };
-    return { name, reason: null };
-}
-
 /** One viewport's ETDRS grids: which show, and the selected one. */
 export class GridLayers {
     /** The selected grid, when the viewport's selection is a grid. */

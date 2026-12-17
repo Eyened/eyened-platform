@@ -2,7 +2,7 @@ import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { pointArming } from "$lib/forms/pointArming.svelte";
 import { canPlaceOnViewer } from "$lib/forms/pointSchema";
 import { ENHANCE_ONLY, type DrawTarget } from "$lib/layers/drawBinding";
-import type { GridLayers, GridTarget } from "$lib/layers/gridLayers.svelte";
+import type { GridLayers } from "$lib/layers/gridLayers.svelte";
 import type { LayerSelection } from "$lib/layers/layerSelection.svelte";
 import type { Scale, ScalePick } from "$lib/layers/imageScale";
 import type { PointTarget } from "$lib/layers/pointsets";
@@ -14,6 +14,7 @@ import {
 import type { MainViewerContext } from "$lib/viewer/overlays/MainViewerContext.svelte";
 import { OPEN_FLOATING, OPEN_TOOLTIP } from "$lib/viewer/viewer-utils";
 import { DistanceLines } from "$lib/layers/distanceLines.svelte";
+import type { GridDraft } from "$lib/viewer/tools/GridDraft.svelte";
 import type { PointTool } from "$lib/viewer/tools/PointTool.svelte";
 import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
 import type { SegmentationContext } from "$lib/viewer-window/panelSegmentation/segmentationContext.svelte";
@@ -98,10 +99,8 @@ export interface LayersTarget {
     readonly pointTarget: PointTarget;
     /** The current segmentation Segment writes into here, or why it can't. */
     readonly drawTarget: DrawTarget;
-    /** The grid Place ETDRS writes here, or why it can't. */
-    readonly etdrsTarget: GridTarget;
-    /** Place ETDRS's tool, while it is armed and can write here. */
-    readonly etdrsTool: PointTool | undefined;
+    /** The grid G is placing here, until it is saved. */
+    readonly gridDraft: GridDraft;
     /** P's tool for the eye's current registration, when there is one. */
     readonly pointTool: PointTool | undefined;
     /** The armed form point field's tool in this viewport. */
@@ -179,8 +178,6 @@ export class Workspace {
     readonly scalePicks = new SvelteMap<string, ScalePick>();
     /** The ETDRS circle's size; this session only. */
     circleSize: CircleSize = $state("C1");
-    /** Place ETDRS's slot, 0 Fovea and 1 Disc edge; only the grader changes it. This session only. */
-    etdrsSlot: 0 | 1 = $state(0);
     /** The open Layers sections; stored per browser. */
     layerSections: Record<LayerSectionId, boolean> =
         $state.raw(readLayerSections());
@@ -505,6 +502,12 @@ export class Workspace {
             if (layers)
                 layers.mainViewerContext.segmentationContext.createFailed =
                     null;
+    }
+
+    /** Drops the half-placed grid, in whichever viewport it is. */
+    dropGridDrafts(): void {
+        for (const { layers } of this.viewports.values())
+            layers?.gridDraft.drop();
     }
 
     private dropHalfDrawnLines(): void {

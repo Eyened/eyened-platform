@@ -10,8 +10,10 @@ import { ETDRS_CIRCLES } from "./etdrsCircles";
 const AI_COLOUR = "#ff7eb6";
 const AI_CASING = "rgba(0, 0, 0, 0.8)";
 
-/** Place ETDRS's cross on the fovea and the disc edge. */
-export const ETDRS_LANDMARK_COLOUR = "rgba(0, 255, 0, 1)";
+/** The marks on the fovea and the disc edge of a grid being placed. */
+const MARK_COLOUR = "rgba(0, 255, 0, 1)";
+/** A mark's radius in viewer pixels, where a press also hits it: more than the 12 px a 24 px target needs. */
+export const MARK_PX = 16;
 
 export type etdrsGridType = {
     image_id: string;
@@ -21,10 +23,11 @@ export type etdrsGridType = {
     };
 };
 
-/** Live FormAnnotation from the store, or a static snapshot: the AI grid, which also rings its two points. */
+/** Live FormAnnotation from the store; a static snapshot: the AI grid, which also rings its two points; or the grid being placed here, which marks its points and may have only its fovea. */
 export type ETDRSGridSource =
     | { kind: "annotation"; id: number }
-    | { kind: "snapshot"; data: etdrsGridType };
+    | { kind: "snapshot"; data: etdrsGridType }
+    | { kind: "draft"; draft: { readonly points: GridData } };
 
 /** A grid's stored points; either may be missing while it is being placed. */
 export type GridData = { fovea?: Position2D; disc_edge?: Position2D };
@@ -147,6 +150,7 @@ export class ETDRSGridItemOverlay implements Overlay {
     }
 
     private resolveGrid(): etdrsGridType | undefined {
+        if (this.source.kind === "draft") return undefined;
         if (this.source.kind === "snapshot") {
             return this.source.data;
         }
@@ -159,6 +163,10 @@ export class ETDRSGridItemOverlay implements Overlay {
     }
 
     repaint(viewerContext: ViewerContext) {
+        if (this.source.kind === "draft") {
+            this.paintDraft(viewerContext, this.source.draft.points);
+            return;
+        }
         const resolved = this.resolveGrid();
         if (!resolved) return;
         const { fovea, discEdge } = gridPointsIn(
@@ -174,6 +182,36 @@ export class ETDRSGridItemOverlay implements Overlay {
                 fovea,
                 discEdge,
             ]);
+    }
+
+    /** The points placed so far, and the rings once both are. */
+    private paintDraft(
+        viewerContext: ViewerContext,
+        { fovea, disc_edge }: GridData,
+    ) {
+        const ctx = viewerContext.context2D;
+        if (fovea && disc_edge)
+            this.paint(ctx, viewerContext, fovea, disc_edge);
+        for (const [point, name] of [
+            [fovea, "Fovea"],
+            [disc_edge, "Disc edge"],
+        ] as const) {
+            if (!point) continue;
+            const { x, y } = viewerContext.imageToViewerCoordinates(point);
+            ctx.strokeStyle = MARK_COLOUR;
+            ctx.fillStyle = MARK_COLOUR;
+            ctx.lineWidth = 2;
+            ctx.font = "16px sans-serif";
+            ctx.textAlign = "start";
+            ctx.beginPath();
+            ctx.arc(x, y, MARK_PX, 0, 2 * Math.PI);
+            ctx.moveTo(x - MARK_PX, y);
+            ctx.lineTo(x + MARK_PX, y);
+            ctx.moveTo(x, y - MARK_PX);
+            ctx.lineTo(x, y + MARK_PX);
+            cased(ctx, () => ctx.stroke());
+            casedText(ctx, name, x + MARK_PX, y + MARK_PX + 12);
+        }
     }
 
     private paint(

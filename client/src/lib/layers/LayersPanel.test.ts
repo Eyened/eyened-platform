@@ -76,8 +76,7 @@ function attach(
                 representation: null,
                 reason: null,
             },
-            etdrsTarget: { name: null, reason: null },
-            etdrsTool: undefined,
+            gridDraft: {} as never,
             pointTool: undefined,
             blend: {} as never,
             ...extra,
@@ -181,7 +180,7 @@ describe("LayersPanel", () => {
         [
             "overlays",
             "etdrs",
-            "Use + to add one, then Place ETDRS grid (G).",
+            "Use ETDRS grid (G) to place the fovea and disc edge.",
             "etdrs",
         ],
         ["overlays", "distance", "Use Distance (D) to draw one.", "distance"],

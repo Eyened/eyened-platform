@@ -265,8 +265,7 @@ describe("The save-failure toast", () => {
                     representation: null,
                     reason: null,
                 },
-                etdrsTarget: { name: null, reason: null },
-                etdrsTool: undefined,
+                gridDraft: {} as never,
                 pointTool: undefined,
                 blend: {} as never,
             },
@@ -350,7 +349,7 @@ describe("The save-failure toast", () => {
                                   color: null,
                                   reason: null,
                               },
-                              etdrsTarget: { name: null, reason: null },
+                              gridDraft: {} as never,
                               blend: {},
                           } as never,
                       })
@@ -495,7 +494,7 @@ describe("The save-failure toast", () => {
                         representation: null,
                         reason: null,
                     },
-                    etdrsTarget: { name: null, reason: null },
+                    gridDraft: {} as never,
                     blend: {},
                 } as never,
             });
@@ -588,7 +587,7 @@ describe("The save-failure toast", () => {
                             representation: null,
                             reason: null,
                         },
-                        etdrsTarget: { name: null, reason: null },
+                        gridDraft: {} as never,
                         blend: {},
                     } as never,
                 });

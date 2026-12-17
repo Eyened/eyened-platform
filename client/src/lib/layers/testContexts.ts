@@ -273,7 +273,6 @@ export function layersContexts(
         set etdrsFraction(value: number) {
             fraction.current = value;
         },
-        etdrsSlot: 0,
         get layerArea() {
             return area.current;
         },

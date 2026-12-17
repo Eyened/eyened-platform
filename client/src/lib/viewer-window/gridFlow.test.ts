@@ -1,0 +1,519 @@
+import { fireEvent, render, waitFor } from "@testing-library/svelte";
+import { tick } from "svelte";
+import { SvelteMap } from "svelte/reactivity";
+import {
+    afterEach,
+    beforeAll,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    vi,
+} from "vitest";
+import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
+import { createFormAnnotation } from "$lib/data/api";
+import { putFormAnnotationValue } from "$lib/data/helpers";
+import { formAnnotations, formSchemasByName } from "$lib/data/stores.svelte";
+import { BlendStyles } from "$lib/layers/blendStyles";
+import { AI_GRID } from "$lib/layers/gridLayers.svelte";
+import { PointsetState } from "$lib/layers/pointsets";
+import { ME } from "$lib/layers/testContexts";
+import { Matrix } from "$lib/matrix";
+import { formAnnotationSavers } from "$lib/saving/formAnnotationSavers";
+import { viewerOf } from "$lib/viewer/testViewer";
+import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
+import { entry, NO_URL } from "$lib/workspace/testUtils";
+import { Workspace } from "$lib/workspace/workspace.svelte";
+import MainViewer from "./MainViewer.svelte";
+
+vi.mock("$lib/webgl/imageRenderer", () => ({
+    BaseImageRenderer: class {
+        renderImage() {}
+    },
+    getBaseUniforms: () => ({}),
+}));
+vi.mock("$lib/data/helpers", async (original) => ({
+    ...(await original<typeof import("$lib/data/helpers")>()),
+    putFormAnnotationValue: vi.fn(async () => {}),
+}));
+vi.mock("$lib/data/api", async (original) => ({
+    ...(await original<typeof import("$lib/data/api")>()),
+    createFormAnnotation: vi.fn(),
+}));
+vi.mock("cornerstone-wado-image-loader", () => ({
+    external: {},
+    configure: vi.fn(),
+}));
+vi.mock("cornerstone-core", () => ({}));
+vi.mock("dicom-parser", () => ({}));
+
+const SCHEMA = BUILTIN_VIEWER_FORM_SCHEMA_NAMES.ETDRS_GRID;
+const KEYPOINTS = { fovea_xy: [10, 11], disc_edge_xy: [20, 21] };
+const gridAt = (fx: number, fy: number, dx: number, dy: number) => ({
+    fovea: { x: fx, y: fy },
+    disc_edge: { x: dx, y: dy },
+});
+
+/** A synthetic grid of a grader's in the store. */
+function addGrid(
+    id: number,
+    creatorId = ME,
+    form_data: object = gridAt(300, 300, 400, 300),
+    image_id = "inst-1",
+) {
+    const grid = {
+        id,
+        form_schema_id: 3,
+        image_id,
+        creator: { id: creatorId, name: `Grader ${creatorId}` },
+        form_data,
+    };
+    formAnnotations.set(id, grid as never);
+    return grid;
+}
+
+/** `count` viewports at scale 1, each on its own synthetic image: img-1, img-2, …, in subtask 7. */
+function stage(count = 1) {
+    const workspace = new Workspace();
+    const ids = Array.from({ length: count }, (_, i) => `img-${i + 1}`);
+    workspace.hydrate(
+        ids.map((id) => entry(id)),
+        {
+            ...NO_URL,
+            layout: `1x${count}`,
+            v: ids.map((id) => ({ id })),
+        },
+    );
+    const els = ids.map((id, position) => {
+        const { image } = viewerOf("colour", { workspace, imageId: id });
+        Object.assign(image, {
+            webgl: { shaders: {}, gl: { getParameter: () => 16 } },
+            getRenderBounds: () => ({}),
+            segmentationItems: new SvelteMap(),
+        });
+        Object.assign(image.instance, {
+            id: `inst-${position + 1}`,
+            patient: { id: 1 },
+            study: { id: 2, date: "2024-03-12" },
+            laterality: "R",
+            modality: "ColorFundus",
+            cf_keypoints: KEYPOINTS,
+        });
+        const { container } = render(MainViewer, {
+            props: { image },
+            context: new Map<string, unknown>([
+                [
+                    "viewerWindowContext",
+                    {
+                        viewState: workspace,
+                        topViewers: new Map(),
+                        images: new SvelteMap([[id, image]]),
+                        instanceIds: [`inst-${position + 1}`],
+                        photoLocators: new Map(),
+                        photoLocatorSets: [],
+                        enfaceProjectionManagers: new Map(),
+                        octaFlowReady: new Map(),
+                        twins: new Map(),
+                        registration: {
+                            revision: 0,
+                            getPosition: vi.fn(),
+                            setPosition: vi.fn(),
+                            getLinkedImgIds: () => new Set(["inst-linked"]),
+                            getRegistrationItem: () => undefined,
+                            mapPosition: (_: string, _to: string, p: unknown) =>
+                                p,
+                        },
+                        addViewer: () => () => {},
+                        pointsets: new PointsetState(),
+                        blendStyles: new BlendStyles(),
+                    },
+                ],
+                ["workspace", workspace],
+                [
+                    "globalContext",
+                    {
+                        user: { id: ME },
+                        canEdit: (a: { creator: { id: number } }) =>
+                            a.creator.id === ME,
+                    },
+                ],
+                ["viewportPosition", () => position],
+                [
+                    "taskContext",
+                    {
+                        task: { task_definition: { config: {} } },
+                        subTask: { id: 7 },
+                    },
+                ],
+            ]),
+        });
+        const { viewerContext } = workspace.handleAt(position)!.layers!;
+        viewerContext.transform = Matrix.identity;
+        return container.querySelector<HTMLElement>(".viewer")!;
+    });
+    const layersAt = (position: number) =>
+        workspace.handleAt(position)!.layers!;
+    return { workspace, els, el: els[0], layersAt, layers: layersAt(0) };
+}
+
+type At = [x: number, y: number];
+const at = ([clientX, clientY]: At) => ({
+    pointerId: 1,
+    button: 0,
+    clientX,
+    clientY,
+});
+/** Presses at the first point and moves through the others, without the release. */
+async function press(el: HTMLElement, from: At, ...to: At[]) {
+    await fireEvent.pointerMove(el, at(from));
+    await fireEvent.pointerDown(el, at(from));
+    for (const p of to) await fireEvent.pointerMove(el, at(p));
+}
+async function dragTo(el: HTMLElement, from: At, ...to: At[]) {
+    await press(el, from, ...to);
+    await fireEvent.pointerUp(el, at(to.at(-1) ?? from));
+}
+const click = (el: HTMLElement, x: number, y: number) => dragTo(el, [x, y]);
+const esc = (el: HTMLElement) => fireEvent.keyDown(el, { key: "Escape" });
+
+async function armGrid(workspace: Workspace) {
+    workspace.arm("etdrs");
+    await tick();
+}
+
+/** Where the marks of the grid being placed are drawn: the fovea's, then the disc edge's. */
+const marks = (viewer: ViewerContext) =>
+    drawn(viewer)
+        .circles.filter(({ r }) => r === 16)
+        .map(({ x, y }) => [x, y]);
+
+/** What has been sent to the server as new grids. */
+const created = () =>
+    vi.mocked(createFormAnnotation).mock.calls.map(([body]) => body);
+
+/** Repaints a viewport; returns the circles and texts it drew, and the pointer's look. */
+function drawn(viewer: ViewerContext) {
+    const circles: { x: number; y: number; r: number }[] = [];
+    const texts: string[] = [];
+    const record: Record<string, unknown> = {
+        arc: (x: number, y: number, r: number) => circles.push({ x, y, r }),
+        ellipse: (x: number, y: number, r: number) => circles.push({ x, y, r }),
+        fillText: (text: string) => texts.push(text),
+    };
+    viewer.context2D = new Proxy(
+        {},
+        {
+            get: (_, name) =>
+                record[name as string] ?? (() => ({ a: 1, width: 0 })),
+            set: () => true,
+        },
+    ) as never;
+    Object.assign(viewer.image.webgl, { clear: () => {} });
+    viewer.measure = null;
+    viewer.repaint();
+    return { circles, texts, pointer: viewer.canvas2D.style.cursor };
+}
+
+beforeAll(() => {
+    // jsdom has no pointer capture.
+    Element.prototype.setPointerCapture ??= () => {};
+    Element.prototype.releasePointerCapture ??= () => {};
+});
+beforeEach(() => {
+    formSchemasByName.set(SCHEMA, { id: 3, name: SCHEMA } as never);
+    vi.mocked(putFormAnnotationValue).mockClear();
+    // The server answers with the grid it stored.
+    let next = 99;
+    vi.mocked(createFormAnnotation)
+        .mockReset()
+        .mockImplementation(async ({ form_data, image_id }) =>
+            addGrid(next++, ME, form_data, image_id),
+        );
+});
+afterEach(() => {
+    formAnnotations.clear();
+    formAnnotationSavers.clear();
+    formSchemasByName.clear();
+});
+
+describe("G", () => {
+    it("with nothing selected, makes one grid in two clicks, saved whole in one request for the task, then hands back to the Cursor with it selected", async () => {
+        const { workspace, layers, el } = stage();
+        await armGrid(workspace);
+        await click(el, 300, 310);
+        expect(created()).toEqual([]);
+        expect(formAnnotations.size).toBe(0);
+        const other = document.createElement("button");
+        document.body.append(other);
+        other.focus();
+        await click(el, 400, 320);
+        await waitFor(() => expect(workspace.armedTool).toBe("cursor"));
+        expect(created()).toEqual([
+            expect.objectContaining({
+                form_schema_id: 3,
+                patient_id: 1,
+                study_id: 2,
+                image_id: "inst-1",
+                laterality: "R",
+                sub_task_id: 7,
+                form_data: gridAt(300, 310, 400, 320),
+            }),
+        ]);
+        expect(layers.selection.gridId()).toBe(99);
+        expect(layers.grids.isShown(99)).toBe(true);
+        expect(el).toHaveFocus();
+        other.remove();
+
+        // G again starts another one and leaves the first alone.
+        await armGrid(workspace);
+        await click(el, 100, 100);
+        await click(el, 150, 100);
+        await waitFor(() => expect(layers.selection.gridId()).toBe(100));
+        expect(formAnnotations.get(99)!.form_data).toEqual(
+            gridAt(300, 310, 400, 320),
+        );
+        expect(putFormAnnotationValue).not.toHaveBeenCalled();
+    });
+
+    it("places a point where the press lands, follows the pointer while it is held, and counts it on release, also with Shift down", async () => {
+        const { workspace, layers, el } = stage();
+        const viewer = layers.viewerContext;
+        await armGrid(workspace);
+        await press(el, [300, 300]);
+        expect(marks(viewer)).toEqual([[300, 300]]);
+        await fireEvent.pointerMove(el, at([310, 320]));
+        expect(marks(viewer)).toEqual([[310, 320]]);
+        await fireEvent.pointerUp(el, { ...at([310, 320]), shiftKey: true });
+
+        await press(el, [380, 300], [400, 320]);
+        expect(created()).toEqual([]);
+        await fireEvent.pointerUp(el, { ...at([400, 320]), shiftKey: true });
+        expect(created().map((body) => body.form_data)).toEqual([
+            gridAt(310, 320, 400, 320),
+        ]);
+    });
+
+    it("draws the fovea's mark alone, then the rings with both marks, without the AI's point rings", async () => {
+        const { workspace, layers, el } = stage();
+        const viewer = layers.viewerContext;
+        await armGrid(workspace);
+        await click(el, 300, 300);
+        expect(drawn(viewer)).toMatchObject({
+            circles: [{ x: 300, y: 300, r: 16 }],
+            texts: ["Fovea"],
+        });
+        // 300 px × 0.85 = 3 mm: the 1, 3 and 6 mm rings.
+        await press(el, [300, 600]);
+        const { circles, texts } = drawn(viewer);
+        expect(
+            circles.filter(({ r }) => r !== 16).map(({ r }) => Math.round(r)),
+        ).toEqual([43, 128, 255]);
+        expect(marks(viewer)).toEqual([
+            [300, 300],
+            [300, 600],
+        ]);
+        expect(texts).toEqual(["Fovea", "Disc edge"]);
+    });
+
+    it("drags the fovea when the press is on its mark, within 12 px, by the mouse and by Space; the next press places the disc edge", async () => {
+        const { workspace, layers, el } = stage();
+        const viewer = layers.viewerContext;
+        await armGrid(workspace);
+        await fireEvent.pointerEnter(el);
+        await click(el, 300, 300);
+        await dragTo(el, [311, 300], [331, 310]);
+        expect(marks(viewer)).toEqual([[320, 310]]);
+
+        const space = { key: " ", code: "Space" };
+        await fireEvent.keyDown(el, space);
+        await fireEvent.pointerMove(el, at([341, 310]));
+        await fireEvent.keyUp(el, space);
+        expect(marks(viewer)).toEqual([[330, 310]]);
+        expect(created()).toEqual([]);
+
+        await click(el, 400, 310);
+        expect(created().map((body) => body.form_data)).toEqual([
+            gridAt(330, 310, 400, 310),
+        ]);
+    });
+
+    it("places with Space held at the pointer, as with a press, but not while the pointer is elsewhere", async () => {
+        const { workspace, el } = stage();
+        const space = { key: " ", code: "Space" };
+        await armGrid(workspace);
+        await fireEvent.pointerMove(el, at([100, 100]));
+        await fireEvent.keyDown(el, space);
+        await fireEvent.keyUp(el, space);
+        await fireEvent.pointerEnter(el);
+        for (const [x, y] of [
+            [300, 300],
+            [400, 300],
+        ]) {
+            await fireEvent.pointerMove(el, at([x - 50, y]));
+            await fireEvent.keyDown(el, space);
+            await fireEvent.pointerMove(el, at([x, y]));
+            await fireEvent.keyUp(el, space);
+        }
+        expect(created().map((body) => body.form_data)).toEqual([
+            gridAt(300, 300, 400, 300),
+        ]);
+    });
+
+    it("places nothing when the disc edge is let go on the fovea's mark, and goes on asking for it", async () => {
+        const { workspace, layers, el } = stage();
+        await armGrid(workspace);
+        await click(el, 300, 300);
+        await dragTo(el, [400, 300], [305, 300]);
+        expect(created()).toEqual([]);
+        expect(marks(layers.viewerContext)).toEqual([[300, 300]]);
+        await click(el, 400, 300);
+        expect(created().map((body) => body.form_data)).toEqual([
+            gridAt(300, 300, 400, 300),
+        ]);
+    });
+
+    it("the first click hides every other grid here, the AI's, other graders', your own and linked ones; they stay hidden after Esc. G alone hides nothing and keeps the selection", async () => {
+        addGrid(11);
+        addGrid(12, 9);
+        addGrid(13, 9, gridAt(1, 1, 2, 2), "inst-linked");
+        const { workspace, layers, el } = stage();
+        const all = [11, 12, 13, AI_GRID] as const;
+        for (const key of all) layers.grids.setShown(key, true);
+        layers.grids.setCurrent(12);
+        await armGrid(workspace);
+        expect(layers.grids.shownKeys()).toEqual(all);
+        expect(layers.selection.gridId()).toBe(12);
+        await click(el, 100, 100);
+        expect(layers.grids.shownKeys()).toEqual([]);
+        await esc(el);
+        expect(layers.grids.shownKeys()).toEqual([]);
+    });
+
+    it("never writes into the selected grid, and Del over one of its points does nothing", async () => {
+        addGrid(11);
+        const { workspace, layers, el } = stage();
+        layers.grids.setShown(11, true);
+        layers.grids.setCurrent(11);
+        await armGrid(workspace);
+        await fireEvent.pointerEnter(el);
+        await fireEvent.pointerMove(el, at([300, 300]));
+        for (const key of ["Delete", "Backspace"])
+            await fireEvent.keyDown(el, { key });
+        expect(formAnnotations.get(11)!.form_data).toEqual(
+            gridAt(300, 300, 400, 300),
+        );
+        await click(el, 200, 200);
+        for (const key of ["Delete", "Backspace"])
+            await fireEvent.keyDown(el, { key });
+        expect(marks(layers.viewerContext)).toEqual([[200, 200]]);
+        await click(el, 250, 200);
+        await waitFor(() => expect(layers.selection.gridId()).toBe(99));
+        expect(formAnnotations.get(11)!.form_data).toEqual(
+            gridAt(300, 300, 400, 300),
+        );
+    });
+
+    it("Esc drops the fovea and saves nothing, with G still armed for a new one", async () => {
+        const { workspace, layers, el } = stage();
+        const viewer = layers.viewerContext;
+        await armGrid(workspace);
+        await click(el, 300, 300);
+        await esc(el);
+        expect(marks(viewer)).toEqual([]);
+        expect(workspace.armedTool).toBe("etdrs");
+        await click(el, 100, 100);
+        expect(marks(viewer)).toEqual([[100, 100]]);
+        expect(created()).toEqual([]);
+    });
+
+    it("Esc while a point is held takes back only that press, also when it drags the fovea", async () => {
+        const { workspace, layers, el } = stage();
+        const viewer = layers.viewerContext;
+        await armGrid(workspace);
+        await press(el, [300, 300], [310, 310]);
+        await esc(el);
+        await fireEvent.pointerUp(el, at([310, 310]));
+        expect(marks(viewer)).toEqual([]);
+
+        await click(el, 300, 300);
+        for (const from of [400, 300]) {
+            await press(el, [from, 300], [350, 350]);
+            await esc(el);
+            await fireEvent.pointerUp(el, at([350, 350]));
+            expect(marks(viewer)).toEqual([[300, 300]]);
+        }
+        expect(created()).toEqual([]);
+        expect(workspace.armedTool).toBe("etdrs");
+    });
+
+    it("drops a held point when the viewport loses focus, as its release may never come", async () => {
+        const { workspace, layers, el } = stage();
+        await armGrid(workspace);
+        await click(el, 300, 300);
+        await press(el, [400, 300]);
+        await fireEvent.blur(el);
+        await fireEvent.pointerUp(el, at([400, 300]));
+        expect(created()).toEqual([]);
+        expect(marks(layers.viewerContext)).toEqual([[300, 300]]);
+    });
+
+    it("has a crosshair pointer while it can place", async () => {
+        const { workspace, layers } = stage();
+        const { viewerContext } = layers;
+        expect(drawn(viewerContext).pointer).not.toBe("crosshair");
+        await armGrid(workspace);
+        expect(drawn(viewerContext).pointer).toBe("crosshair");
+    });
+
+    it("places one grid at a time in the whole viewer: a fovea in another viewport takes the first one's place", async () => {
+        const { workspace, els, layersAt } = stage(2);
+        await armGrid(workspace);
+        await click(els[0], 300, 300);
+        workspace.select(1);
+        await click(els[1], 200, 200);
+        expect(marks(layersAt(0).viewerContext)).toEqual([]);
+        await click(els[1], 250, 200);
+        expect(
+            created().map(({ image_id, form_data }) => [image_id, form_data]),
+        ).toEqual([["inst-2", gridAt(200, 200, 250, 200)]]);
+    });
+
+    it("keeps the grid drawn when it couldn't be saved, and the next disc edge sends it again", async () => {
+        const { workspace, layers, el } = stage();
+        vi.mocked(createFormAnnotation).mockRejectedValueOnce(new Error("500"));
+        await armGrid(workspace);
+        await click(el, 300, 300);
+        await click(el, 400, 300);
+        await tick();
+        expect(workspace.armedTool).toBe("etdrs");
+        expect(marks(layers.viewerContext)).toEqual([
+            [300, 300],
+            [400, 300],
+        ]);
+        await click(el, 410, 300);
+        await waitFor(() => expect(layers.selection.gridId()).toBe(99));
+        expect(formAnnotations.get(99)!.form_data).toEqual(
+            gridAt(300, 300, 410, 300),
+        );
+        expect(marks(layers.viewerContext)).toEqual([]);
+    });
+
+    it("leaves no undo step: Ctrl+Z takes back an older grid's move, and the new grid stays", async () => {
+        addGrid(11);
+        const { workspace, layers, el } = stage();
+        layers.grids.setShown(11, true);
+        await dragTo(el, [300, 300], [320, 300]);
+        await armGrid(workspace);
+        await click(el, 100, 100);
+        await click(el, 150, 100);
+        await waitFor(() => expect(layers.selection.gridId()).toBe(99));
+        await fireEvent.keyDown(el, { key: "z", ctrlKey: true });
+        expect(formAnnotations.get(11)!.form_data).toEqual(
+            gridAt(300, 300, 400, 300),
+        );
+        expect(formAnnotations.get(99)!.form_data).toEqual(
+            gridAt(100, 100, 150, 100),
+        );
+        expect(layers.viewerContext.image.history.can("undo")).toBe(false);
+    });
+});

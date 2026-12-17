@@ -4,7 +4,6 @@ import {
     deletePointAt,
     movePointAt,
     placePoint,
-    placePointAt,
 } from "$lib/forms/pointMutations";
 import type {
     ImagePoint,
@@ -36,7 +35,6 @@ export type PointToolOptions = {
     cardinality?: PointCardinality;
     /**
      * Registration lists: empty click fills first null; mid-list delete → null.
-     * Ignored when `placementIndex` is set (fixed-slot / ETDRS mode).
      */
     sparse?: boolean;
     /**
@@ -47,7 +45,6 @@ export type PointToolOptions = {
      * - oct: allow all; index number / null / omit by viewer kind
      */
     coordinateSpace?: PointCoordinateSpace;
-    slotLabels?: readonly string[];
     enumExtras?: readonly PointEnumExtra[];
     /**
      * Viewer-pixel movement before a press on an existing point becomes a drag.
@@ -85,12 +82,6 @@ export class PointTool implements Overlay {
     /** Observable point list. Assign to load; mutations go through tool methods. */
     points: PointList = $state([]);
 
-    /**
-     * When set (Place ETDRS), an empty click writes this index. Only the caller changes it, never a click.
-     * When `undefined` (Registration / free lists), an empty click appends or fills the first null.
-     */
-    placementIndex: number | undefined = $state(undefined);
-
     /** The point Delete and the stepper act on: the last placed, pressed or stepped one. */
     // ASSUMPTION: placing or pressing a point makes it current too, so a wrong point can be deleted at once.
     current: number | undefined = $state(undefined);
@@ -121,7 +112,6 @@ export class PointTool implements Overlay {
     private readonly cardinality: PointCardinality;
     private readonly sparse: boolean;
     private readonly coordinateSpace: PointCoordinateSpace | undefined;
-    private readonly slotLabels: readonly string[] | undefined;
     private readonly enumExtras: readonly PointEnumExtra[];
     private readonly onChange: ((points: PointList) => void) | undefined;
     private readonly onPersist: ((points: PointList) => void) | undefined;
@@ -140,7 +130,6 @@ export class PointTool implements Overlay {
         this.cardinality = options.cardinality ?? "list";
         this.sparse = options.sparse ?? false;
         this.coordinateSpace = options.coordinateSpace;
-        this.slotLabels = options.slotLabels;
         this.enumExtras = options.enumExtras ?? [];
         this.onChange = options.onChange;
         this.onPersist = options.onPersist;
@@ -168,7 +157,6 @@ export class PointTool implements Overlay {
     placeAtCursor(
         viewerContext: ViewerContext,
         cursor: Position2D,
-        slot?: number,
         /** When false, the new point stays put (Ctrl-click stack). */
         drag = true,
     ) {
@@ -183,31 +171,24 @@ export class PointTool implements Overlay {
         }
         const position = viewerContext.viewerToImageCoordinates(cursor);
         const before = this.points;
-        const targetSlot = slot ?? this.placementIndex;
         const indexOpts = this.placeIndexOptions(viewerContext);
         const placeOptions =
             indexOpts || this.enumExtras.length > 0
                 ? { ...indexOpts, enumExtras: this.enumExtras }
                 : undefined;
 
-        const after =
-            targetSlot !== undefined
-                ? placePointAt(before, targetSlot, position, placeOptions)
-                : placePoint(
-                      before,
-                      position,
-                      this.cardinality,
-                      this.sparse,
-                      placeOptions,
-                  );
+        const after = placePoint(
+            before,
+            position,
+            this.cardinality,
+            this.sparse,
+            placeOptions,
+        );
 
-        let newIndex = targetSlot;
-        if (newIndex === undefined) {
-            newIndex = after.findIndex(
-                (p, i) => p && (!before[i] || before[i] !== p),
-            );
-            if (newIndex < 0) newIndex = Math.max(0, after.length - 1);
-        }
+        let newIndex = after.findIndex(
+            (p, i) => p && (!before[i] || before[i] !== p),
+        );
+        if (newIndex < 0) newIndex = Math.max(0, after.length - 1);
 
         this.before = before;
         this.setPoints(after);
@@ -296,11 +277,6 @@ export class PointTool implements Overlay {
         return true;
     }
 
-    keyup(e: ViewerEvent<KeyboardEvent>) {
-        if (e.event.code === "Space" && this.activePointIndex !== undefined)
-            this.endDrag(e.viewerContext, e.cursor);
-    }
-
     /** Losing focus mid-drag saves the point where it is. */
     blur(e: ViewerEvent<FocusEvent>) {
         if (this.activePointIndex !== undefined)
@@ -310,17 +286,7 @@ export class PointTool implements Overlay {
     keydown(e: ViewerEvent<KeyboardEvent>) {
         if (!this.canEdit) return;
         const { event, viewerContext, cursor } = e;
-        // Space and Del act at the pointer, so only in the viewport the pointer is over.
-        if (event.code === "Space" && this.placementIndex !== undefined) {
-            event.preventDefault();
-            if (
-                !event.repeat &&
-                viewerContext.active &&
-                this.activePointIndex === undefined
-            )
-                this.placeAtCursor(viewerContext, cursor);
-            return;
-        }
+        // Del acts at the pointer, so only in the viewport the pointer is over.
         if (
             (event.key === "Delete" || event.key === "Backspace") &&
             viewerContext.active
@@ -330,8 +296,7 @@ export class PointTool implements Overlay {
 
     /** True when the bar's Delete has a point to remove. */
     get hasCurrent(): boolean {
-        const index = this.placementIndex ?? this.current;
-        return index !== undefined && !!this.points[index];
+        return this.current !== undefined && !!this.points[this.current];
     }
 
     /** Removes the point under the cursor, if any. */
@@ -340,16 +305,14 @@ export class PointTool implements Overlay {
         if (hit !== undefined) this.deleteIndex(hit);
     }
 
-    /** Removes the current point; in a fixed slot, the slot's point. */
+    /** Removes the current point. */
     deleteCurrent(): void {
-        if (this.hasCurrent)
-            this.deleteIndex(this.placementIndex ?? this.current!);
+        if (this.hasCurrent) this.deleteIndex(this.current!);
     }
 
     private deleteIndex(index: number) {
         if (!this.canEdit) return;
-        const useNullDelete = this.sparse || this.placementIndex !== undefined;
-        this.setPoints(deletePointAt(this.points, index, useNullDelete), {
+        this.setPoints(deletePointAt(this.points, index, this.sparse), {
             persist: true,
         });
         this.current = undefined;
@@ -419,10 +382,9 @@ export class PointTool implements Overlay {
             // so list points can share a spot closer than the hit radius. No cycle, no drag.
             if (
                 (event.ctrlKey || event.metaKey) &&
-                this.cardinality === "list" &&
-                this.placementIndex === undefined
+                this.cardinality === "list"
             ) {
-                this.placeAtCursor(viewerContext, cursor, undefined, false);
+                this.placeAtCursor(viewerContext, cursor, false);
                 return;
             }
             const hit = this.findHit(cursor, viewerContext);
@@ -502,23 +464,17 @@ export class PointTool implements Overlay {
         for (const [index, pt] of points.entries()) {
             if (!pt) continue;
             if (!this.visibleOnSlice(pt, viewerContext)) continue;
-            context2D.lineWidth =
-                index === (this.placementIndex ?? this.current) ? 2 : 1.25;
+            context2D.lineWidth = index === this.current ? 2 : 1.25;
             const p = viewerContext.imageToViewerCoordinates(pt);
             this.strokeMarker(context2D, p, r);
 
-            let label = this.slotLabels?.[index];
-            if (!label) {
-                const extraLabel = this.extraLabel(pt);
-                if (showIndex) {
-                    label = extraLabel
-                        ? `${index + 1}:${extraLabel}`
-                        : `${index + 1}`;
-                } else {
-                    // Single: extra if set, else field title (this.name).
-                    label = extraLabel ?? this.name;
-                }
-            }
+            const extraLabel = this.extraLabel(pt);
+            // Single: extra if set, else field title (this.name).
+            let label = extraLabel ?? this.name;
+            if (showIndex)
+                label = extraLabel
+                    ? `${index + 1}:${extraLabel}`
+                    : `${index + 1}`;
             if (label) {
                 casedText(context2D, label, p.x + r, p.y + r + 12);
             }

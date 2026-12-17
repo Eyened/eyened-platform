@@ -16,7 +16,7 @@ describe("searchHelp", () => {
                 "Make",
                 [
                     ["Segment", ["Hold Space"]],
-                    ["Place ETDRS grid", ["Hold Space"]],
+                    ["ETDRS grid", ["Hold Space"]],
                 ],
                 [],
             ],

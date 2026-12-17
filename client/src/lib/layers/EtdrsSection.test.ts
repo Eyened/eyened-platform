@@ -11,21 +11,17 @@ import { formAnnotations, formSchemasByName } from "$lib/data/stores.svelte";
 import { PointTool } from "$lib/viewer/tools/PointTool.svelte";
 import { expectNoAxeViolations } from "$lib/workspace/testUtils";
 import type { FormAnnotationGET } from "../../types/openapi_types";
-import { AI_GRID } from "./gridLayers.svelte";
 import type { Scale } from "./imageScale";
 import { layersContexts, ME } from "./testContexts";
 
 vi.mock("$lib/data/api", async (original) => ({
     ...(await original<typeof import("$lib/data/api")>()),
-    createFormAnnotation: vi.fn(),
     deleteFormAnnotation: vi.fn(async (id: number) => {
         formAnnotations.delete(id);
     }),
 }));
 
-const { createFormAnnotation, deleteFormAnnotation } = await import(
-    "$lib/data/api"
-);
+const { deleteFormAnnotation } = await import("$lib/data/api");
 const { default: EtdrsSection } = await import("./EtdrsSection.svelte");
 
 const SCHEMA_NAME = BUILTIN_VIEWER_FORM_SCHEMA_NAMES.ETDRS_GRID;
@@ -211,52 +207,6 @@ describe("EtdrsSection", () => {
         expect(name).toHaveAttribute("aria-pressed", "true");
         await fireEvent.click(name);
         expect(selection.value).toBeNull();
-    });
-
-    it("New opens a closed section, hides every grid, creates one in this task, makes it current and arms Place ETDRS at Fovea", async () => {
-        formAnnotations.set(11, grid(11, ME));
-        const ontoggle = vi.fn();
-        const view = renderSection({ cfKeypoints: KEYPOINTS }, 7, {
-            open: false,
-            ontoggle,
-        });
-        ontoggle.mockImplementation(() => view.rerender({ open: true }));
-        const { grids, workspace } = view;
-        workspace.etdrsSlot = 1;
-        grids.setCurrent(11);
-        grids.setShown(AI_GRID, true);
-        vi.mocked(createFormAnnotation).mockImplementation(async () => {
-            const created = grid(99, ME, "inst-1", {
-                sub_task_id: 7,
-                form_data: {},
-            });
-            formAnnotations.set(99, created);
-            return created;
-        });
-        await fireEvent.click(
-            screen.getByRole("button", { name: "New ETDRS grid" }),
-        );
-        await vi.waitFor(() => expect(grids.currentId).toBe(99));
-        expect(ontoggle).toHaveBeenCalledOnce();
-        expect(createFormAnnotation).toHaveBeenCalledWith(
-            expect.objectContaining({
-                form_schema_id: 3,
-                image_id: "inst-1",
-                sub_task_id: 7,
-            }),
-        );
-        expect([
-            grids.isShown(11),
-            grids.isShown(AI_GRID),
-            grids.isShown(99),
-        ]).toEqual([false, false, true]);
-        expect(workspace.arm).toHaveBeenCalledWith("etdrs");
-        expect(workspace.etdrsSlot).toBe(0);
-        // Your second grid here, so the rows say which is which.
-        const name = within(
-            screen.getByRole("group", { name: "ETDRS grid, Yours [99]" }),
-        ).getByRole("button", { name: "ETDRS grid, Yours · grid 99" });
-        await vi.waitFor(() => expect(name).toHaveFocus());
     });
 
     it("Delete asks first, then deletes your grid and unsets it", async () => {
