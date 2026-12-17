@@ -90,7 +90,9 @@ While the registration view is open, Display shows its controls instead.
         </Tooltip.Root>
     </Tooltip.Provider>
     {#if noLayers}
-        <p class="px-4 text-body-compact-01 text-text-secondary">No layers</p>
+        <p class="px-4 text-body-compact-01 text-text-secondary">
+            Nothing to show
+        </p>
     {/if}
     {#if target && sections.length > 0}
         <div class="flex min-h-0 flex-1 flex-col">

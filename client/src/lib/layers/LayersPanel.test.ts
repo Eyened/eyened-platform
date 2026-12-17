@@ -137,16 +137,16 @@ describe("LayersPanel", () => {
         expect(screen.queryByRole("button", { name: "Drusen v2" })).toBeNull();
     });
 
-    it("says No layers for a slot with no image and when the task hides every section", () => {
+    it("says Nothing to show for a slot with no image and when the task hides every section", () => {
         const ws = workspaceWith(1, { layout: "2x1" });
         attach(ws, 0, "inst-a");
         ws.select(1);
         const first = renderPanel(ws);
-        expect(screen.getByText("No layers")).toBeInTheDocument();
+        expect(screen.getByText("Nothing to show")).toBeInTheDocument();
         first.unmount();
         ws.select(0);
         renderPanel(ws, ["Segmentation", "ETDRS", "Registration", "Measure"]);
-        expect(screen.getByText("No layers")).toBeInTheDocument();
+        expect(screen.getByText("Nothing to show")).toBeInTheDocument();
         expect(
             screen.queryByRole("button", { name: /Segmentations/ }),
         ).toBeNull();
@@ -166,9 +166,9 @@ describe("LayersPanel", () => {
         ).toBeInTheDocument();
     });
 
-    it("does not say No layers while the slot's image is still loading", () => {
+    it("does not say Nothing to show while the slot's image is still loading", () => {
         renderPanel(workspaceWith(1));
-        expect(screen.queryByText("No layers")).toBeNull();
+        expect(screen.queryByText("Nothing to show")).toBeNull();
     });
 
     it.each([
@@ -258,7 +258,7 @@ describe("LayersPanel", () => {
         attach(ws, 0, "inst-a");
         renderPanel(ws);
         expect(
-            screen.getByText("Select a layer to see its options."),
+            screen.getByText("Select an item to see its options."),
         ).toBeInTheDocument();
         await fireEvent.click(
             screen.getByRole("button", { name: "Drusen v2" }),
@@ -267,7 +267,7 @@ describe("LayersPanel", () => {
             screen.getByRole("region", { name: "Drusen v2" }),
         ).toBeInTheDocument();
         expect(
-            screen.queryByText("Select a layer to see its options."),
+            screen.queryByText("Select an item to see its options."),
         ).toBeNull();
     });
 
@@ -361,7 +361,7 @@ describe("LayersPanel", () => {
             { timeout: 3000 },
         );
         expect(
-            screen.getByText("Select a layer to see its options."),
+            screen.getByText("Select an item to see its options."),
         ).toBeInTheDocument();
     });
 

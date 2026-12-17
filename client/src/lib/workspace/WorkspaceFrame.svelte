@@ -41,6 +41,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         type RevealTarget,
     } from "$lib/saving/saveTracker.svelte";
     import type { Selected } from "$lib/layers/layerSelection.svelte";
+    import { stepHistory } from "$lib/layers/objectHistory";
     import { sectionOf } from "$lib/layers/selectedObject";
     import { lastInputWasKeyboard } from "$lib/viewer/lastInput";
     import { OPEN_FLOATING, OPEN_TOOLTIP } from "$lib/viewer/viewer-utils";
@@ -60,6 +61,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
     } from "./rightWidth";
     import SaveFailureToast from "./SaveFailureToast.svelte";
     import Splitter from "./Splitter.svelte";
+    import { historyKey } from "./tools/keymap";
     import ToolOptionsBar from "./tools/ToolOptionsBar.svelte";
     import ToolPalette from "./tools/ToolPalette.svelte";
     import ThumbnailStrip from "./ThumbnailStrip.svelte";
@@ -305,6 +307,8 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         overlays: "Overlays",
         display: "Display",
     };
+    const TEXT_FIELDS =
+        "textarea, input:not([type=checkbox], [type=radio], [type=range], [type=color])";
     const panelName = (id: RightPanel) =>
         id === "forms" ? formsName : LAYER_NAMES[id];
     /** A right panel's focus target: its heading. */
@@ -383,11 +387,30 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         // A mouse click leaves the keys with the image, unless the pane covers it.
         if (!narrow && !lastInputWasKeyboard()) return;
         await tick();
+        // Never Delete: a second Enter would delete the object.
         (
             document.querySelector<HTMLElement>(
-                "[data-slot=selected-pane] :is(button, input):enabled",
-            ) ?? rightTitle(panel)
+                '[data-slot=selected-pane] :is(button, input):enabled:not([aria-label="Delete"])',
+            ) ??
+            document.querySelector<HTMLElement>(
+                "[data-slot=selected-pane] h3",
+            ) ??
+            rightTitle(panel)
         )?.focus();
+    }
+
+    /** Undo and Redo from a right panel act on the selected viewport's image, as they do from the image. A text field keeps its own. */
+    async function onpanelkeydown(e: KeyboardEvent, id: LayerPanel) {
+        const way = historyKey(e);
+        const from = e.target as HTMLElement;
+        if (!way || from.matches(TEXT_FIELDS)) return;
+        e.preventDefault();
+        const layers = workspace.selectedViewport?.layers;
+        if (!layers || e.repeat) return;
+        stepHistory(layers, way);
+        await tick();
+        // The step can take away the row or pane that had focus.
+        if (!from.isConnected) rightTitle(id)?.focus();
     }
 
     /** Comments, and the status in the narrow footer, live in Grading: show it first. */
@@ -881,10 +904,13 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
             {/if}
             {#each LAYER_PANELS as id (id)}
                 <!-- Named by its short name: the heading also holds the viewport and the image. -->
+                <!-- The panel takes the keys that bubble up from its controls. -->
+                <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
                 <section
                     id="{uid}-{id}"
                     aria-label={LAYER_NAMES[id]}
                     hidden={shownPanel !== id}
+                    onkeydown={(e) => onpanelkeydown(e, id)}
                 >
                     <!-- Only the shown panel is mounted, so focus after Delete finds its own list. -->
                     {#if shownPanel === id}

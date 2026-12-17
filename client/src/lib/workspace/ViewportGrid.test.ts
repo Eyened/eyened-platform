@@ -202,6 +202,28 @@ describe("ViewportGrid", () => {
         );
     });
 
+    it("takes the tool keys and Esc where there is no viewer: in an empty viewport and one whose image is loading", async () => {
+        const ws = workspaceWith(1, { layout: "2x1" });
+        renderGrid(ws);
+        const frame = screen.getByRole("group", { name: "Viewport 2: Empty" });
+        const empty = frame.querySelector<HTMLElement>(
+            "[data-empty-viewport]",
+        )!;
+        // The grid's viewer here never hands over its layers, as while an image loads.
+        for (const el of [empty, screen.getByTestId("viewer-img01")]) {
+            el.focus();
+            expect(el).toHaveFocus();
+            await fireEvent.keyDown(el, { key: "d" });
+            expect(ws.armedTool).toBe("distance");
+            await fireEvent.keyDown(el, { key: "c", ctrlKey: true });
+            expect(ws.armedTool).toBe("distance");
+            await fireEvent.keyDown(el, { key: "Escape" });
+            expect(ws.armedTool).toBe("cursor");
+        }
+        ws.arm("distance");
+        expect(ws.warning).toBeNull();
+    });
+
     it("moves focus to Choose an image when a page turn empties the focused viewport", async () => {
         const ws = workspaceWith(6, { layout: "2x2" });
         renderGrid(ws);

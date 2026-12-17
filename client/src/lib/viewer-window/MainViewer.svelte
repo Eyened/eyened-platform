@@ -44,6 +44,7 @@
     import { bindEtdrsTool } from "./panelETRDS/bindEtdrsTool";
     import { bindDrawTool } from "./panelSegmentation/bindDrawTool";
     import CreateSegmentationDialog from "./panelSegmentation/CreateSegmentationDialog.svelte";
+    import RefusalNote from "$lib/workspace/RefusalNote.svelte";
     import BarMessage from "$lib/workspace/tools/BarMessage.svelte";
     import { gridBinding, GridLayers } from "$lib/layers/gridLayers.svelte";
     import { ViewportBlend } from "$lib/layers/viewportBlend.svelte";
@@ -623,22 +624,7 @@
             remove();
         };
     });
-    /** How long a refusal's note shows, its fade included. */
-    const NOTE_MS = 4000;
     const viewport = $derived(workspace.viewportOf(viewerContext));
-    const note = $derived(viewport && workspace.noteIn(viewport));
-    $effect(() => {
-        const at = viewport;
-        const shown = note;
-        if (!at || !shown) return;
-        const end = () => workspace.endNote(at, shown);
-        const timer = setTimeout(end, NOTE_MS);
-        // A note that went because its reason did never comes back.
-        return () => {
-            clearTimeout(timer);
-            end();
-        };
-    });
     // Closing the note unmounts its button; focus goes back to this viewport's image.
     function closeDrawFailed() {
         segmentationContext.drawFailed = null;
@@ -666,19 +652,7 @@
                     />
                 </div>
             {/if}
-            {#key note}
-                {#if note}
-                    <!-- Hidden from screen readers: the options bar announces the same text. -->
-                    <div
-                        data-slot="refusal-note"
-                        aria-hidden="true"
-                        class="note fading"
-                        style:animation-duration="{NOTE_MS}ms"
-                    >
-                        <BarMessage kind="warning" text={note.text} />
-                    </div>
-                {/if}
-            {/key}
+            <RefusalNote at={viewport} />
         </div>
         {#if viewerContext.hasSlices}
             <SliceScrollbar />
@@ -729,17 +703,5 @@
     }
     .note {
         max-width: 100%;
-    }
-    .fading {
-        animation: refusal-fade linear forwards;
-    }
-    @keyframes refusal-fade {
-        from,
-        94% {
-            opacity: 1;
-        }
-        to {
-            opacity: 0;
-        }
     }
 </style>

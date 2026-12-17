@@ -51,7 +51,8 @@ A kind passes only what it has. A read-only item says so and loses its save stat
 >
     <h3
         {id}
-        class="flex items-center gap-2 text-heading-compact-01 wrap-anywhere text-text-primary"
+        tabindex="-1"
+        class="-mx-1 flex items-center gap-2 px-1 text-heading-compact-01 wrap-anywhere text-text-primary"
     >
         {#if swatch}
             <span

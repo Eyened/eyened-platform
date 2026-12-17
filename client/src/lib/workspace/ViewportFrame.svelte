@@ -17,6 +17,8 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
     import { OPEN_FLOATING } from "$lib/viewer/viewer-utils";
     import { titleText, type ViewportTitle } from "./imageMeta";
     import OverflowMenu from "./OverflowMenu.svelte";
+    import RefusalNote from "./RefusalNote.svelte";
+    import { windowKey } from "./tools/keymap";
     import type { Workspace } from "./workspace.svelte";
     import type { Slot } from "./workspaceRules";
 
@@ -73,6 +75,7 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
             ? shownTitle.patient.length - 4
             : 0,
     );
+    const emptyReason = $derived(workspace.emptyReason(position));
     const emptyTitle = $derived(workspace.loaded ? "Empty" : "Loading…");
     const name = $derived(
         `Viewport ${position + 1}: ${shownTitle ? titleText(shownTitle) : emptyTitle}`,
@@ -94,6 +97,26 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
             titleOpen = false;
     }
 
+    /** A viewer takes its own keys. Without one, in an empty viewport or while the image loads, Esc and the letters that act on the window work here. */
+    function onbodykeydown(e: KeyboardEvent) {
+        if (
+            workspace.handleAt(position) ||
+            e.repeat ||
+            e.ctrlKey ||
+            e.metaKey ||
+            e.altKey
+        )
+            return;
+        if (e.key === "Escape") workspace.escape();
+        else windowKey(workspace, e.key.toLowerCase());
+    }
+
+    /** A press in an empty viewport says why the armed tool does nothing. */
+    function onemptypointerdown(e: PointerEvent) {
+        if (e.button !== 0 || (e.target as Element).closest("button")) return;
+        workspace.refuse(position, () => workspace.emptyReason(position));
+    }
+
     async function onkeydown(e: KeyboardEvent) {
         if (e.key !== "PageUp" && e.key !== "PageDown") return;
         const delta = e.key === "PageUp" ? -1 : 1;
@@ -105,7 +128,9 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
         await tick();
         if (!frame.contains(document.activeElement)) {
             frame
-                .querySelector<HTMLElement>(".body [tabindex], .body button")
+                .querySelector<HTMLElement>(
+                    ".body [tabindex]:not([data-empty-viewport]), .body button",
+                )
                 ?.focus();
             // The title bar already shows the new image; the tooltip would cover the viewport above.
             titleOpen = false;
@@ -206,13 +231,23 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
         <!-- A Grading row is about this image: dashed, inside the selected frame. -->
         <div class="highlight" aria-hidden="true"></div>
     {/if}
-    <div class="body">
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="body" onkeydown={onbodykeydown}>
         {#if slot.imageId}
             {#key slot.imageId}
                 {@render viewer(slot.imageId)}
             {/key}
         {:else}
-            <div class="empty">
+            <!-- Focusable, so a click here keeps the keys working. -->
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <div
+                data-empty-viewport
+                tabindex="-1"
+                class="empty outline-none"
+                style:cursor={emptyReason === null ? undefined : "not-allowed"}
+                onpointerdown={onemptypointerdown}
+            >
+                <div class="note"><RefusalNote at={position} /></div>
                 {#if workspace.loaded}
                     <p class="text-body-compact-01 text-text-secondary">
                         Empty
@@ -556,6 +591,12 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
     }
     .body > :global(*) {
         min-width: 0;
+    }
+    .note {
+        position: absolute;
+        top: 0.5rem;
+        inset-inline: 0.5rem;
+        pointer-events: none;
     }
     .empty {
         display: flex;

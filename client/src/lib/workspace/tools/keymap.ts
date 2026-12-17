@@ -7,6 +7,7 @@ import {
 } from "$lib/viewer/viewer-utils";
 import type { WorkspaceView } from "$lib/viewer-window/viewerWindowContext.svelte";
 import { stepHistory } from "$lib/layers/objectHistory";
+import type { Way } from "$lib/webgl/imageHistory.svelte";
 import { pointArming } from "$lib/forms/pointArming.svelte";
 import { SIZE_STEP, sizeKey } from "../paint";
 import { methodForKey, toolForKey } from "./registry";
@@ -46,6 +47,15 @@ export function windowKey(
     }
 }
 
+/** Undo for Ctrl+Z or ⌘Z, Redo for Ctrl+Y or Shift with Z; null for any other key. */
+export function historyKey(event: KeyboardEvent): Way | null {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey) return null;
+    const key = event.key.toLowerCase();
+    if ((key === "y" && event.ctrlKey) || (key === "z" && event.shiftKey))
+        return "redo";
+    return key === "z" ? "undo" : null;
+}
+
 /** A viewport's keys. The viewer forwards only keys pressed while it has focus. */
 export class Keymap implements ViewerEventListener {
     keydown(e: ViewerEvent<KeyboardEvent>) {
@@ -65,23 +75,18 @@ export class Keymap implements ViewerEventListener {
         }
         // No other key acts while a stroke is drawn.
         if (layers?.mainViewerContext.segmentationContext.isDrawing) return;
-        if ((event.ctrlKey || event.metaKey) && !event.altKey) {
-            const key = event.key.toLowerCase();
-            const redo =
-                (key === "y" && event.ctrlKey) ||
-                (key === "z" && event.shiftKey);
-            if (redo || key === "z") {
-                event.preventDefault();
-                // Never from a strip tile or during a drag.
-                if (
-                    layers &&
-                    !event.repeat &&
-                    !viewerContext.isStripTile &&
-                    !viewerContext.pressed
-                )
-                    stepHistory(layers, redo ? "redo" : "undo");
-                return;
-            }
+        const way = historyKey(event);
+        if (way) {
+            event.preventDefault();
+            // Never from a strip tile or during a drag.
+            if (
+                layers &&
+                !event.repeat &&
+                !viewerContext.isStripTile &&
+                !viewerContext.pressed
+            )
+                stepHistory(layers, way);
+            return;
         }
         if (event.ctrlKey || event.metaKey || event.altKey) return;
         if (event.repeat) return;

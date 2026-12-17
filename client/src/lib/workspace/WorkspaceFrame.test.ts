@@ -17,6 +17,7 @@ import {
     vi,
 } from "vitest";
 import { Line } from "$lib/layers/distanceLines.svelte";
+import { recordLineDrawn } from "$lib/layers/objectHistory";
 import {
     graderSegmentation,
     layersContexts,
@@ -1112,6 +1113,10 @@ describe("the Cursor's bar, Options", () => {
                     .contains(document.activeElement),
             ).toBe(true),
         );
+        // Never on Delete, where a second Enter would delete the line.
+        expect(
+            within(panel).getByRole("button", { name: "Delete" }),
+        ).not.toHaveFocus();
     });
 
     it("below md it opens the right column over the canvas; Esc goes back to Options", async () => {
@@ -1229,6 +1234,57 @@ describe("a deleted line", () => {
             expect(document.activeElement).toBe(document.body);
         },
     );
+
+    it.each([
+        ["its row", () => row("Line 2"), "Delete line 2"],
+        ["the pane", pane, "Delete"],
+    ])(
+        "deleted from %s with the keyboard comes back with Ctrl+Z, and goes again with Ctrl+Y, without moving focus first",
+        async (_, where, name) => {
+            const { places } = await withLines();
+            await press(within(where()).getByRole("button", { name }));
+            const keys = (key: string) =>
+                fireEvent.keyDown(document.activeElement!, {
+                    key,
+                    ctrlKey: true,
+                });
+            expect(await keys("z")).toBe(false);
+            expect(places()).toEqual([0, 1, 2]);
+            await keys("y");
+            expect(places()).toEqual([0, -1, 1]);
+        },
+    );
+
+    it("keeps the keys in the panel when Ctrl+Z takes away the row that has focus", async () => {
+        const { layers, places } = await withLines();
+        const line = new Line({ x: 0, y: 0 }, { x: 120, y: 0 }, 0);
+        layers.distance.add(line);
+        recordLineDrawn(
+            layers.viewerContext.image.history,
+            line,
+            layers.distance,
+        );
+        await tick();
+        nameOf("Line 4").focus();
+        const keys = (key: string) =>
+            fireEvent.keyDown(document.activeElement!, { key, ctrlKey: true });
+        await keys("z");
+        expect(layers.distance.lines).not.toContain(line);
+        await keys("y");
+        expect(layers.distance.lines).toContain(line);
+        expect(places()).toEqual([0, 1, 2]);
+    });
+
+    it("leaves Ctrl+Z in a text field to the browser", async () => {
+        const { places } = await withLines();
+        await press(screen.getByRole("button", { name: "Delete line 2" }));
+        const field = document.createElement("input");
+        pane().append(field);
+        expect(
+            await fireEvent.keyDown(field, { key: "z", ctrlKey: true }),
+        ).toBe(true);
+        expect(places()).toEqual([0, -1, 1]);
+    });
 });
 
 describe("deleting saved work", () => {

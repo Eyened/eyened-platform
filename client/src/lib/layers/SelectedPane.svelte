@@ -75,7 +75,7 @@ The selected item's options under the Layers list: a fixed header, then a scroll
 
 {#if !selected}
     <p class="px-4 py-3 text-body-compact-01 text-text-secondary">
-        Select a layer to see its options.
+        Select an item to see its options.
     </p>
 {:else}
     <section aria-labelledby="{uid}-name" class="flex min-h-0 flex-1 flex-col">

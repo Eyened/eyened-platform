@@ -1008,6 +1008,55 @@ describe("the pointer over an image", () => {
     });
 });
 
+describe("an empty viewport", () => {
+    const EMPTY = "Viewport 2 is empty. Choose an image.";
+    const empty = () =>
+        viewport(2).querySelector<HTMLElement>("[data-empty-viewport]")!;
+
+    it("says so on row 2 while it is selected, with any tool but the Cursor", async () => {
+        const { workspace } = stage({ a: "colour" }, ["a", "none"]);
+        workspace.select(1);
+        await tick();
+        expect(row2()).not.toHaveTextContent(EMPTY);
+        for (const tool of ["distance", "segment", "zoom"] as const) {
+            workspace.arm(tool);
+            await tick();
+            expect(row2()).toHaveTextContent(EMPTY);
+        }
+        workspace.select(0);
+        await tick();
+        expect(row2()).not.toHaveTextContent(EMPTY);
+    });
+
+    it("refuses a press with a note there and the pointer; both go once it has an image", async () => {
+        const { workspace } = stage({ a: "colour" }, ["a", "none"]);
+        expect(empty().style.cursor).toBe("");
+        workspace.arm("distance");
+        await tick();
+        expect(empty().style.cursor).toBe("not-allowed");
+        await fireEvent.pointerDown(empty(), { button: 0 });
+        expect(workspace.selected).toBe(1);
+        expect(noteIn(viewport(2))).toHaveTextContent(EMPTY);
+        expect(noteIn(viewport(1))).toBeNull();
+        workspace.load(1, "a");
+        await tick();
+        expect(noteIn(viewport(2))).toBeNull();
+        expect(row2()).not.toHaveTextContent(EMPTY);
+    });
+
+    it("gives no note for a press on Choose an image, or with the Cursor", async () => {
+        const { workspace } = stage({ a: "colour" }, ["a", "none"]);
+        await fireEvent.pointerDown(empty(), { button: 0 });
+        expect(noteIn(viewport(2))).toBeNull();
+        workspace.arm("distance");
+        await fireEvent.pointerDown(
+            within(empty()).getByRole("button", { name: "Choose an image" }),
+            { button: 0 },
+        );
+        expect(noteIn(viewport(2))).toBeNull();
+    });
+});
+
 describe("row 2 while the pointer is over another viewport", () => {
     it("says that viewport shows another image, and goes back when the pointer leaves", async () => {
         const { workspace } = stage({ a: "colour", b: "colour" }, ["a", "b"]);
@@ -1024,6 +1073,22 @@ describe("row 2 while the pointer is over another viewport", () => {
         await drag(imageIn(viewport(2)));
         expect(row2()).toHaveTextContent(noTarget(2));
         expect(noteIn(viewport(2))).toHaveTextContent(noTarget(2));
+    });
+
+    it("speaks only about the selected viewport while the keyboard cursor is on there", async () => {
+        const { workspace } = stage({ a: "colour", b: "colour" }, ["a", "b"]);
+        segmentationIn(workspace, 0);
+        workspace.arm("segment");
+        await hover(imageIn(viewport(2)));
+        const first = imageIn(viewport(1));
+        first.focus();
+        await fireEvent.keyDown(first, { key: "Enter" });
+        expect(row2()).toBeEmptyDOMElement();
+        expect(
+            screen.getByText("Arrows move · Space clicks · Esc leaves"),
+        ).toBeInTheDocument();
+        await fireEvent.keyDown(first, { key: "Escape" });
+        expect(row2()).toHaveTextContent("Viewport 2 shows another image");
     });
 
     it("gives that viewport's own reason when it shows the same image", async () => {

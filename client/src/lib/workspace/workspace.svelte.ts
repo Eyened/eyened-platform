@@ -143,6 +143,9 @@ export interface RegistrationView {
     mode: "overlay" | "checker" | "flicker";
 }
 
+/** Where a refusal's note shows: in a viewer, or in an empty viewport, by its position. */
+export type NotePlace = ViewportHandle | number;
+
 /** A press or key that was refused. It stands while `reason` still gives the same text. */
 export interface Refusal {
     readonly text: string;
@@ -274,7 +277,7 @@ export class Workspace {
     /** The last refusal, until the grader's next action. */
     private refusal: Refusal | null = $state.raw(null);
     /** Each viewport's last refusal, until its note has faded. */
-    private readonly notes = new SvelteMap<ViewportHandle, Refusal>();
+    private readonly notes = new SvelteMap<NotePlace, Refusal>();
 
     private nextId = 1;
     /** True once the grader (or the URL) named a layout; only then is it carried to the next set. */
@@ -582,11 +585,12 @@ export class Workspace {
             : null;
     }
 
-    /** Why the armed tool can't act in a viewport, the selected one by default; null when it can, the viewport is empty, or it is the registration view's Blend, which takes only the Cursor. An armed form point field takes the tool's place. */
+    /** Why the armed tool can't act in a viewport, the selected one by default; null when it can, or it is the registration view's Blend, which takes only the Cursor. An armed form point field takes the tool's place. */
     cantActReason(
         viewport: ViewportHandle | null = this.selectedViewport,
     ): string | null {
-        const layers = viewport?.layers;
+        if (!viewport) return this.emptyReason(this.selected);
+        const { layers } = viewport;
         if (!layers || viewport === this.handleAt(VIEW_POSITIONS.blend))
             return null;
         // A waiting region box takes the drag, whatever tool is armed.
@@ -603,13 +607,24 @@ export class Workspace {
         return toolById(this.armedTool).cantAct?.(layers) ?? null;
     }
 
-    /** Refuses a press or a key: a note in the viewport, if there is one, and a warning on the options bar's second row. */
-    refuse(viewport: ViewportHandle | null, reason: () => string | null): void {
+    /** Why the armed tool can't act in a viewport without an image; null when it has one, even one still loading. */
+    emptyReason(position: number): string | null {
+        const empty =
+            this.loaded &&
+            !this.registrationView &&
+            this.slots[position]?.imageId === null;
+        return empty && !this.isArmed("cursor")
+            ? `Viewport ${position + 1} is empty. Choose an image.`
+            : null;
+    }
+
+    /** Refuses a press or a key: a note in the viewport, if one is given, and a warning on the options bar's second row. */
+    refuse(at: NotePlace | null, reason: () => string | null): void {
         const text = reason();
         if (text === null) return;
         const refusal = { text, reason };
         this.refusal = refusal;
-        if (viewport) this.notes.set(viewport, refusal);
+        if (at !== null) this.notes.set(at, refusal);
     }
 
     /** The grader's next press or key: the options bar drops the last refusal. */
@@ -618,14 +633,14 @@ export class Workspace {
     }
 
     /** The refusal a viewport's note shows; null when it has none or its reason no longer holds. */
-    noteIn(viewport: ViewportHandle): Refusal | null {
-        const note = this.notes.get(viewport);
+    noteIn(at: NotePlace): Refusal | null {
+        const note = this.notes.get(at);
         return note && stands(note) ? note : null;
     }
 
     /** Ends a viewport's note, unless a newer one took its place. */
-    endNote(viewport: ViewportHandle, note: Refusal): void {
-        if (this.notes.get(viewport) === note) this.notes.delete(viewport);
+    endNote(at: NotePlace, note: Refusal): void {
+        if (this.notes.get(at) === note) this.notes.delete(at);
     }
 
     /** The create or the stroke that failed in the selected viewport; the create first, as a failed stroke also has its note on the image. */
@@ -657,6 +672,8 @@ export class Workspace {
 
     private warningUnderPointer(): string | null {
         const selected = this.selectedViewport;
+        // The keyboard cursor does the work, wherever the mouse was left.
+        if (selected?.layers?.viewerContext.keyboardCursor.on) return null;
         for (const [position, viewport] of this.viewports) {
             const viewer = viewport.layers?.viewerContext;
             if (viewport === selected || !viewer?.active) continue;
