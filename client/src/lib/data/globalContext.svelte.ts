@@ -10,7 +10,6 @@ import type {
     SegmentationGET,
     StudySearchCondition,
 } from "../../types/openapi_types";
-import { fetchFeatures, fetchFormSchemas, fetchTags } from "./api";
 
 export class GlobalContext {
     public userManager: UserManager;
@@ -26,10 +25,7 @@ export class GlobalContext {
     }
 
     async init(pathname: string) {
-        // user must be logged in before fetching any data
-        await this.userManager.init(pathname);
-
-        // Public endpoint: fetch it logged out too, since a password login does not rerun init.
+        // Public endpoint: fetch it logged out too, since a login does not rerun init.
         authClient
             .options()
             .then((options) => {
@@ -39,21 +35,7 @@ export class GlobalContext {
                 console.error("Failed to fetch auth options:", error),
             );
 
-        // Only fetch data if user is logged in
-        // If user is not logged in, userManager.init will redirect to login
-        if (this.userManager.loggedIn) {
-            try {
-                await Promise.all([
-                    fetchTags(),
-                    fetchFormSchemas(),
-                    fetchFeatures({ with_counts: true }),
-                ]);
-            } catch (error) {
-                // Log error but don't throw - let pages handle errors individually
-                // An ended session has already gone to the login page
-                console.error("Failed to fetch initial data:", error);
-            }
-        }
+        await this.userManager.init(pathname);
     }
 
     get user() {

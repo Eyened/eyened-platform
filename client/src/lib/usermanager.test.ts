@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { json, stubFetch, stubLocation } from "../../vitest-fetch";
 import { authClient } from "../auth";
+import { formSchemas } from "./data/stores.svelte";
 import { UserManager } from "./usermanager.svelte";
 
 const { clearDataSourceCache, goto } = vi.hoisted(() => ({
@@ -11,7 +12,24 @@ vi.mock("$app/navigation", () => ({ goto }));
 vi.mock("$app/paths", () => ({ resolve: (route: string) => route }));
 vi.mock("$lib/browser/dataSources", () => ({ clearDataSourceCache }));
 
+const ada = {
+    id: 1,
+    username: "ada",
+    role: null,
+    is_admin: false,
+    starred_tags: [],
+};
+
+beforeEach(() => {
+    stubFetch({
+        "GET /api/tags": () => json([]),
+        "GET /api/features": () => json([]),
+        "GET /api/form-schemas": () => json([{ id: 7, name: "Grading" }]),
+    });
+});
+
 afterEach(() => {
+    formSchemas.clear();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     clearDataSourceCache.mockReset();
@@ -41,6 +59,43 @@ describe("UserManager.login", () => {
 
         expect(clearDataSourceCache).toHaveBeenCalledOnce();
         expect(goto).toHaveBeenCalledWith(expected);
+    });
+});
+
+describe("the form schemas after a login", () => {
+    const state = encodeURIComponent(JSON.stringify({ next: "/tasks" }));
+
+    it.each([
+        {
+            way: "password",
+            logIn: () => new UserManager().login("ada", "secret", false),
+        },
+        { way: "SSO", logIn: () => new UserManager().OIDCLogin("code", state) },
+    ])("are there when a $way login opens the page", async ({ logIn }) => {
+        vi.spyOn(authClient, "login").mockResolvedValue(ada);
+        vi.spyOn(authClient, "OIDCAuthenticate").mockResolvedValue(ada);
+        let idsOnArrival: number[] | undefined;
+        goto.mockImplementation(() => {
+            idsOnArrival = [...formSchemas.keys()];
+        });
+
+        await logIn();
+
+        expect(idsOnArrival).toEqual([7]);
+    });
+
+    it("don't stop the login when they can't be loaded", async () => {
+        vi.spyOn(authClient, "login").mockResolvedValue(ada);
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        stubFetch({
+            "GET /api/tags": () => json([]),
+            "GET /api/features": () => json([]),
+            "GET /api/form-schemas": () => json({ detail: "broken" }, 500),
+        });
+
+        await new UserManager().login("ada", "secret", false);
+
+        expect(goto).toHaveBeenCalledWith("/");
     });
 });
 
