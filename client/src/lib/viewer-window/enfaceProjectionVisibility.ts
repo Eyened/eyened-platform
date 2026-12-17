@@ -106,9 +106,7 @@ function getEnfaceLayerAlpha(
 
     if (rep === "MultiClass") {
         const showHighlight = highlighted || activeMask === featureIndex;
-        return showHighlight
-            ? segmentationContext.multiClassActiveAlpha
-            : segmentationContext.multiClassInactiveAlpha;
+        return showHighlight ? 1 : segmentationContext.multiClassInactiveAlpha;
     }
 
     let layerAlpha = 0.1;

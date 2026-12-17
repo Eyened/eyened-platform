@@ -4,7 +4,7 @@ import type { SegmentMethod } from "$lib/workspace/tools/registry";
 /** What the options bar names for a viewport, and why Segment can't write there; a null reason means it can. */
 export interface DrawTarget {
     /** Null when the viewport has no segmentation selected. */
-    name: { segmentation: string; feature: string | null } | null;
+    name: { segmentation: string } | null;
     /** A one-class segmentation's colour for the bar's chip; null for a class mask, or before it has a colour. */
     color: string | null;
     /** The segmentation's type, which decides what Segment can do with it; null without one. */
@@ -15,6 +15,9 @@ export interface DrawTarget {
 /** Why Enhance can't be chosen, or can't draw, on any other type. */
 export const ENHANCE_ONLY = "Enhance works on probability segmentations only";
 
+/** Why nothing can be drawn while no label of a MultiLabel segmentation is ticked. */
+const NO_CLASS = "No class is chosen. Choose one in Class to paint";
+
 /** The viewport's selected segmentation and whether Segment can write into it with this method. */
 export function drawBinding(input: {
     /** The viewport's number, from 1. */
@@ -22,6 +25,7 @@ export function drawBinding(input: {
     segmentation: Segmentation | null;
     /** The segmentation's colour as hex, when it has one. */
     color: string | null;
+    /** The class to paint, or the ticked labels. */
     activeIndices: number | number[];
     method: SegmentMethod;
     canEdit: (segmentation: Segmentation) => boolean;
@@ -34,10 +38,7 @@ export function drawBinding(input: {
             representation: null,
             reason: `Viewport ${input.viewport} has nothing to paint into. Choose one in the list, or press I over a mask`,
         };
-    const name = {
-        segmentation: s.feature.name,
-        feature: featureName(s, input.activeIndices),
-    };
+    const name = { segmentation: s.feature.name };
     const representation = s.data_representation;
     const color =
         representation === "MultiClass" || representation === "MultiLabel"
@@ -56,17 +57,11 @@ export function drawBinding(input: {
         };
     if (input.method === "enhance" && representation !== "Probability")
         return { ...target, reason: ENHANCE_ONLY };
+    if (
+        representation === "MultiLabel" &&
+        Array.isArray(input.activeIndices) &&
+        input.activeIndices.length === 0
+    )
+        return { ...target, reason: NO_CLASS };
     return { ...target, reason: null };
-}
-
-/** The class a MultiClass or MultiLabel segmentation draws; null for a one-class segmentation. */
-function featureName(
-    segmentation: Segmentation,
-    active: number | number[],
-): string | null {
-    const indices = Array.isArray(active) ? active : [active];
-    const names = (segmentation.feature.subfeatures ?? [])
-        .filter((f) => indices.includes(f.index))
-        .map((f) => f.name);
-    return names.length ? names.join(", ") : null;
 }

@@ -26,7 +26,7 @@ const mine = (s: Segmentation) =>
     (s as { creator: { id: number } }).creator.id === ME;
 
 describe("drawBinding", () => {
-    it("names the segmentation and the class it draws when it can be drawn in", () => {
+    it("names the segmentation when it can be drawn in", () => {
         expect(
             drawBinding({
                 viewport: 2,
@@ -37,7 +37,7 @@ describe("drawBinding", () => {
                 canEdit: mine,
             }),
         ).toEqual({
-            name: { segmentation: "AMD grading", feature: "Drusen" },
+            name: { segmentation: "AMD grading" },
             color: null,
             representation: "MultiClass",
             reason: null,
@@ -58,13 +58,17 @@ describe("drawBinding", () => {
         expect(color("MultiClass")).toBeNull();
     });
 
-    it("gives the reason it can't, in order: none, model, another grader's, Enhance on a non-probability one", () => {
-        const reason = (s: Segmentation | null, method = "brush") =>
+    it("gives the reason it can't, in order: none, model, another grader's, Enhance on a non-probability one, no label ticked", () => {
+        const reason = (
+            s: Segmentation | null,
+            method = "brush",
+            activeIndices: number[] = [],
+        ) =>
             drawBinding({
                 viewport: 2,
                 segmentation: s,
                 color: null,
-                activeIndices: [],
+                activeIndices,
                 method: method as never,
                 canEdit: mine,
             }).reason;
@@ -88,5 +92,16 @@ describe("drawBinding", () => {
                 "enhance",
             ),
         ).toBeNull();
+        const labels = { data_representation: "MultiLabel" };
+        expect(reason(segmentation({ ...labels, creator: { id: 9 } }))).toBe(
+            "Another grader's segmentation can't be edited. Duplicate it to edit.",
+        );
+        expect(reason(segmentation(labels), "enhance")).toBe(
+            "Enhance works on probability segmentations only",
+        );
+        expect(reason(segmentation(labels))).toBe(
+            "No class is chosen. Choose one in Class to paint",
+        );
+        expect(reason(segmentation(labels), "brush", [2])).toBeNull();
     });
 });

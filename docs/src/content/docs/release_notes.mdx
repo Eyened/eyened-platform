@@ -289,8 +289,17 @@ database.
   into More. On a short bar the target's name is cut first, then Dilate / Erode and Size move into
   More. The bar's second row says what a drag does now: paint or erase, and on which B-scan.
   Questionable and Dilate / Erode also turn off when you select a viewport with another target.
-- **Tools act on the selection and say what they need.** With a grid selected, Segment says
-  "Select a segmentation to draw" and paints nothing; Place ETDRS and Point say the same for
+- **Pick the class to paint in the options bar.** For a multi-class or multi-label segmentation,
+  Class follows the target's name: one class from a list, or the labels you tick, starting with the
+  first. With no label ticked a stroke paints nothing and says why. The Selected pane keeps each
+  class's eye and the opacity of the other classes; the class you paint always shows in full, so
+  its opacity slider is gone.
+- **Pick what to paint into, or start a segmentation, in the options bar.** Segment's target is a
+  field that opens the Paint into list: type a feature to start a segmentation, draw a region box,
+  open the full dialog, or pick one of your own on this image. The list opens by itself when you
+  arm Segment with nothing to paint into.
+- **Tools act on the selection and say what they need.** With nothing to paint into, Segment says
+  so, with the viewport's number, and paints nothing; Place ETDRS and Point say what they need for
   grids and registrations.
 - **Scale and registration no longer follow the selection.** The scale comes from the Scale
   picker (or the stored resolution, or the only grid shown); the grid that gives it is tagged

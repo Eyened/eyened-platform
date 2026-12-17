@@ -3,10 +3,11 @@
     import * as Select from "$lib/components/ui/select/index.js";
     import { DismissibleTag } from "$lib/components/ui/tag/index.js";
     import { cn } from "$lib/utils.js";
-    import { Combobox, Select as SelectPrimitive } from "bits-ui";
+    import { Combobox } from "bits-ui";
     import ChevronDown from "carbon-icons-svelte/lib/ChevronDown.svelte";
     import WarningFilled from "carbon-icons-svelte/lib/WarningFilled.svelte";
     import { flushSync, tick } from "svelte";
+    import MultiSelectOption from "./multi-select-option.svelte";
 
     // Carbon FilterableMultiSelect, md (40 px); field values as ui/combo-box, strings from Carbon React
     // MultiSelect. A pick toggles a stored value: the menu stays open and the typed filter stays.
@@ -134,39 +135,7 @@
         </div>
         <Select.Content class="max-h-55 w-(--bits-combobox-anchor-width)">
             {#each shown as option (option.value)}
-                <SelectPrimitive.Item
-                    value={option.value}
-                    label={option.label}
-                    data-slot="select-item"
-                    class="group/item relative h-10 cursor-pointer text-body-compact-01 text-text-secondary select-none hover:bg-layer-hover-01 hover:text-text-primary data-highlighted:text-text-primary data-highlighted:outline-2 data-highlighted:-outline-offset-2 data-highlighted:outline-focus data-selected:bg-layer-selected-01 data-selected:text-text-primary data-selected:hover:bg-layer-selected-hover-01"
-                >
-                    {#snippet children({ selected })}
-                        <span
-                            class="mx-4 flex h-full items-center gap-2 border-t border-border-subtle-01 group-first/item:border-transparent group-hover/item:border-transparent group-data-highlighted/item:border-transparent group-data-selected/item:border-transparent after-active-item:border-transparent"
-                        >
-                            <!-- Drawn like ui/checkbox; the option itself carries aria-selected. -->
-                            <span
-                                aria-hidden="true"
-                                class={cn(
-                                    "flex size-4 shrink-0 items-center justify-center rounded-checkbox border border-icon-primary text-icon-inverse",
-                                    selected && "bg-icon-primary",
-                                )}
-                            >
-                                {#if selected}
-                                    <svg
-                                        viewBox="0 0 14 14"
-                                        class="size-full"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        stroke-width="1.5"
-                                        ><path d="M3 7l3 3 5-6" /></svg
-                                    >
-                                {/if}
-                            </span>
-                            <span class="truncate">{option.label}</span>
-                        </span>
-                    {/snippet}
-                </SelectPrimitive.Item>
+                <MultiSelectOption value={option.value} label={option.label} />
             {/each}
         </Select.Content>
     </Combobox.Root>

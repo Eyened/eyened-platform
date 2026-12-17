@@ -41,7 +41,6 @@ export type EnfacePaintLayer =
           texture: WebGLTexture;
           /** The active class; 0 for none. */
           active: number;
-          activeAlpha: number;
           inactiveAlpha: number;
       };
 
@@ -281,7 +280,6 @@ export class EnfaceProjectionManager {
                 kind: "classMap",
                 texture: this.classMap(entry.segmentation, ctx, active),
                 active: active ?? 0,
-                activeAlpha: ctx.multiClassActiveAlpha,
                 inactiveAlpha: ctx.multiClassInactiveAlpha,
             });
         }

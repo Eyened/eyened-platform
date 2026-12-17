@@ -24,6 +24,15 @@ function matchesAxis(segmentation: Segmentation, axis: number): boolean {
         segmentation.sparse_axis == axis
     );
 }
+
+/** The class or labels a segmentation starts with: the first. */
+function firstClass(
+    representation: Segmentation["data_representation"],
+): number | number[] {
+    if (representation === "MultiClass") return 1;
+    return representation === "MultiLabel" ? [1] : [];
+}
+
 export class SegmentationContext {
     public graderSegmentations: SegmentationGET[] = $derived(
         segmentations.filter(
@@ -54,7 +63,6 @@ export class SegmentationContext {
     );
 
     /** Multi-class overlay opacity for the selected class vs other visible classes. */
-    public multiClassActiveAlpha = $state(1);
     public multiClassInactiveAlpha = $state(0.2);
     /** The selected segmentation: the one Segment and the pipette act on. Setting it selects it; clearing it ends only a segmentation selection. */
     get segmentationItem(): SegmentationItem | undefined {
@@ -86,7 +94,7 @@ export class SegmentationContext {
             .filter((slice, i, all) => slice !== all[i - 1]);
     });
 
-    // active mask indices for multi-label / multi-class segmentations
+    /** What a stroke writes: the class of a MultiClass segmentation, or the ticked labels of a MultiLabel one. */
     public activeIndices: number | number[] = $state([]);
     /** True while a segmentation stroke is in progress (pointer/keyboard). Used by multi-label overlay. */
     public isDrawing = $state(false);
@@ -179,11 +187,7 @@ export class SegmentationContext {
         this.groupOpen.set("ai", false);
 
         const rep = segmentation.data_representation;
-        if (rep === "MultiClass" || rep === "MultiLabel") {
-            this.activeIndices = 1;
-        } else {
-            this.activeIndices = [];
-        }
+        this.activeIndices = firstClass(rep);
         this.viewerWindowContext.viewState?.segmentationPicked(rep);
     }
 
@@ -206,11 +210,7 @@ export class SegmentationContext {
         this.shownSegmentations.add(key);
 
         const rep = segmentationItem.segmentation.data_representation;
-        if (rep === "MultiClass" || rep === "MultiLabel") {
-            this.activeIndices = 1;
-        } else {
-            this.activeIndices = [];
-        }
+        this.activeIndices = firstClass(rep);
         this.viewerWindowContext.viewState?.segmentationPicked(rep);
     }
 

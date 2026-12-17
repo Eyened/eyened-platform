@@ -19,15 +19,17 @@ The **Segmentation** panel is the primary annotation workspace: draw, edit, impo
 
 ### Creating segmentations
 
-- Search for a feature name at the bottom to quickly create a **Questionable** segmentation covering the full image.
-- Click **Advanced…** for placement, type, and feature options.
-- Click **Region box…** to cover part of the image: drag a box, or click two opposite corners. **Esc** cancels.
+- Arm **Segment** (S). With nothing to paint into, the **Paint into** list opens in the options bar; otherwise click the segmentation's name there.
+- Type a feature's name and pick it to create a **Questionable** segmentation covering the full image.
+- Pick **With options…** for placement, type, and feature options.
+- Pick **In a region box…** to cover part of the image: drag a box, or click two opposite corners. **Esc** cancels.
 - New segmentations activate automatically so you can start drawing immediately.
+- To go on with one of your own, pick it under **Yours on this image**.
 
 ### Drawing and editing
 
 - **Segment** (S) paints into or erases from the selected segmentation, with **Brush** (B), **Polygon** (L) or, for probability segmentations, **Enhance** (E); region tools for OCT volumes
-- **MultiClass** / **MultiLabel** features with per-class opacity
+- **MultiClass** / **MultiLabel** features: pick the class to paint, or tick the labels, in **Class** in the options bar; show or hide each class in the Selected pane
 - **Reference segmentations** and conditional masks
 - **Feature pipette** (**I**) — pick the segmentation under the pointer, and its class if it has classes; works with any tool and any panel open
 - **Ctrl-Z** — undo the last change to the image, such as a stroke (**Ctrl-Shift-Z** or **Ctrl-Y** redoes it)

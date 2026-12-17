@@ -70,6 +70,26 @@ describe("SegmentationContext draw toggles", () => {
     });
 });
 
+describe("SegmentationContext's class to paint", () => {
+    it.each([
+        ["MultiClass", 1],
+        ["MultiLabel", [1]],
+        ["Binary", []],
+    ])("starts on the first for %s, picked or created", (rep, first) => {
+        const segmentation = {
+            id: 3,
+            annotation_type: "grader_segmentation",
+            data_representation: rep,
+        } as SegmentationGET;
+        const picked = context();
+        picked.activateSegmentationItem({ segmentation } as never);
+        expect(picked.activeIndices).toEqual(first);
+        const created = context();
+        created.activateForDrawing(segmentation, ME);
+        expect(created.activeIndices).toEqual(first);
+    });
+});
+
 describe("SegmentationContext and Segment's method", () => {
     const segmentation = (data_representation: string) =>
         ({

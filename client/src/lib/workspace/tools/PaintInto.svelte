@@ -15,17 +15,18 @@ Segment's target in row 1: a field with the colour and name of the segmentation 
     let {
         layers,
         target,
-        fullName,
         minWidth,
+        shrink,
         field = $bindable(),
         class: className,
     }: {
         /** The selected viewport's. */
         layers: LayersTarget;
         target: DrawTarget;
-        fullName: string;
         /** The width in px the field may cut to; null while it stays whole. */
         minWidth: number | null;
+        /** A large flex-shrink makes the field reach that width before Class gives way. */
+        shrink?: number;
         field?: HTMLElement;
         class?: string;
     } = $props();
@@ -49,7 +50,7 @@ Segment's target in row 1: a field with the colour and name of the segmentation 
     <Tooltip.Root disabled={open}>
         <Tooltip.Trigger>
             {#snippet child({ props })}
-                <!-- A 24 px Carbon dropdown field; the tighter padding leaves the name more of the 120 px it cuts to. -->
+                <!-- A 24 px Carbon dropdown field with the Class field's padding. -->
                 <Field
                     {...mergeProps(props, {
                         onclick: () => setOpen(!open),
@@ -65,13 +66,13 @@ Segment's target in row 1: a field with the colour and name of the segmentation 
                     aria-haspopup="listbox"
                     aria-expanded={open}
                     aria-controls={open ? `${uid}-list` : undefined}
-                    class={cn(
-                        "h-6 w-auto max-w-80 ps-2 pe-8 [&>svg]:right-2",
-                        className,
-                    )}
-                    style={minWidth === null
-                        ? undefined
-                        : `min-width: ${minWidth}px`}
+                    class={cn("h-6 w-auto max-w-80 ps-2 pe-9", className)}
+                    style={[
+                        minWidth !== null && `min-width: ${minWidth}px`,
+                        shrink && `flex-shrink: ${shrink}`,
+                    ]
+                        .filter(Boolean)
+                        .join("; ")}
                 >
                     {#if target.name}
                         {#if target.color}
@@ -91,7 +92,7 @@ Segment's target in row 1: a field with the colour and name of the segmentation 
             {/snippet}
         </Tooltip.Trigger>
         <Tooltip.Content side="bottom">
-            {#if fullName}<p>{fullName}</p>{/if}
+            {#if target.name}<p>{target.name.segmentation}</p>{/if}
             <p>Paint into · I picks the segmentation under the pointer</p>
         </Tooltip.Content>
     </Tooltip.Root>

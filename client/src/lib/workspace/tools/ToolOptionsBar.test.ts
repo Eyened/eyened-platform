@@ -15,7 +15,7 @@ import {
     workspaceContext,
     workspaceWith,
 } from "../testUtils";
-import type { DrawTarget } from "$lib/layers/drawBinding";
+import { drawBinding, type DrawTarget } from "$lib/layers/drawBinding";
 import { Workspace } from "../workspace.svelte";
 import { DistanceLines, Line } from "$lib/layers/distanceLines.svelte";
 import {
@@ -49,16 +49,16 @@ vi.mock("$lib/webgl/imageRenderer", () => ({ BaseImageRenderer: class {} }));
 const GRID_SCHEMA = BUILTIN_VIEWER_FORM_SCHEMA_NAMES.ETDRS_GRID;
 
 const READ_ONLY: DrawTarget = {
-    name: { segmentation: "Vessels", feature: null },
+    name: { segmentation: "Vessels" },
     color: "#e5c07b",
     representation: "Binary",
     reason: "This model segmentation can't be edited. Duplicate it to edit.",
 };
 
 const EDITABLE: DrawTarget = {
-    name: { segmentation: "AMD grading", feature: "Drusen" },
+    name: { segmentation: "AMD grading" },
     color: null,
-    representation: "MultiClass",
+    representation: "Binary",
     reason: null,
 };
 
@@ -325,7 +325,6 @@ describe("ToolOptionsBar", () => {
             context: workspaceContext(ws),
         });
         expect(screen.getByText("AMD grading")).toBeInTheDocument();
-        expect(screen.getByText("Drusen")).toBeInTheDocument();
         await expectNoAxeViolations(container);
     });
 
@@ -613,6 +612,239 @@ describe("ToolOptionsBar's method switch", () => {
     });
 });
 
+/** Segment's bar on a real segmentation state whose target has three classes. */
+function segmentOnClasses(
+    representation: "MultiClass" | "MultiLabel" | "Binary" | "Probability",
+    method: SegmentMethod = "brush",
+) {
+    const ws = workspaceWith(1);
+    const ctx = layersContexts();
+    const { segmentationContext } = ctx;
+    const target = graderSegmentation(1, ME, "AMD grading", {
+        data_representation: representation,
+        feature: {
+            id: 101,
+            name: "AMD grading",
+            subfeatures: [
+                { index: 0, name: "Background" },
+                { index: 1, name: "Drusen" },
+                { index: 2, name: "Pigment" },
+                { index: 3, name: "Atrophy" },
+            ],
+        },
+    } as never);
+    segmentations.set(1, target);
+    segmentationContext.activateSegmentationItem(
+        segmentationContext.getSegmentationItem(target),
+    );
+    const image = document.body.appendChild(document.createElement("div"));
+    image.tabIndex = -1;
+    ws.attachViewport(0, {
+        zoomPercent: 100,
+        zoomBy: vi.fn(),
+        reset: vi.fn(),
+        layers: {
+            mainViewerContext: ctx.mainViewerContext,
+            selection: ctx.selection,
+            distance: ctx.distance,
+            viewerContext: {
+                ...ctx.viewerContext,
+                keyboardCursor: { on: false },
+                focus: () => image.focus(),
+            },
+            get drawTarget() {
+                return drawBinding({
+                    viewport: 1,
+                    segmentation:
+                        segmentationContext.segmentationItem?.segmentation ??
+                        null,
+                    color: null,
+                    activeIndices: segmentationContext.activeIndices,
+                    method: ws.method,
+                    canEdit: () => true,
+                });
+            },
+        } as never,
+    });
+    ws.arm("segment", method);
+    return {
+        ws,
+        image,
+        segmentationContext,
+        ...render(ToolOptionsBar, { context: workspaceContext(ws) }),
+    };
+}
+
+describe("Segment's Class field", () => {
+    const field = () => screen.getByRole("combobox", { name: "Class" });
+    const options = () =>
+        within(screen.getByRole("listbox", { name: "Class" })).getAllByRole(
+            "option",
+        );
+    const option = (name: string) => screen.getByRole("option", { name });
+    async function open() {
+        field().focus();
+        await fireEvent.keyDown(field(), { key: "Enter" });
+        await screen.findByRole("listbox", { name: "Class" });
+    }
+    const byMouse = (name: string) =>
+        fireEvent.pointerUp(option(name), { button: 0, pointerType: "mouse" });
+    afterEach(() => {
+        cleanup();
+        segmentations.clear();
+        document.body.replaceChildren();
+    });
+
+    it.each(["Binary", "Probability"] as const)(
+        "isn't there for a %s target",
+        (representation) => {
+            segmentOnClasses(representation);
+            expect(screen.queryByRole("combobox")).toBeNull();
+        },
+    );
+
+    it("comes right after the target, which no longer names the class", () => {
+        const { container } = segmentOnClasses("MultiClass");
+        expect(container.querySelector("[data-slot=target]")).toHaveTextContent(
+            /^AMD grading$/,
+        );
+        expect(
+            [...container.querySelectorAll("[data-option]")]
+                .slice(0, 2)
+                .map((el) => el.getAttribute("data-option")),
+        ).toEqual(["class", "method"]);
+        expect(screen.getAllByText("Drusen")).toHaveLength(1);
+        expect(field()).toHaveClass("h-6");
+    });
+
+    it("for a multi-class target lists the classes with their colours, and a pick sets the one to paint", async () => {
+        const { segmentationContext } = segmentOnClasses("MultiClass");
+        expect(field()).toHaveTextContent(/^Drusen$/);
+        await open();
+        expect(options().map((o) => o.textContent?.trim())).toEqual([
+            "Drusen",
+            "Pigment",
+            "Atrophy",
+        ]);
+        expect(
+            options().map(
+                (o) =>
+                    o.querySelector<HTMLElement>("[data-slot=class-chip]")
+                        ?.style.backgroundColor,
+            ),
+        ).toEqual(["rgb(0, 82, 204)", "rgb(44, 160, 44)", "rgb(255, 25, 255)"]);
+        expect(option("Drusen")).toHaveAttribute("aria-selected", "true");
+        await byMouse("Pigment");
+        expect(segmentationContext.activeIndices).toBe(2);
+        expect(field()).toHaveTextContent(/^Pigment$/);
+    });
+
+    it("for a multi-label target starts on label 1, ticks and unticks with the list open, and names the ticked ones in order", async () => {
+        const { segmentationContext } = segmentOnClasses("MultiLabel");
+        expect(field()).toHaveTextContent(/^Drusen$/);
+        await open();
+        expect(option("Drusen")).toHaveAttribute("aria-selected", "true");
+        await byMouse("Atrophy");
+        await byMouse("Pigment");
+        expect(segmentationContext.activeIndices).toEqual([1, 2, 3]);
+        await byMouse("Drusen");
+        expect(segmentationContext.activeIndices).toEqual([2, 3]);
+        expect(options()).toHaveLength(3);
+        // The names alone: no count and no button that clears all.
+        expect(field()).toHaveTextContent(/^Pigment, Atrophy$/);
+        expect(screen.queryByRole("button", { name: /clear/i })).toBeNull();
+    });
+
+    it("stays with the method switch while no label is ticked, and row 2 says why", async () => {
+        const { container, segmentationContext } =
+            segmentOnClasses("MultiLabel");
+        segmentationContext.activeIndices = [];
+        await tick();
+        expect(
+            [...container.querySelectorAll("[data-option]")].map((el) =>
+                el.getAttribute("data-option"),
+            ),
+        ).toEqual(["class", "method"]);
+        expect(screen.getByRole("status")).toHaveTextContent(
+            "No class is chosen. Choose one in Class to paint",
+        );
+    });
+
+    it.each([
+        ["MultiClass", 3],
+        ["MultiLabel", [3]],
+    ] as const)(
+        "for %s follows a class picked on the image",
+        async (representation, picked) => {
+            const { segmentationContext } = segmentOnClasses(representation);
+            segmentationContext.activeIndices = picked as never;
+            await tick();
+            expect(field()).toHaveTextContent(/^Atrophy$/);
+        },
+    );
+
+    it("shows its whole text in a tooltip on focus", async () => {
+        const { segmentationContext } = segmentOnClasses("MultiLabel");
+        segmentationContext.activeIndices = [1, 3];
+        await tick();
+        field().focus();
+        await vi.waitFor(() =>
+            expect(
+                document.querySelector('[data-slot="tooltip-content"]'),
+            ).toHaveTextContent(/^Drusen, Atrophy$/),
+        );
+    });
+
+    it("gives the image the focus after a multi-class pick, by mouse or keyboard, the same class too", async () => {
+        const { image } = segmentOnClasses("MultiClass");
+        await open();
+        // In a browser a press in the list takes the focus there.
+        screen.getByRole("listbox").focus();
+        await byMouse("Pigment");
+        await vi.waitFor(() => expect(image).toHaveFocus());
+        await open();
+        await fireEvent.keyDown(field(), { key: "Enter" });
+        await vi.waitFor(() => expect(image).toHaveFocus());
+    });
+
+    it("gives the image the focus when the multi-label list closes, not before", async () => {
+        const { image } = segmentOnClasses("MultiLabel");
+        await open();
+        await byMouse("Pigment");
+        await tick();
+        expect(field()).toHaveFocus();
+        await fireEvent.keyDown(field(), { key: "Escape" });
+        await vi.waitFor(() => expect(image).toHaveFocus());
+        expect(screen.queryByRole("listbox")).toBeNull();
+    });
+
+    it("leaves the focus where Tab takes it", async () => {
+        const { image } = segmentOnClasses("MultiLabel");
+        const after = document.body.appendChild(
+            document.createElement("button"),
+        );
+        await open();
+        // As a browser does: the list closes on the key, then the focus moves.
+        fireEvent.keyDown(field(), { key: "Tab" });
+        after.focus();
+        await vi.waitFor(() =>
+            expect(screen.queryByRole("listbox")).toBeNull(),
+        );
+        await new Promise((done) => setTimeout(done, 50));
+        expect(after).toHaveFocus();
+        expect(image).not.toHaveFocus();
+    });
+
+    it.each(["MultiClass", "MultiLabel"] as const)(
+        "has no axe violations with the %s list open",
+        async (representation) => {
+            segmentOnClasses(representation);
+            await open();
+            await expectNoAxeViolations(document.body);
+        },
+    );
+});
+
 describe("ToolOptionsBar's two rows", () => {
     /** The elements in document order. */
     function inOrder(...els: Element[]) {
@@ -857,7 +1089,7 @@ describe("ToolOptionsBar when short", () => {
         );
     }
 
-    // jsdom has no layout: the bar is `px` wide, each option in its row takes 100 px, and the target `target` px or, once cut, its least width. A wrapped row fits.
+    // jsdom has no layout: the bar is `px` wide, each option in its row takes 100 px, and the target and Class `target` px each or, once cut, their least width. A wrapped row fits.
     function barWidth(px: number, target = 0) {
         const isBar = (el: Element) => el.matches("[data-slot=tool-options]");
         vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(
@@ -870,10 +1102,13 @@ describe("ToolOptionsBar when short", () => {
                 if (!isBar(this)) return 0;
                 const row = this.querySelector<HTMLElement>("[role=toolbar]");
                 if (row?.style.flexWrap === "wrap") return px;
-                const cut = targetIn(this)?.style.minWidth;
-                return (
-                    rowOptions(this).length * 100 +
-                    (cut ? parseInt(cut) : target)
+                const wide = (el: HTMLElement | null) =>
+                    parseInt(el?.style.minWidth || String(target));
+                return rowOptions(this).reduce(
+                    (sum, el) =>
+                        sum +
+                        (el === classIn(this) ? wide(classIn(this)) : 100),
+                    wide(targetIn(this)),
                 );
             },
         );
@@ -884,6 +1119,9 @@ describe("ToolOptionsBar when short", () => {
 
     const targetIn = (container: Element) =>
         container.querySelector<HTMLElement>("[data-slot=target]");
+
+    const classIn = (container: Element) =>
+        container.querySelector<HTMLElement>("[data-option=class]");
 
     function inRow(container: Element) {
         const bar = container.querySelector("[data-slot=tool-options]")!;
@@ -1013,6 +1251,44 @@ describe("ToolOptionsBar when short", () => {
         await expectSegmentRow("enhance", 420, [...kept, "size"]);
         await expectSegmentRow("enhance", 320, kept);
         await expectSegmentRow("enhance", 50, kept);
+    });
+
+    it("Class cuts to 96 px once the target has cut to 120 px, before anything folds, and never folds", async () => {
+        const all = ["class", "method", "paintErase", "questionable"];
+        const least = (container: Element) => [
+            targetIn(container)!.style.minWidth,
+            classIn(container)!.style.minWidth,
+        ];
+        for (const [px, widths, ids] of [
+            [1100, ["", ""], [...all, "size", "dilateErode"]],
+            [950, ["120px", ""], [...all, "size", "dilateErode"]],
+            [750, ["120px", "96px"], [...all, "size", "dilateErode"]],
+            [620, ["120px", "96px"], [...all, "size"]],
+            [50, ["120px", "96px"], all],
+        ] as const) {
+            barWidth(px, 300);
+            const { container } = segmentOnClasses("MultiClass");
+            await vi.waitFor(() => {
+                expect(least(container)).toEqual(widths);
+                expect(inRow(container)).toEqual(ids);
+            });
+            cleanup();
+        }
+    });
+
+    it("fits again when the ticked labels change", async () => {
+        barWidth(1100, 300);
+        const { container, segmentationContext } =
+            segmentOnClasses("MultiLabel");
+        // Past the first fit.
+        await new Promise((done) => setTimeout(done, 50));
+        expect(classIn(container)!.style.minWidth).toBe("");
+        // The names are longer now, so the same bar is too short.
+        barWidth(750, 300);
+        segmentationContext.activeIndices = [1, 2, 3];
+        await vi.waitFor(() =>
+            expect(classIn(container)!.style.minWidth).toBe("96px"),
+        );
     });
 
     it("the scale and Fovea | Disc edge never fold: Place ETDRS folds Delete, then Radius fraction; the circle folds its sizes", async () => {

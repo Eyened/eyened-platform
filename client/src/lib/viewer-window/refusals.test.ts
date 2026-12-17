@@ -157,6 +157,16 @@ const row2 = () =>
 const viewerAt = (workspace: Workspace, position: number): ViewerContext =>
     workspace.handleAt(position)!.layers!.viewerContext;
 
+/** The pointer's look in a viewport after a repaint. */
+function pointer(workspace: Workspace, position: number) {
+    flushSync();
+    const viewer = viewerAt(workspace, position);
+    // jsdom has no layout, so a measured viewer would skip the repaint.
+    viewer.measure = null;
+    viewer.repaint();
+    return viewer.canvas2D.style.cursor;
+}
+
 /** Moves the pointer onto an image. */
 async function hover(el: HTMLElement) {
     await fireEvent.pointerEnter(el, { pointerId: 1 });
@@ -299,6 +309,24 @@ describe("a refused click or stroke", () => {
         expect(noteIn(viewport(2))).toHaveTextContent(text);
         expect(row2()).toHaveTextContent(text);
         expect(draw).not.toHaveBeenCalled();
+    });
+
+    it("says so where a press lands with no label ticked, and paints nothing until one is", async () => {
+        const { workspace } = stage({ a: "colour" }, ["a"]);
+        const draw = segmentationIn(workspace, 0, "MultiLabel");
+        workspace.arm("segment");
+        await drag(imageIn(viewport(1)));
+        const text = "No class is chosen. Choose one in Class to paint";
+        expect(noteIn(viewport(1))).toHaveTextContent(text);
+        expect(row2()).toHaveTextContent(text);
+        expect(pointer(workspace, 0)).toBe("not-allowed");
+        expect(draw).not.toHaveBeenCalled();
+        workspace.handleAt(
+            0,
+        )!.layers!.mainViewerContext.segmentationContext.activeIndices = [2];
+        await tick();
+        await drag(imageIn(viewport(1)));
+        expect(draw).toHaveBeenCalled();
     });
 
     it("loses its note at once when a target is picked or another tool is armed, and it doesn't come back", async () => {
@@ -450,16 +478,6 @@ describe("a form's point field that can place here", () => {
 });
 
 describe("the pointer over an image", () => {
-    /** The pointer's look in a viewport after a repaint. */
-    function pointer(workspace: Workspace, position: number) {
-        flushSync();
-        const viewer = viewerAt(workspace, position);
-        // jsdom has no layout, so a measured viewer would skip the repaint.
-        viewer.measure = null;
-        viewer.repaint();
-        return viewer.canvas2D.style.cursor;
-    }
-
     it("is not-allowed only where the armed tool can't act, overlays hidden or not", () => {
         const { workspace } = stage({ a: "colour", b: "colour" }, ["a", "b"]);
         segmentationIn(workspace, 0);
