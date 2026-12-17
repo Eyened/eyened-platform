@@ -1790,15 +1790,15 @@ describe("Esc", () => {
             [
                 viewer.keyboardCursor.pressed && "press",
                 viewer.keyboardCursor.on && "keyboard cursor",
-                layers.selection.value && "selection",
                 workspace.armedTool !== "cursor" && "tool",
+                layers.selection.value && "selection",
                 workspace.registrationView && "registration view",
             ].filter(Boolean);
         const all = [
             "press",
             "keyboard cursor",
-            "selection",
             "tool",
+            "selection",
             "registration view",
         ];
         expect(open()).toEqual(all);
@@ -1814,6 +1814,20 @@ describe("Esc", () => {
         expect(open()).toEqual([]);
         expect(viewer.transform).toEqual(view);
         expect(layers.distance.lines).toEqual([line]);
+    });
+
+    it("puts ETDRS grid down and keeps the grid selected; the next one deselects", async () => {
+        addGrid(11, ME);
+        const { workspace, layers, el } = renderObjects();
+        layers.grids.setShown(11, true);
+        layers.selection.select({ kind: "grid", id: 11 });
+        workspace.arm("etdrs");
+        await tick();
+        await esc(el);
+        expect(workspace.armedTool).toBe("cursor");
+        expect(layers.selection.value).toEqual({ kind: "grid", id: 11 });
+        await esc(el);
+        expect(layers.selection.value).toBeNull();
     });
 
     it("drops a line's first point, and the next line starts afresh", async () => {
