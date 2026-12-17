@@ -471,6 +471,53 @@ describe("WorkspaceFrame", () => {
         );
     });
 
+    it("Esc takes back one step from anywhere in the viewer, but not while typing or when something open takes it", async () => {
+        mockWidth({ md: true, xlg: true });
+        const ws = workspaceWith(2);
+        renderFrame(ws);
+        const esc = (from: Element) =>
+            fireEvent.keyDown(from, { key: "Escape" });
+
+        // A click on an empty part of the page leaves the focus on <body>.
+        ws.arm("zoom");
+        await esc(document.body);
+        expect(ws.armedTool).toBe("cursor");
+
+        // The Esc that closes Keys does only that; the next one, on its button, counts.
+        ws.arm("zoom");
+        const keys = screen.getByRole("button", { name: "Keys" });
+        await fireEvent.click(keys);
+        await screen.findByRole("dialog", { name: "Keys" });
+        await esc(keys);
+        await waitFor(() =>
+            expect(screen.queryByRole("dialog", { name: "Keys" })).toBeNull(),
+        );
+        expect(ws.armedTool).toBe("zoom");
+        await esc(keys);
+        expect(ws.armedTool).toBe("cursor");
+
+        // One press takes one step: with a tool armed and a line selected, only the tool goes.
+        ws.arm("zoom");
+        const escape = vi.spyOn(ws, "escape");
+        await esc(document.querySelector('[aria-current="true"] .body *')!);
+        expect(escape).toHaveBeenCalledTimes(1);
+
+        // A field, and a left panel with the focus in it, take it first.
+        ws.arm("zoom");
+        const field = document.body.appendChild(
+            document.createElement("input"),
+        );
+        await esc(field);
+        field.remove();
+        expect(ws.armedTool).toBe("zoom");
+        await fireEvent.keyDown(document.body, { key: "F1" });
+        await esc(await screen.findByRole("heading", { name: "Help" }));
+        await waitFor(() =>
+            expect(screen.queryByRole("region", { name: "Help" })).toBeNull(),
+        );
+        expect(ws.armedTool).toBe("zoom");
+    });
+
     it("at md, Esc inside a left panel closes it and returns focus to where it was; Esc in a viewport leaves the panel open", async () => {
         mockWidth({ md: true, xlg: true });
         // With the strip on, Images starts closed.

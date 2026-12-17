@@ -537,8 +537,23 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         back?.focus();
     }
 
+    /** Esc from anywhere else in the viewer: whatever took it before has marked it as handled. A field keeps its own. */
+    function onwindowescape(e: KeyboardEvent) {
+        if (e.defaultPrevented || e.repeat || overlayOpen) return;
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        const target = e.target as Element | null;
+        if (
+            target?.closest(
+                'input:not([type="radio"], [type="checkbox"]), textarea, select, [contenteditable="true"], [role="dialog"]',
+            )
+        )
+            return;
+        workspace.escape();
+    }
+
     // F1 opens Help from anywhere but a text field, a dialog or an open ⋯ list.
     function onwindowkeydown(e: KeyboardEvent) {
+        if (e.key === "Escape") onwindowescape(e);
         if (e.key !== "F1") return;
         const target = e.target as Element | null;
         if (

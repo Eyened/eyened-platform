@@ -117,8 +117,10 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
             e.altKey
         )
             return;
-        if (e.key === "Escape") workspace.escape();
-        else windowKey(workspace, e.key.toLowerCase());
+        if (e.key === "Escape") {
+            e.preventDefault();
+            workspace.escape();
+        } else windowKey(workspace, e.key.toLowerCase());
     }
 
     /** A press in an empty viewport says why the armed tool does nothing. */

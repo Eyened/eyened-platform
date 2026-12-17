@@ -198,6 +198,13 @@ describe("Keymap", () => {
         expect(lines.lines).toHaveLength(1);
     });
 
+    it("Esc is marked as handled, so the window doesn't take a second step", () => {
+        const viewer = viewerOf("colour", { workspace: new Workspace() });
+        const preventDefault = vi.fn();
+        press(viewer, { key: "Escape", code: "Escape", preventDefault });
+        expect(preventDefault).toHaveBeenCalled();
+    });
+
     it("Esc held down takes back one thing only", () => {
         const workspace = new Workspace();
         const viewer = viewerOf("colour", { workspace });

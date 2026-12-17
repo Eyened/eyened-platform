@@ -70,6 +70,8 @@ export class Keymap implements ViewerEventListener {
             !event.metaKey &&
             !event.altKey
         ) {
+            // Handled, so the window doesn't take a second step.
+            event.preventDefault();
             if (!event.repeat) view?.escape();
             return;
         }

@@ -62,7 +62,11 @@ function waitingBox() {
         scale = 10,
     ) =>
         viewer.forwardEvent(name, {
-            event: { button: 0, key: name === "keydown" ? "Escape" : "" },
+            event: {
+                button: 0,
+                key: name === "keydown" ? "Escape" : "",
+                preventDefault: () => {},
+            },
             viewerContext: viewer,
             cursor: { x, y },
             position: { x: x * scale, y: y * scale },
