@@ -495,6 +495,26 @@ describe("ToolOptionsBar", () => {
             expect(image).toHaveFocus();
         });
 
+        it("focus, a click and Enter each select the number, so the next one typed replaces it", async () => {
+            const { field } = renderField();
+            // A number field has no selectionStart, so this notes the text each selection covers.
+            const selected: string[] = [];
+            vi.spyOn(field as HTMLInputElement, "select").mockImplementation(
+                function (this: HTMLInputElement) {
+                    selected.push(this.value);
+                },
+            );
+            field.blur();
+            field.focus();
+            expect(selected).toEqual(["0.85"]);
+            await fireEvent.click(field);
+            expect(selected).toEqual(["0.85", "0.85"]);
+            await type(field, "0.70");
+            await fireEvent.keyDown(field, { key: "Enter" });
+            // The number as applied: writing it after the selection would drop the selection.
+            expect(selected).toEqual(["0.85", "0.85", "0.7"]);
+        });
+
         it("says what it applies to and its range", () => {
             const { field } = renderField();
             expect(field).toHaveAccessibleDescription("every grid, 0.01 to 1");

@@ -3,6 +3,7 @@
 A number field that applies a positive, in-range value on Enter, blur or a step, and otherwise puts the last value back. Esc puts back what isn't applied and leaves the field; in a popover it closes the popover.
 -->
 <script lang="ts">
+    import { flushSync } from "svelte";
     import { NumberInput } from "$lib/components/ui/number-input/index.js";
 
     let {
@@ -45,8 +46,11 @@ A number field that applies a positive, in-range value on Enter, blur or a step,
 
     function onkeydown(e: KeyboardEvent & { currentTarget: HTMLInputElement }) {
         const input = e.currentTarget;
-        if (e.key === "Enter") commit(input);
-        else if (e.key === "Escape") {
+        if (e.key === "Enter") {
+            commit(input);
+            flushSync(); // writing the new number drops a selection made before it
+            input.select();
+        } else if (e.key === "Escape") {
             input.value = String(value);
             // In a popover, Esc closes it and focus goes back to its button.
             if (!input.closest("[role=dialog]")) onleave?.();
@@ -64,5 +68,7 @@ A number field that applies a positive, in-range value on Enter, blur or a step,
     max={max === undefined ? undefined : String(max)}
     onchange={(e) => commit(e.currentTarget)}
     {title}
+    onfocus={(e) => e.currentTarget.select()}
+    onclick={(e) => e.currentTarget.select()}
     {onkeydown}
 />
