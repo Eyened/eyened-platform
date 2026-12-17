@@ -23,6 +23,7 @@ export default defineConfig({
                         { slug: 'deployment/development' },
                         { slug: 'deployment/production' },
                         { slug: 'deployment/operations' },
+                        { slug: 'deployment/external-data-sources' },
                     ],
                 },
                 { slug: 'platform_design' },

@@ -14,6 +14,8 @@ from pydantic import BaseModel, Field
 
 from ..dtos import ImageGET, StudyGET
 from ..dtos.dto_converter import DTOConverter
+from ..dtos.dtos_aux import DataSourceGET
+from ..services.study_service import source_names
 from ..services.search import (
     SearchService,
     SignatureField,
@@ -27,6 +29,14 @@ from ..services.search import (
 from .auth import CurrentUser, get_current_user
 
 router = APIRouter()
+
+
+def _study_get(study, scope) -> StudyGET:
+    dto = DTOConverter.study_to_get(study, include_series=True, with_tag_metadata=True)
+    dto.data_sources = [
+        DataSourceGET(name=name) for name in source_names(study, scope=scope)
+    ]
+    return dto
 
 
 class DefaultCondition(BaseModel):
@@ -109,10 +119,7 @@ def search_instances(
             DTOConverter.image_instance_to_get(i, with_tag_metadata=True)
             for i in result.instances
         ],
-        "studies": [
-            DTOConverter.study_to_get(s, include_series=True, with_tag_metadata=True)
-            for s in result.studies
-        ],
+        "studies": [_study_get(s, service.scope) for s in result.studies],
         "limit": result.limit,
         "page": result.page,
         "count": result.count,
@@ -133,10 +140,7 @@ def search_studies(
 ):
     result = service.search_studies(**query.model_dump())
     return {
-        "studies": [
-            DTOConverter.study_to_get(s, include_series=True, with_tag_metadata=True)
-            for s in result.studies
-        ],
+        "studies": [_study_get(s, service.scope) for s in result.studies],
         "instances": [
             DTOConverter.image_instance_to_get(i, with_tag_metadata=True)
             for i in result.instances

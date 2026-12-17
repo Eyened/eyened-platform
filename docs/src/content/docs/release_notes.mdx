@@ -83,6 +83,10 @@ database.
 - **Breaking: the `Makefile` is gone.** Its three targets — `gen-openapi`, `gen-types`,
   `gen-client-types` — are now the single command `npm run gen:types` in `client/`. `make` is not a
   prerequisite.
+- **Breaking: browser-side study extensions are gone.** `client/src/lib/extensions.ts`
+  and `StudyBlockForms` are removed. Move extra study data to a server extension module
+  by following [External data sources](/eyened-platform/deployment/external-data-sources).
+  Create study forms from the viewer's Forms panel.
 - **Breaking: Docker Compose 2.26 or newer is now required.** The `init` service's dependency on
   the bundled database uses `depends_on: required: false`, which is what lets the same stack run
   with a bundled or an external database. Older Compose either rejects it or silently drops the
@@ -141,6 +145,15 @@ database.
   makes an unattended first-run bootstrap possible. A populated database is still gated.
 
 ### Changed behaviour
+
+**Study panels**
+
+- **Extra study tables come from a Python module on the server.** The browser no longer
+  calls an outside service itself. Each module exports `applies` and `fetch`. Matching
+  names are on the study. `GET /api/studies/{id}/data-sources/{name}` runs `fetch`,
+  which returns tables or an HTML fragment.
+  No data is **404**. A failure or a timeout is **502**. See
+  [External data sources](/eyened-platform/deployment/external-data-sources).
 
 **Authentication**
 
