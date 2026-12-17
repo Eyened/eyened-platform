@@ -29,6 +29,8 @@ The **Segmentation** panel is the primary annotation workspace: draw, edit, impo
 ### Drawing and editing
 
 - **Segment** (S) paints into or erases from the selected segmentation, with **Brush** (B), **Polygon** (L) or, for probability segmentations, **Enhance** (E); region tools for OCT volumes
+- Another grader's or an AI model's segmentation can't be edited: its name in the options bar has a lock. Use **Duplicate** in the Selected pane to paint on a copy
+- If a stroke fails, a note in the viewport says so until a stroke works or you close it. Try the stroke again
 - **MultiClass** / **MultiLabel** features: pick the class to paint, or tick the labels, in **Class** in the options bar; show or hide each class in the Selected pane
 - **Reference segmentations** and conditional masks
 - **Feature pipette** (**I**) — pick the segmentation under the pointer, and its class if it has classes; works with any tool and any panel open

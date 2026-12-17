@@ -67,6 +67,7 @@ function renderOverlays(
             pointTarget: { id: null, canEdit: false, reason: null },
             drawTarget: {
                 name: null,
+                readOnly: false,
                 color: null,
                 representation: null,
                 reason: null,

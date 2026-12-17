@@ -482,6 +482,155 @@ describe("a refused click or stroke", () => {
     });
 });
 
+describe("a stroke that fails", () => {
+    const FAILED = "Couldn't draw on Drusen. Try the stroke again";
+    const failureIn = (frame: HTMLElement) =>
+        frame.querySelector<HTMLElement>("[data-slot=failure-note]");
+    const contextAt = (workspace: Workspace, position: number) =>
+        workspace.handleAt(position)!.layers!.mainViewerContext
+            .segmentationContext;
+
+    /** Two viewports with a target each, after a stroke in the first has failed. */
+    async function failed() {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const { workspace } = stage({ a: "colour", b: "colour" }, ["a", "b"]);
+        const draw = segmentationIn(workspace, 0);
+        segmentationIn(workspace, 1);
+        workspace.arm("segment");
+        await tick();
+        const announced = announcements();
+        draw.mockRejectedValueOnce(new Error("500"));
+        await drag(imageIn(viewport(1)));
+        await waitFor(() => expect(draw).toHaveBeenCalled());
+        await tick();
+        return { workspace, draw, announced };
+    }
+    /** Every text row 2's live region gets from now on. */
+    function announcements() {
+        const texts: string[] = [];
+        let last = "";
+        const observer = new MutationObserver(() => {
+            const text = row2().textContent!.trim();
+            if (text && text !== last) texts.push(text);
+            last = text;
+        });
+        observer.observe(row2(), {
+            childList: true,
+            subtree: true,
+            characterData: true,
+        });
+        return texts;
+    }
+    /** What row 2 shows, in its live region or after it. */
+    const shownInRow2 = () => row2().parentElement!.textContent;
+
+    it("warns in row 2 and in a note in its viewport, which stays until a stroke there works", async () => {
+        const { workspace } = await failed();
+        expect(failureIn(viewport(1))).toHaveTextContent(FAILED);
+        expect(failureIn(viewport(2))).toBeNull();
+        expect(row2()).toHaveTextContent(FAILED);
+        expect(screen.queryByRole("alert")).toBeNull();
+
+        vi.useFakeTimers();
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(failureIn(viewport(1))).toHaveTextContent(FAILED);
+        vi.useRealTimers();
+
+        // Another viewport's stroke, or another tool, ends nothing.
+        await drag(imageIn(viewport(2)));
+        expect(row2()).toBeEmptyDOMElement();
+        expect(failureIn(viewport(1))).toHaveTextContent(FAILED);
+        workspace.select(0);
+        workspace.arm("cursor");
+        await tick();
+        expect(row2()).toHaveTextContent(FAILED);
+
+        workspace.arm("segment");
+        await tick();
+        await drag(imageIn(viewport(1)));
+        await waitFor(() => expect(failureIn(viewport(1))).toBeNull());
+        expect(row2()).toBeEmptyDOMElement();
+    });
+
+    it("has a Close button in its note, which clears row 2 too and gives the image the focus", async () => {
+        await failed();
+        const note = within(failureIn(viewport(1))!);
+        await fireEvent.click(note.getByRole("button", { name: "Close" }));
+        expect(failureIn(viewport(1))).toBeNull();
+        expect(row2()).toBeEmptyDOMElement();
+        expect(imageIn(viewport(1))).toHaveFocus();
+    });
+
+    it("is announced once, by row 2: the note can be read but has no live role, and row 2 doesn't read it again after a refusal", async () => {
+        const { announced, draw } = await failed();
+        const note = failureIn(viewport(1))!;
+        expect(note.closest("[aria-hidden=true]")).toBeNull();
+        for (const at of [note, ...note.querySelectorAll("*")])
+            expect(at).not.toHaveAttribute("role", /status|alert|log/);
+        expect(note.closest("[role=status], [role=alert], [aria-live]")).toBe(
+            null,
+        );
+        await waitFor(() => expect(announced).toEqual([FAILED]));
+
+        const enhance = "Enhance works on probability segmentations only";
+        const image = imageIn(viewport(1));
+        await fireEvent.keyDown(image, { key: "e" });
+        expect(row2()).toHaveTextContent(enhance);
+        await fireEvent.keyDown(image, { key: "x" });
+        expect(shownInRow2()).toContain(FAILED);
+        await tick();
+        expect(announced).toEqual([FAILED, enhance]);
+
+        // A later failure is news again.
+        await drag(image);
+        await waitFor(() => expect(failureIn(viewport(1))).toBeNull());
+        draw.mockRejectedValueOnce(new Error("500"));
+        await drag(image);
+        await waitFor(() =>
+            expect(announced).toEqual([FAILED, enhance, FAILED]),
+        );
+    });
+
+    it("comes in row 2 after a refused press and a failed create, and before what the flow waits for and the tool's own reason", async () => {
+        const { workspace } = await failed();
+        const context = contextAt(workspace, 0);
+        context.createFailed = "Geographic atrophy";
+        await tick();
+        expect(row2()).toHaveTextContent(
+            "Couldn't create Geographic atrophy. Pick it again to retry",
+        );
+        expect(failureIn(viewport(1))).toHaveTextContent(FAILED);
+        context.createFailed = null;
+
+        // What the flow waits for: the create, the open list, the region box.
+        context.creating = "Geographic atrophy";
+        await tick();
+        expect(shownInRow2()).toContain(FAILED);
+        await drag(imageIn(viewport(1)));
+        expect(row2()).toHaveTextContent(
+            "Geographic atrophy is still being created. Try again in a moment",
+        );
+        context.creating = null;
+        workspace.endRefusal();
+        workspace.paintInto = { typed: "" };
+        await tick();
+        expect(shownInRow2()).toContain(FAILED);
+        workspace.paintInto = null;
+        context.regionToolActive = true;
+        await tick();
+        expect(shownInRow2()).toContain(FAILED);
+        context.regionToolActive = false;
+
+        // A standing reason.
+        workspace.handleAt(0)!.layers!.selection.select(null);
+        await tick();
+        expect(shownInRow2()).toContain(FAILED);
+        context.drawFailed = null;
+        await tick();
+        expect(row2()).toHaveTextContent(noTarget(1));
+    });
+});
+
 describe("a form's point field that can place here", () => {
     it("is the one tool that acts: the tool armed under it draws, paints and places nothing", async () => {
         const { workspace } = stage({ a: "colour" }, ["a"]);
@@ -627,6 +776,19 @@ describe("row 2 while the pointer is over another viewport", () => {
         workspace.arm("segment");
         await hover(imageIn(viewport(2)));
         expect(row2()).toHaveTextContent(noTarget(2));
+    });
+
+    it("goes on asking for a region box the selected viewport waits for", async () => {
+        const { workspace } = stage({ a: "colour", b: "colour" }, ["a", "b"]);
+        await armSegment(workspace);
+        workspace.handleAt(
+            0,
+        )!.layers!.mainViewerContext.segmentationContext.regionToolActive =
+            true;
+        await hover(imageIn(viewport(2)));
+        expect(row2()).toHaveTextContent(
+            "Drag a box, or click two corners · Esc cancels",
+        );
     });
 
     it("keeps the selected viewport's reason when that one can't act either", async () => {

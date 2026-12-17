@@ -64,12 +64,9 @@ export class EnhanceTool extends BrushTool {
         if (!item) return;
         write(item)
             .then(() => this.report(null))
-            .catch((error) => {
-                console.error(error);
-                // The item drawn on, not whatever is selected when the draw fails.
-                this.report(
-                    `Couldn't draw on ${item.segmentation.feature.name}`,
-                );
-            });
+            // The item drawn on, not whatever is selected when the draw fails.
+            .catch((error) =>
+                this.reportFailure(error, item.segmentation.feature.name),
+            );
     }
 }

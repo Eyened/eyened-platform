@@ -253,6 +253,7 @@ describe("The save-failure toast", () => {
                 pointTarget: { id: null, canEdit: false, reason: null },
                 drawTarget: {
                     name: null,
+                    readOnly: false,
                     color: null,
                     representation: null,
                     reason: null,
@@ -338,6 +339,7 @@ describe("The save-failure toast", () => {
                               },
                               drawTarget: {
                                   name: null,
+                                  readOnly: false,
                                   color: null,
                                   reason: null,
                               },
@@ -421,6 +423,7 @@ describe("The save-failure toast", () => {
                     pointTarget: { id: null, canEdit: false, reason: null },
                     drawTarget: {
                         name: null,
+                        readOnly: false,
                         color: null,
                         representation: null,
                         reason: null,
@@ -505,6 +508,7 @@ describe("The save-failure toast", () => {
                         pointTarget: { id: null, canEdit: false, reason: null },
                         drawTarget: {
                             name: null,
+                            readOnly: false,
                             color: null,
                             representation: null,
                             reason: null,

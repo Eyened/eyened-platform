@@ -18,7 +18,6 @@
     import { EnfaceProjectionOverlay } from "$lib/viewer/overlays/EnfaceProjectionOverlay";
     import { instanceIdFromImageId } from "./viewerViewState";
     import { getContext, onDestroy, setContext, untrack } from "svelte";
-    import { InlineNotification } from "$lib/components/ui/inline-notification/index.js";
     import { ViewerWindowContext } from "./viewerWindowContext.svelte";
 
     import { magnifierFeed } from "$lib/workspace/magnifier";
@@ -640,17 +639,16 @@
             end();
         };
     });
-    let section: HTMLElement | undefined = $state();
-    // Closing the notice unmounts its button; focus goes back to this viewport's image.
+    // Closing the note unmounts its button; focus goes back to this viewport's image.
     function closeDrawFailed() {
         segmentationContext.drawFailed = null;
-        section?.querySelector<HTMLElement>(".viewer")?.focus();
+        viewerContext.focus();
     }
 </script>
 
 <div class="main">
     <!-- ASSUMPTION: the sidebar is removed, not hidden, so the panel header component can be deleted (plan decision 12). -->
-    <section class="viewer-section" bind:this={section}>
+    <section class="viewer-section">
         <Viewer />
         <div class="notices">
             {#if blend.viewportLine}
@@ -659,11 +657,11 @@
                 </p>
             {/if}
             {#if segmentationContext.drawFailed}
-                <!-- A failed stroke shows where it happened, whichever panel is open. -->
-                <div class="draw-failed">
-                    <InlineNotification
-                        title={segmentationContext.drawFailed}
-                        subtitle="Try again."
+                <!-- Without a live role, as the options bar announces the same text; screen readers can still read and close it. -->
+                <div data-slot="failure-note" class="note">
+                    <BarMessage
+                        kind="warning"
+                        text={segmentationContext.drawFailed}
                         onclose={closeDrawFailed}
                     />
                 </div>
@@ -674,7 +672,7 @@
                     <div
                         data-slot="refusal-note"
                         aria-hidden="true"
-                        class="refusal-note"
+                        class="note fading"
                         style:animation-duration="{NOTE_MS}ms"
                     >
                         <BarMessage kind="warning" text={note.text} />
@@ -729,13 +727,10 @@
         background: var(--color-background);
         color: var(--color-text-primary);
     }
-    /* Covers the top of the image until closed or until a stroke works. */
-    .draw-failed {
-        align-self: stretch;
-        pointer-events: auto;
-    }
-    .refusal-note {
+    .note {
         max-width: 100%;
+    }
+    .fading {
         animation: refusal-fade linear forwards;
     }
     @keyframes refusal-fade {

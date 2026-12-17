@@ -3,8 +3,10 @@ import type { SegmentMethod } from "$lib/workspace/tools/registry";
 
 /** What the options bar names for a viewport, and why Segment can't write there; a null reason means it can. */
 export interface DrawTarget {
-    /** Null when the viewport has no segmentation selected, or while one is being created. */
-    name: { segmentation: string } | null;
+    /** The feature, after the owner when it is read-only. Null when the viewport has no segmentation selected, or while one is being created. */
+    name: string | null;
+    /** True for another grader's segmentation or a model's. */
+    readOnly: boolean;
     /** A one-class segmentation's colour for the bar's chip; null for a class mask, or before it has a colour. */
     color: string | null;
     /** The segmentation's type, which decides what Segment can do with it; null without one. */
@@ -17,6 +19,8 @@ export const ENHANCE_ONLY = "Enhance works on probability segmentations only";
 
 /** Why nothing can be drawn while no label of a MultiLabel segmentation is ticked. */
 const NO_CLASS = "No class is chosen. Choose one in Class to paint";
+
+const COPY = "Duplicate it in the Selected pane to paint on a copy";
 
 /** The viewport's selected segmentation and whether Segment can write into it with this method. */
 export function drawBinding(input: {
@@ -32,7 +36,12 @@ export function drawBinding(input: {
     /** The feature of the segmentation being created here, which becomes the target; null when none is. */
     creating: string | null;
 }): DrawTarget {
-    const none = { name: null, color: null, representation: null };
+    const none = {
+        name: null,
+        readOnly: false,
+        color: null,
+        representation: null,
+    };
     if (input.creating)
         return {
             ...none,
@@ -44,22 +53,21 @@ export function drawBinding(input: {
             ...none,
             reason: `Viewport ${input.viewport} has nothing to paint into. Choose one in the list, or press I over a mask`,
         };
-    const name = { segmentation: s.feature.name };
+    const isModel = s.annotation_type === "model_segmentation";
+    const readOnly = isModel || !input.canEdit(s);
+    const name = readOnly
+        ? `${isModel ? "AI" : s.creator.name} · ${s.feature.name}`
+        : s.feature.name;
     const representation = s.data_representation;
     const color =
         representation === "MultiClass" || representation === "MultiLabel"
             ? null
             : input.color;
-    const target = { name, color, representation };
-    if (s.annotation_type === "model_segmentation")
+    const target = { name, readOnly, color, representation };
+    if (readOnly)
         return {
             ...target,
-            reason: "This model segmentation can't be edited. Duplicate it to edit.",
-        };
-    if (!input.canEdit(s))
-        return {
-            ...target,
-            reason: "Another grader's segmentation can't be edited. Duplicate it to edit.",
+            reason: `${isModel ? "This model" : `${s.creator.name}'s`} segmentation can't be edited. ${COPY}`,
         };
     if (input.method === "enhance" && representation !== "Probability")
         return { ...target, reason: ENHANCE_ONLY };

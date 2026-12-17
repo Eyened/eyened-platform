@@ -49,14 +49,16 @@ vi.mock("$lib/webgl/imageRenderer", () => ({ BaseImageRenderer: class {} }));
 const GRID_SCHEMA = BUILTIN_VIEWER_FORM_SCHEMA_NAMES.ETDRS_GRID;
 
 const READ_ONLY: DrawTarget = {
-    name: { segmentation: "Vessels" },
+    name: "AI · Vessels",
+    readOnly: true,
     color: "#e5c07b",
     representation: "Binary",
-    reason: "This model segmentation can't be edited. Duplicate it to edit.",
+    reason: "This model segmentation can't be edited. Duplicate it in the Selected pane to paint on a copy",
 };
 
 const EDITABLE: DrawTarget = {
-    name: { segmentation: "AMD grading" },
+    name: "AMD grading",
+    readOnly: false,
     color: null,
     representation: "Binary",
     reason: null,
@@ -326,18 +328,6 @@ describe("ToolOptionsBar", () => {
         });
         expect(screen.getByText("AMD grading")).toBeInTheDocument();
         await expectNoAxeViolations(container);
-    });
-
-    it("can't edit: a model segmentation's target stays and the reason replaces the options", () => {
-        const ws = workspaceWith(1);
-        drawViewport(ws, READ_ONLY);
-        ws.arm("segment");
-        render(ToolOptionsBar, { context: workspaceContext(ws) });
-        expect(screen.getByText("Vessels")).toBeInTheDocument();
-        expect(screen.getByRole("status")).toHaveTextContent(
-            "This model segmentation can't be edited. Duplicate it to edit.",
-        );
-        expect(screen.queryByText("Paint")).toBeNull();
     });
 
     it("Distance and the ETDRS circle name the scale and its source, tagged this image; without one, Distance measures in px and the circle says why, keeping the scale button", () => {

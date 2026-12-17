@@ -574,19 +574,65 @@ describe("the Paint into field", () => {
     const tooltip = () =>
         document.querySelector('[data-slot="tooltip-content"]');
 
-    it("shows the target's colour and name, and stays while the tool can't act", async () => {
-        const { ws, viewports, container } = stage();
-        target(viewports[0], add(1, ME + 1, "Drusen"));
+    it("shows the target's colour and name", async () => {
+        const { ws, viewports } = stage();
+        target(viewports[0], add(1, ME, "Drusen"));
         ws.arm("segment");
         await tick();
-        expect(row2()).toHaveTextContent(/can't be edited/);
         expect(field()).toHaveAccessibleName("Paint into Drusen");
         expect(field().querySelector("[style*=background-color]")).toHaveStyle({
             backgroundColor: "#e5c07b",
         });
-        expect(list()).toBeNull();
-        await expectNoAxeViolations(container);
+        expect(field().querySelector("svg[data-slot=lock]")).toBeNull();
     });
+
+    it.each([
+        [
+            "another grader's",
+            () =>
+                add(1, ME + 1, "Macula", {
+                    creator: { id: ME + 1, name: "M. de Vries" } as never,
+                    data_representation: "MultiClass",
+                }),
+            "M. de Vries · Macula",
+            "M. de Vries's segmentation can't be edited. Duplicate it in the Selected pane to paint on a copy",
+        ],
+        [
+            "a model's",
+            () => {
+                const s = modelSegmentation(1, "Macula");
+                s.data_representation = "MultiClass";
+                modelSegmentations.set(1, s);
+                return s;
+            },
+            "AI · Macula",
+            "This model segmentation can't be edited. Duplicate it in the Selected pane to paint on a copy",
+        ],
+    ])(
+        "shows the owner of %s segmentation and a lock, and row 2 says where to copy it; only the choices stay",
+        async (_, make, name, reason) => {
+            const { ws, viewports, container } = stage();
+            target(viewports[0], make());
+            ws.arm("segment");
+            await tick();
+            expect(field()).toHaveAccessibleName(
+                `Paint into ${name}, read only`,
+            );
+            expect(
+                field().querySelector("svg[data-slot=lock]"),
+            ).toBeInTheDocument();
+            expect(row2().textContent?.trim()).toBe(reason);
+            expect(list()).toBeNull();
+            expect(
+                [...container.querySelectorAll("[data-option]")].map((el) =>
+                    el.getAttribute("data-option"),
+                ),
+            ).toEqual(["class", "method"]);
+            field().focus();
+            await vi.waitFor(() => expect(tooltip()).toHaveTextContent(name));
+            await expectNoAxeViolations(container);
+        },
+    );
 
     it("gives the full name and the I key in its tooltip", async () => {
         const { ws, viewports, segmentationContext } = stage();

@@ -111,7 +111,7 @@ export class SegmentationContext {
     public duplicating = $state(false);
     /** Whether the last duplicate failed, shown at the top of Segmentations until the next one starts. */
     public duplicateFailed = $state(false);
-    /** The last stroke's failure in this viewport, shown at its top until closed or until a stroke works. */
+    /** The last stroke's failure in this viewport, shown in its note and on the options bar until the note is closed or a stroke works. */
     public drawFailed: string | null = $state(null);
 
     /** Per-segmentation bitmask: bit (i-1) = 1 means subfeature i is shown in multi-class / multi-label shaders. */

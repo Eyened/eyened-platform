@@ -1,9 +1,10 @@
 <!--
 @component
-Segment's target in row 1: a field with the colour and name of the segmentation it paints into, which opens the "Paint into" list. While a create runs it names that.
+Segment's target in row 1: a field with the colour and name of the segmentation it paints into, which opens the "Paint into" list. A read-only segmentation also shows its owner and a lock. While a create runs it names that.
 -->
 <script lang="ts">
     import { InlineLoading } from "$lib/components/ui/inline-loading/index.js";
+    import Locked from "carbon-icons-svelte/lib/Locked.svelte";
     import Field from "$lib/components/ui/select/select-field.svelte";
     import * as Tooltip from "$lib/components/ui/tooltip/index.js";
     import type { DrawTarget } from "$lib/layers/drawBinding";
@@ -94,13 +95,28 @@ Segment's target in row 1: a field with the colour and name of the segmentation 
                             />
                         </span>Creating {creating}…
                     {:else if target.name}
-                        {#if target.color}
-                            <span
-                                aria-hidden="true"
-                                class="me-1.5 inline-block size-3 rounded-full border border-border-inverse align-[-1px]"
-                                style:background-color={target.color}
-                            ></span>
-                        {/if}{target.name.segmentation}
+                        <!-- The name cuts with …, so the lock after it stays in sight. -->
+                        <span class="flex items-center gap-1.5">
+                            {#if target.color}
+                                <span
+                                    aria-hidden="true"
+                                    class="size-3 shrink-0 rounded-full border border-border-inverse"
+                                    style:background-color={target.color}
+                                ></span>
+                            {/if}
+                            <span class="truncate"
+                                >{target.name}{#if target.readOnly}<span
+                                        class="sr-only">, read only</span
+                                    >{/if}</span
+                            >
+                            {#if target.readOnly}
+                                <Locked
+                                    data-slot="lock"
+                                    aria-hidden="true"
+                                    class="shrink-0"
+                                />
+                            {/if}
+                        </span>
                     {:else}
                         <!-- text-helper, as text-placeholder is below 4.5:1 here. -->
                         <span class="text-text-helper"
@@ -114,7 +130,7 @@ Segment's target in row 1: a field with the colour and name of the segmentation 
             {#if creating}
                 <p>Creating {creating}…</p>
             {:else}
-                {#if target.name}<p>{target.name.segmentation}</p>{/if}
+                {#if target.name}<p>{target.name}</p>{/if}
                 <p>Paint into · I picks the segmentation under the pointer</p>
             {/if}
         </Tooltip.Content>

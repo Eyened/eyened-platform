@@ -628,16 +628,29 @@ export class Workspace {
         if (this.notes.get(viewport) === note) this.notes.delete(viewport);
     }
 
-    /** The options bar's warning: the last refusal, a create that failed in the selected viewport, why the armed tool can't act in the selected viewport, or why not in the one under the pointer. */
-    get warning(): string | null {
-        if (this.refusal && stands(this.refusal)) return this.refusal.text;
+    /** The create or the stroke that failed in the selected viewport; the create first, as a failed stroke also has its note on the image. */
+    get failure(): string | null {
         const into =
             this.selectedViewport?.layers?.mainViewerContext
                 .segmentationContext;
-        if (into?.createFailed)
-            return `Couldn't create ${into.createFailed}. Pick it again to retry`;
-        // The open list says what to do about a missing target, and a running create is an instruction until a press is refused.
-        if (this.paintInto || (this.isArmed("segment") && into?.creating))
+        return into?.createFailed
+            ? `Couldn't create ${into.createFailed}. Pick it again to retry`
+            : (into?.drawFailed ?? null);
+    }
+
+    /** The options bar's warning: the last refusal, what failed in the selected viewport, why the armed tool can't act in the selected viewport, or why not in the one under the pointer. */
+    get warning(): string | null {
+        if (this.refusal && stands(this.refusal)) return this.refusal.text;
+        if (this.failure) return this.failure;
+        const into =
+            this.selectedViewport?.layers?.mainViewerContext
+                .segmentationContext;
+        // A waiting region box, the open list and a running create are instructions, until a press is refused.
+        if (
+            into?.regionToolActive ||
+            this.paintInto ||
+            (this.isArmed("segment") && into?.creating)
+        )
             return null;
         return this.cantActReason() ?? this.warningUnderPointer();
     }

@@ -555,7 +555,7 @@ describe("a click with the Cursor", () => {
         await click(el, 60, 20);
         workspace.arm("segment");
         expect(workspace.cantActReason()).toBeNull();
-        expect(layers.drawTarget.name?.segmentation).toBe("Mask 1");
+        expect(layers.drawTarget.name).toBe("Mask 1");
     });
 
     it("selects the topmost mask of any type, with the class under the pointer; I does the same", async () => {

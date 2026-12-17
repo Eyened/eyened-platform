@@ -103,6 +103,17 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     }
     const reason = $derived(workspace.cantActReason());
     const warning = $derived(workspace.warning);
+    /** The failure row 2 has announced. When it comes back after a refusal it shows outside the live region, so it isn't read twice. */
+    let announced: string | null = $state(null);
+    $effect(() => {
+        const failure = workspace.failure;
+        if (failure === null || warning !== failure) return;
+        return () => (announced = failure);
+    });
+    $effect(() => {
+        if (workspace.failure !== announced) announced = null;
+    });
+    const known = $derived(warning !== null && warning === announced);
     // Cross-hair, and the Cursor with nothing selected, have no options for the selected viewport, so they name none.
     const place = $derived.by(() => {
         if (
@@ -240,7 +251,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         if (object && layers)
             return selectedName(object, layers, globalContext.user.id);
         if (creatingText) return creatingText;
-        if (draw?.name) return draw.name.segmentation;
+        if (draw?.name) return draw.name;
         if (etdrs?.name) return etdrs.name;
         if (point && point.id !== null && !point.reason)
             return `Registration [${point.id}]${point.canEdit ? "" : " · read only"}`;
@@ -631,12 +642,14 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         <!-- Always mounted, so screen readers announce a new warning or instruction. A tip stays outside: arming a tool doesn't read it out. -->
         <div role="status">
             {#if warning}
-                <BarMessage kind="warning" text={warning} />
+                {#if !known}<BarMessage kind="warning" text={warning} />{/if}
             {:else if instruction}
                 <BarMessage kind="info" text={instruction} />
             {/if}
         </div>
-        {#if !warning && !instruction}
+        {#if warning && known}
+            <BarMessage kind="warning" text={warning} />
+        {:else if !warning && !instruction}
             <p
                 class="min-h-8 px-4 py-1.75 text-body-compact-01 whitespace-normal text-text-secondary"
             >

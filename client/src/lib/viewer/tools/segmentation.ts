@@ -199,14 +199,16 @@ export abstract class SegmentationTool implements Overlay {
             this.segmentationContext
                 .draw(ctx, this.mode, viewerContext.index)
                 .then(() => this.report(null))
-                .catch((error) => {
-                    console.error(error);
-                    this.report(`Couldn't draw on ${name}`);
-                })
+                .catch((error) => this.reportFailure(error, name))
                 .finally(() => (this.syncing = false));
             this.currentPoints = undefined;
         }
         this.stroke = undefined;
+    }
+
+    protected reportFailure(error: unknown, name: string) {
+        console.error(error);
+        this.report(`Couldn't draw on ${name}. Try the stroke again`);
     }
 
     repaint(viewerContext: ViewerContext, _renderTarget: RenderTarget) {

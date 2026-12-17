@@ -9,7 +9,7 @@ function segmentation(over: Record<string, unknown> = {}): Segmentation {
         id: 1,
         annotation_type: "grader_segmentation",
         data_representation: "MultiClass",
-        creator: { id: ME },
+        creator: { id: ME, name: "Grader 5" },
         feature: {
             name: "AMD grading",
             subfeatures: [
@@ -38,12 +38,41 @@ describe("drawBinding", () => {
                 creating: null,
             }),
         ).toEqual({
-            name: { segmentation: "AMD grading" },
+            name: "AMD grading",
+            readOnly: false,
             color: null,
             representation: "MultiClass",
             reason: null,
         });
     });
+
+    it.each([
+        [
+            "another grader's",
+            { creator: { id: 9, name: "M. de Vries" } },
+            "M. de Vries · AMD grading",
+        ],
+        [
+            "a model's",
+            { annotation_type: "model_segmentation" },
+            "AI · AMD grading",
+        ],
+    ])(
+        "names the owner of %s segmentation, which is read-only",
+        (_, over, name) => {
+            expect(
+                drawBinding({
+                    viewport: 2,
+                    segmentation: segmentation(over),
+                    color: null,
+                    activeIndices: 1,
+                    method: "brush",
+                    canEdit: mine,
+                    creating: null,
+                }),
+            ).toMatchObject({ name, readOnly: true });
+        },
+    );
 
     it("gives a one-class target its colour for the bar's chip; a class mask has none", () => {
         const color = (data_representation: string) =>
@@ -78,14 +107,32 @@ describe("drawBinding", () => {
         expect(reason(null)).toBe(
             "Viewport 2 has nothing to paint into. Choose one in the list, or press I over a mask",
         );
-        expect(
-            reason(segmentation({ annotation_type: "model_segmentation" })),
-        ).toBe(
-            "This model segmentation can't be edited. Duplicate it to edit.",
-        );
-        expect(reason(segmentation({ creator: { id: 9 } }))).toBe(
-            "Another grader's segmentation can't be edited. Duplicate it to edit.",
-        );
+        const labels = { data_representation: "MultiLabel" };
+        // Read-only comes before Enhance and before the missing label.
+        for (const method of ["brush", "enhance"]) {
+            expect(
+                reason(
+                    segmentation({
+                        ...labels,
+                        annotation_type: "model_segmentation",
+                    }),
+                    method,
+                ),
+            ).toBe(
+                "This model segmentation can't be edited. Duplicate it in the Selected pane to paint on a copy",
+            );
+            expect(
+                reason(
+                    segmentation({
+                        ...labels,
+                        creator: { id: 9, name: "M. de Vries" },
+                    }),
+                    method,
+                ),
+            ).toBe(
+                "M. de Vries's segmentation can't be edited. Duplicate it in the Selected pane to paint on a copy",
+            );
+        }
         expect(
             reason(segmentation({ data_representation: "Binary" }), "enhance"),
         ).toBe("Enhance works on probability segmentations only");
@@ -95,10 +142,6 @@ describe("drawBinding", () => {
                 "enhance",
             ),
         ).toBeNull();
-        const labels = { data_representation: "MultiLabel" };
-        expect(reason(segmentation({ ...labels, creator: { id: 9 } }))).toBe(
-            "Another grader's segmentation can't be edited. Duplicate it to edit.",
-        );
         expect(reason(segmentation(labels), "enhance")).toBe(
             "Enhance works on probability segmentations only",
         );
@@ -126,6 +169,7 @@ describe("drawBinding", () => {
         ])
             expect(binding(target)).toEqual({
                 name: null,
+                readOnly: false,
                 color: null,
                 representation: null,
                 reason: "Geographic atrophy is still being created. Try again in a moment",
