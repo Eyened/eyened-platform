@@ -212,7 +212,7 @@ describe("ToolOptionsBar", () => {
         expect(
             within(dialog).getByRole("row", { name: /^Esc/ }),
         ).toHaveTextContent(
-            "Take back one step: cancel, deselect, back to the Cursor, leave the registration view",
+            "Take back one step: cancel, back to the Cursor, deselect, leave the registration view",
         );
         expect(keys).toHaveFocus();
     });

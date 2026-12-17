@@ -565,14 +565,14 @@ export class Workspace {
             cursor.leave();
             return;
         }
+        if (!this.isArmed("cursor")) {
+            this.arm("cursor");
+            return;
+        }
         const layers = this.selectedViewport?.layers;
         if (layers?.selection.value) {
             layers.mainViewerContext.highlightedSegmentationItem = undefined;
             layers.selection.select(null);
-            return;
-        }
-        if (!this.isArmed("cursor")) {
-            this.arm("cursor");
             return;
         }
         this.closeRegistrationView();
