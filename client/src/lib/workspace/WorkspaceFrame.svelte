@@ -43,6 +43,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
     import type { Selected } from "$lib/layers/layerSelection.svelte";
     import { stepHistory } from "$lib/layers/objectHistory";
     import { sectionOf } from "$lib/layers/selectedObject";
+    import { TEXT_FIELDS } from "$lib/utils/textFields";
     import { lastInputWasKeyboard } from "$lib/viewer/lastInput";
     import { OPEN_FLOATING, OPEN_TOOLTIP } from "$lib/viewer/viewer-utils";
     import { titleText, type ViewportTitle } from "./imageMeta";
@@ -307,8 +308,6 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         overlays: "Overlays",
         display: "Display",
     };
-    const TEXT_FIELDS =
-        "textarea, input:not([type=checkbox], [type=radio], [type=range], [type=color])";
     const panelName = (id: RightPanel) =>
         id === "forms" ? formsName : LAYER_NAMES[id];
     /** A right panel's focus target: its heading. */

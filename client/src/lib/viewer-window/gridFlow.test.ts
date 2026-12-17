@@ -778,6 +778,35 @@ describe("while the grid saves", () => {
         ]);
     });
 
+    it.each([
+        ["a text area", "<textarea></textarea>", "field"],
+        ["a number field", "<input type='number'>", "field"],
+        ["a checkbox", "<input type='checkbox'>", "image"],
+        // Radius fraction goes with G's bar.
+        [
+            "a field on the options bar",
+            "<div data-slot='tool-options'><input type='number'></div>",
+            "image",
+        ],
+    ])(
+        "hands back to the Cursor with the grid selected while the grader is in %s",
+        async (_, html, keys) => {
+            const { workspace, layers, el } = stage();
+            const { answer } = holdCreate();
+            await place(workspace, el);
+            const host = document.createElement("div");
+            host.innerHTML = html;
+            document.body.append(host);
+            onTestFinished(() => host.remove());
+            const field = host.querySelector<HTMLElement>("textarea, input")!;
+            field.focus();
+            await answer();
+            expect(workspace.armedTool).toBe("cursor");
+            expect(layers.selection.gridId()).toBe(99);
+            expect(keys === "field" ? field : el).toHaveFocus();
+        },
+    );
+
     it("hands back to the Cursor when the grader left G and came back before the save ends; a press there meanwhile places nothing", async () => {
         const { workspace, layers, el } = stage();
         const { answer } = holdCreate();

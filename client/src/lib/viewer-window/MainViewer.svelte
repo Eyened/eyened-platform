@@ -5,6 +5,7 @@
     } from "$lib/config/clientDefaults";
     import { scaleOf } from "$lib/layers/imageScale";
     import { toHex } from "$lib/utils";
+    import { TEXT_FIELDS } from "$lib/utils/textFields";
     import type { GlobalContext } from "$lib/data/globalContext.svelte";
     import type { TaskContext } from "$lib/tasks/TaskContext.svelte";
     import SliceScrollbar from "$lib/viewer/SliceScrollbar.svelte";
@@ -182,6 +183,14 @@
         await tick();
         workspace.announcement = text;
     }
+    /** Whether the grader is typing in a field that stays when the Cursor comes back; those on the options bar go with G. */
+    function typing() {
+        const at = document.activeElement;
+        return (
+            !!at?.matches(TEXT_FIELDS) &&
+            !at.closest("[data-slot=tool-options]")
+        );
+    }
     // The grid G places here; always mounted, so it works whichever panel is open.
     const gridDraft = new GridDraft({
         armed: () => actingTool === "etdrs",
@@ -198,7 +207,7 @@
             if (back) {
                 grids.setCurrent(id);
                 workspace.arm("cursor");
-                viewerContext.focus();
+                if (!typing()) viewerContext.focus();
             }
             void announce(back ? "Grid saved and selected" : "Grid saved");
         },
