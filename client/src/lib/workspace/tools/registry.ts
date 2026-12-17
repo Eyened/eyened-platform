@@ -197,7 +197,11 @@ export const TOOLS: readonly ToolDef[] = [
         kind: "modal",
         icon: Target,
         does: "Makes a new grid; click the fovea, then the disc edge",
-        cantAct: (layers) => cantPlaceGridReason(layers.viewerContext.image),
+        cantAct: ({ viewerContext, gridDraft }) =>
+            cantPlaceGridReason({
+                is3D: viewerContext.image.is3D,
+                saving: gridDraft.saving,
+            }),
         offInRegistrationView: true,
         keys: [
             { keys: "Click, then click", action: "Fovea, then disc edge" },

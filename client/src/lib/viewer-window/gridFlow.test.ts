@@ -1,6 +1,7 @@
 import { fireEvent, render, waitFor } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
+import { toStore } from "svelte/store";
 import {
     afterEach,
     beforeAll,
@@ -8,6 +9,7 @@ import {
     describe,
     expect,
     it,
+    onTestFinished,
     vi,
 } from "vitest";
 import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
@@ -86,8 +88,9 @@ function stage(count = 1) {
             v: ids.map((id) => ({ id })),
         },
     );
-    const unmounts: (() => void)[] = [];
-    const els = ids.map((id, position) => {
+    /** Opens an image's viewer at its viewport. */
+    const open = (position: number) => {
+        const id = ids[position];
         const { image } = viewerOf("colour", { workspace, imageId: id });
         Object.assign(image, {
             webgl: { shaders: {}, gl: { getParameter: () => 16 } },
@@ -152,9 +155,13 @@ function stage(count = 1) {
         });
         const { viewerContext } = workspace.handleAt(position)!.layers!;
         viewerContext.transform = Matrix.identity;
-        unmounts.push(unmount);
-        return container.querySelector<HTMLElement>(".viewer")!;
-    });
+        return {
+            el: container.querySelector<HTMLElement>(".viewer")!,
+            unmount,
+        };
+    };
+    const opened = ids.map((_, position) => open(position));
+    const els = opened.map(({ el }) => el);
     const layersAt = (position: number) =>
         workspace.handleAt(position)!.layers!;
     return {
@@ -163,7 +170,9 @@ function stage(count = 1) {
         el: els[0],
         layersAt,
         layers: layersAt(0),
-        unmount: unmounts[0],
+        unmount: opened[0].unmount,
+        /** Opens viewport 1's image there again. */
+        reopen: () => open(0),
     };
 }
 
@@ -655,5 +664,227 @@ describe("leaving G half way", () => {
         }
         await esc(el);
         expect(steps()).toEqual([true, true]);
+    });
+});
+
+describe("while the grid saves", () => {
+    const RINGS = 3;
+    /** The server answers the next create, as grid 99, once told to. */
+    function holdCreate() {
+        const { promise, resolve, reject } = Promise.withResolvers<void>();
+        vi.mocked(createFormAnnotation).mockImplementationOnce(
+            async ({ form_data, image_id }) => {
+                await promise;
+                return addGrid(99, ME, form_data, image_id);
+            },
+        );
+        return {
+            answer: async () => {
+                resolve();
+                await settled();
+            },
+            fail: async () => {
+                reject(new Error("500"));
+                await settled();
+            },
+        };
+    }
+    const settled = () => new Promise((done) => setTimeout(done));
+    /** Places a whole grid in a viewport with G. */
+    async function place(workspace: Workspace, el: HTMLElement) {
+        await armGrid(workspace);
+        await click(el, 300, 300);
+        await click(el, 400, 300);
+    }
+    /** The texts given to the viewport grid's live region from now on. */
+    function announcements(workspace: Workspace) {
+        const texts: string[] = [];
+        // As the region does, it hears only a text that changed.
+        onTestFinished(
+            toStore(() => workspace.announcement).subscribe((text) => {
+                if (text) texts.push(text);
+            }),
+        );
+        return texts;
+    }
+    const rings = (viewer: ViewerContext) =>
+        drawn(viewer).circles.filter(({ r }) => r !== 16).length;
+
+    const LEAVE: [
+        string,
+        (workspace: Workspace, el: HTMLElement) => unknown,
+        string,
+    ][] = [
+        ["another tool is armed", (ws) => ws.arm("distance"), "distance"],
+        ["Esc is pressed", (_, el) => esc(el), "cursor"],
+        ["another viewport is selected", (ws) => ws.select(1), "etdrs"],
+    ];
+
+    it.each(LEAVE)(
+        "when %s, that works at once, the grid stays drawn and is saved, shown and not selected, and the grader is left alone",
+        async (_, leave, tool) => {
+            addGrid(11);
+            const { workspace, layers, el } = stage(2);
+            const viewer = layers.viewerContext;
+            const announced = announcements(workspace);
+            const { answer } = holdCreate();
+            await place(workspace, el);
+            layers.grids.setCurrent(11);
+            await leave(workspace, el);
+            await tick();
+            const selected = workspace.selected;
+            const other = document.createElement("button");
+            document.body.append(other);
+            other.focus();
+            expect(workspace.armedTool).toBe(tool);
+            expect(marks(viewer)).toEqual([
+                [300, 300],
+                [400, 300],
+            ]);
+
+            await answer();
+            expect(created()).toHaveLength(1);
+            expect(marks(viewer)).toEqual([]);
+            expect(rings(viewer)).toBe(RINGS);
+            expect(layers.grids.isShown(99)).toBe(true);
+            expect(workspace.armedTool).toBe(tool);
+            expect(workspace.selected).toBe(selected);
+            expect(layers.selection.gridId()).toBe(11);
+            expect(other).toHaveFocus();
+            expect(announced).toEqual(["Grid saved"]);
+            other.remove();
+        },
+    );
+
+    it("hears Grid saved and selected for each grid when the grader stays with G", async () => {
+        const { workspace, layers, el } = stage();
+        const announced = announcements(workspace);
+        await place(workspace, el);
+        await settled();
+        await place(workspace, el);
+        await settled();
+        expect(layers.selection.gridId()).toBe(100);
+        expect(announced).toEqual([
+            "Grid saved and selected",
+            "Grid saved and selected",
+        ]);
+    });
+
+    it("hands back to the Cursor when the grader left G and came back before the save ends; a press there meanwhile places nothing", async () => {
+        const { workspace, layers, el } = stage();
+        const { answer } = holdCreate();
+        await place(workspace, el);
+        workspace.arm("distance");
+        await armGrid(workspace);
+        await click(el, 100, 100);
+        expect(marks(layers.viewerContext)).toEqual([
+            [300, 300],
+            [400, 300],
+        ]);
+        await answer();
+        expect(created()).toHaveLength(1);
+        expect(workspace.armedTool).toBe("cursor");
+        expect(layers.selection.gridId()).toBe(99);
+        expect(el).toHaveFocus();
+    });
+
+    it("lets a grid be started in another viewport, and leaves its fovea there when the first one is saved", async () => {
+        const { workspace, els, layersAt } = stage(2);
+        const { answer } = holdCreate();
+        await place(workspace, els[0]);
+        workspace.select(1);
+        await click(els[1], 200, 200);
+        await answer();
+        expect(layersAt(0).grids.isShown(99)).toBe(true);
+        expect(workspace.armedTool).toBe("etdrs");
+        expect(marks(layersAt(1).viewerContext)).toEqual([[200, 200]]);
+        await click(els[1], 250, 200);
+        await settled();
+        expect(
+            created().map(({ image_id, form_data }) => [image_id, form_data]),
+        ).toEqual([
+            ["inst-1", gridAt(300, 300, 400, 300)],
+            ["inst-2", gridAt(200, 200, 250, 200)],
+        ]);
+    });
+
+    it("draws the grid once when its row is in the store before the create returns", async () => {
+        const { workspace, layers, el } = stage();
+        const viewer = layers.viewerContext;
+        const { answer } = holdCreate();
+        await place(workspace, el);
+        workspace.arm("distance");
+        await tick();
+        addGrid(99, ME, gridAt(300, 300, 400, 300));
+        expect(rings(viewer)).toBe(RINGS);
+        await answer();
+        expect(rings(viewer)).toBe(RINGS);
+        expect(marks(viewer)).toEqual([]);
+    });
+
+    it("keeps Undo and Redo off in that viewport, also after another tool is armed, until the grid is saved", async () => {
+        addGrid(11);
+        const { workspace, layers, el } = stage();
+        const form = () => formAnnotations.get(11)!.form_data;
+        const steps = () =>
+            (["undo", "redo"] as const).map((way) => canStep(layers, way));
+        layers.grids.setShown(11, true);
+        await dragTo(el, [300, 300], [320, 300]);
+        await dragTo(el, [320, 300], [340, 300]);
+        await fireEvent.keyDown(el, { key: "z", ctrlKey: true });
+        const { answer } = holdCreate();
+        await place(workspace, el);
+        workspace.arm("distance");
+        await tick();
+        expect(steps()).toEqual([false, false]);
+        for (const key of ["z", "y"]) {
+            await fireEvent.keyDown(el, { key, ctrlKey: true });
+            expect(form()).toEqual(gridAt(320, 300, 400, 300));
+        }
+        await answer();
+        expect(steps()).toEqual([true, true]);
+    });
+
+    it("saves the grid when its viewport closes, and arms, selects and focuses nothing", async () => {
+        const { workspace, el, unmount } = stage();
+        const announced = announcements(workspace);
+        const { answer } = holdCreate();
+        await place(workspace, el);
+        unmount();
+        await answer();
+        expect(formAnnotations.get(99)!.form_data).toEqual(
+            gridAt(300, 300, 400, 300),
+        );
+        expect(workspace.armedTool).toBe("etdrs");
+        expect(announced).toEqual(["Grid saved"]);
+    });
+
+    it("shows the grid with its eye open where its image is open again by the time it is saved", async () => {
+        const { workspace, el, unmount, reopen, layersAt } = stage();
+        const { answer } = holdCreate();
+        await place(workspace, el);
+        unmount();
+        reopen();
+        await tick();
+        await answer();
+        expect(layersAt(0).grids.isShown(99)).toBe(true);
+        expect(rings(layersAt(0).viewerContext)).toBe(RINGS);
+        expect(workspace.armedTool).toBe("etdrs");
+        expect(layersAt(0).selection.gridId()).toBeUndefined();
+    });
+
+    it("drops the grid when it couldn't be saved after the grader left G, so Undo works again", async () => {
+        addGrid(11);
+        const { workspace, layers, el } = stage();
+        layers.grids.setShown(11, true);
+        await dragTo(el, [300, 300], [320, 300]);
+        const { fail } = holdCreate();
+        await place(workspace, el);
+        workspace.arm("distance");
+        await tick();
+        expect(marks(layers.viewerContext)).toHaveLength(2);
+        await fail();
+        expect(marks(layers.viewerContext)).toEqual([]);
+        expect(canStep(layers, "undo")).toBe(true);
     });
 });

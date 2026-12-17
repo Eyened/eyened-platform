@@ -18,7 +18,7 @@
     import { EtdrsCircleOverlay } from "$lib/viewer/overlays/EtdrsCircleOverlay";
     import { EnfaceProjectionOverlay } from "$lib/viewer/overlays/EnfaceProjectionOverlay";
     import { instanceIdFromImageId } from "./viewerViewState";
-    import { getContext, onDestroy, setContext, untrack } from "svelte";
+    import { getContext, onDestroy, setContext, tick, untrack } from "svelte";
     import { ViewerWindowContext } from "./viewerWindowContext.svelte";
 
     import { magnifierFeed } from "$lib/workspace/magnifier";
@@ -158,18 +158,45 @@
         },
         mainViewerContext.selection,
     );
+    // G places in the selected viewport only, so one grid is half placed at a time in the whole viewer.
+    const placing = $derived(
+        actingTool === "etdrs" && workspace.selected === (position?.() ?? 0),
+    );
+    // A save can end after this viewer has gone.
+    const gone = () => workspace.viewportOf(viewerContext) === null;
+    const stillPlacing = () => !gone() && placing;
+    /** This viewport's grids or, once the viewer has gone, those of the viewports that show the image now. */
+    const gridsHere = () =>
+        gone()
+            ? workspace.slots.flatMap(({ imageId }, i) =>
+                  imageId === image.image_id
+                      ? (workspace.handleAt(i)?.layers?.grids ?? [])
+                      : [],
+              )
+            : [grids];
+    async function announce(text: string) {
+        // Blank the live region first, so the same text is announced again.
+        workspace.announcement = "";
+        await tick();
+        workspace.announcement = text;
+    }
     // The grid G places here; always mounted, so it works whichever panel is open.
     const gridDraft = new GridDraft({
         armed: () => actingTool === "etdrs",
+        placing: stillPlacing,
         // The new grid shows alone here.
         start: () => grids.hideAll(),
         create: (points) =>
             createGrid(image.instance, taskContext?.subTask?.id, points),
         saved(id) {
-            grids.setShown(id, true);
-            grids.setCurrent(id);
-            workspace.arm("cursor");
-            viewerContext.focus();
+            for (const eyes of gridsHere()) eyes.setShown(id, true);
+            const back = stillPlacing();
+            if (back) {
+                grids.setCurrent(id);
+                workspace.arm("cursor");
+                viewerContext.focus();
+            }
+            void announce(back ? "Grid saved and selected" : "Grid saved");
         },
     });
     onDestroy(viewerContext.addOverlay(gridDraft));
@@ -181,10 +208,6 @@
                 grids,
             ),
         ),
-    );
-    // G places in the selected viewport only, so one grid is half placed at a time in the whole viewer.
-    const placing = $derived(
-        actingTool === "etdrs" && workspace.selected === (position?.() ?? 0),
     );
     // Leaving G, the viewport or the image drops a half-placed grid. A pre effect ends before the Viewer goes, whose keyboard cursor then releases a held press.
     $effect.pre(() => {

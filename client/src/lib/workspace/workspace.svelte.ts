@@ -657,7 +657,7 @@ export class Workspace {
         const into =
             this.selectedViewport?.layers?.mainViewerContext
                 .segmentationContext;
-        // A waiting region box, the open list, a running create and a half-placed grid are instructions, until a press is refused.
+        // A waiting region box, the open list, a running create and a grid that is half placed or being saved are instructions, until a press is refused.
         if (
             into?.regionToolActive ||
             this.paintInto ||

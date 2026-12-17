@@ -18,6 +18,7 @@ import {
 } from "vitest";
 import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
 import { formAnnotations } from "$lib/data";
+import { createFormAnnotation } from "$lib/data/api";
 import { getSegmentationData } from "$lib/data/helpers";
 import { formSchemasByName, segmentations } from "$lib/data/stores.svelte";
 import { pointArming } from "$lib/forms/pointArming.svelte";
@@ -50,6 +51,10 @@ vi.mock("$lib/data/helpers", async (original) => ({
     ...(await original<typeof import("$lib/data/helpers")>()),
     getSegmentationData: vi.fn(async () => null),
     updateSegmentationData: vi.fn(async () => ({ json: async () => ({}) })),
+}));
+vi.mock("$lib/data/api", async (original) => ({
+    ...(await original<typeof import("$lib/data/api")>()),
+    createFormAnnotation: vi.fn(),
 }));
 vi.mock("$lib/webgl/imageEncoder", () => ({
     Base64Serializer: class {
@@ -394,6 +399,47 @@ describe("a refused click or stroke", () => {
         expect(row2()).toHaveTextContent(
             "2 of 2 · Click the disc edge · Esc cancels the grid",
         );
+    });
+
+    it("is G's while the grid it placed there is being saved: a double click makes one request, and row 2 says it saves until a press is refused", async () => {
+        const { workspace } = stage({ a: "colour", b: "bscan" }, ["a", "b"]);
+        formSchemasByName.set(BUILTIN_VIEWER_FORM_SCHEMA_NAMES.ETDRS_GRID, {
+            id: 3,
+        } as never);
+        const { promise, resolve } = Promise.withResolvers<{ id: number }>();
+        vi.mocked(createFormAnnotation).mockReturnValue(promise);
+        workspace.arm("etdrs");
+        await tick();
+        const el = imageIn(viewport(1));
+        // The fovea lands at (60, 20), so the disc edge goes elsewhere.
+        await drag(el);
+        const press = async () => {
+            const at = { pointerId: 1, button: 0, clientX: 20, clientY: 90 };
+            await fireEvent.pointerMove(el, at);
+            await fireEvent.pointerDown(el, at);
+            await fireEvent.pointerUp(el, at);
+        };
+        await press();
+        expect(row2()).toHaveTextContent("Saving the grid…");
+        expect(workspace.warning).toBeNull();
+        expect(noteIn(viewport(1))).toBeNull();
+        // Over a B-scan it still says so.
+        await hover(imageIn(viewport(2)));
+        expect(row2()).toHaveTextContent("Saving the grid…");
+        await leave(imageIn(viewport(2)));
+
+        await press();
+        const text = "The grid is still being saved. Try again in a moment";
+        expect(noteIn(viewport(1))).toHaveTextContent(text);
+        expect(row2()).toHaveTextContent(text);
+        expect(pointer(workspace, 0)).toBe("not-allowed");
+        expect(createFormAnnotation).toHaveBeenCalledOnce();
+
+        resolve({ id: 99 });
+        await waitFor(() => expect(workspace.armedTool).toBe("cursor"));
+        await tick();
+        expect(noteIn(viewport(1))).toBeNull();
+        expect(row2()).not.toHaveTextContent("grid");
     });
 
     it("isn't given while a duplicate runs: the stroke paints", async () => {

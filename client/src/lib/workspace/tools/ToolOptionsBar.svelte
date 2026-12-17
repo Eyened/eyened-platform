@@ -151,6 +151,8 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
             return cursorOn
                 ? "1 of 2 · Arrows move, Space places the fovea"
                 : "1 of 2 · Click the fovea";
+        if (gridStep === 2 && layers.gridDraft.saving)
+            return "Saving the grid…";
         if (gridStep === 2)
             return cursorOn
                 ? "2 of 2 · Arrows move, Space places the disc edge · Esc cancels the grid"

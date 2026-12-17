@@ -13,6 +13,8 @@ export interface GridPoints {
 interface GridDraftHost {
     /** Whether G takes the clicks in this viewport. */
     armed(): boolean;
+    /** Whether the grader is still with G in this viewport, asked when a save ends. */
+    placing(): boolean;
     /** Runs at the press that places the fovea, before it is placed. */
     start(): void;
     /** Sends the whole grid to the server once and returns its id. */
@@ -29,6 +31,8 @@ export class GridDraft implements Overlay {
     points: Points = $state.raw({});
     /** What the next press places: 1 the fovea, 2 the disc edge. The fovea's release steps on. */
     step: 1 | 2 = $state(1);
+    /** Whether the whole grid is on its way to the server. It stays drawn, and leaving G or the viewport doesn't drop it. */
+    saving = $state(false);
     /** The point a press holds, how far it is from the pointer, and the points before the press. */
     private press: {
         point: keyof GridPoints;
@@ -40,17 +44,18 @@ export class GridDraft implements Overlay {
 
     constructor(private readonly host: GridDraftHost) {}
 
-    /** Takes the half-placed grid away and saves nothing. */
+    /** Takes the half-placed grid away and saves nothing; does nothing while a grid is being saved. */
     drop(): void {
+        if (this.saving) return;
         this.points = {};
         this.step = 1;
         this.press = null;
     }
 
-    /** Esc: takes back the press, else the half-placed grid. */
+    /** Esc: takes back the press, else the half-placed grid; a grid being saved is not half placed. */
     cancel(): boolean {
         if (this.cancelPress()) return true;
-        if (this.step === 1) return false;
+        if (this.step === 1 || this.saving) return false;
         this.drop();
         return true;
     }
@@ -119,15 +124,18 @@ export class GridDraft implements Overlay {
     }
 
     private async save(): Promise<void> {
-        const { points } = this;
+        this.saving = true;
         let id: number;
         try {
-            id = await this.host.create(points as GridPoints);
+            id = await this.host.create(this.points as GridPoints);
         } catch {
-            // The grid stays drawn, and the next disc edge sends it again.
+            this.saving = false;
+            // The grid stays drawn, and the next disc edge sends it again; not after the grader left.
+            if (!this.host.placing()) this.drop();
             return;
         }
-        if (this.points === points) this.drop();
+        this.saving = false;
+        this.drop();
         this.host.saved(id);
     }
 
