@@ -302,7 +302,6 @@
         return scaleOf({
             stored: image.resolution,
             grids: grids.scaleGrids(),
-            shown: grids.shownKeys(),
             pick: workspace.scalePicks.get(image.image_id),
             fraction: workspace.etdrsFraction,
         });
