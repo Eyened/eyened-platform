@@ -809,6 +809,33 @@ describe("a stroke and the segmentation it goes into", () => {
         await fireEvent.pointerUp(image, at);
         await waitFor(() => expect(note()).toBeNull());
     });
+
+    it("writes strokes that waited for their slice each with its own shape into its own segmentation", async () => {
+        const { workspace } = stage({ a: "bscan" }, ["a", "a"]);
+        const first = pickIn(workspace, 0, 31);
+        const second = pickIn(workspace, 1, 32);
+        realCanvases();
+        workspace.arm("segment");
+        await tick();
+        let load!: (value: null) => void;
+        vi.mocked(getSegmentationData).mockReturnValueOnce(
+            new Promise((resolve) => (load = resolve)) as never,
+        );
+        await drag(imageIn(viewport(1)), { clientY: 20 });
+        await drag(imageIn(viewport(1)), { clientY: 60 });
+        await drag(imageIn(viewport(2)), { clientY: 100 });
+        await waitFor(() => expect(second).toHaveLength(1));
+        expect(first).toHaveLength(0);
+        load(null);
+        await waitFor(() => expect(first).toHaveLength(2));
+        const y = (clientY: number) =>
+            viewerAt(workspace, 0).viewerToImageCoordinates({
+                x: 20,
+                y: clientY,
+            }).y;
+        expect(first.map(({ at }) => at)).toEqual([[y(20)], [y(60)]]);
+        expect(second.map(({ at }) => at)).toEqual([[y(100)]]);
+    });
 });
 
 describe("a press in another viewport while a region box waits", () => {

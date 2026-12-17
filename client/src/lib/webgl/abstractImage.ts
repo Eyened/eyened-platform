@@ -140,25 +140,27 @@ export abstract class AbstractImage {
     }
 
     /**
-     * Get a canvas context that can be used to draw annotations or export the segmentation
-     * the same canvas is reused, so meant for single use only
-     * it is cleared before each use
+     * Get a cleared canvas context for one stroke. It is the caller's until releaseDrawingCtx gives it back for reuse,
+     * so a stroke that waits for its slice keeps its pixels.
      */
     _drawingContext: CanvasRenderingContext2D | null = null;
     getDrawingCtx(width: number = this.width, height: number = this.height) {
-        if (!this._drawingContext) {
-            const canvas = document.createElement("canvas");
-            this._drawingContext = canvas.getContext("2d", {
-                willReadFrequently: true,
-            })!;
-        }
-        const canvas = this._drawingContext.canvas;
+        const ctx =
+            this._drawingContext ??
+            document
+                .createElement("canvas")
+                .getContext("2d", { willReadFrequently: true })!;
+        this._drawingContext = null;
+        const canvas = ctx.canvas;
         if (canvas.width !== width || canvas.height !== height) {
             canvas.width = width;
             canvas.height = height;
         }
-        this._drawingContext.clearRect(0, 0, width, height);
-        return this._drawingContext;
+        ctx.clearRect(0, 0, width, height);
+        return ctx;
+    }
+    releaseDrawingCtx(ctx: CanvasRenderingContext2D) {
+        this._drawingContext = ctx;
     }
 
     /**

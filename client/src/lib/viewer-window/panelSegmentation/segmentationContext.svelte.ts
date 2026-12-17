@@ -231,7 +231,7 @@ export class SegmentationContext {
         this.activateSegmentationItem(segmentationItem);
     }
 
-    /** A canvas the size of the current segmentation's plane, for one stroke. */
+    /** A canvas the size of the current segmentation's plane, for one stroke; draw() gives it back. */
     getCtx(): CanvasRenderingContext2D {
         const item = this.segmentationItem;
         if (!item) return this.image.getDrawingCtx();
@@ -247,12 +247,16 @@ export class SegmentationContext {
     ): Promise<void> {
         const item = this.segmentationItem;
         if (!item) return;
-        await item.draw(index, ctx.canvas, {
-            paint: stroke.mode === "paint",
-            dilateErode: stroke.dilateErode,
-            questionable: stroke.questionable,
-            activeIndices: this.activeIndices,
-        });
+        try {
+            await item.draw(index, ctx.canvas, {
+                paint: stroke.mode === "paint",
+                dilateErode: stroke.dilateErode,
+                questionable: stroke.questionable,
+                activeIndices: this.activeIndices,
+            });
+        } finally {
+            this.image.releaseDrawingCtx(ctx);
+        }
     }
 
     private static readonly ALL_FEATURES_VISIBLE = 0xffffffff >>> 0;
