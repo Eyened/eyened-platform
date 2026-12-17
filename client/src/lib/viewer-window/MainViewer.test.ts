@@ -436,6 +436,7 @@ function renderObjects(
     const view = renderViewport(
         {
             getRenderBounds: () => ({}),
+            segmentationItems: new SvelteMap(),
             getOrCreateSegmentationItem: (segmentation: { id: number }) => {
                 const { id } = segmentation;
                 if (!maskItems.has(id))
@@ -1364,6 +1365,57 @@ describe("a drag with the Cursor", () => {
             await vi.waitFor(() => expect(pixels(5)).toEqual([0, 1, 1, 0]));
             expect(ends(line)[0]).toEqual([100, 120]);
             expect(gone.pixels(7)).toEqual([1, 0, 0, 0]);
+        }));
+
+    it("undo and redo open the eye of the segmentation they change, and leave the selection and the other eyes alone", () =>
+        withMasks(async () => {
+            const { layers, segmentationContext, viewer, el } = renderObjects();
+            const shown = () =>
+                segmentationContext.visibleGraderSegmentations.map((s) => s.id);
+            const line = new Line({ x: 100, y: 100 }, { x: 200, y: 100 }, 0);
+            layers.distance.add(line);
+            const { stroke } = drawable(31, viewer.image);
+            const other = drawable(32, viewer.image);
+            const third = addMask(33, 0, 0);
+            segmentationContext.toggleShowSegmentation(third);
+            await stroke(0);
+            await dragTo(el, [150, 100], [150, 120]);
+
+            // Only the line changes, so no eye opens.
+            await undo(el);
+            expect(shown()).toEqual([33]);
+
+            segmentationContext.segmentationItem = other.item;
+            await undo(el);
+            expect(shown()).toEqual([31, 33]);
+            expect(segmentationContext.segmentationItem).toBe(other.item);
+
+            segmentationContext.showOnlySegmentation(third);
+            layers.selection.select(null);
+            await redo(el);
+            expect(shown()).toEqual([31, 33]);
+            expect(layers.selection.value).toBeNull();
+        }));
+
+    it("undo opens the eye under hidden overlays and leaves them hidden, by H or by the toggle", () =>
+        withMasks(async () => {
+            const { segmentationContext, viewer, el } = renderObjects();
+            const { stroke } = drawable(31, viewer.image);
+            const shown = () =>
+                segmentationContext.visibleGraderSegmentations.map((s) => s.id);
+            await stroke(0);
+            await fireEvent.keyDown(el, { key: "h" });
+            await undo(el);
+            expect(shown()).toEqual([31]);
+            expect(viewer.hideOverlays).toBe(true);
+            await fireEvent.keyUp(el, { key: "h" });
+            expect(viewer.hideOverlays).toBe(false);
+
+            segmentationContext.hideAll();
+            viewer.hideToggle.on = true;
+            await redo(el);
+            expect(shown()).toEqual([31]);
+            expect(viewer.hideToggle.on).toBe(true);
         }));
 
     it("Ctrl+Z waits for a stroke on a mask that is still loading, instead of taking back an older change", () =>
