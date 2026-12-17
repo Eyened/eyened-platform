@@ -49,18 +49,16 @@ prunes needs the intended membership list from the consortium, not a query.
 
 ## Local development
 
-- **Everyday feature work:** `EYENED_API_PUBLIC_AUTH_DISABLED=true` logs you in
-  as the `EYENED_API_ADMIN_USERNAME` account, which sees every project in a
-  loaded dump. The dev-bypass branch calls `ensure_admin`, so a pre-cutover
-  dump does not show you an empty platform.
+- **Everyday feature work:** log in as the `EYENED_API_ADMIN_USERNAME` account,
+  with **Keep me logged in** ticked. As an administrator it sees every project
+  in a loaded dump. Run `eorm init-admin` after loading a dump: it creates that
+  account, or makes an existing one an administrator.
 - **Working *on* enforcement:** being a permanent administrator hides every 403
   and 404, so drive a dedicated account instead. Scope resolves per request, so
   every change below lands on a refresh -- no re-login, no fixture seed. See
   "The test_user loop" below.
-- **Named-account login:** with `EYENED_API_PUBLIC_AUTH_DISABLED=false` you authenticate
-  as a specific `Creator` and see exactly what its `IsAdmin` flag and
-  memberships grant. This path does **not** auto-promote, which is also the
-  cheapest way to reproduce a new joiner's view.
+- **Named-account login:** you see exactly what the account's `IsAdmin` flag and
+  memberships grant. Logging in never promotes an account.
 - **The joiner flow:** create a password Account with **Create user** on the
   admin page (`/admin`) and log in as it. It holds no memberships, so it sees
   an empty platform until you grant it a project. An SSO joiner gets the same
@@ -74,9 +72,8 @@ prunes needs the intended membership list from the consortium, not a query.
 
 ## The test_user loop
 
-One account, driven from the CLI, watched in the browser. Log in as it with
-`EYENED_API_PUBLIC_AUTH_DISABLED=false`; every step below takes effect on a
-refresh.
+One account, driven from the CLI, watched in the browser. Log in as it; every
+step below takes effect on a refresh.
 
 ```bash
 eorm create-user --username test_user --password correct-horse-battery
@@ -107,8 +104,8 @@ from `deploy/` (the `init` service creates the schema and the administrator on a
 database) -> to work against a
 production dump instead, `eorm load-dump` then `eorm init-admin` with a
 username matching `EYENED_API_ADMIN_USERNAME` (the loaded dump has no active
-administrator) -> `EYENED_API_PUBLIC_AUTH_DISABLED=true` for feature work,
-`=false` plus the test_user loop below for RBAC work.
+administrator) -> log in as that administrator for feature work, or use the
+test_user loop above for RBAC work.
 
 ## Commands
 
@@ -123,7 +120,7 @@ administrator) -> `EYENED_API_PUBLIC_AUTH_DISABLED=true` for feature work,
 | `eorm grant-all` | Once, in step 6 of the v2026.09.0 upgrade guide |
 | `eorm set-admin --user U --on/--off` | Set or clear administrator status on an existing account |
 | `eorm set-password --user U` | Set an existing user's password -- including an account (OIDC-provisioned, an AI model, attribution-only) that was never meant to log in by password at all |
-| `eorm deactivate --user U` / `eorm reactivate --user U` | Revoke every project; memberships are kept. Not an absolute lockout -- see the accepted risks |
+| `eorm deactivate --user U` / `eorm reactivate --user U` | End all logins and refuse new ones; memberships are kept. Not absolute against OIDC -- see the accepted risks |
 
 ## Accepted risks
 
@@ -158,15 +155,6 @@ administrator) -> `EYENED_API_PUBLIC_AUTH_DISABLED=true` for feature work,
   ```
 
   `eorm revoke --user <U> --all` removes anyone who should not be there.
-- **Deactivation revokes access, it does not black out the account.** A
-  deactivated user cannot log in, cannot refresh a token, and cannot change
-  their password; `get_access_scope` refuses them with a 401, so every route
-  that reads or writes project data is closed to them on the next request even
-  with a valid token. What still answers is `GET /auth/me`, for an unexpired
-  access token they already hold -- it resolves the token without re-reading
-  `Inactive`. It returns their own account details and nothing else, and the
-  token expires on its own schedule. If you need the account shut immediately
-  rather than on expiry, deactivation is not the tool.
 - **Deactivation is not absolute against OIDC.** A deactivated password-only
   account has `EmployeeIdentifier = NULL`, and the OIDC existing-account lookup
   matches on that column, so such an account is invisible to it. With
@@ -217,8 +205,7 @@ administrator) -> `EYENED_API_PUBLIC_AUTH_DISABLED=true` for feature work,
   of a new mismatch must already be in reach — the create path checks the
   patient's project at `grader` and resolves the image through a scoped read —
   so what remains is an authorised user mislabelling data they can already see,
-  not an escalation. For an **administrator, and for any deployment running
-  `public_auth_disabled`, neither check applies at all**: admins are unbounded by
-  construction, so an admin-authenticated client can still write a mismatched
-  row freely. That is the case the dropped guard would have caught, and the one
-  to re-open if the row count keeps climbing.
+  not an escalation. For an **administrator, neither check applies at all**:
+  admins are unbounded by construction, so an admin-authenticated client can
+  still write a mismatched row freely. That is the case the dropped guard would
+  have caught, and the one to re-open if the row count keeps climbing.

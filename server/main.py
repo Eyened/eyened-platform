@@ -122,9 +122,6 @@ async def lifespan(app: FastAPI):
     print("Starting up with settings:")
     print(settings)
 
-    if settings.public_auth_disabled:
-        print("WARNING: PUBLIC_AUTH_DISABLED is enabled; authentication is bypassed")
-
     # before startup
     logging.basicConfig()
     if settings.debug:

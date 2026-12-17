@@ -861,12 +861,13 @@ def account(session):
     from eyened_orm.audit_writer import AuditWriter
     from eyened_orm.authz.account_admin import AccountAdministration
     from eyened_orm.authz.actor import TrustedPath
-    from eyened_orm.repositories import CreatorRepository
+    from eyened_orm.repositories import CreatorRepository, LoginSessionRepository
     from eyened_orm.utils.factories import admin_scope
 
     def _build(command: str) -> AccountAdministration:
         return AccountAdministration(
             CreatorRepository(session, scope=admin_scope()),
+            LoginSessionRepository(session),
             audit=AuditWriter(session),
             actor=TrustedPath(f"eorm {command}"),
         )
@@ -882,11 +883,12 @@ def test_the_audit_sink_is_required_rather_than_defaulting_to_none(session):
 
     from eyened_orm.authz.account_admin import AccountAdministration
     from eyened_orm.authz.actor import TrustedPath
-    from eyened_orm.repositories import CreatorRepository
+    from eyened_orm.repositories import CreatorRepository, LoginSessionRepository
     from eyened_orm.utils.factories import admin_scope
 
     with _pytest.raises(TypeError):
         AccountAdministration(
             CreatorRepository(session, scope=admin_scope()),
+            LoginSessionRepository(session),
             actor=TrustedPath("eorm set-admin"),
         )

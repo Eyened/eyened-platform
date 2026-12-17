@@ -356,7 +356,7 @@ def test_deactivation_is_idempotent_and_reactivation_restores(client, session, s
 
 
 def test_a_set_password_is_204_and_the_new_one_logs_in(
-    client, session, seeded, signed_jwts
+    client, session, seeded
 ):
     response = client.put(
         f"/admin/users/{seeded['dave']}/password", json={"password": _PASSWORD}

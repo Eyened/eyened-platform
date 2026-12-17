@@ -1,3 +1,4 @@
+import { fetchApi } from "$lib/api/client";
 import { createVolumeImage } from "$lib/webgl/createVolumeImage";
 import { Image2D } from "$lib/webgl/image2D";
 import { Image3D } from "$lib/webgl/image3D";
@@ -194,7 +195,10 @@ export class ImageLoader {
         img_id: string,
         meta?: any,
     ): Promise<Image2D | Image3D | ImageSliceStack> {
-        const response = await fetch(url);
+        const response = await fetchApi(url);
+        if (!response.ok) {
+            throw new Error(`Failed to load image data (${response.status})`);
+        }
         const buffer = await response.arrayBuffer();
         const pixelData = new Uint8Array(buffer);
 
@@ -381,7 +385,7 @@ export class ImageLoader {
         photometricInterpretation?: string;
     }> {
         setLoadMessage(progress, "Downloading…");
-        const response = await fetch(url, {
+        const response = await fetchApi(url, {
             headers: { Accept: "application/dicom" },
             signal,
         });
@@ -500,7 +504,7 @@ export class ImageLoader {
 
     private async loadBinaryMeta(imageId: string): Promise<any> {
         const url = this.buildDataUrl(imageId, { meta: true });
-        const response = await fetch(url);
+        const response = await fetchApi(url);
         if (!response.ok) {
             throw new Error(
                 `Failed to load binary metadata (${response.status})`,
@@ -511,7 +515,7 @@ export class ImageLoader {
 
     private async loadPngSeriesMeta(imageId: string): Promise<any> {
         const metaUrl = this.buildDataUrl(imageId, { meta: true });
-        const response = await fetch(metaUrl);
+        const response = await fetchApi(metaUrl);
         if (!response.ok) {
             throw new Error(
                 `Failed to load png_series metadata (${response.status})`,
@@ -527,7 +531,10 @@ function angioFlowStorageId(instance: ImageGET): number | null {
 }
 
 async function getImage(url: string): Promise<ImageBitmap> {
-    const resp = await fetch(url);
+    const resp = await fetchApi(url);
+    if (!resp.ok) {
+        throw new Error(`Failed to load image data (${resp.status})`);
+    }
     const blob = await resp.blob();
     const bitmap = await createImageBitmap(blob);
     return bitmap;

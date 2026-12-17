@@ -16,6 +16,8 @@ branches have a test harness of their own.
 """
 from __future__ import annotations
 
+import secrets
+from datetime import timedelta
 from hashlib import pbkdf2_hmac
 
 from fastapi import Depends
@@ -24,9 +26,11 @@ from sqlalchemy.orm import Session
 from eyened_orm import Creator
 from eyened_orm.authz.scope import AccessScope
 from eyened_orm.repositories.creator_repository import CreatorRepository
+from eyened_orm.repositories.login_session_repository import LoginSessionRepository
 from eyened_orm.repositories.tag_repository import TagRepository
 from eyened_orm.utils.db_users import build_user, check_new_password, hash_password, verify_password
 
+from ..config import settings
 from ..db import get_db
 from .acting_user import ActingUser
 from .audit_service import AuditService, get_audit_service
@@ -46,11 +50,13 @@ class AuthService:
         self,
         creators: CreatorRepository,
         tags: TagRepository,
+        login_sessions: LoginSessionRepository,
         *,
         audit: AuditService,
     ) -> None:
         self._creators = creators
         self._tags = tags
+        self._login_sessions = login_sessions
         self._audit = audit
 
     def authenticate(self, username: str, password: str) -> Creator:
@@ -86,7 +92,9 @@ class AuthService:
                 # Migrate to new hash. Flushed here; get_db commits it at the
                 # request boundary.
                 with password_hash_capacity():
-                    creator.PasswordHash = hash_password(password)
+                    new_hash = hash_password(password)
+                self._lock_account(creator, same_password=True)
+                creator.PasswordHash = new_hash
                 creator.Password = None
                 self._creators.save(creator)
                 self._audit.record(
@@ -99,6 +107,62 @@ class AuthService:
                 return creator
 
         raise UnauthenticatedError(_INVALID_CREDENTIALS)
+
+    def _lock_account(self, creator: Creator, *, same_password: bool) -> None:
+        """Lock the account's row and refuse if it changed since ``creator`` was read.
+
+        A password reset or deactivation then comes fully before this request,
+        or waits for it and ends the session it started. Take no hashing slot
+        after this: a reset holds one while it waits for the row.
+        """
+        now = self._creators.lock_login_state(creator.CreatorID)
+        if (
+            now is None
+            or now.Inactive
+            or (same_password and now.PasswordHash != creator.PasswordHash)
+        ):
+            raise UnauthenticatedError(_INVALID_CREDENTIALS)
+
+    def start_session(
+        self,
+        creator: Creator,
+        *,
+        remember: bool,
+        by_password: bool,
+        replaces: str | None = None,
+    ) -> str:
+        """Start a Login session for an authenticated account and return its token.
+
+        ``by_password`` says the login used the account's password, so it must
+        still be the same one. ``replaces`` is the token this browser already
+        had; its session ends. The account's expired sessions are deleted. The
+        caller's request boundary (get_db) commits it all.
+
+        Raises:
+            UnauthenticatedError: If the account was deactivated, or its password
+                changed, since the login was checked.
+        """
+        # First, so that logins and resets take their locks in the same order.
+        self._lock_account(creator, same_password=by_password)
+        self._login_sessions.delete_expired(
+            creator.CreatorID,
+            idle=timedelta(days=settings.session_idle_days),
+            short_idle=timedelta(minutes=settings.session_short_idle_minutes),
+        )
+        if replaces:
+            self._login_sessions.delete_by_token(replaces)
+        token = secrets.token_urlsafe(32)
+        self._login_sessions.add(
+            token,
+            creator_id=creator.CreatorID,
+            remember=remember,
+            max_age=timedelta(days=settings.session_max_age_days),
+        )
+        return token
+
+    def end_session(self, token: str) -> None:
+        """End the Login session of this token, if there is one."""
+        self._login_sessions.delete_by_token(token)
 
     def get_creator(self, creator_id: int) -> Creator | None:
         """The account with this id, or None. A seam for routes, which may not hold a repository."""
@@ -145,8 +209,11 @@ class AuthService:
         new_password: str,
         *,
         actor: ActingUser,
+        keep_session: int | None,
     ) -> Creator:
         """Replace the password of the account ``old_password`` authenticates.
+
+        Ends the account's Login sessions, except the one with id ``keep_session``.
 
         Raises:
             UnauthenticatedError: If ``username`` and ``old_password`` do not
@@ -158,9 +225,12 @@ class AuthService:
         check_new_password(new_password, username=creator.CreatorName)
 
         with password_hash_capacity():
-            creator.PasswordHash = hash_password(new_password)
+            new_hash = hash_password(new_password)
+        self._lock_account(creator, same_password=True)
+        creator.PasswordHash = new_hash
         creator.Password = None  # Clear old hash if it exists
         self._creators.save(creator)
+        self._login_sessions.delete_for_creator(creator.CreatorID, keep=keep_session)
 
         self._audit.record(
             action="UPDATE",
@@ -177,11 +247,12 @@ def get_auth_service(db: Session = Depends(get_db)) -> AuthService:
 
     Resolves no ``AccessScope``: ``get_access_scope`` depends on
     ``get_current_user``, so depending on it here would make logging in require
-    a login. The ``trusted()`` scope is built once, for both repositories.
+    a login. The ``trusted()`` scope is built once, for both scoped repositories.
     """
     scope = AccessScope.trusted()
     return AuthService(
         CreatorRepository(db, scope=scope),
         TagRepository(db, scope=scope),
+        LoginSessionRepository(db),
         audit=get_audit_service(db),
     )

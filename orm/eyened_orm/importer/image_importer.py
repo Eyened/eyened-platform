@@ -26,11 +26,11 @@ class ImageImporter:
         self._login()
 
     def _login(self) -> None:
-        """Login and store session cookie (valid ~1 hour)."""
+        """Log in. The session lasts while the script keeps making requests."""
         login_data = {
             "username": self.admin_username,
             "password": self.admin_password,
-            "api_client": False,
+            "remember_me": False,
         }
         response = self._session.post(self.login_endpoint, json=login_data)
         response.raise_for_status()

@@ -122,9 +122,8 @@ def client_scoped(session, monkeypatch):
 def client_anonymous(session, monkeypatch):
     """TestClient with NO auth override, for routes that must reject anonymity.
 
-    The DB still has to be bound: get_current_user takes
-    ``session: Session = Depends(get_db)`` and FastAPI resolves that
-    sub-dependency *before* the auth check runs, so a bare TestClient(app_api)
+    The DB still has to be bound: a route can resolve ``Depends(get_db)``
+    *before* its auth check runs, so a bare TestClient(app_api)
     would open a real connection against whatever server.db.database points at
     rather than failing cleanly at the credential.
     """
@@ -396,24 +395,7 @@ def one_project(session):
 
 
 @pytest.fixture()
-def signed_jwts(monkeypatch):
-    """Give JWT issuance/verification a usable HMAC key.
-
-    Default test settings leave Settings.secret_key empty, which HS256
-    signing rejects; any auth test that hits a route issuing or verifying a
-    JWT (login, refresh, oidc/authenticate, ...) needs this.
-    """
-    from server.config import Settings
-
-    monkeypatch.setattr(
-        Settings,
-        "secret_key_value",
-        property(lambda self: "test-secret-key-0123456789abcdef"),
-    )
-
-
-@pytest.fixture()
-def oidc_provider(monkeypatch, signed_jwts):
+def oidc_provider(monkeypatch):
     """A SURFconext-shaped fake OIDC provider behind the server's HTTP clients.
 
     OIDC login is on and points at it. Change its attributes to shape a login,

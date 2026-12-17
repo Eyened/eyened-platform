@@ -144,6 +144,58 @@ database.
   for the typed confirmation code only when the target database contains tables, which is what
   makes an unattended first-run bootstrap possible. A populated database is still gated.
 
+### Login sessions
+
+The server now keeps each login as a session in the database. People log in as before, with a
+password or SSO, and with the same time limits.
+
+**Upgrading**
+
+- **Run the migration.** Until it has run, nobody can log in, and password resets and deactivating
+  an account fail. It only adds a table. See
+  [Upgrading and rolling back](/eyened-platform/deployment/operations#upgrading-and-rolling-back).
+- **Everyone has to log in again once** after the upgrade. Tell your users.
+- **Two settings have a new name.** An old name is ignored without a warning, so if you changed
+  a limit, rename the setting in `deploy/.env`.
+
+  | Old name | New name | Default |
+  |---|---|---|
+  | `EYENED_API_REFRESH_TOKEN_EXPIRE_DAYS` | `EYENED_API_SESSION_IDLE_DAYS` | 7 |
+  | `EYENED_API_REFRESH_TOKEN_SHORT_EXPIRE_MINUTES` | `EYENED_API_SESSION_SHORT_IDLE_MINUTES` | 60 |
+
+- **These settings are gone; remove them from `deploy/.env`:** `EYENED_API_SECRET_KEY`,
+  `EYENED_API_PUBLIC_AUTH_DISABLED`, `EYENED_API_JWT_ALGORITHM`,
+  `EYENED_API_ACCESS_TOKEN_EXPIRE_MINUTES`, `EYENED_API_JWT_COOKIE_NAME` and
+  `EYENED_API_REFRESH_COOKIE_NAME`. Developers log in with an account.
+- **New setting:** `EYENED_API_SESSION_COOKIE_NAME` (default `eyened_session`). Give
+  installations that share a hostname different names.
+- **Going back to the previous release** needs `EYENED_API_SECRET_KEY` again. Generate a new one
+  with `openssl rand -hex 32`; don't reuse the old one. The new key makes everyone log in again,
+  so leave `eorm end-all-sessions` out of the restore steps: the previous release doesn't have it.
+
+**What changes**
+
+- Logging out ends that login and leaves your other logins alone.
+- Changing your password ends your other logins. A password reset, or deactivating an account,
+  ends all logins of that account.
+- A session stays active while it is used, also while images load or a script runs. It ends after
+  7 days without activity, or 60 minutes when "Keep me logged in" is unticked or a script logged
+  in. Every session ends 30 days after login.
+- When a session has ended, the viewer goes to the login page and returns to the same page
+  afterwards.
+- `eorm end-all-sessions` ends everyone's logins. The
+  [restore steps](/eyened-platform/deployment/operations#backup-and-restore) now use it, with the
+  server stopped.
+
+**API**
+
+- `POST /api/auth/token` and the `Authorization: Bearer` header work as before. The token is now a
+  session token, and `expires_in` is the time without activity: 3600 seconds by default.
+- **Breaking:** `POST /api/auth/refresh` is gone, and so is the `api_client` option of
+  `POST /api/auth/login`. Scripts use `POST /api/auth/token`.
+- `GET /api/auth/oidc/authorize` returns only `url`.
+- The Python API client logs in again on 401 only. A 403 is returned to the caller.
+
 ### Changed behaviour
 
 **Study panels**

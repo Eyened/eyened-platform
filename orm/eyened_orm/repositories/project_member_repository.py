@@ -12,9 +12,9 @@ class ProjectMemberRepository:
 
     Deliberately takes no ``AccessScope``: this repository *builds* the scope,
     so requiring one would be circular. Its only constructor today is
-    ``get_access_scope``; the membership CLI will be the second. It is the
-    single exemption in the guard that requires every repository to take a
-    scope as constructor state.
+    ``get_access_scope``; the membership CLI will be the second. It and
+    ``LoginSessionRepository`` are the exemptions in the guard that requires
+    every repository to take a scope as constructor state.
     """
 
     def __init__(self, session: Session) -> None:

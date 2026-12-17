@@ -9,9 +9,8 @@ To pick up an item: open an issue for it and delete the item and its row here in
 | Item | File | Status |
 |---|---|---|
 | Validate usernames at every entry point | [auth-and-sessions](auth-and-sessions.md) | open |
-| Fix or delete the `api_client` branch of `POST /auth/login` | [auth-and-sessions](auth-and-sessions.md) | open |
 | Check new passwords against a breached/common-password list | [auth-and-sessions](auth-and-sessions.md) | open |
-| Move OIDC login into `AuthService` and pin the auth cookie attributes | [auth-and-sessions](auth-and-sessions.md) | partial |
+| Move OIDC login into `AuthService` | [auth-and-sessions](auth-and-sessions.md) | partial |
 | Keep admin HTTP writes and reads off non-human Creators | [rbac-admin](rbac-admin.md) | open |
 | Rename `has_credential` on `AdminUserResponse` | [rbac-admin](rbac-admin.md) | open |
 | Build the audit-log read endpoint `GET /admin/audit` | [rbac-admin](rbac-admin.md) | open |

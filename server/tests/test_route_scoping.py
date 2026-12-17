@@ -52,23 +52,6 @@ def test_an_empty_scope_sees_no_patient_at_all(client_scoped, two_patients):
 
 
 @pytest.fixture()
-def authenticated_scoped(client_scoped):
-    """`client_scoped` plus a satisfied `is_authenticated`.
-
-    The pixel routes gate on `is_authenticated` (a decoded JWT) rather than on
-    `get_current_user`, which is the only auth dependency `client_scoped`
-    overrides. Without this the request never reaches the scope at all and a
-    401 would pass an assertion meant to prove a 404.
-    """
-    from server.main import app_api
-    from server.routes.auth import is_authenticated
-
-    app_api.dependency_overrides[is_authenticated] = lambda: True
-    yield client_scoped
-    app_api.dependency_overrides.pop(is_authenticated, None)
-
-
-@pytest.fixture()
 def two_projects_images(session):
     """One stored image in project A, one in project B."""
     from datetime import datetime
@@ -97,10 +80,10 @@ def two_projects_images(session):
 
 
 def test_pixels_outside_the_scope_are_404_at_the_route(
-    authenticated_scoped, two_projects_images
+    client_scoped, two_projects_images
 ):
     """In scope the redirect is emitted; out of scope both pixel routes 404."""
-    client, set_scope = authenticated_scoped
+    client, set_scope = client_scoped
     set_scope(scope_for(two_projects_images["A"]["project"]))
     visible = two_projects_images["A"]["public_id"]
     hidden = two_projects_images["B"]["public_id"]
@@ -117,9 +100,9 @@ def test_pixels_outside_the_scope_are_404_at_the_route(
     assert client.get(f"/images/{hidden}/thumbnail").status_code == 404
 
 
-def test_an_empty_scope_is_served_no_pixels(authenticated_scoped, two_projects_images):
+def test_an_empty_scope_is_served_no_pixels(client_scoped, two_projects_images):
     """A user with no membership gets bytes for nothing -- 404, not a 500."""
-    client, set_scope = authenticated_scoped
+    client, set_scope = client_scoped
     set_scope(scope_for())
 
     for name in ("A", "B"):

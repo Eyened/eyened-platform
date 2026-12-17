@@ -11,7 +11,7 @@ from eyened_orm.audit_writer import AuditWriter
 from eyened_orm.authz.account_admin import AccountAdministration
 from eyened_orm.authz.actor import TrustedPath
 from eyened_orm.authz.scope import AccessScope
-from eyened_orm.repositories import CreatorRepository
+from eyened_orm.repositories import CreatorRepository, LoginSessionRepository
 from sqlalchemy.orm import Session
 
 
@@ -98,6 +98,7 @@ def account_admin(session: Session, actor: TrustedPath) -> AccountAdministration
     """Build the account administration a command is attributed to."""
     return AccountAdministration(
         CreatorRepository(session, scope=admin_scope_for_cli()),
+        LoginSessionRepository(session),
         audit=AuditWriter(session),
         actor=actor,
     )

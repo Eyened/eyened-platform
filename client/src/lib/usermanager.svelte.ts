@@ -2,6 +2,7 @@ import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import { clearDataSourceCache } from "$lib/browser/dataSources";
 import { authClient, type UserResponse } from "../auth";
+import { fetchFeatures, fetchFormSchemas, fetchTags } from "./data/api";
 import { isPublicPath } from "./publicPaths";
 
 export class UserManager {
@@ -15,10 +16,21 @@ export class UserManager {
     public loggedIn = $derived(this.user.id !== -1);
     public starredTagIds = $state<number[]>([]);
 
-    private setUser(user: UserResponse) {
+    /** Set the user and load the lists that every page expects to be there. */
+    private async setUser(user: UserResponse) {
         if (this.user.id !== user.id) clearDataSourceCache();
         this.user = user;
         this.starredTagIds = user.starred_tags ?? [];
+        try {
+            await Promise.all([
+                fetchTags(),
+                fetchFormSchemas(),
+                fetchFeatures({ with_counts: true }),
+            ]);
+        } catch (error) {
+            // Don't throw: let pages handle errors individually.
+            console.error("Failed to fetch initial data:", error);
+        }
     }
 
     async init(pathname: string) {
@@ -27,8 +39,7 @@ export class UserManager {
         }
 
         const onPublicPage = isPublicPath(pathname);
-        // Logged out, me() rejects once the session refresh fails; on a
-        // public page that just means: show the page.
+        // A public page opens even when me() fails.
         const user = onPublicPage
             ? await authClient.me().catch(() => null)
             : await authClient.me();
@@ -49,7 +60,7 @@ export class UserManager {
             return;
         }
 
-        this.setUser(user);
+        await this.setUser(user);
 
         // Already logged in: skip the login form.
         if (pathname.startsWith("/users/login")) {
@@ -60,14 +71,16 @@ export class UserManager {
     }
 
     async login(username: string, password: string, rememberMe: boolean) {
-        this.setUser(await authClient.login(username, password, rememberMe));
+        await this.setUser(
+            await authClient.login(username, password, rememberMe),
+        );
         // await this.setCreator(resp.id);
 
         await goToNext(nextFromUrl());
     }
 
     async OIDCLogin(code: string, state: string) {
-        this.setUser(await authClient.OIDCAuthenticate(code, state));
+        await this.setUser(await authClient.OIDCAuthenticate(code, state));
 
         const state_decoded = JSON.parse(decodeURIComponent(state));
         await goToNext(state_decoded.next.toString());

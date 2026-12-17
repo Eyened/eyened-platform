@@ -142,25 +142,16 @@ class Settings(BaseSettings):
         frozen=True, extra="forbid", env_prefix="EYENED_API_"
     )
     debug: bool = False
-    public_auth_disabled: bool = False
-    # Names the account the dev-auth bypass logs in as, and the account
-    # `eorm bootstrap` creates on an empty database; compose.yaml passes the
-    # same value to init and server. The password is not configured here: the
-    # dev bypass never posts credentials, so the server has no use for it.
-    # `eorm bootstrap` and `eorm init-admin` read EYENED_API_ADMIN_PASSWORD.
-    admin_username: str = Field(default="admin", min_length=1)
     auth_password_enabled: bool = True
     auth_oidc_enabled: bool = False
-    secret_key: SecretStr = ""
-    jwt_algorithm: str = "HS256"
-    access_token_expire_minutes: int = 30
-    refresh_token_expire_days: int = 7
-    # Refresh token lifetime when "Keep me logged in" is unticked.
-    refresh_token_short_expire_minutes: int = 60
-    # A refresh more than this long after login is refused (NIST AAL1).
+    # A Login session ends after this long without activity.
+    session_idle_days: int = 7
+    # The same, when "Keep me logged in" is unticked or a script logged in.
+    session_short_idle_minutes: int = 60
+    # A Login session ends this long after login, however active it is (NIST AAL1).
     session_max_age_days: int = 30
-    jwt_cookie_name: str = "jwt_token"
-    refresh_cookie_name: str = "refresh_token"
+    # Give installations that share a hostname different names.
+    session_cookie_name: str = "eyened_session"
     # Enable only behind HTTPS; login fails over plain HTTP.
     cookie_secure: bool = False
     gzip_minimum_size: int = 1024 * 1024
@@ -232,10 +223,6 @@ class Settings(BaseSettings):
     oidc: OIDCSettings = Field(default_factory=OIDCSettings)
 
     zarr_store: str = "/storage/segmentations.zarr"
-
-    @property
-    def secret_key_value(self) -> str:
-        return str(self.secret_key.get_secret_value())
 
 
 settings = Settings()

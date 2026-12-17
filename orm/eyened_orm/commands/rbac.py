@@ -20,6 +20,7 @@ from ..authz.membership_admin import MembershipAdministration
 from ..authz.roles import ProjectRole, parse_role
 from ..repositories import (
     CreatorRepository,
+    LoginSessionRepository,
     ProjectMemberRepository,
     ProjectRepository,
     TaskRepository,
@@ -398,6 +399,22 @@ def set_password_cmd(username: str, password: str):
     click.echo(f"{username}: password set")
 
 
+@click.command("end-all-sessions")
+def end_all_sessions_cmd() -> None:
+    """End everyone's logins: every user and script has to log in again."""
+    database = get_database()
+    with database.get_session() as session:
+        ended = LoginSessionRepository(session).delete_all()
+        AuditWriter(session).write(
+            actor=TrustedPath("eorm end-all-sessions"),
+            action="DELETE",
+            entity="LoginSession",
+            changes={"sessions_ended": ended},
+        )
+        session.commit()
+    click.echo(f"Login sessions ended: {ended}")
+
+
 @click.command("check-declarations")
 def check_declarations() -> None:
     """List (task, project) declarations no image link uses.
@@ -422,5 +439,5 @@ def check_declarations() -> None:
 rbac_commands = [
     init_admin, grant_cmd, revoke_cmd, grant_for_task_cmd,
     grant_all_cmd, deactivate_cmd, reactivate_cmd, set_admin_cmd,
-    set_password_cmd, check_declarations,
+    set_password_cmd, end_all_sessions_cmd, check_declarations,
 ]

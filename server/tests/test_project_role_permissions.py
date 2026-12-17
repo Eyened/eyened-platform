@@ -168,7 +168,7 @@ def test_every_member_role_sees_another_users_annotation_author(
 #
 # Every other authorization test in the suite overrides get_access_scope. That
 # is right for the enforcement tests -- they need to *set* a scope -- but it
-# means nothing else joins JWT -> get_current_user -> get_access_scope ->
+# means nothing else joins token -> get_current_user -> get_access_scope ->
 # repository filter through the real dependency graph. A mis-wired Depends in a
 # service factory would pass every one of them and fail in production.
 
@@ -209,7 +209,7 @@ def two_projects(session):
 
 
 def test_the_real_dependency_chain_filters_a_logged_in_users_reads(
-    session, signed_jwts, two_projects, monkeypatch
+    session, two_projects, monkeypatch
 ):
     """No dependency overrides at all: log in, then read.
 

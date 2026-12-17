@@ -20,12 +20,12 @@ __all__ = ["AccessScope"]
 class AccessScope:
     """Everything one request may do, resolved once from the database.
 
-    Not from the JWT. The token carries identity only (``sub``, ``username``);
-    the admin flag and the project-role map are looked up per request. That is
-    what makes v0.3's "a grant or a revocation takes effect on the user's next
-    request, without them signing in again" true -- a scope baked into a token
-    would linger until expiry, defeating a system whose stated job is revoking
-    access on request.
+    Not stored with the Login session, which holds identity only: the admin
+    flag and the project-role map are looked up per request. That is what makes
+    v0.3's "a grant or a revocation takes effect on the user's next request,
+    without them signing in again" true -- a stored scope would linger until the
+    session ends, defeating a system whose stated job is revoking access on
+    request.
     """
 
     actor_id: int

@@ -31,7 +31,6 @@ The table above is the mechanism. What actually changes:
 |---|---|---|
 | Viewer | a `client` container runs vite; nginx proxies `/` to it | the built SPA is baked into the fileserver image and served off disk — no client container |
 | Sources | `server/`, `orm/` and `client/` are bind-mounted; uvicorn runs with `--reload` | code is copied into the image; a change needs `--build` |
-| Login | `EYENED_API_PUBLIC_AUTH_DISABLED=true` is a reasonable choice | must stay `false` |
 | Secrets | throwaway, per developer | generated per deployment, never copied between stacks |
 | Database ports | published only if you add `compose.host-ports.yaml` | same |
 

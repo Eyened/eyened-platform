@@ -20,12 +20,12 @@ cd eyened-platform/deploy
 cp .env.example .env && chmod 600 .env
 ```
 
-`.env` holds five secrets, so restrict it before you fill it — `cp` preserves the example file's
+`.env` holds four secrets, so restrict it before you fill it — `cp` preserves the example file's
 permissions, which are world-readable.
 
-Fill four of them with `openssl rand -hex 32`: `EYENED_API_SECRET_KEY`, `EYENED_REDIS_PASSWORD`,
-`MYSQL_ROOT_PASSWORD` and `EYENED_DATABASE_PASSWORD`. Compose refuses to start while any of the
-four is empty. The fifth, `EYENED_API_ADMIN_PASSWORD`, is a password you will type at the login
+Fill three of them with `openssl rand -hex 32`: `EYENED_REDIS_PASSWORD`, `MYSQL_ROOT_PASSWORD`
+and `EYENED_DATABASE_PASSWORD`. Compose refuses to start while any of the three is empty. The
+fourth, `EYENED_API_ADMIN_PASSWORD`, is a password you will type at the login
 screen — compose starts without it, and `init` (see [what happens on every
 `up`](/eyened-platform/deployment/operations#what-happens-on-every-up)) fails on an empty
 database, where it creates the first administrator.
@@ -84,11 +84,8 @@ This topology has not been exercised end to end.
 
 ## Before you go live
 
-- `EYENED_API_PUBLIC_AUTH_DISABLED=false` — `true` skips the login screen entirely and runs every
-  request as the administrator.
 - `EYENED_API_DEBUG=false`.
-- `chmod 600 .env` — it holds five secrets, and anyone who can read `EYENED_API_SECRET_KEY` can
-  forge an administrator token.
+- `chmod 600 .env` — it holds four secrets, including the database passwords.
 - Secrets generated for *this* deployment. Never copy them between stacks.
 - Backups configured before you have data worth losing — see
   [Operations](/eyened-platform/deployment/operations#routine-backups).

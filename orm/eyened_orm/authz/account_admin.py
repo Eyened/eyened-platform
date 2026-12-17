@@ -2,7 +2,7 @@
 
 Separate from ``membership_admin.py`` because the two change for different
 reasons -- membership for RBAC-policy reasons, credentials for identity
-reasons -- and because these methods need one repository where the
+reasons -- and because these methods need two repositories where the
 membership methods need four. Under a single class each of these would carry
 three dependencies it never touches.
 
@@ -22,6 +22,7 @@ from __future__ import annotations
 from ..audit_writer import AuditWriter
 from ..creator import Creator
 from ..repositories.creator_repository import CreatorRepository
+from ..repositories.login_session_repository import LoginSessionRepository
 from ..utils.db_users import build_user, check_new_password, hash_password
 from .actor import Actor
 from .errors import AdminEntityExists, AdminEntityNotFound, AdminIdentifierTaken
@@ -39,9 +40,15 @@ class AccountAdministration:
     """
 
     def __init__(
-        self, creators: CreatorRepository, *, audit: AuditWriter, actor: Actor
+        self,
+        creators: CreatorRepository,
+        login_sessions: LoginSessionRepository,
+        *,
+        audit: AuditWriter,
+        actor: Actor,
     ) -> None:
         self._creators = creators
+        self._login_sessions = login_sessions
         self._audit = audit
         self._actor = actor
 
@@ -85,7 +92,7 @@ class AccountAdministration:
         return creator
 
     def deactivate(self, *, creator_id: int) -> bool:
-        """Revoke everything, without deleting the row.
+        """Revoke everything and end the account's Login sessions, without deleting the row.
 
         v0.3 requires that administrators can *delete* users and defines that as
         deactivation: Creator is referenced by Segmentation, FormAnnotation,
@@ -104,6 +111,7 @@ class AccountAdministration:
             return False
         creator.Inactive = True
         self._creators.save(creator)
+        self._login_sessions.delete_for_creator(creator_id)
         self._audit.write(
             actor=self._actor,
             action="UPDATE",
@@ -178,7 +186,7 @@ class AccountAdministration:
         return True
 
     def set_password(self, *, creator_id: int, password: str) -> None:
-        """Replace an existing user's password.
+        """Replace an existing user's password and end all their Login sessions.
 
         Unconditional -- there is no "unchanged" case to detect. Hashing is
         salted, so re-hashing the same password yields a different string, and a
@@ -201,6 +209,7 @@ class AccountAdministration:
         # old credential.
         creator.Password = None
         self._creators.save(creator)
+        self._login_sessions.delete_for_creator(creator_id)
         self._audit.write(
             actor=self._actor,
             action="UPDATE",

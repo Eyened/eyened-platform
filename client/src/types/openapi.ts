@@ -15,7 +15,7 @@ export interface paths {
         put?: never;
         /**
          * Login
-         * @description Login with username and password, return user info and set JWT cookies or return token.
+         * @description Login with username and password, set the session cookie and return user info.
          */
         post: operations["login_auth_login_post"];
         delete?: never;
@@ -35,7 +35,7 @@ export interface paths {
         put?: never;
         /**
          * Get Token
-         * @description Get access token for API clients.
+         * @description Get a session token for API clients.
          */
         post: operations["get_token_auth_token_post"];
         delete?: never;
@@ -104,26 +104,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/auth/refresh": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Refresh Token
-         * @description Refresh access token and extend refresh token for active users.
-         */
-        post: operations["refresh_token_auth_refresh_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/auth/logout": {
         parameters: {
             query?: never;
@@ -135,7 +115,7 @@ export interface paths {
         put?: never;
         /**
          * Logout
-         * @description Logout and clear both JWT cookies.
+         * @description End the request's session and clear the cookie.
          */
         post: operations["logout_auth_logout_post"];
         delete?: never;
@@ -176,7 +156,7 @@ export interface paths {
          * @description The authorization URL at the OIDC provider for authentication.
          *
          *     The authorization includes a CSRF token. The CSRF token hash is included in the 'state' parameter along the OIDC
-         *     authorization path, while the original token is returned to the client for safekeeping (as a cookie).
+         *     authorization path, while the original token is set in a cookie.
          *     The client is supposed to provide the token (cookie) again when calling the authenticate endpoint, where it
          *     will be validated.
          *
@@ -1208,9 +1188,8 @@ export interface paths {
          * Get Study Data Source
          * @description This study's contribution from a named extension.
          *
-         *     The lookup's transaction is committed before the callback so its
-         *     connection returns to the pool. The callback receives that same session
-         *     and checks a connection out again only if it queries.
+         *     Async so that waiting for the source holds no request thread. The lookup
+         *     ends the transaction first, so the wait holds no database connection.
          */
         get: operations["get_study_data_source_studies__study_id__data_sources__name__get"];
         put?: never;
@@ -2237,10 +2216,6 @@ export interface components {
         OIDCAuthorizationResponse: {
             /** Url */
             url: string;
-            /** Csrf */
-            csrf: string;
-            /** Nonce */
-            nonce: string;
         };
         /** ObjectTagPATCH */
         ObjectTagPATCH: {
@@ -2893,11 +2868,6 @@ export interface components {
             /** Password */
             password: string;
             /**
-             * Api Client
-             * @default false
-             */
-            api_client: boolean;
-            /**
              * Remember Me
              * @default true
              */
@@ -3163,10 +3133,7 @@ export interface operations {
                 authorization?: string;
             };
             path?: never;
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -3197,10 +3164,7 @@ export interface operations {
                 authorization?: string;
             };
             path?: never;
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody: {
             content: {
@@ -3261,41 +3225,12 @@ export interface operations {
             };
         };
     };
-    refresh_token_auth_refresh_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: {
-                refresh_token?: string;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UserResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     logout_auth_logout_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -3308,6 +3243,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -3413,10 +3357,7 @@ export interface operations {
             path: {
                 instance_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -3454,10 +3395,7 @@ export interface operations {
             path: {
                 image_id: string;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -3494,10 +3432,7 @@ export interface operations {
             path: {
                 image_id: string;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -3532,10 +3467,7 @@ export interface operations {
             path: {
                 image_id: string;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -3568,10 +3500,7 @@ export interface operations {
             path: {
                 instance_id: string;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody: {
             content: {
@@ -3609,10 +3538,7 @@ export interface operations {
                 instance_id: string;
                 tag_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -3644,10 +3570,7 @@ export interface operations {
                 instance_id: string;
                 tag_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody: {
             content: {
@@ -3682,10 +3605,7 @@ export interface operations {
                 authorization?: string;
             };
             path?: never;
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody: {
             content: {
@@ -3722,10 +3642,7 @@ export interface operations {
             path: {
                 segmentation_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -3758,10 +3675,7 @@ export interface operations {
             path: {
                 segmentation_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -3792,10 +3706,7 @@ export interface operations {
             path: {
                 segmentation_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody: {
             content: {
@@ -3835,10 +3746,7 @@ export interface operations {
             path: {
                 segmentation_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -3874,10 +3782,7 @@ export interface operations {
             path: {
                 segmentation_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -3910,10 +3815,7 @@ export interface operations {
             path: {
                 segmentation_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody: {
             content: {
@@ -3951,10 +3853,7 @@ export interface operations {
                 segmentation_id: number;
                 tag_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -3988,10 +3887,7 @@ export interface operations {
             path: {
                 model_segmentation_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -4027,10 +3923,7 @@ export interface operations {
             path: {
                 model_segmentation_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -4061,10 +3954,7 @@ export interface operations {
                 authorization?: string;
             };
             path?: never;
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody: {
             content: {
@@ -4099,10 +3989,7 @@ export interface operations {
                 authorization?: string;
             };
             path?: never;
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody: {
             content: {
@@ -4137,10 +4024,7 @@ export interface operations {
                 authorization?: string;
             };
             path?: never;
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody: {
             content: {
@@ -4175,10 +4059,7 @@ export interface operations {
                 authorization?: string;
             };
             path?: never;
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody: {
             content: {
@@ -4218,10 +4099,7 @@ export interface operations {
                 authorization?: string;
             };
             path?: never;
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -4252,10 +4130,7 @@ export interface operations {
                 authorization?: string;
             };
             path?: never;
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody: {
             content: {
@@ -4292,10 +4167,7 @@ export interface operations {
             path: {
                 task_id: string;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -4332,10 +4204,7 @@ export interface operations {
                 authorization?: string;
             };
             path?: never;
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -4366,10 +4235,7 @@ export interface operations {
                 authorization?: string;
             };
             path?: never;
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody: {
             content: {
@@ -4406,10 +4272,7 @@ export interface operations {
             path: {
                 annotation_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -4442,10 +4305,7 @@ export interface operations {
             path: {
                 annotation_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -4476,10 +4336,7 @@ export interface operations {
             path: {
                 annotation_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody: {
             content: {
@@ -4516,10 +4373,7 @@ export interface operations {
             path: {
                 form_annotation_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -4552,10 +4406,7 @@ export interface operations {
             path: {
                 form_annotation_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -4586,10 +4437,7 @@ export interface operations {
             path: {
                 annotation_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody: {
             content: {
@@ -4627,10 +4475,7 @@ export interface operations {
                 annotation_id: number;
                 tag_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -4662,10 +4507,7 @@ export interface operations {
                 annotation_id: number;
                 tag_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody: {
             content: {
@@ -4700,10 +4542,7 @@ export interface operations {
                 authorization?: string;
             };
             path?: never;
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody: {
             content: {
@@ -4738,10 +4577,7 @@ export interface operations {
                 authorization?: string;
             };
             path?: never;
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody: {
             content: {
@@ -4776,10 +4612,7 @@ export interface operations {
                 authorization?: string;
             };
             path?: never;
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -4810,10 +4643,7 @@ export interface operations {
                 authorization?: string;
             };
             path?: never;
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -4844,10 +4674,7 @@ export interface operations {
                 authorization?: string;
             };
             path?: never;
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -4880,10 +4707,7 @@ export interface operations {
             path: {
                 form_schema_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -4916,10 +4740,7 @@ export interface operations {
                 authorization?: string;
             };
             path?: never;
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -4950,10 +4771,7 @@ export interface operations {
                 authorization?: string;
             };
             path?: never;
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody: {
             content: {
@@ -4990,10 +4808,7 @@ export interface operations {
             path: {
                 feature_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -5026,10 +4841,7 @@ export interface operations {
             path: {
                 feature_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -5060,10 +4872,7 @@ export interface operations {
             path: {
                 feature_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody: {
             content: {
@@ -5098,10 +4907,7 @@ export interface operations {
                 authorization?: string;
             };
             path?: never;
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -5132,10 +4938,7 @@ export interface operations {
                 authorization?: string;
             };
             path?: never;
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody: {
             content: {
@@ -5172,10 +4975,7 @@ export interface operations {
             path: {
                 tag_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -5206,10 +5006,7 @@ export interface operations {
             path: {
                 tag_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody: {
             content: {
@@ -5246,10 +5043,7 @@ export interface operations {
             path: {
                 tag_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -5280,10 +5074,7 @@ export interface operations {
             path: {
                 tag_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -5314,10 +5105,7 @@ export interface operations {
                 authorization?: string;
             };
             path?: never;
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -5348,10 +5136,7 @@ export interface operations {
                 authorization?: string;
             };
             path?: never;
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody: {
             content: {
@@ -5388,10 +5173,7 @@ export interface operations {
             path: {
                 task_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -5424,10 +5206,7 @@ export interface operations {
             path: {
                 task_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -5458,10 +5237,7 @@ export interface operations {
             path: {
                 task_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody: {
             content: {
@@ -5505,10 +5281,7 @@ export interface operations {
             path: {
                 task_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -5545,10 +5318,7 @@ export interface operations {
                 task_id: number;
                 subtask_index: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -5581,10 +5351,7 @@ export interface operations {
             path: {
                 task_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -5619,10 +5386,7 @@ export interface operations {
             path: {
                 subtaskid: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -5655,10 +5419,7 @@ export interface operations {
             path: {
                 subtaskid: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -5689,10 +5450,7 @@ export interface operations {
             path: {
                 subtaskid: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody: {
             content: {
@@ -5738,10 +5496,7 @@ export interface operations {
             path: {
                 subtaskid: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody: {
             content: {
@@ -5779,10 +5534,7 @@ export interface operations {
                 subtaskid: number;
                 instance_id: string;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -5813,10 +5565,7 @@ export interface operations {
                 authorization?: string;
             };
             path?: never;
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -5849,10 +5598,7 @@ export interface operations {
             path: {
                 study_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody: {
             content: {
@@ -5890,10 +5636,7 @@ export interface operations {
                 study_id: number;
                 tag_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -5925,10 +5668,7 @@ export interface operations {
                 study_id: number;
                 tag_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody: {
             content: {
@@ -5966,10 +5706,7 @@ export interface operations {
                 study_id: number;
                 name: string;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -6004,10 +5741,7 @@ export interface operations {
             path: {
                 patient_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -6038,10 +5772,7 @@ export interface operations {
                 authorization?: string;
             };
             path?: never;
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -6072,10 +5803,7 @@ export interface operations {
                 authorization?: string;
             };
             path?: never;
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody: {
             content: {
@@ -6112,10 +5840,7 @@ export interface operations {
             path: {
                 user_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -6146,10 +5871,7 @@ export interface operations {
                 authorization?: string;
             };
             path?: never;
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -6183,10 +5905,7 @@ export interface operations {
                 project_id: number;
                 user_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody: {
             content: {
@@ -6224,10 +5943,7 @@ export interface operations {
                 project_id: number;
                 user_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -6261,10 +5977,7 @@ export interface operations {
             path: {
                 user_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody?: never;
         responses: {
@@ -6297,10 +6010,7 @@ export interface operations {
             path: {
                 user_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody: {
             content: {
@@ -6337,10 +6047,7 @@ export interface operations {
             path: {
                 user_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody: {
             content: {
@@ -6375,10 +6082,7 @@ export interface operations {
             path: {
                 user_id: number;
             };
-            cookie?: {
-                jwt_token?: string;
-                refresh_token?: string;
-            };
+            cookie?: never;
         };
         requestBody: {
             content: {

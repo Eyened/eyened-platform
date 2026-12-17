@@ -13,14 +13,16 @@ shell can prove it actually gates the write.
 from __future__ import annotations
 
 from contextlib import contextmanager
+from datetime import timedelta
 
 import pytest
 from click.testing import CliRunner
 from sqlalchemy import select
 
-from eyened_orm import AuditLog, Creator, ProjectMember, TaskProject
+from eyened_orm import AuditLog, Creator, LoginSession, ProjectMember, TaskProject
 from eyened_orm.authz.bootstrap import ensure_admin
 from eyened_orm.authz.roles import ProjectRole
+from eyened_orm.cli import eorm
 from eyened_orm.commands import rbac as rbac_module
 from eyened_orm.commands.rbac import (
     check_declarations,
@@ -34,6 +36,7 @@ from eyened_orm.commands.rbac import (
     set_admin_cmd,
     set_password_cmd,
 )
+from eyened_orm.repositories.login_session_repository import LoginSessionRepository
 from eyened_orm.repositories.project_member_repository import ProjectMemberRepository
 from eyened_orm.utils.db_users import create_user, verify_password
 from eyened_orm.utils.factories import make_creator, make_project
@@ -724,3 +727,73 @@ def test_revoke_all_rows_name_the_command_that_ran(session, stub_database, alice
     ).all()
     assert len(rows) == 2
     assert {r.TrustedPath for r in rows} == {"eorm revoke"}
+
+
+def test_end_all_sessions_ends_every_accounts_logins(session, stub_database, alice):
+    bob = make_creator(session, "bob")
+    sessions = LoginSessionRepository(session)
+    for token, creator in (("token-a", alice), ("token-b", bob)):
+        sessions.add(
+            token,
+            creator_id=creator.CreatorID,
+            remember=True,
+            max_age=timedelta(days=30),
+        )
+    session.commit()
+
+    result = CliRunner().invoke(eorm, ["end-all-sessions"])
+
+    assert result.exit_code == 0, result.output
+    assert "Login sessions ended: 2" in result.output
+    assert session.scalars(select(LoginSession)).all() == []
+    row = session.scalars(select(AuditLog)).one()
+    assert (row.TrustedPath, row.Action, row.Entity) == (
+        "eorm end-all-sessions",
+        "DELETE",
+        "LoginSession",
+    )
+    assert row.Changes == {"sessions_ended": 2}
+
+    again = CliRunner().invoke(eorm, ["end-all-sessions"])
+    assert again.exit_code == 0, again.output
+    assert "Login sessions ended: 0" in again.output
+
+
+_NEW_PASSWORD = "rotated horse battery staple"
+
+
+@pytest.mark.parametrize(
+    "command, args, still_logged_in",
+    [
+        (set_password_cmd, ["--user", "alice", "--password", _NEW_PASSWORD], ["bob"]),
+        (deactivate_cmd, ["--user", "alice"], ["bob"]),
+        (init_admin, ["--username", "alice", "--password", _NEW_PASSWORD], ["bob"]),
+        # Only the administrator flag changes.
+        (init_admin, ["--username", "alice", "--password", "alice-pw"], ["alice", "bob"]),
+    ],
+    ids=["set-password", "deactivate", "init-admin", "init-admin-same-password"],
+)
+def test_a_command_that_locks_an_account_out_ends_only_its_sessions(
+    session, stub_database, command, args, still_logged_in
+):
+    for name in ("alice", "bob"):
+        creator = create_user(session, name, f"{name}-pw")
+        LoginSessionRepository(session).add(
+            f"{name}-token",
+            creator_id=creator.CreatorID,
+            remember=True,
+            max_age=timedelta(days=30),
+        )
+    session.commit()
+
+    result = CliRunner().invoke(command, args)
+
+    assert result.exit_code == 0, result.output
+    assert (
+        session.scalars(
+            select(Creator.CreatorName)
+            .join(LoginSession, LoginSession.CreatorID == Creator.CreatorID)
+            .order_by(Creator.CreatorName)
+        ).all()
+        == still_logged_in
+    )
