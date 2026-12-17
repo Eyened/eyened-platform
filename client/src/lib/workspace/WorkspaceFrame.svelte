@@ -500,7 +500,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
             if (active !== button && active !== document.body) return;
             frame
                 .querySelector<HTMLElement>(
-                    '[aria-current="true"] :is(.viewer, [data-image-placeholder])',
+                    '[aria-current="true"] :is(.viewer, [data-image-placeholder], [data-empty-viewport])',
                 )
                 ?.focus();
         });

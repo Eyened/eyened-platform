@@ -731,6 +731,24 @@ describe("Focus after a mouse click", () => {
         ).toHaveFocus();
     });
 
+    it("closing an image and picking a tool with the mouse give keys to the empty viewport, so Esc puts the tool down", async () => {
+        mockWidth({ md: true, xlg: true });
+        const ws = workspaceWith(1);
+        renderFrame(ws, null, { viewer: focusable });
+        for (const name of ["Close", "Distance"]) {
+            const button = screen.getByRole("button", { name });
+            button.focus();
+            await fireEvent.click(button, { detail: 1 });
+            await nextFrame();
+            expect(
+                document.querySelector("[data-empty-viewport]"),
+            ).toHaveFocus();
+        }
+        expect(ws.armedTool).toBe("distance");
+        await fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+        expect(ws.armedTool).toBe("cursor");
+    });
+
     it("a mouse-opened ⋯ list or tool list stays open; a strip tile title and a Copy button keep focus", async () => {
         Object.assign(navigator, {
             clipboard: { writeText: vi.fn(() => Promise.resolve()) },

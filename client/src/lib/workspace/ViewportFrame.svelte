@@ -243,7 +243,7 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
             <div
                 data-empty-viewport
                 tabindex="-1"
-                class="empty outline-none"
+                class="empty"
                 style:cursor={emptyReason === null ? undefined : "not-allowed"}
                 onpointerdown={onemptypointerdown}
             >
