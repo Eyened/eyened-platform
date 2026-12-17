@@ -22,6 +22,7 @@ A row selects the registration P edits and the viewport shows; its eye hides the
     import { getContext, tick } from "svelte";
     import type { FormAnnotationGET } from "../../types/openapi_types";
     import LayerRow from "./LayerRow.svelte";
+    import SaveFailedIcon from "./SaveFailedIcon.svelte";
     import LayerSection from "./LayerSection.svelte";
     import {
         defaultMoving,
@@ -167,9 +168,8 @@ A row selects the registration P edits and the viewport shows; its eye hides the
                             {#snippet tags()}
                                 {#if row.id === inUseId}<Tag>In use</Tag>{/if}
                                 <!-- A failed save marks the row until it saves; Retry sits in the pane. -->
-                                {#if formAnnotationSavers.get(row.id)?.state === "error"}<Tag
-                                        type="red">Couldn't save</Tag
-                                    >{/if}
+                                {#if formAnnotationSavers.get(row.id)?.state === "error"}<SaveFailedIcon
+                                    />{/if}
                             {/snippet}
                             {#snippet icons()}
                                 {#if row.id === hereId}

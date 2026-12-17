@@ -25,11 +25,6 @@ Below xlg only its icon shows, a failure's with the count of what failed, with t
     } = $props();
     const text = $derived(saveTracker.text);
     const state = $derived(saveTracker.worst);
-
-    function revealFirst() {
-        const first = saveTracker.failed[0];
-        if (first) saveTracker.reveal(first);
-    }
 </script>
 
 <!-- Always mounted, so a change is announced; the width is kept from the start. -->
@@ -44,7 +39,7 @@ Below xlg only its icon shows, a failure's with the count of what failed, with t
 >
     {#if text && state === "error"}
         {#if iconOnly}
-            <IconButton label={text} onclick={revealFirst}>
+            <IconButton label={text} onclick={() => saveTracker.revealNext()}>
                 <!-- Over the ghost button's own icon colour. -->
                 <ErrorFilled class="text-status-red!" />
                 <!-- Carbon's badge with number; hidden, as the words already say it. -->
@@ -57,7 +52,11 @@ Below xlg only its icon shows, a failure's with the count of what failed, with t
                 <span class="sr-only">{text}</span>
             </IconButton>
         {:else}
-            <Button variant="ghost" size="sm" onclick={revealFirst}>
+            <Button
+                variant="ghost"
+                size="sm"
+                onclick={() => saveTracker.revealNext()}
+            >
                 <ErrorFilled aria-hidden="true" class="text-status-red!" />
                 {text}
             </Button>

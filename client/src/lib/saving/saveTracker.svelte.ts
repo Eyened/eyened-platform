@@ -25,6 +25,8 @@ export type RevealTarget =
           section: LayerSectionId;
           imageId: string;
           item: RevealItem;
+          /** The slice whose mask this saves, from 0. */
+          scan?: number;
       }
     | { to: "focus"; focus: () => void }
     /** In the Grading panel, which the frame shows first; with `footer`, only below md, where the footer holds it. */
@@ -70,6 +72,8 @@ export class SaveTracker {
     revealer:
         | ((target: Exclude<RevealTarget, { to: "focus" }>) => void)
         | null = null;
+    /** The failure Show or the header last went to. */
+    private shown: Saver | null = null;
     private installed = false;
 
     /** What couldn't save, one saver per group, so a segmentation's B-scans count once; each stays until it saves. */
@@ -119,6 +123,17 @@ export class SaveTracker {
     /** Resolves when every saver is saved or failed. */
     async flushAll(): Promise<void> {
         await Promise.all(this.savers.map((s) => s.flush()));
+    }
+
+    /** The next failure after the last one shown, then from the start; the toast and the header share the place. */
+    revealNext(among: readonly Saver[] = this.failed): void {
+        const last = this.shown ? this.savers.indexOf(this.shown) : -1;
+        const next =
+            among.find((saver) => this.savers.indexOf(saver) > last) ??
+            among[0];
+        if (!next) return;
+        this.shown = next;
+        this.reveal(next);
     }
 
     reveal(saver: Saver): void {

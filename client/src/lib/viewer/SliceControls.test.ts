@@ -61,6 +61,21 @@ describe("the B-scan field on a volume with segmentation", () => {
         await expectNoAxeViolations(container);
     });
 
+    it("in the narrowest viewports drops the total and the list's button; the tooltip has the total and ↓ opens the list", async () => {
+        vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(
+            118,
+        );
+        await renderBar(SCANS);
+        expect(bar()).not.toHaveTextContent("128");
+        expect(
+            within(bar()).queryByRole("button", { name: "Open" }),
+        ).toBeNull();
+        expect(combobox()).toHaveAttribute("title", "Go to B-scan, 1 to 128");
+        combobox().focus();
+        await key(combobox(), "ArrowDown");
+        expect(options()).toEqual(["3", "31", "65", "128"]);
+    });
+
     it("goes to a typed number on Enter, also when the list shows a longer match", async () => {
         const { viewerContext } = await renderBar(SCANS);
         combobox().focus();

@@ -66,14 +66,18 @@ describe("SegmentationItem", () => {
         await expectNoAxeViolations(view.container);
     });
 
-    it("a failed save marks the row Couldn't save until it saves", async () => {
+    it("a failed save marks the row with a red icon, named Couldn't save, until it saves", async () => {
         const { sync } = renderRow();
-        expect(screen.queryByText("Couldn't save")).toBeNull();
+        expect(screen.queryByRole("img", { name: "Couldn't save" })).toBeNull();
         sync.get(1)!.set("error");
-        expect(await screen.findByText("Couldn't save")).toBeInTheDocument();
+        expect(
+            await screen.findByRole("img", { name: "Couldn't save" }),
+        ).toBeInTheDocument();
         sync.get(1)!.set("synced");
         await waitFor(() =>
-            expect(screen.queryByText("Couldn't save")).toBeNull(),
+            expect(
+                screen.queryByRole("img", { name: "Couldn't save" }),
+            ).toBeNull(),
         );
     });
 });

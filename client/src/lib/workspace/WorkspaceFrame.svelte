@@ -345,7 +345,9 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         const layers =
             position !== -1 ? workspace.selectedViewport?.layers : undefined;
         if (layers) {
-            const { item } = target;
+            const { item, scan } = target;
+            if (scan !== undefined && layers.viewerContext.image.is3D)
+                layers.viewerContext.setIndex(scan);
             if (item.kind === "segmentation") {
                 const { segmentation } = item;
                 const { segmentationContext } = layers.mainViewerContext;

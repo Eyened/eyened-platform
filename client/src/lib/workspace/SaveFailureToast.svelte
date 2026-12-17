@@ -1,19 +1,37 @@
 <!--
 @component
-Names the segmentations, ETDRS grids and registrations that couldn't save, over the bottom right of the images. It stays until closed or until they have saved, and Show leads to Retry. Forms, comments and the status show a failure where they are edited.
+Names the segmentations, ETDRS grids and registrations that couldn't save, over the bottom right of the images. It stays until closed or until they have saved, and Show leads to Retry. Each press of Show goes to the next one. Forms, comments and the status show a failure where they are edited.
 -->
 <script lang="ts">
     import { Button } from "$lib/components/ui/button/index.js";
     import { InlineNotification } from "$lib/components/ui/inline-notification/index.js";
-    import { saveTracker, type Saver } from "$lib/saving/saveTracker.svelte";
+    import {
+        saveTracker,
+        type RevealItem,
+        type Saver,
+    } from "$lib/saving/saveTracker.svelte";
+    import { getContext } from "svelte";
+    import type { Workspace } from "./workspace.svelte";
 
-    function nameOf({ target }: Saver): string | null {
-        if (target.to !== "layers") return null;
-        const { item } = target;
+    const workspace = getContext<Workspace>("workspace");
+
+    function itemName(item: RevealItem): string {
         if (item.kind === "segmentation") return item.segmentation.feature.name;
         return item.kind === "grid"
             ? "ETDRS grid"
             : `Registration [${item.id}]`;
+    }
+
+    /** The object and the viewport that shows its image now, if any: "Drusen, viewport 3". */
+    function nameOf({ target }: Saver): string | null {
+        if (target.to !== "layers") return null;
+        const position = workspace.slots.findIndex(
+            (slot) => slot.imageId === target.imageId,
+        );
+        const name = itemName(target.item);
+        return position === -1
+            ? name
+            : `${name}, viewport\u00a0${position + 1}`;
     }
 
     const failed = $derived(
@@ -49,13 +67,13 @@ Names the segmentations, ETDRS grids and registrations that couldn't save, over 
 <div role="status" class="w-72 max-w-full self-end">
     {#if shown.length > 0}
         <InlineNotification
-            class="wrap-anywhere shadow-popover *:data-[slot=alert-description]:block *:data-[slot=alert-title]:block"
+            class="wrap-anywhere shadow-popover *:data-[slot=alert-description]:block *:data-[slot=alert-description]:whitespace-pre-line *:data-[slot=alert-title]:block"
             title="Couldn't save {names.length === 1
                 ? names[0]
                 : `${names.length} items`}"
             subtitle={names.length === 1
                 ? "The latest changes aren't saved yet."
-                : names.join(", ")}
+                : names.join("\n")}
             role="none"
             {onfocusin}
             onclose={close}
@@ -64,7 +82,7 @@ Names the segmentations, ETDRS grids and registrations that couldn't save, over 
                 variant="outline"
                 size="sm"
                 class="mt-4"
-                onclick={() => saveTracker.reveal(shown[0])}>Show</Button
+                onclick={() => saveTracker.revealNext(shown)}>Show</Button
             >
         </InlineNotification>
     {/if}

@@ -108,9 +108,7 @@
     --color-tag-background-gray: #525252;
     --color-tag-color-gray: #f4f4f4;
     --color-tag-hover-gray: #636363;
-    /* Carbon Tag specs: dark themes use step 70 for backgrounds and step 20 for text (red 70, red 20). */
-    --color-tag-background-red: #a2191f;
-    --color-tag-color-red: #ffd7d9;
+    /* Carbon Tag specs: dark themes use step 70 for backgrounds and step 20 for text. */
     --color-tag-background-blue: #0043ce;
     --color-tag-color-blue: #d0e2ff;
     --color-tag-background-green: #0e6027;
@@ -337,8 +335,6 @@
     --color-tag-background-gray: #e0e0e0;
     --color-tag-color-gray: #161616;
     --color-tag-hover-gray: #d1d1d1;
-    --color-tag-background-red: #ffd7d9;
-    --color-tag-color-red: #a2191f;
     --color-tag-background-blue: #d0e2ff;
     --color-tag-color-blue: #0043ce;
     --color-tag-background-green: #a7f0ba;

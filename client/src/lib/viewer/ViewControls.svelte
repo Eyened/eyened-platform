@@ -70,6 +70,7 @@ Out of use, the bar shows only the slice field and the states that are on.
 
     let widths = $state(measured.get(kind) ?? null);
     let available = $state(0);
+    let barWidth = $state(0);
     let fullRow: HTMLElement | undefined = $state();
     let compactRow: HTMLElement | undefined = $state();
     let foldedRow: HTMLElement | undefined = $state();
@@ -275,6 +276,7 @@ Out of use, the bar shows only the slice field and the states that are on.
     aria-label="View controls"
     class="bar @container"
     bind:this={barElement}
+    bind:clientWidth={barWidth}
 >
     {#if viewerContext.renderControls}
         <div class="fit" style:visibility bind:clientWidth={available}>
@@ -345,7 +347,7 @@ Out of use, the bar shows only the slice field and the states that are on.
         >
     </IconButton>
     {#if viewerContext.hasSlices}
-        <SliceControls {quiet} />
+        <SliceControls {quiet} narrowest={barWidth > 0 && barWidth < 160} />
     {/if}
 </div>
 

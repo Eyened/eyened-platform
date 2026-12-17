@@ -10,11 +10,13 @@ A ⋯ disclosure: the button shows or hides a list of buttons, in Tab order. Esc
     let {
         label,
         size = "icon",
+        variant = "ghost",
         tabindex,
         children,
     }: {
         label: string;
         size?: "icon" | "icon-xs";
+        variant?: "ghost" | "primary";
         tabindex?: number;
         children: Snippet<[close: () => void]>;
     } = $props();
@@ -47,6 +49,7 @@ A ⋯ disclosure: the button shows or hides a list of buttons, in Tab order. Esc
     <IconButton
         {label}
         {size}
+        {variant}
         {tabindex}
         aria-expanded={open}
         aria-controls="{uid}-menu"

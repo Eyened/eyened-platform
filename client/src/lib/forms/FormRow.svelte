@@ -7,6 +7,7 @@ The blue bar, tint and Document icon mark the form open in the window; the grey 
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
     import { Tag } from "$lib/components/ui/tag/index.js";
     import LayerRow from "$lib/layers/LayerRow.svelte";
+    import SaveFailedIcon from "$lib/layers/SaveFailedIcon.svelte";
     import { formAnnotationSavers } from "$lib/saving/formAnnotationSavers";
     import type { Workspace } from "$lib/workspace/workspace.svelte";
     import CheckmarkFilled from "carbon-icons-svelte/lib/CheckmarkFilled.svelte";
@@ -142,7 +143,7 @@ The blue bar, tint and Document icon mark the form open in the window; the grey 
         {:else}
             <Incomplete aria-hidden="true" class="shrink-0 text-status-blue" />
         {/if}
-        {#if failed}<Tag type="red">Couldn't save</Tag>{/if}
+        {#if failed}<SaveFailedIcon />{/if}
     {/snippet}
     {#snippet icons()}
         {#if form}

@@ -18,14 +18,20 @@ segmentation; without any it is a plain number field. Numbers are shown 1-based;
     import type { ViewerContext } from "./viewerContext.svelte";
 
     const uid = $props.id();
-    /** `quiet`: the bar is out of use, so Lock shows only while it is on. */
-    let { quiet = false }: { quiet?: boolean } = $props();
+    /** `quiet`: the bar is out of use, so Lock shows only while it is on. `narrowest`: no room for the total and the list's button. */
+    let {
+        quiet = false,
+        narrowest = false,
+    }: { quiet?: boolean; narrowest?: boolean } = $props();
     const viewerContext = getContext<ViewerContext>("viewerContext");
     const mainViewerContext =
         getContext<MainViewerContext>("mainViewerContext");
     const { depth } = viewerContext.image;
     const word =
         viewerContext.image.orientation === "axial" ? "B-scan" : "Slice";
+
+    /** The field without the list's button. */
+    const NUMBER_ONLY = "w-[calc(var(--digits)+0.625rem)] pe-1";
 
     const scans = $derived(mainViewerContext.segmentationContext.scan_indices);
     // The pointer from another viewer can land between slices or past the ends.
@@ -129,6 +135,7 @@ segmentation; without any it is a plain number field. Numbers are shown 1-based;
         inputmode="numeric"
         autocomplete="off"
         aria-label="Go to {word}, 1 to {depth}"
+        title={narrowest ? `Go to ${word}, 1 to ${depth}` : undefined}
         value={typed ?? String(index + 1)}
         onfocus={(e) => e.currentTarget.select()}
         onclick={(e) => e.currentTarget.select()}
@@ -180,24 +187,28 @@ segmentation; without any it is a plain number field. Numbers are shown 1-based;
                                         ) => void,
                                     ),
                             },
-                            "w-[calc(var(--digits)+1.875rem)] pe-6 @max-[280px]:w-[calc(var(--digits)+1.5rem)] @max-[280px]:ps-0",
+                            narrowest
+                                ? NUMBER_ONLY
+                                : "w-[calc(var(--digits)+1.875rem)] pe-6 @max-[280px]:w-[calc(var(--digits)+1.5rem)] @max-[280px]:ps-0",
                         )}
                     {/snippet}
                 </Combobox.Input>
-                <Combobox.Trigger
-                    tabindex={-1}
-                    aria-label={listOpen ? "Close" : "Open"}
-                    title={listOpen ? "Close" : "Open"}
-                    class="absolute end-0 top-0 flex size-6 cursor-pointer items-center justify-center text-icon-primary"
-                >
-                    <ChevronDown
-                        aria-hidden="true"
-                        class={cn(
-                            "transition-transform",
-                            listOpen && "rotate-180",
-                        )}
-                    />
-                </Combobox.Trigger>
+                {#if !narrowest}
+                    <Combobox.Trigger
+                        tabindex={-1}
+                        aria-label={listOpen ? "Close" : "Open"}
+                        title={listOpen ? "Close" : "Open"}
+                        class="absolute end-0 top-0 flex size-6 cursor-pointer items-center justify-center text-icon-primary"
+                    >
+                        <ChevronDown
+                            aria-hidden="true"
+                            class={cn(
+                                "transition-transform",
+                                listOpen && "rotate-180",
+                            )}
+                        />
+                    </Combobox.Trigger>
+                {/if}
             </div>
             <Select.Content
                 bind:ref={list}
@@ -231,10 +242,10 @@ segmentation; without any it is a plain number field. Numbers are shown 1-based;
                 oninput: (e) => (typed = e.currentTarget.value),
                 onkeydown: onplainkeydown,
             },
-            "w-[calc(var(--digits)+0.625rem)] pe-1",
+            NUMBER_ONLY,
         )}
     {/if}
-    / {depth}
+    {#if !narrowest}/ {depth}{/if}
     <Tooltip.Provider delayDuration={100}>
         <Tooltip.Root>
             <Tooltip.Trigger>

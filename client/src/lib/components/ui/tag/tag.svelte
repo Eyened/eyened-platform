@@ -1,11 +1,10 @@
 <script lang="ts" module>
-    // Carbon Tag (@carbon/styles 1.117.0 tag), gray, red, blue or green, md; an optional 16 px icon 4 px before the text.
+    // Carbon Tag (@carbon/styles 1.117.0 tag), gray, blue or green, md; an optional 16 px icon 4 px before the text.
     const base =
         "inline-flex min-h-6 max-w-52 min-w-8 items-center rounded-tag px-2 text-label-01";
     export const tagClasses = `${base} bg-tag-background-gray text-tag-color-gray`;
     const typeClasses = {
         gray: tagClasses,
-        red: `${base} bg-tag-background-red text-tag-color-red`,
         blue: `${base} bg-tag-background-blue text-tag-color-blue`,
         green: `${base} bg-tag-background-green text-tag-color-green`,
     };

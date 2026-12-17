@@ -69,11 +69,10 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
             titleSuffix?.twin ? ` ${titleSuffix.twin}` : "",
         ].join(""),
     );
-    // The title bar may cut the start of a patient ID, never its last 4 characters; on a shorter ID "…" would save nothing.
-    const idCut = $derived(
-        shownTitle && shownTitle.patient.length > 6
-            ? shownTitle.patient.length - 4
-            : 0,
+    // The title bar may cut the start of a patient ID, never its last 4 characters.
+    const idCut = $derived(Math.max(0, (shownTitle?.patient.length ?? 0) - 4));
+    const inFormWindow = $derived(
+        slot.imageId !== null && formWindow.imageIds.includes(slot.imageId),
     );
     const emptyReason = $derived(workspace.emptyReason(position));
     const emptyTitle = $derived(workspace.loaded ? "Empty" : "Loading…");
@@ -82,6 +81,17 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
     );
     let dropTarget = $state(false);
     let titleOpen = $state(false);
+    let controls: HTMLElement | undefined = $state();
+
+    /** The button pressed may not exist at the new width; focus then goes to the one that takes its place. */
+    async function toggleMaximise() {
+        workspace.toggleMaximise(position);
+        await tick();
+        const shown = [
+            ...(controls?.querySelectorAll<HTMLElement>("[data-resize]") ?? []),
+        ].find((el) => el.getClientRects().length > 0);
+        (shown?.querySelector("button") ?? shown)?.focus();
+    }
 
     function onfocusin() {
         workspace.select(position);
@@ -199,6 +209,39 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
 
 {#snippet dot()}&nbsp;·&nbsp;{/snippet}
 
+{#snippet more(narrowest: boolean)}
+    <OverflowMenu
+        label="More"
+        size="icon-xs"
+        variant={narrowest && inFormWindow ? "primary" : "ghost"}
+        tabindex={tab}
+    >
+        {#snippet children(close)}
+            {#if narrowest}
+                {#if inFormWindow}
+                    {@render item("Show form window", () => {
+                        close();
+                        formWindow.focusWindow();
+                    })}
+                {/if}
+                {@render item("Maximise", () => {
+                    close();
+                    void toggleMaximise();
+                })}
+            {/if}
+            {@render item("Close", () => {
+                // Focus returns to ⋯, which stays in the emptied, selected slot (V-038), as ✕ keeps focus when wide.
+                close();
+                workspace.close(position);
+            })}
+        {/snippet}
+    </OverflowMenu>
+{/snippet}
+
+{#snippet item(label: string, onclick: () => void)}
+    <Button variant="ghost" size="sm" {onclick}>{label}</Button>
+{/snippet}
+
 <!-- The frame forwards keys from the viewer inside it. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
@@ -294,7 +337,7 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
                                         >
                                     {/if}
                                     {#if shownTitle.eye || shownTitle.modality}
-                                        <span class="whole"
+                                        <span class="whole id-dot"
                                             >{@render dot()}</span
                                         >
                                     {/if}
@@ -302,6 +345,7 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
                                     <span
                                         class="id-start text-text-primary"
                                         class:cuts={idCut > 0}
+                                        class:late={idCut <= 2}
                                         ><bdi dir="ltr"
                                             >{shownTitle.patient.slice(
                                                 0,
@@ -334,7 +378,7 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
                                         >{titleSuffix.rest}</span
                                     >
                                     {#if titleSuffix.twin}
-                                        <span class="whole"
+                                        <span class="whole suffix-twin"
                                             >&nbsp;{titleSuffix.twin}</span
                                         >
                                     {/if}
@@ -350,29 +394,36 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
                 {/if}
             </Tooltip.Root>
         </Tooltip.Provider>
-        <span class="controls">
-            <!-- Maximise never folds; below 260 px only Close does. -->
-            {#if slot.imageId !== null && formWindow.imageIds.includes(slot.imageId)}
-                <!-- Primary, so it stands out in a full grid; it brings the form window to the front. -->
+        <span
+            class="controls"
+            class:with-form={inFormWindow}
+            bind:this={controls}
+        >
+            <!-- Below 260 px Close goes into ⋯; in the narrowest viewports every button does, so the patient ID has room. -->
+            <span class="not-narrowest">
+                {#if inFormWindow}
+                    <!-- Primary, so it stands out in a full grid; it brings the form window to the front. -->
+                    <IconButton
+                        size="icon-xs"
+                        variant="primary"
+                        label="Show form window: {formWindow.label}"
+                        tabindex={tab}
+                        onclick={() => formWindow.focusWindow()}
+                    >
+                        <Document />
+                    </IconButton>
+                {/if}
                 <IconButton
                     size="icon-xs"
-                    variant="primary"
-                    label="Show form window: {formWindow.label}"
+                    label="Maximise"
+                    data-resize
+                    aria-pressed={maximised}
                     tabindex={tab}
-                    onclick={() => formWindow.focusWindow()}
+                    onclick={toggleMaximise}
                 >
-                    <Document />
+                    {#if maximised}<Minimize />{:else}<Maximize />{/if}
                 </IconButton>
-            {/if}
-            <IconButton
-                size="icon-xs"
-                label="Maximise"
-                aria-pressed={maximised}
-                tabindex={tab}
-                onclick={() => workspace.toggleMaximise(position)}
-            >
-                {#if maximised}<Minimize />{:else}<Maximize />{/if}
-            </IconButton>
+            </span>
             <span class="wide-only">
                 <IconButton
                     size="icon-xs"
@@ -383,23 +434,8 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
                     <Close />
                 </IconButton>
             </span>
-            <span class="narrow-only">
-                <OverflowMenu label="More" size="icon-xs" tabindex={tab}>
-                    {#snippet children(close)}
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            onclick={() => {
-                                // Focus returns to ⋯, which stays in the emptied, selected slot (V-038), as ✕ keeps focus when wide.
-                                close();
-                                workspace.close(position);
-                            }}
-                        >
-                            Close
-                        </Button>
-                    {/snippet}
-                </OverflowMenu>
-            </span>
+            <span class="narrow-only">{@render more(false)}</span>
+            <span class="narrowest-only" data-resize>{@render more(true)}</span>
         </span>
     </div>
 </div>
@@ -520,6 +556,11 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
     .id-start.cuts {
         min-width: 1.5em;
     }
+    /* On an ID of up to 6 characters "…" saves almost nothing, so it is cut only in the narrowest title bars. */
+    .id-start.late {
+        flex: none;
+        min-width: 0;
+    }
     /* Parts that don't fit wrap out of sight whole; the empty first part lets the date wrap too. */
     .tail {
         display: flex;
@@ -558,19 +599,33 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
             gap: 0;
             padding-inline-start: 0.25rem;
         }
-        .modality {
+        .modality,
+        .suffix-twin {
             display: none;
         }
         .id-start.cuts {
-            min-width: 0;
+            flex: 0 10000000000 auto;
+            min-width: 0.85em; /* "…" */
+        }
+        /* A browser never replaces the first character by "…", so an empty one comes first. */
+        .id-start.cuts::before {
+            content: "\200b";
+        }
+    }
+    @container (width < 160px) {
+        .id-dot {
+            width: 0.25rem;
+            visibility: hidden;
         }
     }
     .controls,
+    .not-narrowest,
     .wide-only {
         display: flex;
         flex: none;
     }
-    .narrow-only {
+    .narrow-only,
+    .narrowest-only {
         display: none;
     }
     @container (max-width: 259px) {
@@ -578,6 +633,25 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
             display: none;
         }
         .narrow-only {
+            display: flex;
+        }
+    }
+    @container (width < 160px) {
+        .not-narrowest,
+        .narrow-only {
+            display: none;
+        }
+        .narrowest-only {
+            display: flex;
+        }
+    }
+    /* The form window's button takes 24 px more, so these fold sooner. */
+    @container (width < 176px) {
+        .with-form .not-narrowest,
+        .with-form .narrow-only {
+            display: none;
+        }
+        .with-form .narrowest-only {
             display: flex;
         }
     }

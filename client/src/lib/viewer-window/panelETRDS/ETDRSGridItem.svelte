@@ -7,6 +7,7 @@ One ETDRS grid on this image in Layers: Yours or the creator's name (sets or uns
     import { Tag } from "$lib/components/ui/tag/index.js";
     import { formAnnotationSavers } from "$lib/saving/formAnnotationSavers";
     import LayerRow from "$lib/layers/LayerRow.svelte";
+    import SaveFailedIcon from "$lib/layers/SaveFailedIcon.svelte";
     import { isThisTask } from "$lib/layers/gridLayers.svelte";
     import type { GlobalContext } from "$lib/data/globalContext.svelte";
     import type { TaskContext } from "$lib/tasks/TaskContext.svelte";
@@ -66,7 +67,7 @@ One ETDRS grid on this image in Layers: Yours or the creator's name (sets or uns
     {#snippet tags()}
         {#if thisTask}<Tag>This task</Tag>{/if}
         {#if scale}<Tag>Scale</Tag>{/if}
-        {#if saveFailed}<Tag type="red">Couldn't save</Tag>{/if}
+        {#if saveFailed}<SaveFailedIcon />{/if}
     {/snippet}
     {#snippet icons()}
         <IconButton

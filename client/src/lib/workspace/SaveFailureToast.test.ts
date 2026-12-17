@@ -96,8 +96,12 @@ afterEach(() => {
     localStorage.clear();
 });
 
-/** One object on img01 and its server: `save` edits it, and the request fails while `down`. */
-function object(kind: "segmentation" | "registration" | "form", id: number) {
+/** One object on an image and its server: `save` edits it, and the request fails while `down`. */
+function object(
+    kind: "segmentation" | "registration" | "form",
+    id: number,
+    { imageId = "img01", focus = () => {}, scan = 0 } = {},
+) {
     const item: RevealItem =
         kind === "segmentation"
             ? {
@@ -111,15 +115,16 @@ function object(kind: "segmentation" | "registration" | "form", id: number) {
         group: `${kind}-${id}`,
         target:
             kind === "form"
-                ? { to: "focus", focus: () => {} }
+                ? { to: "focus", focus }
                 : {
                       to: "layers",
                       section:
                           kind === "segmentation"
                               ? "segmentations"
                               : "registration",
-                      imageId: "img01",
+                      imageId,
                       item,
+                      scan,
                   },
         delay: 0,
         send: () =>
@@ -167,7 +172,9 @@ describe("The save-failure toast", () => {
                 "Couldn't save 2 items",
             ]),
         );
-        expect(toast()).toHaveTextContent("Drusen, Registration [12]");
+        expect(toast()).toHaveTextContent(
+            "Drusen, viewport 1 Registration [12], viewport 1",
+        );
     });
 
     it("stays until everything in it has saved", async () => {
@@ -179,7 +186,7 @@ describe("The save-failure toast", () => {
         await segmentation.save({ down: false });
         await waitFor(() =>
             expect(toasts().map((title) => title.textContent)).toEqual([
-                "Couldn't save Registration [12]",
+                "Couldn't save Registration [12], viewport\u00a01",
             ]),
         );
 
@@ -201,7 +208,7 @@ describe("The save-failure toast", () => {
         await object("registration", 12).save({ down: true });
         await waitFor(() =>
             expect(toasts().map((title) => title.textContent)).toEqual([
-                "Couldn't save Registration [12]",
+                "Couldn't save Registration [12], viewport\u00a01",
             ]),
         );
 
@@ -282,7 +289,7 @@ describe("The save-failure toast", () => {
         await saver.flush();
         await waitFor(() =>
             expect(toasts().map((title) => title.textContent)).toEqual([
-                "Couldn't save ETDRS grid",
+                "Couldn't save ETDRS grid, viewport\u00a02",
             ]),
         );
 
@@ -385,20 +392,79 @@ describe("The save-failure toast", () => {
         ]);
     });
 
-    describe("Show on a segmentation whose eye is closed", () => {
+    it("each press of Show goes to the next failure, then starts over, and the header's button goes on from there", async () => {
+        const ws = workspaceWith(3, { layout: "3x1" });
+        renderFrame(ws);
+        const focusForm = vi.fn();
+        await object("segmentation", 1, { imageId: "img02" }).save({
+            down: true,
+        });
+        await object("form", 3, { focus: focusForm }).save({ down: true });
+        await object("registration", 12, { imageId: "img03" }).save({
+            down: true,
+        });
+        await waitFor(() => expect(toasts()).toHaveLength(1));
+        const press = async (button: HTMLElement) => {
+            await fireEvent.click(button);
+            return ws.selected + 1;
+        };
+        const show = () =>
+            press(within(toast()).getByRole("button", { name: "Show" }));
+        const header = () =>
+            press(
+                screen.getByRole("button", { name: "3 items couldn't save" }),
+            );
+
+        expect([await show(), await show(), await show()]).toEqual([2, 3, 2]);
+        await header();
+        expect(focusForm).toHaveBeenCalledOnce();
+        expect([await header(), await header()]).toEqual([3, 2]);
+    });
+
+    it("names the viewport that shows each image now, and none for an image that isn't shown", async () => {
+        const ws = workspaceWith(3, { layout: "2x1" });
+        renderFrame(ws);
+        const segmentation = object("segmentation", 1, { imageId: "img02" });
+        const registration = object("registration", 12, { imageId: "img03" });
+        await segmentation.save({ down: true });
+        await registration.save({ down: true });
+        await waitFor(() =>
+            expect(toast()).toHaveTextContent(
+                "Drusen, viewport 2 Registration [12] Show",
+            ),
+        );
+
+        ws.load(0, "img03");
+        await waitFor(() =>
+            expect(toast()).toHaveTextContent(
+                "Drusen, viewport 2 Registration [12], viewport 1 Show",
+            ),
+        );
+
+        await registration.save({ down: false });
+        await waitFor(() =>
+            expect(toast()).toHaveTextContent(
+                "Couldn't save Drusen, viewport 2 The latest changes",
+            ),
+        );
+    });
+
+    describe("Show on a segmentation", () => {
         /** Presses Show for a multi-class segmentation on img01; `before` is what the grader did first. */
         async function show(
             before: (
                 ctx: ReturnType<typeof layersContexts>,
                 ws: Workspace,
             ) => void = () => {},
+            { is3D = false, scan = 0 } = {},
         ) {
+            const setIndex = vi.fn();
             const segmentation = graderSegmentation(1, ME, "Drusen", {
                 image_id: "img01",
                 data_representation: "MultiClass",
             });
             segmentations.set(1, segmentation);
-            const ctx = layersContexts("img01");
+            const ctx = layersContexts("img01", { is3D });
             const ws = workspaceWith(1);
             // As the real window, so a new target switches Questionable off.
             Object.assign(ctx.segmentationContext.viewerWindowContext, {
@@ -412,6 +478,7 @@ describe("The save-failure toast", () => {
                     viewerContext: {
                         ...ctx.viewerContext,
                         keyboardCursor: { on: false },
+                        setIndex,
                     },
                     mainViewerContext: ctx.mainViewerContext,
                     selection: ctx.selection,
@@ -438,7 +505,7 @@ describe("The save-failure toast", () => {
             );
             before(ctx, ws);
             await tick();
-            await object("segmentation", 1).save({ down: true });
+            await object("segmentation", 1, { scan }).save({ down: true });
             await waitFor(() => expect(toasts()).toHaveLength(1));
             await fireEvent.click(
                 within(toast()).getByRole("button", { name: "Show" }),
@@ -446,15 +513,23 @@ describe("The save-failure toast", () => {
             const row = await screen.findByRole("group", {
                 name: /^Drusen segmentation/,
             });
-            return { ws, ctx, row };
+            return { ws, ctx, row, setIndex };
         }
 
-        it("selects and shows it, so the next stroke is in sight", async () => {
+        it("whose eye is closed, selects and shows it, so the next stroke is in sight", async () => {
             const { ctx, row } = await show();
             expect(ctx.selection.segmentationItem()?.segmentation.id).toBe(1);
             expect(
                 within(row).getByRole("button", { name: "Hide" }),
             ).toBeVisible();
+        });
+
+        it("goes to the B-scan that isn't saved", async () => {
+            const { setIndex } = await show(undefined, {
+                is3D: true,
+                scan: 73,
+            });
+            expect(setIndex).toHaveBeenCalledExactlyOnceWith(73);
         });
 
         it("already selected, keeps the class and Questionable the grader paints with", async () => {

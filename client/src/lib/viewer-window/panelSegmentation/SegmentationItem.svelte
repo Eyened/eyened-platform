@@ -8,6 +8,7 @@ One segmentation row in Layers: color, the name (selects it) and the type letter
     import { worstState } from "$lib/saving/saveTracker.svelte";
     import { segmentationSavers } from "$lib/saving/thresholdSavers";
     import LayerRow from "$lib/layers/LayerRow.svelte";
+    import SaveFailedIcon from "$lib/layers/SaveFailedIcon.svelte";
     import type { GlobalContext } from "$lib/data/globalContext.svelte";
     import SliceArea from "$lib/layers/SliceArea.svelte";
     import type { MainViewerContext } from "$lib/viewer/overlays/MainViewerContext.svelte";
@@ -107,7 +108,7 @@ One segmentation row in Layers: color, the name (selects it) and the type letter
     {/snippet}
     {#snippet tags()}
         <Tag>{representationLetter(dataRepresentation)}</Tag>
-        {#if saveFailed}<Tag type="red">Couldn't save</Tag>{/if}
+        {#if saveFailed}<SaveFailedIcon />{/if}
     {/snippet}
     {#snippet icons()}
         <IconButton

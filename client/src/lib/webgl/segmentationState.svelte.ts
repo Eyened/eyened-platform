@@ -91,6 +91,7 @@ export class SegmentationState {
                 section: "segmentations",
                 imageId: image.image_id,
                 item: { kind: "segmentation", segmentation },
+                scan: scanNr,
             },
             delay: 2000,
             send: () => this.send(),
