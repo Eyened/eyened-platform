@@ -1,14 +1,14 @@
 import type { Selected } from "$lib/layers/layerSelection.svelte";
 import { recordLineMove } from "$lib/layers/objectHistory";
-import { formAnnotations } from "$lib/data/stores.svelte";
-import type { PointList } from "$lib/forms/pointSchema";
-import type { Position2D } from "$lib/types";
 import {
     gridSaver,
     landmarksOf,
     recordGridMove,
     storeLandmarks,
-} from "$lib/viewer-window/panelETRDS/bindEtdrsTool";
+} from "$lib/layers/savedGrid";
+import { formAnnotations } from "$lib/data/stores.svelte";
+import type { PointList } from "$lib/forms/pointSchema";
+import type { Position2D } from "$lib/types";
 import type { LayersTarget } from "$lib/workspace/workspace.svelte";
 import type { Picked } from "./canvasObjects";
 
