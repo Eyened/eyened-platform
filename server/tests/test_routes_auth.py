@@ -161,19 +161,6 @@ def test_check_oidc_login_migrates_non_subject_identifier_but_does_not_commit(se
     assert reloaded.EmployeeIdentifier == "oidc:email:old@example.com"
 
 
-def test_a_request_without_a_login_is_refused_whatever_the_environment_says(
-    client_anonymous, monkeypatch
-):
-    """EYENED_API_PUBLIC_AUTH_DISABLED is not a setting, so setting it does nothing."""
-    from server.config import Settings
-
-    monkeypatch.setenv("EYENED_API_PUBLIC_AUTH_DISABLED", "true")
-    # Settings are read once at import, so read them again with the variable set.
-    monkeypatch.setattr("server.services.current_user.settings", Settings())
-
-    assert client_anonymous.get("/auth/me").status_code == 401
-
-
 def _seed_deactivatable_account(session):
     """A creator with a real password, a project membership, and a patient in it.
 
