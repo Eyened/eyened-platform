@@ -29,6 +29,7 @@
     import { pointArming } from "$lib/forms/pointArming.svelte";
     import { PointTool } from "$lib/viewer/tools/PointTool.svelte";
     import { SegmentationRegionTool } from "$lib/viewer/tools/SegmentationRegionTool";
+    import { saveTracker } from "$lib/saving/saveTracker.svelte";
     import { GridDraft, PLACE_AGAIN } from "$lib/viewer/tools/GridDraft.svelte";
     import { MeasureTool } from "$lib/viewer/tools/Measure.svelte";
     import { canvasObjects } from "$lib/viewer/tools/canvasObjects";
@@ -187,8 +188,10 @@
         placing: stillPlacing,
         // The new grid shows alone here.
         start: () => grids.hideAll(),
-        create: (points) =>
-            createGrid(image.instance, taskContext?.subTask?.id, points),
+        create(points) {
+            saveTracker.edited = true;
+            return createGrid(image.instance, taskContext?.subTask?.id, points);
+        },
         saved(id) {
             for (const eyes of gridsHere()) eyes.setShown(id, true);
             const back = stillPlacing();
@@ -200,15 +203,43 @@
             void announce(back ? "Grid saved and selected" : "Grid saved");
         },
         lost() {
-            // The note would go with the viewer.
+            gridDraft.failed = PLACE_AGAIN;
+            // The note went with the viewer; the failure counts until its toast goes.
             if (gone()) {
-                toast.error(PLACE_AGAIN);
+                toast.error(PLACE_AGAIN, {
+                    onAutoClose: leaveTracker,
+                    onDismiss: leaveTracker,
+                });
                 return;
             }
-            gridDraft.failed = PLACE_AGAIN;
             // Row 2 shows only the selected viewport's failure, so it is read out here.
             void announce(PLACE_AGAIN);
         },
+    });
+    // Leaving the set waits for the new grid's save, and asks when it failed.
+    const leaveTracker = saveTracker.join({
+        kind: "ETDRS grid",
+        group: "new-grid",
+        target: {
+            to: "focus",
+            focus: () =>
+                (gone()
+                    ? workspace.selectedViewport?.layers?.viewerContext
+                    : viewerContext
+                )?.focus(),
+        },
+        get state() {
+            return gridDraft.saveState;
+        },
+        // The note or the toast shows it.
+        failed: false,
+        flush: () => gridDraft.flush(),
+    });
+    onDestroy(async () => {
+        // A note goes with the viewer; a save that ends later sets its own failure.
+        gridDraft.failed = null;
+        await gridDraft.flush();
+        if (gridDraft.failed === null) leaveTracker();
     });
     onDestroy(viewerContext.addOverlay(gridDraft));
     onDestroy(

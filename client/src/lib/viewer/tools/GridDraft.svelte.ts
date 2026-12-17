@@ -1,3 +1,4 @@
+import type { SaveState } from "$lib/saving/saveTracker.svelte";
 import type { Position2D } from "$lib/types";
 import { MARK_PX } from "../overlays/ETDRSGridItemOverlay.svelte";
 import type { Overlay, ViewerEvent } from "../viewer-utils";
@@ -51,8 +52,21 @@ export class GridDraft implements Overlay {
         /** Whether Space holds it, not the pointer. */
         space: boolean;
     } | null = null;
+    private sending: Promise<void> = Promise.resolve();
 
     constructor(private readonly host: GridDraftHost) {}
+
+    /** An error while a whole grid that couldn't be saved is drawn, or while a failure is shown. A fovea, or a disc edge still held, counts as nothing. */
+    get saveState(): SaveState {
+        if (this.saving) return "saving";
+        const sent = this.press?.before ?? this.points;
+        return sent.disc_edge || this.failed !== null ? "error" : "synced";
+    }
+
+    /** Resolves when no grid is being saved. A failed one isn't sent again: the grader clicks its disc edge for that. */
+    flush(): Promise<void> {
+        return this.sending;
+    }
 
     /** Takes the half-placed grid away and saves nothing; does nothing while a grid is being saved. */
     drop(): void {
@@ -135,7 +149,7 @@ export class GridDraft implements Overlay {
         if (press.point === "fovea") this.step = 2;
         // A disc edge on the fovea's mark would make a grid of no size.
         else if (this.onFovea(e)) this.points = press.before;
-        else void this.save();
+        else this.sending = this.save();
     }
 
     private async save(): Promise<void> {

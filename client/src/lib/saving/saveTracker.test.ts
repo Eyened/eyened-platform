@@ -22,4 +22,13 @@ describe("SaveTracker.text", () => {
         tracker.join(failed("registration", "form-annotation-12"));
         expect(tracker.text).toBe("2 items couldn't save");
     });
+
+    it("says nothing, not Saved, while the one failure is shown where it happened", () => {
+        const tracker = new SaveTracker();
+        tracker.edited = true;
+        tracker.join({ ...failed("ETDRS grid", "new"), failed: false });
+        expect(tracker.text).toBe("");
+        tracker.join(failed("form", "form-annotation-12"));
+        expect(tracker.text).toBe("1 form couldn't save");
+    });
 });

@@ -38,7 +38,7 @@ export interface Saver {
     readonly group: string;
     readonly target: RevealTarget;
     readonly state: SaveState;
-    /** From a failed save until a later one succeeds, so also while Retry runs. */
+    /** From a failed save until a later one succeeds, so also while Retry runs. Stays false when the failure is shown where it happened, so the header and the toast don't repeat it. */
     readonly failed: boolean;
     /** Sends what waits now, also after an error (Retry); resolves when nothing is in flight. */
     flush(): Promise<void>;
@@ -94,8 +94,11 @@ export class SaveTracker {
     readonly text = $derived.by(() => {
         if (!this.edited) return "";
         const failed = this.failed;
-        if (failed.length === 0)
+        if (failed.length === 0) {
+            // An error that isn't in `failed` is shown elsewhere.
+            if (this.worst === "error") return "";
             return this.worst === "saving" ? "Saving…" : "Saved";
+        }
         const kinds = failed
             .map((saver) => saver.kind)
             .filter((kind, i, all) => all.indexOf(kind) === i);

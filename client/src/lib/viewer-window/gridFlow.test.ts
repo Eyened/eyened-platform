@@ -24,6 +24,8 @@ import { PointsetState } from "$lib/layers/pointsets";
 import { ME } from "$lib/layers/testContexts";
 import { Matrix } from "$lib/matrix";
 import { formAnnotationSavers } from "$lib/saving/formAnnotationSavers";
+import { saveTracker } from "$lib/saving/saveTracker.svelte";
+import { flushWithin } from "$lib/tasks/setNavigation.svelte";
 import { viewerOf } from "$lib/viewer/testViewer";
 import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
 import { entry, NO_URL } from "$lib/workspace/testUtils";
@@ -245,6 +247,9 @@ beforeEach(() => {
     formSchemasByName.set(SCHEMA, { id: 3, name: SCHEMA } as never);
     vi.mocked(putFormAnnotationValue).mockClear();
     toast.error.mockClear();
+    saveTracker.edited = false;
+    // The stand-in toast never closes, so a lost grid would still count in the next test.
+    saveTracker.savers = [];
     // The server answers with the grid it stored.
     let next = 99;
     vi.mocked(createFormAnnotation)
@@ -860,6 +865,7 @@ describe("while the grid saves", () => {
         );
         expect(workspace.armedTool).toBe("etdrs");
         expect(announced).toEqual(["Grid saved"]);
+        expect(saveTracker.savers).toEqual([]);
     });
 
     it("shows the grid with its eye open where its image is open again by the time it is saved", async () => {
@@ -897,8 +903,145 @@ describe("while the grid saves", () => {
         await place(workspace, el);
         unmount();
         await fail();
-        expect(toast.error.mock.calls).toEqual([
-            ["Couldn't save the grid. Place it again with G"],
+        expect(toast.error.mock.calls.map(([text]) => text)).toEqual([
+            "Couldn't save the grid. Place it again with G",
         ]);
+    });
+
+    /** Whether a move to another set goes on without a question; undefined while it waits for the saves. */
+    function move() {
+        const moved: { on?: boolean } = {};
+        void flushWithin(saveTracker, 5000).then((on) => (moved.on = on));
+        return moved;
+    }
+    const goesOn = () => flushWithin(saveTracker, 5000);
+    /** The header's save state from now on. */
+    function headerTexts() {
+        const texts: string[] = [];
+        onTestFinished(
+            toStore(() => saveTracker.text).subscribe((text) => {
+                texts.push(text);
+            }),
+        );
+        return texts;
+    }
+
+    it("makes a move to another set wait, and lets it go on once the grid is saved", async () => {
+        const { workspace, el } = stage();
+        const header = headerTexts();
+        const { answer } = holdCreate();
+        await place(workspace, el);
+        const moved = move();
+        await settled();
+        expect(moved.on).toBeUndefined();
+        await answer();
+        expect(moved.on).toBe(true);
+        expect(header).toEqual(["", "Saving…", "Saved"]);
+    });
+
+    it.each<[string, (ws: Workspace, unmount: () => void) => unknown]>([
+        ["is still with G", () => {}],
+        ["has picked up another tool", (ws) => ws.arm("distance")],
+        ["has closed the viewport", (_, unmount) => unmount()],
+    ])(
+        "stops a waiting move when the save fails and the grader %s; the header says neither Saved nor the failure again",
+        async (_, leave) => {
+            const { workspace, el, unmount } = stage();
+            const header = headerTexts();
+            const { fail } = holdCreate();
+            await place(workspace, el);
+            leave(workspace, unmount);
+            const moved = move();
+            await settled();
+            expect(moved.on).toBeUndefined();
+            await fail();
+            expect(moved.on).toBe(false);
+            expect(header).toEqual(["", "Saving…", ""]);
+            // The save-failure toast and the header's button list these.
+            expect(saveTracker.failed).toEqual([]);
+        },
+    );
+
+    it("stops a move while the grid that couldn't be saved is drawn, also once its note is closed, but not for a fovea alone", async () => {
+        const { workspace, layers, el } = stage();
+        await armGrid(workspace);
+        await click(el, 300, 300);
+        expect(await goesOn()).toBe(true);
+        const { fail } = holdCreate();
+        await click(el, 400, 300);
+        await fail();
+        expect(await goesOn()).toBe(false);
+        layers.gridDraft.failed = null;
+        expect(await goesOn()).toBe(false);
+        // "Stay" in the question goes to the grid's viewport.
+        el.blur();
+        saveTracker.reveal(saveTracker.firstUnsaved()!);
+        expect(el).toHaveFocus();
+    });
+
+    it("lets a move go on once a failed grid is retried or cancelled with Esc", async () => {
+        const { workspace, el } = stage();
+        const first = holdCreate();
+        await place(workspace, el);
+        await first.fail();
+        expect(await goesOn()).toBe(false);
+        await click(el, 410, 300);
+        await settled();
+        expect(created()).toHaveLength(2);
+        expect(await goesOn()).toBe(true);
+
+        const second = holdCreate();
+        await place(workspace, el);
+        await second.fail();
+        expect(await goesOn()).toBe(false);
+        await esc(el);
+        expect(await goesOn()).toBe(true);
+    });
+
+    it("lets a move go on once the note of a grid that has gone is closed, or a new grid is started", async () => {
+        const { workspace, layers, el } = stage();
+        for (const deal of [
+            () => void (layers.gridDraft.failed = null),
+            async () => {
+                await armGrid(workspace);
+                await click(el, 100, 100);
+            },
+        ]) {
+            const { fail } = holdCreate();
+            await place(workspace, el);
+            workspace.arm("distance");
+            await fail();
+            expect(await goesOn()).toBe(false);
+            await deal();
+            expect(await goesOn()).toBe(true);
+        }
+    });
+
+    it.each(["onAutoClose", "onDismiss"])(
+        "lets a move go on once the toast of a grid whose viewport has closed goes (%s)",
+        async (end) => {
+            const { workspace, el, els, unmount } = stage(2);
+            const { fail } = holdCreate();
+            await place(workspace, el);
+            unmount();
+            workspace.select(1);
+            await fail();
+            expect(await goesOn()).toBe(false);
+            saveTracker.reveal(saveTracker.firstUnsaved()!);
+            expect(els[1]).toHaveFocus();
+            toast.error.mock.lastCall![1][end]();
+            expect(await goesOn()).toBe(true);
+        },
+    );
+
+    it("lets a move go on when the viewport with a failed grid's note closes", async () => {
+        const { workspace, el, unmount } = stage();
+        const { fail } = holdCreate();
+        await place(workspace, el);
+        workspace.arm("distance");
+        await fail();
+        expect(await goesOn()).toBe(false);
+        unmount();
+        expect(await goesOn()).toBe(true);
     });
 });
