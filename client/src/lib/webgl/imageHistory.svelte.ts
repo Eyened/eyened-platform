@@ -1,3 +1,8 @@
+import type {
+    ModelSegmentationGET,
+    SegmentationGET,
+} from "../../types/openapi_types";
+
 export type Way = "undo" | "redo";
 
 /** One finished change to an image. */
@@ -6,6 +11,8 @@ export interface Step {
     redo(): void;
     /** The B-scan it was made on; left out for a change to the whole image. */
     index?: number;
+    /** The segmentation it changed, if it changed one. */
+    segmentation?: SegmentationGET | ModelSegmentationGET;
     /** Whether it can still be taken back or done again; left out when it always can. */
     can?(way: Way): boolean;
 }
