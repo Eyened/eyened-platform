@@ -232,12 +232,7 @@ def test_the_whole_database_thumbnail_sweep_is_admin_only(
 def test_importing_an_image_is_admin_only(client_scoped, two_projects):
     client, set_scope = client_scoped
     set_scope(scope_for(two_projects["A"]["project"], role=ProjectRole.project_admin))
-    # `options` is required on ImportRequest (no default), and FastAPI
-    # validates the body during dependency solving -- before the handler runs.
-    # Omitting it gets a 422 that never reaches the gate under test.
-    resp = client.post(
-        "/import/image", json={"data": {"project_name": "A"}, "options": {}}
-    )
+    resp = client.post("/import/image", json={"data": {"project_name": "A"}})
     assert resp.status_code == 403
 
 

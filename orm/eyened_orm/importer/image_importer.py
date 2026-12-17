@@ -16,7 +16,6 @@ class ImageImporter:
     admin_username: str
     admin_password: str
     api_url: str
-    include_stack_trace: bool = False
 
     _session: Optional[requests.Session] = field(default=None, init=False)
 
@@ -38,10 +37,7 @@ class ImageImporter:
 
     def import_image(self, image_payload: dict) -> dict:
         """Import one image. ``image_payload`` is a flat ImportRow dict."""
-        payload = {
-            "data": image_payload,
-            "options": {"include_stack_trace": self.include_stack_trace},
-        }
+        payload = {"data": image_payload}
         response = self._session.post(self.image_endpoint, json=payload)
         response.raise_for_status()
         return response.json()

@@ -1,3 +1,4 @@
+import logging
 import traceback
 from typing import Any, Dict, Literal, Optional
 
@@ -34,6 +35,8 @@ from ..utils.tasks import (
     run_thumbnail_update_job,
 )
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter()
 security = HTTPBasic()
 
@@ -42,19 +45,8 @@ security = HTTPBasic()
 # ImportRow (alias InstancePOSTFlat) is the flat per-image import payload
 
 
-class ImportOptions(BaseModel):
-    """
-    Options for the import process
-    """
-
-    include_stack_trace: bool = Field(
-        False, description="If True, include stack trace in the error response"
-    )
-
-
 class ImportRequest(BaseModel):
     data: ImportRow
-    options: ImportOptions
 
 
 class ImportResponse(BaseModel):
@@ -62,7 +54,6 @@ class ImportResponse(BaseModel):
     message: str
     data: Optional[Dict[str, Any]] = None
     error: Optional[str] = None
-    stack_trace: Optional[str] = None
 
 
 class TaskResponse(BaseModel):
@@ -155,15 +146,18 @@ def import_single_image(
         # import_run.apply() staged before failing. Roll back first so a failed
         # import leaves nothing.
         session.rollback()
-        include_stack_trace = request.options.include_stack_trace
-        error_message = str(e)
-        stack_trace = traceback.format_exc() if include_stack_trace else None
+        # Log the type and stack frames only: the message can hold row values
+        # such as the patient identifier.
+        logger.error(
+            "image import failed: %s\n%s",
+            type(e).__name__,
+            "".join(traceback.format_tb(e.__traceback__)),
+        )
 
         return ImportResponse(
             success=False,
             message="Import failed",
-            error=error_message,
-            stack_trace=stack_trace,
+            error="The image could not be imported. See the server log for details.",
         )
 
     return ImportResponse(

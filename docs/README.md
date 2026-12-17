@@ -10,7 +10,7 @@ This directory contains the public documentation site for EyeNED Platform. It is
 
 ## Local Development
 
-Run commands from this directory:
+Run commands from this directory. Astro needs Node 22.23.4 or later.
 
 ```bash
 npm install
