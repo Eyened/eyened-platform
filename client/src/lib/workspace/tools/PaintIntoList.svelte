@@ -72,7 +72,12 @@ The open "Paint into" list under its field: the Feature box, then New and the gr
     );
 
     /** bits-ui always highlights an entry. It counts, and gets its outline, only once a match is typed or an arrow key is pressed, so Enter right after S picks nothing. */
-    const quiet = $derived(!list.choosing && "data-highlighted:outline-0");
+    const quiet = $derived(
+        !list.choosing &&
+            "data-highlighted:outline-0 not-hover:not-data-selected:data-highlighted:text-text-secondary",
+    );
+    /** Whether a key was pressed in the box itself; until then a repeat comes from the key that opened the list. */
+    let pressed = false;
 
     /** The entry under the pointer, or the highlighted one, while its name is cut. */
     let cut: { entry: HTMLElement; name: string } | null = $state.raw(null);
@@ -150,6 +155,11 @@ The open "Paint into" list under its field: the Feature box, then New and the gr
 
     /** `move` is bits-ui's own handler: it moves the highlight, picks the highlighted entry and closes on Tab. Every other key is the text's. */
     function onkeydown(e: KeyboardEvent, move: (e: KeyboardEvent) => void) {
+        if (!e.repeat) pressed = true;
+        else if (!pressed) {
+            e.preventDefault();
+            return;
+        }
         if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
             // The first arrow shows the entry bits-ui already highlights.
@@ -202,8 +212,13 @@ The open "Paint into" list under its field: the Feature box, then New and the gr
     >
         {#snippet child({ props, wrapperProps })}
             <div {...wrapperProps}>
+                <!-- A press beside the entries leaves focus in the Feature box. -->
                 <div
                     bind:this={panel}
+                    role="presentation"
+                    onmousedown={(e) => {
+                        if (e.target !== input) e.preventDefault();
+                    }}
                     class="w-80 bg-layer-01 text-body-compact-01 shadow-popover"
                 >
                     <div class="flex flex-col gap-1 px-4 py-2">
@@ -247,7 +262,7 @@ The open "Paint into" list under its field: the Feature box, then New and the gr
                             {/snippet}
                         </Combobox.Input>
                     </div>
-                    <div {...props} {id} class="max-h-88">
+                    <div {...props} {id} class="z-50 max-h-88">
                         <Combobox.Group
                             bind:ref={news}
                             class="max-h-44 shrink-0 overflow-y-auto"

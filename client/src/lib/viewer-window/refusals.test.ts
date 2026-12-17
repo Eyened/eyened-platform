@@ -865,6 +865,28 @@ describe("a press in another viewport while a region box waits", () => {
     });
 });
 
+describe("a press in another viewport while the Paint into list is open", () => {
+    it("closes the list and selects that viewport, and paints nothing there", async () => {
+        const { workspace } = stage({ a: "colour", b: "colour" }, ["a", "b"]);
+        const draw = segmentationIn(workspace, 1);
+        workspace.arm("segment");
+        await tick();
+        expect(workspace.paintInto).not.toBeNull();
+        // A browser updates the page between two listeners of one press; jsdom doesn't.
+        const select = workspace.select.bind(workspace);
+        vi.spyOn(workspace, "select").mockImplementation((position) => {
+            select(position);
+            flushSync();
+        });
+        await drag(imageIn(viewport(2)));
+        expect(workspace.paintInto).toBeNull();
+        expect(workspace.selected).toBe(1);
+        expect(draw).not.toHaveBeenCalled();
+        await drag(imageIn(viewport(2)));
+        expect(draw).toHaveBeenCalledOnce();
+    });
+});
+
 describe("a form's point field that can place here", () => {
     it("is the one tool that acts: the tool armed under it draws, paints and places nothing", async () => {
         const { workspace } = stage({ a: "colour" }, ["a"]);

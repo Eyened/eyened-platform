@@ -67,8 +67,15 @@ describe("cased cursor drawing", () => {
             () => dashed,
         );
         tool.repaint(viewerContext);
-        return { strokes, viewerContext };
+        const before = strokes.splice(0);
+        tool.pointermove({ event: {}, position: { x: 9, y: 9 } } as never);
+        tool.repaint(viewerContext);
+        return { strokes, viewerContext, before };
     }
+
+    it("draws no outline before the pointer has moved over the image", () => {
+        expect(brush(false).before).toEqual([]);
+    });
 
     it("draws the outline and a centre cross, each as a 3 px dark casing under a 1 px white line", () => {
         const { strokes } = brush(false);

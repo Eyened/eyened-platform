@@ -163,6 +163,28 @@ describe("the Paint into list", () => {
         expect(field()).toHaveTextContent("Choose a segmentation");
     });
 
+    it("takes no letters from the key that opened it while that key is held", async () => {
+        const { ws } = stage();
+        ws.arm("segment");
+        await tick();
+        // fireEvent gives false when the key's own action is prevented.
+        const down = (name: string, repeat: boolean) =>
+            fireEvent.keyDown(box(), { key: name, repeat });
+        expect(await down("s", true)).toBe(false);
+        expect(await down("s", false)).toBe(true);
+        expect(await down("s", true)).toBe(true);
+    });
+
+    it("keeps focus in the Feature box on a press beside its entries", async () => {
+        const { ws } = stage();
+        ws.arm("segment");
+        await tick();
+        const heading = within(group("New")).getByText("New");
+        expect(await fireEvent.mouseDown(heading)).toBe(false);
+        // The box itself keeps its own press, which sets the caret.
+        expect(await fireEvent.mouseDown(box())).toBe(true);
+    });
+
     it("stays closed over a target, on a switch of method and on a click into another viewport", async () => {
         const { ws, viewports } = stage({ n: 2 });
         target(viewports[0], add(1, ME, "Drusen"));

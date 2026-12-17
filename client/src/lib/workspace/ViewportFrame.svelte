@@ -14,6 +14,7 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
     import Minimize from "carbon-icons-svelte/lib/Minimize.svelte";
     import { getContext, setContext, tick, type Snippet } from "svelte";
     import { IMAGE_MIME, SLOT_MIME } from "./dragTypes";
+    import { OPEN_FLOATING } from "$lib/viewer/viewer-utils";
     import { titleText, type ViewportTitle } from "./imageMeta";
     import OverflowMenu from "./OverflowMenu.svelte";
     import type { Workspace } from "./workspace.svelte";
@@ -79,11 +80,13 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
     let dropTarget = $state(false);
     let titleOpen = $state(false);
 
-    function onfocusin(e: FocusEvent) {
+    function onfocusin() {
         workspace.select(position);
-        // A press focuses the viewport too; only keyboard focus opens the title tooltip.
-        if (shownTitle && (e.target as Element).matches(":focus-visible"))
-            titleOpen = true;
+    }
+
+    /** Tab lets go in the viewport it moved to, and opens the title tooltip there. Focus that comes back from a list or a dialog doesn't: the tooltip would cover the options bar. */
+    function onkeyup(e: KeyboardEvent) {
+        if (shownTitle && e.key === "Tab") titleOpen = true;
     }
 
     function onfocusout(e: FocusEvent) {
@@ -109,14 +112,16 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
         }
     }
 
-    /** A press on the image while another viewport waits for a region box only cancels the box and selects; the tool doesn't get it. */
+    /** A press on the image while another viewport waits for a region box, or has a list open, only ends that and selects; the tool doesn't get it. */
     function onpointerdowncapture(e: PointerEvent) {
-        const boxWaits =
+        // Looked up before select(), which closes the list.
+        const endsOther =
             !selected &&
-            workspace.selectedViewport?.layers?.mainViewerContext
-                .segmentationContext.regionToolActive;
+            (workspace.selectedViewport?.layers?.mainViewerContext
+                .segmentationContext.regionToolActive ||
+                document.querySelector(OPEN_FLOATING));
         workspace.select(position);
-        if (boxWaits && (e.target as Element).closest(".viewer"))
+        if (endsOther && (e.target as Element).closest(".viewer"))
             e.stopPropagation();
     }
 
@@ -189,6 +194,7 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
     {onfocusin}
     {onfocusout}
     {onkeydown}
+    {onkeyup}
     {ondragover}
     {ondragleave}
     {ondrop}

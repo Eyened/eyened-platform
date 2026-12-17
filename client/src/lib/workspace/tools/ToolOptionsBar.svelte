@@ -1,6 +1,6 @@
 <!--
 @component
-The tool options bar: the armed tool's icon, then two rows. Row 1 holds every control: the tool's name, its target (the viewport number, then what it writes into), its options, More, then Undo and Redo for the selected viewport's image and Keys, which lists the keys without a button. Row 2 is one line of text that wraps: why the tool can't act, what it waits for, or a tip. When row 1 is short, options move into More one at a time, last first, then the target cuts with … to 120 px, then the row wraps. With Segment the target cuts first, then Class to 96 px, then only Dilate / Erode, Pressure, Hardness and Size fold. The viewport number, Scale, Fovea | Disc edge, Undo, Redo and Keys always show. Row 1 is a toolbar with one Tab stop. A form's armed point field takes the bar instead of the armed tool.
+The tool options bar: the armed tool's icon, then two rows. Row 1 holds every control: the tool's name, its target (the viewport number, then what it writes into), its options, More, then Undo and Redo for the selected viewport's image and Keys, which lists the keys without a button. Row 2 is one line of text that wraps: why the tool can't act, what it waits for, or a tip. When row 1 is short, options move into More one at a time, last first, then the target cuts with … to 120 px, then More and Keys drop their words, then the row wraps. With Segment the target cuts first, then Class to 96 px, then only Dilate / Erode, Pressure, Hardness and Size fold. The viewport number, Scale, Fovea | Disc edge, Undo, Redo and Keys always show. Row 1 is a toolbar with one Tab stop. A form's armed point field takes the bar instead of the armed tool.
 -->
 <script lang="ts">
     import { getContext, tick, untrack } from "svelte";
@@ -292,7 +292,9 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     let targetMin: number | null = $state(null);
     /** The same for the Class field. */
     let classMin: number | null = $state(null);
-    /** Whether row 1 wraps because it is too wide even after every step. */
+    /** Whether More and Keys show only their icons, as every step wasn't enough. */
+    let iconOnly = $state(false);
+    /** Whether row 1 wraps because it is still too wide. */
     let tooWide = $state(false);
     const wraps = $derived(!md.current || tooWide);
     let moreOpen = $state(false);
@@ -411,6 +413,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
             taken = 0;
             targetMin = null;
             classMin = null;
+            iconOnly = false;
             tooWide = false;
             await tick();
         }
@@ -429,7 +432,8 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                         Math.ceil(classEl.getBoundingClientRect().width),
                     );
                 taken += 1;
-            } else if (!tooWide) tooWide = true;
+            } else if (!iconOnly) iconOnly = true;
+            else if (!tooWide) tooWide = true;
             else break;
             await tick();
         }
@@ -597,9 +601,19 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                         class="flex w-auto flex-col items-start gap-2 whitespace-nowrap"
                     >
                         {#snippet trigger(props)}
-                            <Button {...props} variant="outline" size="xs"
-                                >More<OverflowMenuHorizontal /></Button
-                            >
+                            {#if iconOnly}
+                                <IconButton
+                                    {...props}
+                                    variant="outline"
+                                    size="icon-xs"
+                                    label="More"
+                                    ><OverflowMenuHorizontal /></IconButton
+                                >
+                            {:else}
+                                <Button {...props} variant="outline" size="xs"
+                                    >More<OverflowMenuHorizontal /></Button
+                                >
+                            {/if}
                         {/snippet}
                         {#each folded as id (id)}
                             <div data-option={id} class="flex items-center">
@@ -635,7 +649,10 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                     >
                 </div>
                 <div data-stop="keys" class="flex">
-                    <KeysPopover lists={keyLists} iconOnly={!md.current} />
+                    <KeysPopover
+                        lists={keyLists}
+                        iconOnly={iconOnly || !md.current}
+                    />
                 </div>
             </div>
         </div>

@@ -1081,7 +1081,7 @@ describe("ToolOptionsBar when short", () => {
     }
 
     // jsdom has no layout: the bar is `px` wide, each option in its row takes 100 px, and the target and Class `target` px each or, once cut, their least width. A wrapped row fits.
-    function barWidth(px: number, target = 0) {
+    function barWidth(px: number, target = 0, words = 0) {
         const isBar = (el: Element) => el.matches("[data-slot=tool-options]");
         vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(
             function (this: Element) {
@@ -1095,11 +1095,13 @@ describe("ToolOptionsBar when short", () => {
                 if (row?.style.flexWrap === "wrap") return px;
                 const wide = (el: HTMLElement | null) =>
                     parseInt(el?.style.minWidth || String(target));
+                // Keys as a word takes 20 px more than its icon.
+                const extra = screen.queryByText("Keys") ? words : 0;
                 return rowOptions(this).reduce(
                     (sum, el) =>
                         sum +
                         (el === classIn(this) ? wide(classIn(this)) : 100),
-                    wide(targetIn(this)),
+                    wide(targetIn(this)) + extra,
                 );
             },
         );
@@ -1346,6 +1348,29 @@ describe("ToolOptionsBar when short", () => {
         expect(targetIn(shorter)).not.toHaveClass("shrink-0");
     });
 
+    it("shows More and Keys as icons before it wraps", async () => {
+        const ws = workspaceWith(1);
+        drawViewport(ws, EDITABLE);
+        ws.arm("segment");
+        // The method, Paint / Erase and Questionable never fold.
+        barWidth(310, 0, 20);
+        render(ToolOptionsBar, { context: workspaceContext(ws) });
+        const row = screen.getByRole("toolbar");
+        await vi.waitFor(() =>
+            expect(screen.queryByText("Keys")).not.toBeInTheDocument(),
+        );
+        expect(screen.queryByText("More")).not.toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Keys" })).toBeVisible();
+        expect(screen.getByRole("button", { name: "More" })).toBeVisible();
+        expect(row).not.toHaveStyle({ flexWrap: "wrap" });
+        cleanup();
+
+        barWidth(330, 0, 20);
+        render(ToolOptionsBar, { context: workspaceContext(ws) });
+        await screen.findByText("More");
+        expect(screen.getByText("Keys")).toBeVisible();
+    });
+
     it("wraps when it is too narrow with every setting in More, and is one line again once wide enough", async () => {
         const resize = mockResize();
         const { container } = renderShortCircle(50);
@@ -1375,7 +1400,7 @@ describe("ToolOptionsBar when short", () => {
     });
 
     it("More is a button that opens a popover whose controls keep their own keys", async () => {
-        const { ws, container } = renderBrush(150);
+        const { ws, container } = renderBrush(300);
         const { more, popover } = await openMore();
         expect(more).toHaveFocus();
         expect(screen.queryByRole("menu")).toBeNull();

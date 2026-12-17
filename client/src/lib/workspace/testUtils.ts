@@ -84,7 +84,7 @@ export function mockWidth(size: WindowSize) {
                 ? (current.lg ?? current.xlg)
                 : query.includes("42rem")
                   ? current.md
-                  : query.includes("48.5rem")
+                  : query.includes("43.5rem")
                     ? (current.short ?? false)
                     : false;
     const spy = vi.spyOn(window, "matchMedia").mockImplementation(

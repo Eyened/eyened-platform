@@ -245,6 +245,21 @@ describe("ViewportGrid", () => {
         },
     );
 
+    it("Tab into a viewport opens its title tooltip; focus given back by a list or dialog doesn't, as it would cover the options bar", async () => {
+        renderGrid(workspaceWith(1));
+        // Maximise has a tooltip of its own.
+        const titleShown = () =>
+            [
+                ...document.querySelectorAll('[data-slot="tooltip-content"]'),
+            ].some((el) => el.textContent?.includes("P-000417"));
+        const control = screen.getByRole("button", { name: "Maximise" });
+        control.focus();
+        await new Promise((done) => setTimeout(done, 150));
+        expect(titleShown()).toBe(false);
+        await fireEvent.keyUp(control, { key: "Tab" });
+        await waitFor(() => expect(titleShown()).toBe(true));
+    });
+
     it("Esc closes a viewport's title tooltip before it does anything else", async () => {
         const ws = workspaceWith(1);
         ws.arm("zoom");

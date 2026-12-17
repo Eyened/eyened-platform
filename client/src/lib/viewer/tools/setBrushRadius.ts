@@ -10,7 +10,8 @@ export class SetBrushRadiusTool implements Overlay {
 
     private positionStart: Position2D | undefined;
     private radiusStart: number | undefined;
-    private lastPosition: Position2D = { x: 0, y: 0 };
+    /** Unknown until the pointer moves over the image. */
+    private lastPosition: Position2D | undefined;
 
     constructor(
         private readonly viewerContext: ViewerContext,
@@ -54,9 +55,10 @@ export class SetBrushRadiusTool implements Overlay {
     }
 
     repaint(viewerContext: ViewerContext) {
+        const center = this.lastPosition;
+        if (!center) return;
         const ctx = viewerContext.context2D;
         const radius = this.radius;
-        const center = this.lastPosition;
         const c = viewerContext.imageToViewerCoordinates(center);
         const crx = viewerContext.imageToViewerCoordinates({
             x: center.x + radius,
