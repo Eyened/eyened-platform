@@ -7,7 +7,6 @@ import {
 } from "$lib/webgl/imageRenderer";
 import type { Shaders } from "$lib/webgl/shaders";
 import type { RenderBounds } from "$lib/webgl/types";
-import { SvelteSet } from "svelte/reactivity";
 import type { ImageGET } from "../../types/openapi_types";
 import type { Registration } from "../registration/registration.svelte";
 import type { ViewerWindowContext } from "../viewer-window/viewerWindowContext.svelte";
@@ -27,7 +26,6 @@ import type {
     EventName,
     EnfaceProjectionMode,
     Overlay,
-    PanelName,
     RenderMode,
     ViewerEvent,
     ViewerEventListener,
@@ -165,8 +163,6 @@ export class ViewerContext {
     );
 
     measureTool: MeasureTool | undefined;
-
-    activePanels = new SvelteSet<PanelName>();
 
     shaders: Shaders;
 

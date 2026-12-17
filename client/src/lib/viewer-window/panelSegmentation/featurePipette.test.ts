@@ -6,16 +6,13 @@ function setup(isDrawing: boolean) {
     const mainViewerContext = {
         segmentationContext: { isDrawing },
     } as never;
-    const viewerContext = {
-        active: true,
-        activePanels: new Set(["Segmentation"]),
-    } as never;
+    const viewerContext = { active: true } as never;
     return () =>
         shouldHandleFeaturePipetteKey(event, mainViewerContext, viewerContext);
 }
 
 describe("shouldHandleFeaturePipetteKey", () => {
-    it("handles I over the focused Segmentation viewport", () => {
+    it("handles I over the focused viewport", () => {
         expect(setup(false)()).toBe(true);
     });
 

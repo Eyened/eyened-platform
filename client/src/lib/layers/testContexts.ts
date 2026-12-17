@@ -287,9 +287,9 @@ export function layersContexts(
         image,
         index: 0,
         axis: 0,
-        activePanels: new SvelteSet<string>(),
         addOverlay: vi.fn(() => vi.fn()),
         returnFocus: vi.fn(),
+        focus: vi.fn(),
         viewerWindowContext: win,
     };
     const globalContext = {

@@ -481,9 +481,9 @@ describe("the pointer over an image", () => {
         const { segmentationContext } =
             workspace.handleAt(0)!.layers!.mainViewerContext;
         segmentationContext.regionToolActive = true;
-        expect(pointer(workspace, 0)).not.toBe("not-allowed");
+        expect(pointer(workspace, 0)).toBe("crosshair");
         expect(row2()).toHaveTextContent(
-            "Drag a box on the image · Esc cancels",
+            "Drag a box, or click two corners · Esc cancels",
         );
         segmentationContext.regionToolActive = false;
 

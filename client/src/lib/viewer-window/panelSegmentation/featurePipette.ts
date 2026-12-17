@@ -127,9 +127,7 @@ export function shouldHandleFeaturePipetteKey(
     // A stroke writes to the current segmentation, so it must not change mid-stroke.
     if (mainViewerContext.segmentationContext.isDrawing) return false;
     // I acts at the pointer, so only in the focused viewport while the pointer is over it.
-    return (
-        viewerContext.active && viewerContext.activePanels.has("Segmentation")
-    );
+    return viewerContext.active;
 }
 
 /** Lowest feature index present at pixel (matches shader layer iteration order). */

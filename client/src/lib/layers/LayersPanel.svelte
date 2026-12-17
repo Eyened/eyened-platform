@@ -25,15 +25,12 @@ While the registration view is open, Display shows its controls instead.
         panel,
         name,
         reach,
-        shown,
         titleId,
     }: {
         panel: LayerPanel;
         name: string;
         /** The viewport the panel follows ("Viewport n") and the image it shows. */
         reach: { where: string; image: string };
-        /** True while the panel is on screen. */
-        shown: boolean;
         /** The heading's id; opening the panel focuses it. */
         titleId: string;
     } = $props();
@@ -101,7 +98,6 @@ While the registration view is open, Display shows its controls instead.
                 <LayersContexts
                     {target}
                     {sections}
-                    {shown}
                     open={workspace.layerSections}
                     ontoggle={toggle}
                     pane={hasRows ? panel : null}

@@ -235,6 +235,7 @@ describe("ViewportGrid", () => {
             reset: vi.fn(),
             layers: {
                 selection: { value: null },
+                mainViewerContext: { segmentationContext: {} },
                 viewerContext: {
                     cancel: () => false,
                     keyboardCursor: { on: false },

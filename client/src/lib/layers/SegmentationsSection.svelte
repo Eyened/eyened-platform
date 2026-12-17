@@ -10,10 +10,7 @@ Layers › Segmentations for the selected viewport: opacity and Area, and rows g
     import { Toggle } from "$lib/components/ui/toggle/index.js";
     import type { GlobalContext } from "$lib/data/globalContext.svelte";
     import type { MainViewerContext } from "$lib/viewer/overlays/MainViewerContext.svelte";
-    import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
     import NewSegmentation from "$lib/viewer-window/panelSegmentation/NewSegmentation.svelte";
-    import NewSegmentationRegion from "$lib/viewer-window/panelSegmentation/NewSegmentationRegion.svelte";
-    import CreateSegmentationDialog from "$lib/viewer-window/panelSegmentation/CreateSegmentationDialog.svelte";
     import SegmentationItem from "$lib/viewer-window/panelSegmentation/SegmentationItem.svelte";
     import {
         getSegmentationKey,
@@ -29,17 +26,13 @@ Layers › Segmentations for the selected viewport: opacity and Area, and rows g
     let {
         open,
         ontoggle,
-        shown,
     }: {
         open: boolean;
         ontoggle: () => void;
-        /** True while Layers is on screen. */
-        shown: boolean;
     } = $props();
 
     const uid = $props.id();
     const globalContext = getContext<GlobalContext>("globalContext");
-    const viewerContext = getContext<ViewerContext>("viewerContext");
     const mainViewerContext =
         getContext<MainViewerContext>("mainViewerContext");
     const { segmentationContext } = mainViewerContext;
@@ -56,13 +49,6 @@ Layers › Segmentations for the selected viewport: opacity and Area, and rows g
 
     const workspace = getContext<Workspace>("workspace");
     const percent = $derived(Math.round(mainViewerContext.alpha * 100));
-
-    // The pipette acts while the Layers tab is on screen, even with this section collapsed.
-    $effect(() => {
-        if (!shown) return;
-        viewerContext.activePanels.add("Segmentation");
-        return () => viewerContext.activePanels.delete("Segmentation");
-    });
 
     let deleting: Segmentation | null = $state(null);
     let deleteOpen = $state(false);
@@ -190,15 +176,9 @@ Layers › Segmentations for the selected viewport: opacity and Area, and rows g
         {/if}
     </LayerSection>
 </div>
-<NewSegmentationRegion />
 <SegmentationDeleteModal
     segmentation={deleting}
     {segmentationContext}
     bind:open={deleteOpen}
     onfallback={() => fallback()}
 />
-{#if segmentationContext.createDialog}
-    {#key segmentationContext.createDialog}
-        <CreateSegmentationDialog onfocusnew={focusNew} />
-    {/key}
-{/if}

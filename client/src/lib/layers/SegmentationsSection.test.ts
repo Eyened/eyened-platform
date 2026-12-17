@@ -20,11 +20,6 @@ import {
     modelSegmentation,
 } from "./testContexts";
 
-// The region tool adds overlays to a real viewer, which jsdom cannot run.
-vi.mock(
-    "$lib/viewer-window/panelSegmentation/NewSegmentationRegion.svelte",
-    () => ({ default: () => {} }),
-);
 vi.mock("$lib/data/api", async (original) => ({
     ...(await original<typeof import("$lib/data/api")>()),
     deleteSegmentation: vi.fn(async (id: number) => {
@@ -67,14 +62,11 @@ function seed() {
     segmentations.set(3, graderSegmentation(3, 9, "Hyperreflective foci"));
 }
 
-function renderSection(
-    shown = true,
-    over: Parameters<typeof layersContexts>[1] = {},
-) {
+function renderSection(over: Parameters<typeof layersContexts>[1] = {}) {
     const ctx = layersContexts("inst-1", over);
     const ontoggle = vi.fn();
     const view = render(SegmentationsSection, {
-        props: { open: true, ontoggle, shown },
+        props: { open: true, ontoggle },
         context: ctx.context,
     });
     return { ...ctx, ontoggle, view };
@@ -107,7 +99,7 @@ describe("SegmentationsSection", () => {
         await expectNoAxeViolations(view.container);
     });
 
-    it("while shown, open or collapsed, the viewport's segmentation tools are active, and Area hides the area lines", async () => {
+    it("Area hides the area lines", async () => {
         seed();
         // The BinaryMask constructor only reads the image's size and webgl shaders, so a minimal fake image will do.
         const fakeImage = {
@@ -121,24 +113,16 @@ describe("SegmentationsSection", () => {
             graderSegmentation(1, ME, "x"),
         );
         mask.pixelArea = 1_000_000;
-        const { viewerContext, view } = renderSection(true, {
+        renderSection({
             resolution: { x: 1, y: 1, z: 1 },
             getMask: () => mask,
         });
-        expect(viewerContext.activePanels.has("Segmentation")).toBe(true);
         expect((await screen.findAllByText(/Area this slice/)).length).toBe(3);
         const area = screen.getByRole("switch", { name: "Area" });
         expect(area).toHaveAttribute("aria-checked", "true");
         await fireEvent.click(area);
         expect(screen.queryByText(/Area this slice/)).toBeNull();
         expect(localStorage.getItem("eyened:viewer:layerArea")).toBe("false");
-        await view.rerender({ shown: false });
-        expect(viewerContext.activePanels.has("Segmentation")).toBe(false);
-        await view.rerender({ shown: true });
-        expect(viewerContext.activePanels.has("Segmentation")).toBe(true);
-        await view.rerender({ open: false });
-        expect(viewerContext.activePanels.has("Segmentation")).toBe(true);
-        view.unmount();
     });
 
     it("Delete asks first and removes the row on confirm", async () => {
@@ -183,51 +167,16 @@ describe("SegmentationsSection", () => {
         ).toBeInTheDocument();
     });
 
-    it("Advanced: Multi-class drops a feature without subfeatures, offers only those with, and locks Placement to Full image", async () => {
-        features.set(1, {
-            id: 1,
-            name: "Artery / vein",
-            subfeatures: [{ id: 2, name: "Artery" }],
-        } as never);
-        features.set(3, { id: 3, name: "Drusen" } as never);
-        renderSection();
+    it("Region box… gives the keys to the image, where Esc cancels the box", async () => {
+        const { segmentationContext, viewerContext } = renderSection();
         await fireEvent.click(
             screen.getByRole("button", { name: "New segmentation" }),
         );
         await fireEvent.click(
-            await screen.findByRole("button", { name: "Advanced…" }),
+            await screen.findByRole("button", { name: "Region box…" }),
         );
-        const dialog = await screen.findByRole("dialog", {
-            name: "New segmentation",
-        });
-        const feature = within(dialog).getByRole("combobox", {
-            name: "Feature",
-        });
-        await fireEvent.input(feature, { target: { value: "Dru" } });
-        await screen.findByRole("option", { name: "Drusen" });
-        await fireEvent.keyDown(feature, { key: "ArrowDown" });
-        await fireEvent.keyDown(feature, { key: "Enter" });
-        expect(feature).toHaveValue("Drusen");
-        await fireEvent.click(
-            within(dialog).getByRole("radio", { name: "Region box" }),
-        );
-
-        await fireEvent.click(
-            within(dialog).getByRole("radio", { name: "Multi-class" }),
-        );
-
-        expect(feature).toHaveValue("");
-        const full = within(dialog).getByRole("radio", { name: "Full image" });
-        expect(full).toBeChecked();
-        expect(full).toBeDisabled();
-        expect(
-            within(dialog).getByRole("radio", { name: "Region box" }),
-        ).toBeDisabled();
-        await fireEvent.input(feature, { target: { value: "r" } });
-        expect(
-            await screen.findByRole("option", { name: "Artery / vein" }),
-        ).toBeInTheDocument();
-        expect(screen.queryByRole("option", { name: "Drusen" })).toBeNull();
+        expect(segmentationContext.regionToolActive).toBe(true);
+        await vi.waitFor(() => expect(viewerContext.focus).toHaveBeenCalled());
     });
 
     it("closing the popover returns focus to New", async () => {

@@ -1,7 +1,7 @@
 <!--
 @component
 The New segmentation modal, from New › Advanced… or a drawn region box: Type, then Feature, then Placement.
-The section remounts it for each open, so every open starts fresh.
+The viewport remounts it for each open, so every open starts fresh.
 -->
 <script lang="ts">
     import { Button } from "$lib/components/ui/button/index.js";
@@ -24,8 +24,6 @@ The section remounts it for each open, so every open starts fresh.
         type SegmentationTypeChoice,
     } from "./createSegmentationHelpers";
 
-    let { onfocusnew }: { onfocusnew: () => void } = $props();
-
     const uid = $props.id();
     const globalContext = getContext<GlobalContext>("globalContext");
     const taskContext = getContext<TaskContext | undefined>("taskContext");
@@ -34,7 +32,7 @@ The section remounts it for each open, so every open starts fresh.
         getContext<MainViewerContext>("mainViewerContext");
     const { image, axis } = viewerContext;
 
-    // Fixed for this open: the section remounts the modal for the next one.
+    // Fixed for this open: the viewport remounts the modal for the next one.
     const box = segmentationContext.createDialog?.box;
     const size = box
         ? defaultRegionSize(box)
@@ -107,11 +105,10 @@ The section remounts it for each open, so every open starts fresh.
         segmentationContext.regionToolActive = true;
     }
 
-    // Advanced… closed with its popover, so focus goes to New; after a region draw it goes back to the image.
+    // Whatever opened the dialog may be gone, so the keys go to the image.
     function restoreFocus(event: Event) {
         event.preventDefault();
-        if (box || drawing) viewerContext.canvas2D.parentElement?.focus();
-        else onfocusnew();
+        viewerContext.focus();
     }
 
     function create() {

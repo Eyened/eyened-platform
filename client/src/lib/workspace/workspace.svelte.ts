@@ -366,7 +366,10 @@ export class Workspace {
     }
 
     select(position: number): void {
-        if (position !== this.selected) this.endRefusal();
+        if (position !== this.selected) {
+            this.endRefusal();
+            this.endRegionBox();
+        }
         this.selected = position;
     }
 
@@ -471,6 +474,14 @@ export class Workspace {
         return lines;
     }
 
+    /** Cancels a waiting region box, in whichever viewport it is. */
+    private endRegionBox(): void {
+        for (const { layers } of this.viewports.values())
+            if (layers)
+                layers.mainViewerContext.segmentationContext.regionToolActive =
+                    false;
+    }
+
     private dropHalfDrawnLines(): void {
         for (const lines of this.distanceLines.values())
             if (lines.drawing) lines.remove(lines.drawing);
@@ -486,6 +497,7 @@ export class Workspace {
             return;
         }
         this.endRefusal();
+        this.endRegionBox();
         this.notes.clear();
         // One tool at a time: an armed form point field saves and stops.
         pointArming.disarm();
@@ -638,6 +650,7 @@ export class Workspace {
         const view = this.registrationView;
         if (!view || view.target === target) return;
         this.endRefusal();
+        this.endRegionBox();
         this.registrationView = { ...view, target };
     }
 

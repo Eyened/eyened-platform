@@ -1,4 +1,11 @@
-import { cleanup, fireEvent, render } from "@testing-library/svelte";
+import {
+    cleanup,
+    fireEvent,
+    render,
+    screen,
+    waitFor,
+    within,
+} from "@testing-library/svelte";
 import { tick } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import { fromStore, writable } from "svelte/store";
@@ -207,6 +214,105 @@ describe("MainViewer", () => {
         pointArming.session = null;
         await tick();
         expect(await drag(viewer, el)).toBeCloseTo(40);
+    });
+
+    it("with no right panel, a drawn region box opens the dialog with its size; Redraw takes two clicks", async () => {
+        const { viewer, segmentationContext, el } = renderViewport();
+        viewer.transform = Matrix.identity;
+        segmentationContext.regionToolActive = true;
+        await tick();
+        const at = (clientX: number, clientY: number) => ({
+            pointerId: 1,
+            button: 0,
+            clientX,
+            clientY,
+        });
+        await fireEvent.pointerMove(el, at(100, 150));
+        await fireEvent.pointerDown(el, at(100, 150));
+        await fireEvent.pointerMove(el, at(300, 250));
+        await fireEvent.pointerUp(el, at(300, 250));
+        const first = await screen.findByRole("dialog", {
+            name: "New segmentation",
+        });
+        expect(
+            within(first).getByRole("radio", { name: "Region box" }),
+        ).toBeChecked();
+        expect(
+            within(first).getByText(/200 × 100 px on the image/),
+        ).toBeInTheDocument();
+
+        await fireEvent.click(
+            within(first).getByRole("button", { name: "Redraw on image" }),
+        );
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        await waitFor(() => expect(el).toHaveFocus());
+        await click(el, 50, 50);
+        await click(el, 80, 90);
+        const second = await screen.findByRole("dialog", {
+            name: "New segmentation",
+        });
+        expect(
+            within(second).getByText(/30 × 40 px on the image/),
+        ).toBeInTheDocument();
+    });
+
+    it("Draw on image in the dialog waits for a box, and closing the dialog gives focus to the viewport", async () => {
+        const { segmentationContext, el } = renderViewport();
+        segmentationContext.createDialog = {};
+        const dialog = await screen.findByRole("dialog", {
+            name: "New segmentation",
+        });
+        await fireEvent.click(
+            within(dialog).getByRole("radio", { name: "Region box" }),
+        );
+        await fireEvent.click(
+            within(dialog).getByRole("button", { name: "Draw on image" }),
+        );
+        expect(segmentationContext.regionToolActive).toBe(true);
+
+        segmentationContext.regionToolActive = false;
+        segmentationContext.createDialog = {};
+        await fireEvent.click(
+            within(
+                await screen.findByRole("dialog", { name: "New segmentation" }),
+            ).getByRole("button", { name: "Cancel" }),
+        );
+        await waitFor(() => expect(el).toHaveFocus());
+    });
+
+    it("a press while a region box waits places nothing with the armed tool", async () => {
+        const { workspace, segmentationContext, layers, el } = renderViewport();
+        workspace.arm("distance");
+        segmentationContext.regionToolActive = true;
+        await tick();
+        await click(el, 50, 50);
+        expect(layers.distance.lines).toHaveLength(0);
+        expect(segmentationContext.regionToolActive).toBe(true);
+        expect(workspace.armedTool).toBe("distance");
+    });
+
+    it("a region box and a form's point field never wait together: the last one started stays", async () => {
+        const { segmentationContext } = renderViewport();
+        const session = () =>
+            ({
+                key: "form:1:lesions",
+                canEdit: true,
+                analysis: { cardinality: "list", coordinateSpace: "image" },
+                getPoints: () => [],
+                setPoints: vi.fn(),
+                persist: vi.fn(),
+            }) as never;
+        pointArming.session = session();
+        await tick();
+        segmentationContext.regionToolActive = true;
+        await tick();
+        expect(pointArming.session).toBeNull();
+        expect(segmentationContext.regionToolActive).toBe(true);
+
+        pointArming.session = session();
+        await tick();
+        expect(pointArming.session).not.toBeNull();
+        expect(segmentationContext.regionToolActive).toBe(false);
     });
 
     it("says why the armed tool can't act in a viewport, without the options bar", async () => {
@@ -466,7 +572,6 @@ describe("a click with the Cursor", () => {
         expect(selection.segmentationItem()?.segmentation.id).toBe(1);
 
         viewer.active = true;
-        viewer.activePanels.add("Segmentation");
         await fireEvent.pointerMove(el, { clientX: 100, clientY: 100 });
         await fireEvent.keyDown(el, { key: "i", code: "KeyI" });
         expect(selection.segmentationItem()?.segmentation.id).toBe(2);
@@ -504,7 +609,6 @@ describe("a click with the Cursor", () => {
         selectClasses();
         segmentationContext.toggleFeatureLayerVisibility(classes, 3);
         viewer.active = true;
-        viewer.activePanels.add("Segmentation");
         await fireEvent.keyDown(el, { key: "i", code: "KeyI" });
         expect(selected()).toBe(1);
 
@@ -512,6 +616,19 @@ describe("a click with the Cursor", () => {
         selectClasses();
         await click(el, 100, 420);
         expect(selection.value).toBeNull();
+    });
+
+    it("I picks no mask in a task that hides Segmentation", async () => {
+        const mask = addMask(1, 0, 400);
+        const { segmentationContext, layers, viewer, el } = renderObjects(
+            {},
+            { layout: { hide: ["Segmentation"] } },
+        );
+        segmentationContext.toggleShowSegmentation(mask);
+        viewer.active = true;
+        await fireEvent.pointerMove(el, { clientX: 100, clientY: 100 });
+        await fireEvent.keyDown(el, { key: "i", code: "KeyI" });
+        expect(layers.selection.value).toBeNull();
     });
 
     it("selects another grader's grid, the AI's and a linked one", async () => {
