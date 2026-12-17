@@ -10,7 +10,7 @@ export function recordMove(
     from: PointList,
     to: PointList,
     write: (points: PointList) => void,
-    step: Pick<Step, "index" | "can">,
+    step: Pick<Step, "index" | "gridId" | "can">,
 ): void {
     if (from.every((p, i) => p?.x === to[i]?.x && p?.y === to[i]?.y)) return;
     history.record({
@@ -76,17 +76,18 @@ export function canStep(layers: LayersTarget, way: Way): boolean {
     );
 }
 
-/** Takes back, or does again, the last change to a viewport's image, whatever is selected. Goes to the B-scan it was made on and opens the eye of the segmentation it changed. */
+/** Takes back, or does again, the last change to a viewport's image, whatever is selected. Goes to the B-scan it was made on and opens the eye of the segmentation or grid it changed. */
 export function stepHistory(layers: LayersTarget, way: Way): void {
     if (!canStep(layers, way)) return;
     const { viewerContext, mainViewerContext } = layers;
     const step = viewerContext.image.history.go(way);
     if (!step) return;
-    const { index, segmentation } = step;
+    const { index, segmentation, gridId } = step;
     if (segmentation)
         mainViewerContext.segmentationContext.shownSegmentations.add(
             getSegmentationKey(segmentation),
         );
+    if (gridId !== undefined) layers.grids.setShown(gridId, true);
     if (
         index !== undefined &&
         viewerContext.hasSlices &&

@@ -2,10 +2,9 @@
     import { Modal } from "$lib/components/ui/modal/index.js";
     import { deleteFormAnnotation, formAnnotations } from "$lib/data";
     import type { GlobalContext } from "$lib/data/globalContext.svelte";
-    import { authorName } from "$lib/viewer-window/panelSegmentation/segmentationUtils";
     import { getContext } from "svelte";
     import type { FormAnnotationGET } from "../../types/openapi_types";
-    import type { GridLayers } from "./gridLayers.svelte";
+    import { gridRowName, type GridLayers } from "./gridLayers.svelte";
 
     const globalContext = getContext<GlobalContext>("globalContext");
 
@@ -22,6 +21,12 @@
         /** Moves focus somewhere that still exists after the row is gone. */
         onfallback: () => void;
     } = $props();
+
+    /** The grid's name as on its row. The grid counts itself, so the name stays while the dialog says "Deleted". */
+    function nameOf(target: FormAnnotationGET): string {
+        const others = grids.list().filter((g) => g.id !== target.id);
+        return gridRowName(target, [...others, target], globalContext.user.id);
+    }
 
     async function remove(target: FormAnnotationGET) {
         await deleteFormAnnotation(target.id);
@@ -41,9 +46,7 @@
     danger
     size="xs"
     modalHeading="Delete grid"
-    modalLabel={grid
-        ? `ETDRS grid · ${authorName(grid, globalContext.user.id)} [${grid.id}]`
-        : undefined}
+    modalLabel={grid ? `ETDRS grid · ${nameOf(grid)}` : undefined}
     primaryButtonText="Delete"
     primaryButtonLoadingDescription="Deleting…"
     successDescription="Deleted"
