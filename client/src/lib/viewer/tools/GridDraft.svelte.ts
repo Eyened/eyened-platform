@@ -42,7 +42,7 @@ export class GridDraft implements Overlay {
     step: 1 | 2 = $state(1);
     /** Whether the whole grid is on its way to the server. It stays drawn, and leaving G or the viewport doesn't drop it. */
     saving = $state(false);
-    /** The last failed save, shown in the viewport's note and on the options bar until the note is closed, the grid goes, or a retry or a new grid starts. */
+    /** The last failed save, shown in the viewport's note, and on the options bar while the grid is still drawn, until the note is closed, the grid goes, or a retry or a new grid starts. */
     failed: string | null = $state(null);
     /** The point a press holds, how far it is from the pointer, and the points before the press. */
     private press: {

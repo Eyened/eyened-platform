@@ -819,7 +819,7 @@ describe("a grid that doesn't save", () => {
         expect(shownInRow2()).not.toContain("Couldn't save");
     });
 
-    it("says to place it again when the grader had left G, with any tool, until a new grid is started there", async () => {
+    it("says to place it again only in its note when the grader had left G, until a new grid is started there", async () => {
         const { workspace, image, disc, fail } = await placing();
         await disc();
         workspace.arm("distance");
@@ -827,11 +827,12 @@ describe("a grid that doesn't save", () => {
         await fail();
         expect(draftIn(workspace).points).toEqual({});
         expect(failureIn(viewport(1))).toHaveTextContent(PLACE_AGAIN);
-        expect(shownInRow2()).toContain(PLACE_AGAIN);
+        expect(shownInRow2()).toContain("Click the start of a line");
 
         // Looking at G and leaving it again starts nothing.
         workspace.arm("etdrs");
         await tick();
+        expect(row2()).toHaveTextContent("1 of 2 · Click the fovea");
         workspace.arm("cursor");
         await tick();
         expect(failureIn(viewport(1))).toHaveTextContent(PLACE_AGAIN);
@@ -881,7 +882,7 @@ describe("a grid that doesn't save", () => {
                 workspace.select(position);
                 await tick();
             }
-            expect(shownInRow2()).toContain(PLACE_AGAIN);
+            expect(failureIn(viewport(1))).toHaveTextContent(PLACE_AGAIN);
             await settled();
             expect(
                 [...announced, ...inGrid].filter((text) =>

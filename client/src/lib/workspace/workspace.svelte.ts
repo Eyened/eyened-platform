@@ -640,13 +640,16 @@ export class Workspace {
         if (this.notes.get(at) === note) this.notes.delete(at);
     }
 
-    /** The create, the new grid or the stroke that failed in the selected viewport; the create first, as the other two also have their note on the image. */
+    /** The create, the new grid or the stroke that failed in the selected viewport; the create first, as the other two also have their note on the image. A grid that went when its save failed has only its note. */
     get failure(): string | null {
         const layers = this.selectedViewport?.layers;
+        const draft = layers?.gridDraft;
         const into = layers?.mainViewerContext.segmentationContext;
         return into?.createFailed
             ? `Couldn't create ${into.createFailed}. Pick it again to retry`
-            : (layers?.gridDraft.failed ?? into?.drawFailed ?? null);
+            : ((draft?.step === 2 ? draft.failed : null) ??
+                  into?.drawFailed ??
+                  null);
     }
 
     /** The options bar's warning: the last refusal, what failed in the selected viewport, why the armed tool can't act in the selected viewport, or why not in the one under the pointer. */

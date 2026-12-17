@@ -221,7 +221,7 @@
                 });
                 return;
             }
-            // Row 2 shows only the selected viewport's failure, so it is read out here.
+            // The note has no live role, so it is read out here.
             void announce(PLACE_AGAIN);
         },
     });
