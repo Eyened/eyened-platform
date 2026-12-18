@@ -23,6 +23,7 @@ One image's blend look, in the Blend section or a Series Style popover. Each fie
         styles,
         label,
         device = "",
+        resetName,
         fields,
     }: {
         image: AbstractImage;
@@ -31,6 +32,8 @@ One image's blend look, in the Blend section or a Series Style popover. Each fie
         label: string;
         /** Shown under the label when only the device tells the image apart. */
         device?: string;
+        /** Reset's accessible name, where two sections sit side by side. */
+        resetName?: string;
         fields: readonly Field[];
     } = $props();
 
@@ -80,7 +83,10 @@ One image's blend look, in the Blend section or a Series Style popover. Each fie
 
 <div role="group" aria-labelledby="{uid}-name" class="flex flex-col gap-2">
     <p id="{uid}-name" class="text-label-01 text-text-secondary">
-        {label}{#if device}<span class="block">{device}</span>{/if}
+        <!-- The space keeps the name "Fixed CF F2 …", not "FixedCF F2 …". -->
+        {device ? `${label} ` : label}{#if device}<span class="block"
+                >{device}</span
+            >{/if}
     </p>
     {#if fields.includes("mode")}
         <Dropdown
@@ -193,6 +199,7 @@ One image's blend look, in the Blend section or a Series Style popover. Each fie
             variant="ghost"
             size="sm"
             class="self-start"
+            aria-label={resetName}
             onclick={() => styles.reset(image.image_id, role)}>Reset</Button
         >
     {/if}

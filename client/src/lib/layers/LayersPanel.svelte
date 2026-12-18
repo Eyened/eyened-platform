@@ -1,7 +1,6 @@
 <!--
 @component
 One right-rail panel of layers (Segmentations, Overlays or Display): a heading that names the panel and its viewport, then the panel's sections that apply to its image. A panel with rows to select has the Selected pane under them.
-While the registration view is open, Display shows its controls instead.
 -->
 <script lang="ts">
     import * as Tooltip from "$lib/components/ui/tooltip/index.js";
@@ -13,7 +12,6 @@ While the registration view is open, Display shows its controls instead.
     import type { Workspace } from "$lib/workspace/workspace.svelte";
     import { getContext } from "svelte";
     import LayersContexts from "./LayersContexts.svelte";
-    import RegistrationViewPanel from "./RegistrationViewPanel.svelte";
     import {
         panelOf,
         type LayerPanel,
@@ -67,44 +65,38 @@ While the registration view is open, Display shows its controls instead.
     }
 </script>
 
-{#if panel === "display" && workspace.registrationView}
-    <RegistrationViewPanel {titleId} />
-{:else}
-    <Tooltip.Provider delayDuration={100} ignoreNonKeyboardFocus>
-        <Tooltip.Root>
-            <Tooltip.Trigger id={titleId}>
-                {#snippet child({ props })}
-                    <h2
-                        {...props}
-                        tabindex="-1"
-                        aria-label="{name} · {reach.where} · {reach.image}"
-                        class="px-4 pt-3 pb-2 text-heading-compact-01 text-text-primary"
-                    >
-                        {name} · {reach.where}
-                    </h2>
-                {/snippet}
-            </Tooltip.Trigger>
-            <Tooltip.Content side="left"
-                >{reach.where} · {reach.image}</Tooltip.Content
-            >
-        </Tooltip.Root>
-    </Tooltip.Provider>
-    {#if noLayers}
-        <p class="px-4 text-body-compact-01 text-text-secondary">
-            Nothing to show
-        </p>
-    {/if}
-    {#if target && sections.length > 0}
-        <div class="flex min-h-0 flex-1 flex-col">
-            {#key target}
-                <LayersContexts
-                    {target}
-                    {sections}
-                    open={workspace.layerSections}
-                    ontoggle={toggle}
-                    pane={hasRows ? panel : null}
-                />
-            {/key}
-        </div>
-    {/if}
+<Tooltip.Provider delayDuration={100} ignoreNonKeyboardFocus>
+    <Tooltip.Root>
+        <Tooltip.Trigger id={titleId}>
+            {#snippet child({ props })}
+                <h2
+                    {...props}
+                    tabindex="-1"
+                    aria-label="{name} · {reach.where} · {reach.image}"
+                    class="px-4 pt-3 pb-2 text-heading-compact-01 text-text-primary"
+                >
+                    {name} · {reach.where}
+                </h2>
+            {/snippet}
+        </Tooltip.Trigger>
+        <Tooltip.Content side="left"
+            >{reach.where} · {reach.image}</Tooltip.Content
+        >
+    </Tooltip.Root>
+</Tooltip.Provider>
+{#if noLayers}
+    <p class="px-4 text-body-compact-01 text-text-secondary">Nothing to show</p>
+{/if}
+{#if target && sections.length > 0}
+    <div class="flex min-h-0 flex-1 flex-col">
+        {#key target}
+            <LayersContexts
+                {target}
+                {sections}
+                open={workspace.layerSections}
+                ontoggle={toggle}
+                pane={hasRows ? panel : null}
+            />
+        {/key}
+    </div>
 {/if}

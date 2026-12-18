@@ -1266,8 +1266,8 @@ describe("the pointer over an image", () => {
         workspace.arm("registration");
         expect(pointer(workspace, -1)).toBe("not-allowed");
         expect(pointer(workspace, -3)).not.toBe("not-allowed");
-        await drag(imageIn(cell(/^Blend/)));
-        expect(noteIn(cell(/^Blend/))).toBeNull();
+        await drag(imageIn(cell(/^Blend · /)));
+        expect(noteIn(cell(/^Blend · /))).toBeNull();
 
         const tile = viewerOf("colour", { workspace, tile: true });
         tile.image.getRenderBounds = () => ({}) as never;
@@ -1560,7 +1560,7 @@ describe("a view bar out of use", () => {
         const { workspace } = stage({ a: "bscan" }, ["a"]);
         workspace.openRegistrationView(20, "a", "a");
         await tick();
-        const blend = () => cell(/^Blend/);
+        const blend = () => cell(/^Blend · /);
         expect(shown(blend())).toEqual(["field"]);
         imageIn(blend()).focus();
         await tick();

@@ -1678,7 +1678,7 @@ describe("R's list", () => {
             /EyeNED.*Set 1234 of 5000\s*\/\s*Registration view/,
         );
         expect(
-            screen.getByRole("main").querySelector("[data-view-name]"),
+            screen.getByRole("main").querySelector("[data-slot=view-name]"),
         ).toHaveTextContent("Registration view");
         expect(document.activeElement).toBe(
             screen.getByRole("group", { name: /^Fixed/ }),
