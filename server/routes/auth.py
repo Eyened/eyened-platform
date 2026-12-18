@@ -201,6 +201,7 @@ def change_password(
     auth_service: AuthService = Depends(get_auth_service),
 ):
     """Change user password."""
+    _refuse_if_password_login_disabled()
     creator = auth_service.change_password(
         current_user.username,
         change_password_data.old_password,

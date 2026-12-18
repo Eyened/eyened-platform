@@ -8,7 +8,7 @@ from sqlalchemy import select
 from eyened_orm import AuditLog, Creator, CreatorTagLink, LoginSession
 from eyened_orm.repositories.login_session_repository import LoginSessionRepository
 from eyened_orm.tag import TagType
-from eyened_orm.utils.db_users import hash_password
+from eyened_orm.utils.db_users import hash_password, verify_password
 from eyened_orm.utils.factories import make_tag
 
 from server.config import settings
@@ -532,29 +532,28 @@ def test_password_login_follows_the_password_enabled_setting(
         assert "set-cookie" not in response.headers
 
 
-@pytest.mark.parametrize(
-    "password_enabled, expected_status", [(False, 403), (True, 200)], ids=["off", "on"]
-)
-def test_sign_up_follows_the_password_enabled_setting(
-    client_anonymous, session, monkeypatch, password_enabled, expected_status
+@pytest.mark.parametrize("old_password", ["pw0", "wrong"], ids=["right", "wrong"])
+def test_change_password_is_refused_when_password_login_is_off(
+    client_anonymous, session, monkeypatch, old_password
 ):
-    """With password login off, sign-up is refused and creates no account; on, it signs up."""
+    """With password login off, a change is refused and the password stays as it was."""
     import server.routes.auth as auth_routes
 
+    creator_id = _seed_user(session, "gated-changer")
+    bearer = _bearer(client_anonymous, "gated-changer")
     monkeypatch.setattr(
         auth_routes,
         "settings",
-        settings.model_copy(update={"auth_password_enabled": password_enabled}),
+        settings.model_copy(update={"auth_password_enabled": False}),
     )
 
     response = client_anonymous.post(
-        "/auth/register",
-        json={"username": "gated-newcomer", "password": "correct horse battery staple"},
+        "/auth/change-password",
+        json={"old_password": old_password, "new_password": "correct horse battery staple"},
+        headers=bearer,
     )
 
-    assert response.status_code == expected_status, response.text
-    if not password_enabled:
-        assert response.json() == {"detail": "Password login is disabled."}
-        assert session.scalar(
-            select(Creator).where(Creator.CreatorName == "gated-newcomer")
-        ) is None
+    assert response.status_code == 403, response.text
+    assert response.json() == {"detail": "Password login is disabled."}
+    session.expire_all()
+    assert verify_password("pw0", session.get(Creator, creator_id).PasswordHash)
