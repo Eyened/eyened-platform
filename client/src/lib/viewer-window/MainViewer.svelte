@@ -723,8 +723,12 @@
     let unsaved = $state.raw<ReturnType<
         typeof bindRegistrationPointTool
     > | null>(null);
+    // A primitive, so a pair placed doesn't rebuild the tool.
+    const placesUnsaved = $derived(
+        viewPointset === null && pointTarget.canEdit,
+    );
     $effect(() => {
-        if (!pairDraft || viewPointset !== null || !pointTarget.canEdit) return;
+        if (!pairDraft || !placesUnsaved) return;
         const schema = formSchemasByName.get(
             BUILTIN_VIEWER_FORM_SCHEMA_NAMES.POINTSET_REGISTRATION,
         )?.schema;
