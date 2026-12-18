@@ -829,7 +829,13 @@ export class Workspace {
     /** Leaving's last part, once the viewport's viewer shows the image: the registration selected with its eye open, and focus. */
     private land(): void {
         const landing = this.landing;
-        const layers = landing && this.viewports.get(landing.position)?.layers;
+        if (!landing) return;
+        // Another image went there before Fixed's viewer came: leaving is over.
+        if (this.slots[landing.position]?.imageId !== landing.imageId) {
+            this.landing = null;
+            return;
+        }
+        const layers = this.viewports.get(landing.position)?.layers;
         if (!layers || layers.viewerContext.image.image_id !== landing.imageId)
             return;
         this.landing = null;
