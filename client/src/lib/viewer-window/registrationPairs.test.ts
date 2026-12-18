@@ -205,6 +205,15 @@ async function click(el: HTMLElement, x: number, y: number, init = {}) {
     flushSync();
 }
 
+/** A key pressed where focus is, and let go. */
+async function press(key: string, init: KeyboardEventInit = {}) {
+    const code = key === " " ? "Space" : key;
+    const target = document.activeElement as HTMLElement;
+    await fireEvent.keyDown(target, { key, code, ...init });
+    await fireEvent.keyUp(target, { key, code, ...init });
+    flushSync();
+}
+
 /** Repaints a cell; returns the circles drawn around a point, each with its radius and whether it is dashed, smallest first. */
 function ringsAt(workspace: Workspace, role: ViewRole, n: number) {
     const viewer = viewerIn(workspace, role);
@@ -439,6 +448,54 @@ describe("pairs in the registration view", () => {
         await waitFor(() =>
             expect(sent()).toEqual([
                 [20, { CF: [at(100), at(100)], IR: [at(110), at(110)] }],
+            ]),
+        );
+    });
+    it("place a whole pair by keyboard: Space in Fixed, Tab to Moving with the cursor on at the same spot, Space there; row 2 says how", async () => {
+        await inView({ CF: [at(10)], IR: [at(12)] });
+        imageIn("Fixed").focus();
+        await press("Enter");
+        expect(row2()).toHaveTextContent(
+            "1 of 3 pairs · Arrows move, Space places the point in Fixed",
+        );
+        // The cursor starts in the middle, (50, 50).
+        await press("ArrowRight");
+        await press(" ");
+        expect(stepper()).toHaveTextContent(/^Pair 2 of 2$/);
+        expect(row2()).toHaveTextContent(
+            "1 of 3 pairs · Tab to Moving, then Space places the same spot",
+        );
+        await press("Tab");
+        expect(document.activeElement).toBe(imageIn("Moving"));
+        await press("ArrowDown");
+        await press(" ");
+        await waitFor(() =>
+            expect(sent()).toEqual([
+                [
+                    20,
+                    {
+                        CF: [at(10), { x: 51, y: 50 }],
+                        IR: [at(12), { x: 51, y: 51 }],
+                    },
+                ],
+            ]),
+        );
+        expect(row2()).toHaveTextContent(
+            "2 of 3 pairs · Arrows move, Space places the point in Moving",
+        );
+    });
+
+    it("⌘/Ctrl+Space places on top of a marker, starting the next pair", async () => {
+        await inView({ CF: [at(50)], IR: [at(50)] });
+        imageIn("Fixed").focus();
+        await press("Enter");
+        await press(" ", { ctrlKey: true });
+        expect(stepper()).toHaveTextContent(/^Pair 2 of 2$/);
+        await press("Tab");
+        await press(" ", { metaKey: true });
+        await waitFor(() =>
+            expect(sent()).toEqual([
+                [20, { CF: [at(50), at(50)], IR: [at(50), at(50)] }],
             ]),
         );
     });

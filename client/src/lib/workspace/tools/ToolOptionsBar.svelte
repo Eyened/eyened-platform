@@ -192,11 +192,21 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         // R in the view: what finishes the half pair, or how far to 3 pairs.
         const pairs = layers.pairs;
         if (view && pairs && !formSession && point?.canEdit) {
-            const { half } = pairs;
+            const { half, complete } = pairs;
+            const other = half?.role === "fixed" ? "Moving" : "Fixed";
+            // With the keyboard cursor, Tab takes it from the half point's cell to the other one.
+            if (half && cursorOn)
+                return `${complete < 3 ? `${complete} of 3` : complete} pairs · ${
+                    view.target === half.role
+                        ? `Tab to ${other}, then Space places the same spot`
+                        : "Arrows move, Space places the same spot"
+                }`;
             if (half)
-                return `Click the same spot in ${half.role === "fixed" ? "Moving" : "Fixed"} to finish pair ${pairs.indices.indexOf(half.index) + 1} · Esc takes the point back`;
-            if (pairs.complete < 3)
-                return `${pairs.complete} of 3 pairs · click a spot in Fixed, then the same spot in Moving`;
+                return `Click the same spot in ${other} to finish pair ${pairs.indices.indexOf(half.index) + 1} · Esc takes the point back`;
+            if (complete < 3)
+                return cursorOn
+                    ? `${complete} of 3 pairs · Arrows move, Space places the point in ${place}`
+                    : `${complete} of 3 pairs · click a spot in Fixed, then the same spot in Moving`;
         }
         // R in the grid: a pick in its list changes the layout, so row 2 says so first (WCAG 3.2.2).
         if (regHere && !view) {
