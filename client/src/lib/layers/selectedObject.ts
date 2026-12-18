@@ -7,6 +7,8 @@ import { AI_GRID, gridRowName } from "./gridLayers.svelte";
 import type { LayerSectionId } from "./layerSections";
 import type { Selected } from "./layerSelection.svelte";
 import { octLabel } from "./octLabel";
+import { eyeSuffix } from "./pointsets";
+import { authorName } from "$lib/viewer-window/panelSegmentation/segmentationUtils";
 
 /** The section that lists a selected object. */
 export function sectionOf(selected: Selected): LayerSectionId {
@@ -44,8 +46,15 @@ export function selectedName(
         }
         case "aiGrid":
             return "AI grid";
-        case "pointset":
-            return `Registration [${selected.id}]`;
+        case "pointset": {
+            const registration = formAnnotations.get(selected.id);
+            const eye = eyeSuffix(
+                layers.viewerContext.image.instance.laterality,
+            );
+            return registration
+                ? `Registration · ${authorName(registration, me)} · ${selected.id}${eye}`
+                : "";
+        }
         case "line":
             return `Line ${selected.lines.numberOf(selected.line)}`;
         case "localizer":

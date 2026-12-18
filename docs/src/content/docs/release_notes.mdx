@@ -258,7 +258,7 @@ database.
 - **Each Esc takes back one step and never loses finished work.** It closes a tooltip or popover,
   else cancels what is half done (a line's first point, an outline, a region box, a drag, which
   puts things back and saves nothing), else leaves the keyboard cursor, goes back to the Cursor,
-  deselects, or leaves the registration view. So what you selected before picking up a tool is still
+  deselects, or leaves the registration view (where it never deselects). So what you selected before picking up a tool is still
   selected when you put it down. After the last step it does nothing. Esc works from
   anywhere in the viewer, also after a click beside the image; a field you type in keeps its own.
   Reset view has no key any more: its button resets the selected viewport's zoom and pan, and keeps the distance lines.
@@ -427,6 +427,13 @@ database.
   Redo does it again; each saves the registration. Undo waits while a pair has only its first
   point. These changes aren't on the images' own histories, and the history ends with the view.
   In the grid, moving a registration point with the Cursor is now a step on that image's history.
+- **Every way out of the registration view ends the same way**: Back to grid, Esc's last step,
+  Show on another item's save failure, or Fixed or Moving taken out of the set. A pair with only
+  its first point goes, the Cursor comes back, and the registration is selected in the grid's
+  viewport showing Fixed, with its Overlays eye open and the keys on that viewport. The options bar
+  names it "Registration · Yours · 12 · OD". When no viewport shows Fixed, it loads into the
+  selected one. Page Up and Page Down no longer leave the view; they do nothing there. When the
+  open registration is deleted elsewhere, the view closes and the options bar says so.
 - **The B-scan number and Lock are on the bar under the image**, no longer over it. Type a number
   and press Enter to go there. The chevron or ↓ lists the B-scans with segmentation, in place of
   the number links, so you can jump to one with the keyboard. The list and the ticks on the scrollbar

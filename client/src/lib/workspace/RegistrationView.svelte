@@ -3,7 +3,8 @@
 The registration view, in place of the hidden grid: its bar, then Fixed and Moving side by side above their Blend.
 -->
 <script lang="ts">
-    import { getContext, type Snippet } from "svelte";
+    import { getContext, untrack, type Snippet } from "svelte";
+    import { formAnnotations } from "$lib/data/stores.svelte";
     import { titleText, type ViewportTitle } from "./imageMeta";
     import RegistrationViewBar from "./RegistrationViewBar.svelte";
     import ViewCell from "./ViewCell.svelte";
@@ -28,6 +29,14 @@ The registration view, in place of the hidden grid: its bar, then Fixed and Movi
             ? titleText({ ...title, patient: "", demographics: "" })
             : "";
     };
+    // The registration deleted elsewhere: the view leaves by the one rule. Only once it was stored, as a New registration isn't yet.
+    let stored: number | null = null;
+    $effect(() => {
+        const id = workspace.registrationView?.id ?? null;
+        if (id !== null && formAnnotations.has(id)) stored = id;
+        else if (id !== null && id === stored)
+            untrack(() => workspace.closeRegistrationView());
+    });
     const eye = $derived(titleFor(view.fixed)?.eye);
     const pickText = $derived(
         `Pick an image${eye ? ` of ${eye}` : ""} in Images or the strip`,

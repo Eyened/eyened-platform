@@ -252,6 +252,12 @@ function answer(body: object) {
     return registration;
 }
 const field = () => screen.getByRole("combobox", { name: /^Registration/ });
+/** The grid's viewport 1, under the view. */
+const gridLayers = (workspace: Workspace) => workspace.handleAt(0)!.layers!;
+const gridViewer = () =>
+    screen
+        .getByRole("group", { name: /^Viewport 1/ })
+        .querySelector<HTMLElement>(".viewer")!;
 
 beforeAll(() => {
     // jsdom has no pointer capture.
@@ -533,15 +539,21 @@ describe("a New registration in the view", () => {
         expect(createFormAnnotation).toHaveBeenCalledTimes(1);
     });
 
-    it("stores nothing when left with a half pair; Esc drops the half point, and the first complete pair is created without it", async () => {
+    it("stores nothing when left with a half pair, and leaves as any registration with nothing to select; Esc drops the half point, and the first complete pair is created without it", async () => {
         const { workspace } = await inView(null);
         await click(imageIn("Fixed"), 100, 100);
-        workspace.closeRegistrationView();
+        await fireEvent.click(
+            screen.getByRole("button", { name: "Back to grid" }),
+        );
         await tick();
         expect(created()).toEqual([]);
         expect(formAnnotations.size).toBe(0);
+        expect(workspace.armedTool).toBe("cursor");
+        expect(gridLayers(workspace).selection.value).toBeNull();
+        await waitFor(() => expect(gridViewer()).toHaveFocus());
 
         workspace.openRegistrationView(null, "cf", "ir");
+        workspace.arm("registration");
         await tick();
         for (const role of ["fixed", "moving"] as const)
             viewerIn(workspace, role).transform = Matrix.identity;
@@ -767,5 +779,105 @@ describe("the registration view's undo", () => {
         workspace.openRegistrationView(20, "cf", "ir");
         await tick();
         expect(redo()).toHaveAttribute("aria-disabled", "true");
+    });
+});
+
+describe("leaving the registration view", () => {
+    const back = () =>
+        fireEvent.click(screen.getByRole("button", { name: "Back to grid" }));
+
+    it("Back to grid drops the half pair unsent, arms the Cursor and selects the registration on Fixed's viewport with its eye open there and focus on it; the bar names it type first", async () => {
+        const { workspace } = await inView({ CF: [at(50)], IR: [at(50)] });
+        await click(imageIn("Fixed"), 100, 100);
+        await back();
+        await tick();
+        expect(workspace.registrationView).toBeNull();
+        expect(workspace.armedTool).toBe("cursor");
+        const layers = gridLayers(workspace);
+        expect(layers.selection.value).toEqual({ kind: "pointset", id: 20 });
+        expect(layers.mainViewerContext.shownPointsets.has(20)).toBe(true);
+        await waitFor(() => expect(gridViewer()).toHaveFocus());
+        expect(
+            screen.getByText("Registration · Yours · 20 · OD"),
+        ).toBeInTheDocument();
+        for (const name of ["Hide", "Delete", "Options"])
+            expect(screen.getByRole("button", { name })).toBeInTheDocument();
+        expect(sent()).toEqual([]);
+    });
+
+    it("each Esc takes back one thing: the half point, the keyboard cursor, R, then the view, with no deselect step", async () => {
+        const { workspace } = await inView({ CF: [at(50)], IR: [at(50)] });
+        await click(imageIn("Fixed"), 100, 100);
+        imageIn("Fixed").focus();
+        await press("Enter");
+        const fixed = viewerIn(workspace, "fixed");
+        expect(fixed.keyboardCursor.on).toBe(true);
+
+        await press("Escape");
+        expect(workspace.registrationView?.half).toBeNull();
+        expect(fixed.keyboardCursor.on).toBe(true);
+        await press("Escape");
+        expect(fixed.keyboardCursor.on).toBe(false);
+        expect(workspace.armedTool).toBe("registration");
+        await press("Escape");
+        expect(workspace.armedTool).toBe("cursor");
+        expect(workspace.registrationView).not.toBeNull();
+        // Something selected in Fixed doesn't hold the view.
+        workspace
+            .handleAt(VIEW_POSITIONS.fixed)!
+            .layers!.selection.select({ kind: "pointset", id: 20 });
+        await press("Escape");
+        expect(workspace.registrationView).toBeNull();
+        expect(gridLayers(workspace).selection.value).toEqual({
+            kind: "pointset",
+            id: 20,
+        });
+        await waitFor(() => expect(gridViewer()).toHaveFocus());
+        expect(sent()).toEqual([]);
+    });
+
+    it("with no grid viewport showing Fixed, Fixed loads into the selected viewport, which gets the registration and focus", async () => {
+        const { workspace } = await inView({ CF: [at(50)], IR: [at(50)] });
+        workspace.load(0, "faf");
+        await tick();
+        await back();
+        expect(workspace.slots.map((slot) => slot.imageId)).toEqual(["cf"]);
+        await waitFor(() =>
+            expect(gridLayers(workspace).viewerContext.image.image_id).toBe(
+                "cf",
+            ),
+        );
+        expect(gridLayers(workspace).selection.value).toEqual({
+            kind: "pointset",
+            id: 20,
+        });
+        await waitFor(() => expect(gridViewer()).toHaveFocus());
+    });
+
+    it("a removed Moving image leaves the view by the same rule", async () => {
+        const { workspace } = await inView({ CF: [at(50)], IR: [at(50)] });
+        workspace.removeImage("ir");
+        await tick();
+        expect(workspace.registrationView).toBeNull();
+        expect(workspace.armedTool).toBe("cursor");
+        expect(gridLayers(workspace).selection.value).toEqual({
+            kind: "pointset",
+            id: 20,
+        });
+    });
+
+    it("the open registration deleted elsewhere leaves the view with nothing selected, and row 2 says it was deleted", async () => {
+        const { workspace } = await inView({ CF: [at(50)], IR: [at(50)] });
+        formAnnotations.delete(20);
+        await tick();
+        expect(workspace.registrationView).toBeNull();
+        expect(workspace.armedTool).toBe("cursor");
+        const layers = gridLayers(workspace);
+        expect(layers.selection.value).toBeNull();
+        expect(layers.mainViewerContext.shownPointsets.has(20)).toBe(false);
+        expect(row2()).toHaveTextContent(
+            "Registration [20] was deleted, so the registration view closed",
+        );
+        await waitFor(() => expect(gridViewer()).toHaveFocus());
     });
 });

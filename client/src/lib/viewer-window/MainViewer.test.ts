@@ -1746,7 +1746,7 @@ describe("Esc", () => {
     }
     const formData = (id: number) => formAnnotations.get(id)!.form_data;
 
-    it("takes back one thing per press, in order, then does nothing", async () => {
+    it("takes back one thing per press, in order, then does nothing; in the registration view the selection isn't one of them", async () => {
         const { workspace, layers, viewer, el } = renderObjects(
             {},
             {},
@@ -1788,12 +1788,17 @@ describe("Esc", () => {
         await esc(el);
         expect(open()).toEqual(all);
         tooltip.remove();
-        for (let left = 4; left >= 0; left--) {
+        for (const left of [
+            ["keyboard cursor", "tool", "selection", "registration view"],
+            ["tool", "selection", "registration view"],
+            ["selection", "registration view"],
+            ["selection"],
+        ]) {
             await esc(el);
-            expect(open()).toEqual(all.slice(5 - left));
+            expect(open()).toEqual(left);
         }
         await esc(el);
-        expect(open()).toEqual([]);
+        expect(open()).toEqual(["selection"]);
         expect(viewer.transform).toEqual(view);
         expect(layers.distance.lines).toEqual([line]);
     });

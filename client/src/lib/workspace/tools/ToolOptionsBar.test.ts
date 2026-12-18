@@ -1970,8 +1970,8 @@ describe("the Cursor's bar with an object selected", () => {
         ["colleague", "ETDRS grid · Grader 9", false],
         ["linked", "ETDRS grid · Yours · grid 13", false],
         ["ai", "AI grid", false],
-        ["registration", "Registration [21]", true],
-        ["theirs", "Registration [22]", false],
+        ["registration", "Registration · Yours · 21 · OD", true],
+        ["theirs", "Registration · Grader 9 · 22 · OD", false],
     ])(
         "names the viewport and the %s, %s, with Hide, Delete if it can be changed, and Options",
         async (key, name, editable) => {

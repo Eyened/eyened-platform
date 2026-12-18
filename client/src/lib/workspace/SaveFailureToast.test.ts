@@ -233,7 +233,7 @@ describe("The save-failure toast", () => {
         expect(before).toHaveFocus();
     });
 
-    it("Show selects the object in its viewport, opens its panel and focuses Retry", async () => {
+    it("Show selects the object in its viewport, opens its panel and focuses Retry, leaving the registration view by its rule", async () => {
         formSchemasByName.set(BUILTIN_VIEWER_FORM_SCHEMA_NAMES.ETDRS_GRID, {
             id: 4,
         } as never);
@@ -292,10 +292,16 @@ describe("The save-failure toast", () => {
                 "Couldn't save ETDRS grid, viewport\u00a02",
             ]),
         );
+        // Another item's Show leaves the view: the Cursor comes back.
+        ws.openRegistrationView(30, "img01", "img02");
+        ws.arm("registration");
+        await tick();
 
         await fireEvent.click(
             within(toast()).getByRole("button", { name: "Show" }),
         );
+        expect(ws.registrationView).toBeNull();
+        expect(ws.armedTool).toBe("cursor");
 
         const pane = await screen.findByRole("region", {
             name: "ETDRS grid, Yours",

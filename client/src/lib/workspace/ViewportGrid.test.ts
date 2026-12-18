@@ -304,7 +304,7 @@ describe("ViewportGrid", () => {
         expect(ws.armedTool).toBe("cursor");
     });
 
-    it("Page Down leaves the registration view; so does Esc's last step, and the keys go to the grid's selected viewport", async () => {
+    it("Page Up and Page Down do nothing in the registration view; Esc's last step leaves it, and the keys go to Fixed's viewport in the grid", async () => {
         const ws = workspaceWith(2);
         renderGrid(ws);
         const inGrid = screen.getByTestId("viewer-img01");
@@ -313,35 +313,35 @@ describe("ViewportGrid", () => {
             zoomBy: vi.fn(),
             reset: vi.fn(),
             layers: {
-                selection: { value: null },
-                mainViewerContext: { segmentationContext: {} },
+                selection: { value: null, select: vi.fn() },
+                mainViewerContext: {
+                    segmentationContext: {},
+                    shownPointsets: new Set(),
+                },
                 viewerContext: {
+                    image: { image_id: "img01" },
                     cancel: () => false,
                     keyboardCursor: { on: false },
                     focus: () => inGrid.focus(),
                 },
             } as never,
         });
-        const openAndFocusFixed = async () => {
-            ws.openRegistrationView(20, "img01", "img02");
-            // As a pick in R's list does.
-            ws.arm("registration");
-            const fixed = within(
-                await screen.findByRole("group", { name: /^Fixed/ }),
-            ).getByTestId("viewer-img01");
-            // As the real viewer's keymap does.
-            fixed.addEventListener("keydown", (e) => {
-                if (e.key === "Escape") ws.escape();
-            });
-            fixed.focus();
-            return fixed;
-        };
-        await fireEvent.keyDown(await openAndFocusFixed(), {
-            key: "PageDown",
+        ws.openRegistrationView(20, "img01", "img02");
+        // As a pick in R's list does.
+        ws.arm("registration");
+        const fixed = within(
+            await screen.findByRole("group", { name: /^Fixed/ }),
+        ).getByTestId("viewer-img01");
+        // As the real viewer's keymap does.
+        fixed.addEventListener("keydown", (e) => {
+            if (e.key === "Escape") ws.escape();
         });
-        expect(ws.registrationView).toBeNull();
+        fixed.focus();
+        for (const key of ["PageDown", "PageUp"]) {
+            await fireEvent.keyDown(fixed, { key });
+            expect(ws.registrationView).not.toBeNull();
+        }
 
-        const fixed = await openAndFocusFixed();
         await fireEvent.keyDown(fixed, { key: "Escape" });
         expect(ws.armedTool).toBe("cursor");
         expect(fixed).toHaveFocus();

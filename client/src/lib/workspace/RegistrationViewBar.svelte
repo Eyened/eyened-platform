@@ -89,17 +89,7 @@ When the bar is full, the pair text folds first, then the name's word; Back to g
         }),
     );
 
-    /** For now as Page Down: the grid comes back, the armed tool stays, and focus goes to the registration's › or the grid's selected viewer. */
-    async function back() {
-        const id = view.id;
-        workspace.closeRegistrationView();
-        await tick();
-        document
-            .querySelector<HTMLElement>(`[data-open-registration="${id}"]`)
-            ?.focus();
-        if (document.activeElement === document.body)
-            workspace.selectedViewport?.layers?.viewerContext.focus();
-    }
+    const back = () => workspace.closeRegistrationView();
 
     let bar: HTMLElement | undefined = $state();
     /** 0: nothing folded; 1: the pair text; 2: also the name's word. */

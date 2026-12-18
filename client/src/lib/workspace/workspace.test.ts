@@ -85,16 +85,14 @@ describe("Workspace edits", () => {
         expect(ws.pagerText).toBe("Images 3–4 of 4");
     });
 
-    it("an image that goes leaves the registration view too: Moving empties, and without Fixed the view closes", () => {
+    it("a removed Fixed image leaves the registration view with the Cursor armed, and doesn't come back into a viewport", () => {
         const ws = workspaceWith(3);
         ws.openRegistrationView(7, "img01", "img02");
-        ws.prune(["img01", "img03"]);
-        expect(ws.registrationView).toMatchObject({
-            fixed: "img01",
-            moving: null,
-        });
-        ws.prune(["img03"]);
+        ws.arm("registration");
+        ws.prune(["img02", "img03"]);
         expect(ws.registrationView).toBeNull();
+        expect(ws.armedTool).toBe("cursor");
+        expect(ws.slots.map((slot) => slot.imageId)).not.toContain("img01");
     });
 
     it("writes a recorded slice index into v= for a shown image", () => {

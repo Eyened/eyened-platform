@@ -1,4 +1,6 @@
+import { tick, untrack } from "svelte";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
+import { formAnnotations } from "$lib/data/stores.svelte";
 import { pointArming } from "$lib/forms/pointArming.svelte";
 import { canPlaceOnViewer } from "$lib/forms/pointSchema";
 import { ENHANCE_ONLY, type DrawTarget } from "$lib/layers/drawBinding";
@@ -308,6 +310,12 @@ export class Workspace {
     /** Each viewport's last refusal, until its note has faded. */
     private readonly notes = new SvelteMap<NotePlace, Refusal>();
 
+    /** Where leaving the registration view still has to select the registration and move focus, while Fixed loads there. */
+    private landing: {
+        position: number;
+        imageId: string;
+        id: number | null;
+    } | null = null;
     private nextId = 1;
     /** True once the grader (or the URL) named a layout; only then is it carried to the next set. */
     private layoutChosen = false;
@@ -404,6 +412,7 @@ export class Workspace {
 
     select(position: number): void {
         if (position === this.selected) return;
+        this.landing = null;
         this.paintInto = null;
         this.endRefusal();
         this.endRegionBox();
@@ -461,19 +470,17 @@ export class Workspace {
         this.entries = this.entries.filter((e) => keep(e.imageId));
         this.page = Math.min(this.page, this.pageCount);
         const view = this.registrationView;
-        if (view && !keep(view.fixed)) this.closeRegistrationView();
-        else if (view?.moving && !keep(view.moving))
-            this.registrationView = {
-                ...view,
-                moving: null,
-                pair: null,
-                half: null,
-            };
+        const leave =
+            view !== null &&
+            (!keep(view.fixed) || (view.moving !== null && !keep(view.moving)));
         const { slots, emptied } = pruneSlots(this.slots, keep);
-        if (emptied === 0) return;
-        this.slots = slots;
-        this.announcement = `${emptied} ${emptied === 1 ? "viewport" : "viewports"} emptied`;
-        this.persist();
+        if (emptied > 0) {
+            this.slots = slots;
+            this.announcement = `${emptied} ${emptied === 1 ? "viewport" : "viewports"} emptied`;
+            this.persist();
+        }
+        // After the slots, so a removed Fixed isn't found in them.
+        if (leave) this.closeRegistrationView();
     }
 
     /** Appended to the opened order and sorted into the catalogue; the current page refills only on the next page turn. */
@@ -610,7 +617,8 @@ export class Workspace {
             return;
         }
         const layers = this.selectedViewport?.layers;
-        if (layers?.selection.value) {
+        // In the registration view the stepper's pair is the selection, and it can't be cleared.
+        if (!this.registrationView && layers?.selection.value) {
             layers.mainViewerContext.highlightedSegmentationItem = undefined;
             layers.selection.select(null);
             return;
@@ -770,6 +778,7 @@ export class Workspace {
         moving: string | null,
     ): void {
         this.registrationList = false;
+        this.landing = null;
         this.registrationView = {
             id,
             fixed,
@@ -783,9 +792,54 @@ export class Workspace {
         };
     }
 
-    /** ‹ back, Page Down or a reveal: the grid shows again and the armed tool stays. */
+    /** Every way out of the registration view. Its half pair and undo history go with it, the Cursor is armed, and the registration is selected on a grid viewport showing Fixed, with its eye open there and focus on it; with none showing Fixed, Fixed loads into the selected viewport. A registration deleted meanwhile isn't selected, and row 2 says why the view closed. */
     closeRegistrationView(): void {
+        const view = this.registrationView;
+        if (!view) return;
         this.registrationView = null;
+        this.arm("cursor");
+        const shows = (position: number) =>
+            this.slots[position]?.imageId === view.fixed;
+        let position = shows(this.selected)
+            ? this.selected
+            : this.slots.findIndex((_, i) => shows(i));
+        if (position === -1 && this.catalogue.includes(view.fixed)) {
+            position = this.selected;
+            this.load(position, view.fixed);
+        }
+        if (position !== -1) {
+            this.select(position);
+            if (this.maximised !== null) this.maximised = position;
+        }
+        const deleted = view.id !== null && !formAnnotations.has(view.id);
+        if (deleted)
+            this.notice = `Registration [${view.id}] was deleted, so the registration view closed`;
+        // With Fixed gone from the set, focus still goes to the selected viewport.
+        const imageId = this.slots[this.selected]?.imageId;
+        this.landing = imageId
+            ? {
+                  position: this.selected,
+                  imageId,
+                  id: deleted || position === -1 ? null : view.id,
+              }
+            : null;
+        this.land();
+    }
+
+    /** Leaving's last part, once the viewport's viewer shows the image: the registration selected with its eye open, and focus. */
+    private land(): void {
+        const landing = this.landing;
+        const layers = landing && this.viewports.get(landing.position)?.layers;
+        if (!layers || layers.viewerContext.image.image_id !== landing.imageId)
+            return;
+        this.landing = null;
+        if (landing.id !== null) {
+            layers.selection.select({ kind: "pointset", id: landing.id });
+            layers.mainViewerContext.shownPointsets.add(landing.id);
+        }
+        // The grid shows again once the view has gone from the page.
+        const { viewerContext } = layers;
+        void tick().then(() => viewerContext.focus());
     }
 
     setViewTarget(target: RegistrationView["target"]): void {
@@ -905,6 +959,8 @@ export class Workspace {
     /** A viewport's viewer registers its handle; the returned function removes it. */
     attachViewport(position: number, handle: ViewportHandle): () => void {
         this.viewports.set(position, handle);
+        // Viewers attach from an effect, which mustn't come to depend on what leaving reads.
+        untrack(() => this.land());
         return () => {
             if (this.viewports.get(position) === handle)
                 this.viewports.delete(position);

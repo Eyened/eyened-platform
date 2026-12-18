@@ -31,7 +31,7 @@ const VIEWPORT_KEYS: readonly KeyRow[] = [
     { keys: "1 … 0", action: "Render mode: Original … Blue" },
     {
         keys: "Page Up / Down",
-        action: "Previous / next image of the visit",
+        action: "Previous / next image of the visit · not in the registration view",
     },
     {
         keys: "Drag a title bar",

@@ -1,16 +1,10 @@
 <!--
 @component
-One viewer of the registration view: a title line over the viewer. Fixed and Moving take tools and focus makes them the target; the Blend takes only the Cursor, and its Hide overlays starts pressed. Page Down leaves the view, and so does Esc once nothing else is left to take back.
+One viewer of the registration view: a title line over the viewer. Fixed and Moving take tools and focus makes them the target; the Blend takes only the Cursor, and its Hide overlays starts pressed. Esc leaves the view once nothing else is left to take back; Page Up and Page Down do nothing here.
 Fixed or Moving without a viewer (empty, or while its image loads) takes focus itself, with Esc and the tool letters, so a click or Tab can make it the target.
 -->
 <script lang="ts">
-    import {
-        getContext,
-        setContext,
-        tick,
-        untrack,
-        type Snippet,
-    } from "svelte";
+    import { getContext, setContext, untrack, type Snippet } from "svelte";
     import RefusalNote from "./RefusalNote.svelte";
     import { windowKey } from "./tools/keymap";
     import {
@@ -79,32 +73,13 @@ Fixed or Moving without a viewer (empty, or while its image loads) takes focus i
         );
     }
 
-    const focusGrid = () =>
-        workspace.selectedViewport?.layers?.viewerContext.focus();
-
-    async function onkeydown(e: KeyboardEvent) {
+    function onkeydown(e: KeyboardEvent) {
         const own = standsIn && e.target === e.currentTarget;
-        if (own && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
-            if (e.key === "Escape") {
-                e.preventDefault();
-                workspace.escape();
-            } else windowKey(workspace, e.key.toLowerCase());
-        }
-        // The viewer inside has handled Esc already; its last step leaves the view.
-        if (e.key === "Escape" && !workspace.registrationView) {
-            await tick();
-            focusGrid();
-        }
-        if (e.key !== "PageDown") return;
-        e.preventDefault();
-        const id = workspace.registrationView?.id;
-        workspace.closeRegistrationView();
-        await tick();
-        // Focus goes back to the row's ›, else, with Display not shown, to the grid's selected viewer.
-        document
-            .querySelector<HTMLElement>(`[data-open-registration="${id}"]`)
-            ?.focus();
-        if (document.activeElement === document.body) focusGrid();
+        if (!own || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.key === "Escape") {
+            e.preventDefault();
+            workspace.escape();
+        } else windowKey(workspace, e.key.toLowerCase());
     }
 </script>
 
