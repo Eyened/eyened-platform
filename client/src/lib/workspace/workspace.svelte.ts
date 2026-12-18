@@ -999,7 +999,7 @@ export class Workspace {
     /** Row 2's warning for a failed Delete pair, Undo or Redo. */
     get changeFailure(): string | null {
         const change = this.registrationView?.changeFailed;
-        // ASSUMPTION: the wording, after the pair note's pattern; Kaustav may reword it.
+        // ASSUMPTION: the wording follows the pair note's pattern.
         return change
             ? `Couldn't save ${CHANGE_NAMES[change]} · it saves with the next change, or Retry from the toast`
             : null;

@@ -215,7 +215,6 @@ export class PairDraft implements Overlay {
         const index = this.current!;
         const shared = this.sharedNames(index);
         this.save(deletePair(this.host.formData(), ids, index)!, index);
-        // The stepper stays on a kept Fixed point, else goes to the next pair, else the last.
         this.land(index, this.view!.half);
         this.watchChange("delete");
         workspace.notice = shared

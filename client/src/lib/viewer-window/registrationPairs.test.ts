@@ -1094,7 +1094,7 @@ describe("a pair that doesn't save", () => {
             { CF: [at(100), at(200)], IR: [at(110), at(210)] },
             { frame: true },
         );
-        const key = (key: "z" | "y") =>
+        const undoKey = (key: "z" | "y") =>
             fireEvent.keyDown(imageIn("Fixed"), { key, ctrlKey: true });
         const TAIL =
             " · it saves with the next change, or Retry from the toast";
@@ -1117,16 +1117,16 @@ describe("a pair that doesn't save", () => {
         );
 
         offline();
-        await key("z");
+        await undoKey("z");
         await waitFor(() =>
             expect(row2()).toHaveTextContent(`Couldn't save the undo${TAIL}`),
         );
         offline();
-        await key("y");
+        await undoKey("y");
         await waitFor(() =>
             expect(row2()).toHaveTextContent(`Couldn't save the redo${TAIL}`),
         );
-        await key("z");
+        await undoKey("z");
         await waitFor(() =>
             expect(row2()).not.toHaveTextContent("Couldn't save"),
         );
