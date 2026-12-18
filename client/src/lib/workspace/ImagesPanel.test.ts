@@ -5,7 +5,11 @@ import {
     waitFor,
     within,
 } from "@testing-library/svelte";
-import { describe, expect, it, vi } from "vitest";
+import { tick } from "svelte";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { formAnnotations } from "$lib/data/stores.svelte";
+import { ME, reg } from "$lib/layers/testContexts";
+import type { ImageGET } from "../../types/openapi_types";
 import { IMAGE_MIME } from "./dragTypes";
 import ImagesPanel from "./ImagesPanel.svelte";
 import {
@@ -15,7 +19,7 @@ import {
     NO_URL,
     workspaceContext,
 } from "./testUtils";
-import { Workspace } from "./workspace.svelte";
+import { VIEW_POSITIONS, Workspace } from "./workspace.svelte";
 
 function renderPanel(
     entries = [
@@ -182,6 +186,89 @@ describe("ImagesPanel", () => {
         ).toBeInTheDocument();
         await fireEvent.click(show, { detail: 1 });
         expect(ws.registrationView?.moving).toBe("img03");
+    });
+
+    describe("in the registration view", () => {
+        const P2 = { id: 2, identifier: "P-000502" };
+        const metas: Record<string, ImageGET> = {
+            cf: instance("cf"),
+            ir: instance("ir", { modality: "InfraredReflectance" }),
+            faf: instance("faf", { modality: "Autofluorescence" }),
+            uwf: instance("uwf", { etdrs_field: "F2" }),
+            oct: instance("oct", { modality: "OCT", nr_of_frames: 128 }),
+            os: instance("os", { laterality: "L" }),
+            p2: instance("p2", { patient: P2 } as never),
+        };
+        const ids = ["cf", "ir", "faf", "uwf", "oct_proj", "oct", "os", "p2"];
+        const P = { x: 1, y: 1 };
+
+        afterEach(() => formAnnotations.clear());
+
+        /** Five images of OD, an OCT's B-scans, the other eye and another patient; registration 7 has Fixed cf and Moving ir, Moving selected. */
+        function renderView() {
+            reg(7, ME, {
+                cf: [P, P, P, P],
+                ir: [P, P, P, null],
+                faf: [null, P, null, P],
+                oct: [P],
+            });
+            const out = renderPanel(
+                ids.map((id) => entry(id)),
+                {
+                    instanceFor: (id: string) =>
+                        metas[id.replace(/_proj$/u, "")],
+                },
+            );
+            out.ws.openRegistrationView(7, "cf", "ir");
+            out.ws.setViewTarget("moving");
+            return out;
+        }
+        const row = (id: string) =>
+            document.querySelector<HTMLElement>(
+                `[data-index="${ids.indexOf(id)}"]`,
+            )!;
+        const thumb = (id: string) => row(id).querySelector("img")!;
+
+        it("each row says Fixed, Moving or its pairs with Fixed; those that can't be Moving dim their picture and say why", async () => {
+            const { container } = renderView();
+            await tick();
+            const slots = ids.map((id) =>
+                row(id).lastElementChild?.textContent?.trim(),
+            );
+            expect(slots).toEqual([
+                "Fixed",
+                "Moving",
+                "2 pairs",
+                "",
+                "1 pair",
+                "OCT volume",
+                "Other eye",
+                "Other patient",
+            ]);
+            const dimmed = ids.filter((id) =>
+                thumb(id).classList.contains("dimmed"),
+            );
+            expect(dimmed).toEqual(["cf", "oct", "os", "p2"]);
+            expect(row("os")).toHaveAccessibleDescription("Other eye");
+            expect(row("cf")).toHaveAccessibleDescription("Fixed");
+            expect(row("faf")).toHaveAccessibleName(/2 pairs$/);
+            await expectNoAxeViolations(container);
+        });
+
+        it("a pick on a row that can't be Moving is refused with its reason", async () => {
+            const { ws, props } = renderView();
+            await fireEvent.dblClick(row("os"));
+            await fireEvent.keyDown(row("p2"), { key: "Enter" });
+            expect(ws.registrationView?.moving).toBe("ir");
+            expect(ws.warning).toBe("Other patient");
+            expect(ws.noteIn(VIEW_POSITIONS.moving)?.text).toBe(
+                "Other patient",
+            );
+            expect(props.onloaded).not.toHaveBeenCalled();
+
+            await fireEvent.dblClick(row("faf"));
+            expect(ws.registrationView?.moving).toBe("faf");
+        });
     });
 
     describe("Remove", () => {
