@@ -9,6 +9,7 @@ import {
     paintHandles,
     pickObject,
     type CanvasObject,
+    type Handle,
     type Picked,
 } from "./canvasObjects";
 import type { ObjectMove } from "./moveObject";
@@ -26,7 +27,8 @@ const isToolPress = (e: ViewerEvent<PointerEvent>) =>
 export interface CursorTarget {
     readonly selected: Selected | null;
     objects(): CanvasObject[];
-    select(selected: Selected | null): void;
+    /** Selects an object; `handle` is the point of it that was clicked, if any. */
+    select(selected: Selected | null, handle?: Handle | null): void;
     /** Selects the mask at an image position; false over none. */
     selectMask(position: Position2D): boolean;
     /** Selects what was pressed and starts moving it; null when it can't be moved. */
@@ -117,7 +119,7 @@ class CursorTool implements Overlay {
         // What can't be seen can't be picked, and the selection stays.
         if (!target || e.viewerContext.hideOverlays) return;
         const picked = pickObject(target.objects(), e.cursor, target.selected);
-        if (picked) target.select(picked.object.selected);
+        if (picked) target.select(picked.object.selected, picked.handle);
         else if (!target.selectMask(e.position)) target.select(null);
     }
 

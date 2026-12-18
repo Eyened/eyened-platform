@@ -6,6 +6,8 @@ import type { GridLayers } from "$lib/layers/gridLayers.svelte";
 import type { LayerSelection } from "$lib/layers/layerSelection.svelte";
 import type { Scale, ScalePick } from "$lib/layers/imageScale";
 import type { PointTarget } from "$lib/layers/pointsets";
+import type { HalfPair } from "$lib/layers/pairs";
+import type { PairDraft } from "$lib/viewer/tools/PairDraft";
 import type { EnfaceOverlaySourceResolved } from "$lib/registration/resolveEnfaceOverlaySources";
 import {
     CIRCLE_SIZES,
@@ -101,6 +103,8 @@ export interface LayersTarget {
     readonly drawTarget: DrawTarget;
     /** The grid G is placing here, until it is saved. */
     readonly gridDraft: GridDraft;
+    /** The registration view's pairs, in its Fixed and Moving; null elsewhere. */
+    readonly pairs?: PairDraft | null;
     /** R's tool for the registration it edits, when there is one. */
     readonly pointTool: PointTool | undefined;
     /** The tool of each registration drawn here, by id. */
@@ -142,6 +146,10 @@ export interface RegistrationView {
     /** The selected cell: picks from Images or the strip load into it, and the options bar acts on it. */
     target: "fixed" | "moving";
     mode: "overlay" | "checker" | "flicker";
+    /** The point index the stepper was put on; null until then, so it starts by the rule. */
+    pair: number | null;
+    /** The pair's one placed point, not stored and not saved until its partner lands. */
+    half: HalfPair | null;
 }
 
 /** The options bar's controls that keys press. */
@@ -445,7 +453,12 @@ export class Workspace {
         const view = this.registrationView;
         if (view && !keep(view.fixed)) this.closeRegistrationView();
         else if (view?.moving && !keep(view.moving))
-            this.registrationView = { ...view, moving: null };
+            this.registrationView = {
+                ...view,
+                moving: null,
+                pair: null,
+                half: null,
+            };
         const { slots, emptied } = pruneSlots(this.slots, keep);
         if (emptied === 0) return;
         this.slots = slots;
@@ -751,6 +764,8 @@ export class Workspace {
             moving,
             target: moving === null ? "moving" : "fixed",
             mode: this.registrationView?.mode ?? "overlay",
+            pair: null,
+            half: null,
         };
     }
 
@@ -767,6 +782,12 @@ export class Workspace {
         this.registrationView = { ...view, target };
     }
 
+    /** Puts the stepper on a pair, with the half pair or without it. */
+    setPair(pair: number | null, half: HalfPair | null): void {
+        const view = this.registrationView;
+        if (view) this.registrationView = { ...view, pair, half };
+    }
+
     setViewMode(mode: RegistrationView["mode"]): void {
         const view = this.registrationView;
         if (view) this.registrationView = { ...view, mode };
@@ -775,8 +796,15 @@ export class Workspace {
     /** A strip pick: into the view's targeted Fixed or Moving while it is open, else into the selected viewport. */
     loadSelected(imageId: string): void {
         const view = this.registrationView;
-        if (view) this.registrationView = { ...view, [view.target]: imageId };
-        else this.load(this.selected, imageId);
+        // Another image drops the half pair, and the stepper starts again.
+        if (view && view[view.target] !== imageId)
+            this.registrationView = {
+                ...view,
+                [view.target]: imageId,
+                pair: null,
+                half: null,
+            };
+        else if (!view) this.load(this.selected, imageId);
     }
 
     /** A pick in Images or the strip. In the registration view, an image that can't go into the selected cell is refused there with its reason. Returns whether it loaded. */

@@ -138,7 +138,7 @@ Square corners; the radii are rounded-checkbox, rounded-tooltip and rounded-popo
 | `link`           | Link            |     |               |                     |
 | `danger-ghost`   | danger ghost    |     |               |                     |
 
-Icon buttons are `ghost`, except New (+) on the Registrations header: `secondary` at `icon-xs`, Carbon IconButton `kind="secondary"`, and the form window chip on viewports: `primary` at `icon-xs`, Carbon IconButton `kind="primary"`. The Selected pane's actions are all `ghost` at `icon-xs`, Delete too: danger buttons have no icon-only form ([Button, Guidelines](https://carbondesignsystem.com/building-blocks/core/components/button/guidelines/)). The options bar's zoom and point steppers, and Keys below 42rem, are `outline` at `icon-xs`, Carbon IconButton `kind="tertiary"`.
+Icon buttons are `ghost`, except New (+) on the Registrations header: `secondary` at `icon-xs`, Carbon IconButton `kind="secondary"`, and the form window chip on viewports: `primary` at `icon-xs`, Carbon IconButton `kind="primary"`. The Selected pane's actions are all `ghost` at `icon-xs`, Delete too: danger buttons have no icon-only form ([Button, Guidelines](https://carbondesignsystem.com/building-blocks/core/components/button/guidelines/)). The options bar's zoom, point and pair steppers, and Keys below 42rem, are `outline` at `icon-xs`, Carbon IconButton `kind="tertiary"`.
 
 - **UI shell header** (`TopMenu.svelte`): [Carbon](https://www.carbondesignsystem.com/building-blocks/core/components/ui-shell-header/guidelines),
   [Global header](https://www.carbondesignsystem.com/building-blocks/core/patterns/global-header). Below `lg` the links move

@@ -2,6 +2,7 @@ import { formAnnotations } from "$lib/data";
 import { formAnnotationSaver } from "$lib/saving/formAnnotationSavers";
 import {
     analyzePointSchema,
+    type ImagePoint,
     getPointsForImage,
     setPointsForImage,
 } from "$lib/forms/pointSchema";
@@ -45,12 +46,37 @@ function registrationAnalysis(schema: JSONSchema) {
     return analyzed;
 }
 
+/** Where a registration's failed save is shown: its pointset on the image it was edited on. */
+function saverOf(annotationId: number, imageId: string) {
+    return formAnnotationSaver(annotationId, "registration", {
+        to: "layers",
+        section: "registration",
+        imageId,
+        item: { kind: "pointset", id: annotationId },
+    });
+}
+
+/** Writes a registration's whole form data to the store and saves it, edited on this image. */
+export function saveRegistration(
+    annotationId: number,
+    imageId: string,
+    formData: unknown,
+): void {
+    const existing = formAnnotations.get(annotationId);
+    if (!existing) return;
+    formAnnotations.set(annotationId, { ...existing, form_data: formData });
+    saverOf(annotationId, imageId).edit(formData);
+}
+
 export function bindRegistrationPointTool(args: {
     viewerContext: ViewerContext;
     annotationId: number;
     schema: JSONSchema;
     canEdit: boolean;
     pointMarker: { style: PointMarkerStyle; radius: number; color: string };
+    /** In the registration view: a click's point goes to its pair, not to this list. */
+    place?: (point: ImagePoint) => void;
+    onPressPoint?: (index: number) => void;
 }): {
     tool: PointTool | undefined;
     dispose: () => void;
@@ -62,12 +88,7 @@ export function bindRegistrationPointTool(args: {
     const publicId = args.viewerContext.image.instance.id;
     const annotationId = args.annotationId;
     // A failed save shows on the pointset's pane; Retry or the next move saves the whole set again.
-    const saver = formAnnotationSaver(annotationId, "registration", {
-        to: "layers",
-        section: "registration",
-        imageId: args.viewerContext.image.image_id,
-        item: { kind: "pointset", id: annotationId },
-    });
+    const saver = saverOf(annotationId, args.viewerContext.image.image_id);
     // This tool's own last write, so its echo from the store is not taken back in mid-drag.
     let lastWritten: unknown;
     const write = (
@@ -98,6 +119,8 @@ export function bindRegistrationPointTool(args: {
         onChange: (points) => write(points, false),
         onPersist: (points) => write(points, true),
         dragThresholdPx: 0,
+        place: args.place,
+        onPressPoint: args.onPressPoint,
     });
     const existing = formAnnotations.get(annotationId)?.form_data;
     tool.points = getPointsForImage(existing, publicId, analysis);

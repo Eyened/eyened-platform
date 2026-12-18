@@ -20,16 +20,16 @@ Only images from the **same patient and same eye** can be linked. Open linked im
 1. Open two or more 2D enface images of one eye in the viewer, and select the viewport of the image to use as Fixed.
 2. Press **R** (Registration on the rail). Its list opens in the options bar with this eye's registrations; each names the images it links and their pairs with this image.
 3. Pick a registration. The registration view opens: Fixed and Moving above, their blend below.
-4. Place matching landmark points in Fixed and Moving — at least **three pairs** before a transform is computed reliably.
+4. Place matching landmark points in Fixed and Moving — at least **three pairs** before a transform is computed reliably. A click fills Fixed's or Moving's side of the pair the options bar shows ("Pair 3 of 4"); with that pair full it starts a new pair. A pair is saved once both its points are placed; until then Esc takes the first point back.
 5. To pair Fixed with another image, select the Moving cell and pick the image in Images or the strip.
 
 ### Editing points
 
-- **Left click** on empty space — add a point
-- **Ctrl-click** — add a point even on top of an existing marker (does not cycle or drag)
-- **Left click** on a point, then drag — move it
-- **Del** — remove the current point (the last placed, clicked or stepped to), as the options bar's Delete does
-- **`[` / `]`** — step to the previous or next point, as the options bar's ‹ › do
+- **Left click** on empty space — place this image's point of the current pair, or start a new pair
+- **Ctrl-click** — place a point even on top of an existing marker (does not drag)
+- **Left click** on a point — go to its pair; drag it to move it
+- **Del** — remove the current pair's point on the selected cell, as the options bar's Delete does
+- **`[` / `]`** — step to the previous or next pair, as the options bar's ‹ › do
 - **Shift + click** — pan or zoom without editing
 
 Pick clearly identifiable structures (vessel crossings, bifurcations) that appear in both images.

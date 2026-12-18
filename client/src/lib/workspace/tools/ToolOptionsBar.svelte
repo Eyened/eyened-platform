@@ -187,6 +187,15 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
             return cursorOn
                 ? "2 of 2 · Arrows move, Space places the disc edge · Esc cancels the grid"
                 : "2 of 2 · Click the disc edge · Esc cancels the grid";
+        // R in the view: what finishes the half pair, or how far to 3 pairs.
+        const pairs = layers.pairs;
+        if (view && pairs && !formSession && point?.canEdit) {
+            const { half } = pairs;
+            if (half)
+                return `Click the same spot in ${half.role === "fixed" ? "Moving" : "Fixed"} to finish pair ${pairs.indices.indexOf(half.index) + 1} · Esc takes the point back`;
+            if (pairs.complete < 3)
+                return `${pairs.complete} of 3 pairs · click a spot in Fixed, then the same spot in Moving`;
+        }
         // R in the grid: a pick in its list changes the layout, so row 2 says so first (WCAG 3.2.2).
         if (regHere && !view) {
             const eye = eyeLabel(regHere.instance.laterality);
@@ -277,9 +286,13 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                 return ["circleSize", "scale", "radiusFraction"];
             case "etdrs":
                 return ["radiusFraction"];
-            case "registration":
+            case "registration": {
                 if (point?.id == null) return [];
-                return point.canEdit ? ["pointStep", "delete"] : ["pointStep"];
+                const step: OptionId[] = layers?.pairs?.text
+                    ? ["pairStep"]
+                    : [];
+                return point.canEdit ? [...step, "delete"] : step;
+            }
             default:
                 return [];
         }
@@ -315,21 +328,23 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         workspace.barKeys = {
             remove: has("delete") ? remove : null,
             step:
-                has("pointStep") && points && at
-                    ? (delta) => points.step(delta, at.viewerContext)
-                    : has("circleSize")
-                      ? (delta) => workspace.stepCircle(delta)
-                      : has("size") && image
-                        ? (delta) => {
-                              const size = workspace.paint[sizeKey(image)];
-                              workspace.setSize(
-                                  image,
-                                  delta > 0
-                                      ? size * SIZE_STEP
-                                      : size / SIZE_STEP,
-                              );
-                          }
-                        : null,
+                has("pairStep") && at?.pairs
+                    ? (delta) => at.pairs!.step(delta)
+                    : has("pointStep") && points && at
+                      ? (delta) => points.step(delta, at.viewerContext)
+                      : has("circleSize")
+                        ? (delta) => workspace.stepCircle(delta)
+                        : has("size") && image
+                          ? (delta) => {
+                                const size = workspace.paint[sizeKey(image)];
+                                workspace.setSize(
+                                    image,
+                                    delta > 0
+                                        ? size * SIZE_STEP
+                                        : size / SIZE_STEP,
+                                );
+                            }
+                          : null,
         };
         return () => (workspace.barKeys = NO_BAR_KEYS);
     });
@@ -362,7 +377,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         "hardness",
         "size",
     ];
-    // With every other tool the options fold, last first, then the target cuts. The scale has to stay in sight, so it never folds.
+    // With every other tool the options fold, last first, then the target cuts. The scale and R's pair have to stay in sight, so they never fold.
     const optionIds = $derived(options.join());
     const steps = $derived.by((): FitStep[] => {
         if (tool.id === "segment" && !formSession)
@@ -371,7 +386,9 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                     step === "cutTarget" ||
                     options.includes(step === "cutClass" ? "class" : step),
             );
-        const foldable = options.filter((id) => id !== "scale");
+        const foldable = options.filter(
+            (id) => id !== "scale" && id !== "pairStep",
+        );
         return [...foldable.reverse(), "cutTarget"];
     });
     /** How many steps row 1 has taken to fit. */

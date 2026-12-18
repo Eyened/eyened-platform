@@ -1847,26 +1847,20 @@ describe("Esc", () => {
         expect(workspace.armedTool).toBe("cursor");
     });
 
-    it.each([
-        ["moves", 100],
-        ["places", 200],
-    ])(
-        "puts a registration back and saves nothing while R %s a point in the view",
-        async (_, from) => {
-            showRegistration();
-            reg(21, ME, { "inst-1": [{ x: 100, y: 100 }] });
-            const { workspace, el } = renderObjects({}, {}, "fixed");
-            openView(workspace, 21);
-            await tick();
-            const before = formData(21);
-            await pressAndMove(el, from, from);
-            expect(formData(21)).not.toEqual(before);
-            await esc(el);
-            await moveOnAndRelease(el);
-            expect(formData(21)).toEqual(before);
-            expect(putFormAnnotationValue).not.toHaveBeenCalled();
-        },
-    );
+    it("puts a registration back and saves nothing while R moves a point in the view", async () => {
+        showRegistration();
+        reg(21, ME, { "inst-1": [{ x: 100, y: 100 }] });
+        const { workspace, el } = renderObjects({}, {}, "fixed");
+        openView(workspace, 21);
+        await tick();
+        const before = formData(21);
+        await pressAndMove(el, 100, 100);
+        expect(formData(21)).not.toEqual(before);
+        await esc(el);
+        await moveOnAndRelease(el);
+        expect(formData(21)).toEqual(before);
+        expect(putFormAnnotationValue).not.toHaveBeenCalled();
+    });
 
     it("takes back a form's point mid-drag; the next one stops placing", async () => {
         const { workspace, el } = renderObjects();

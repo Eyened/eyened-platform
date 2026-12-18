@@ -20,7 +20,8 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
         | "delete"
         | "hide"
         | "options"
-        | "pointStep";
+        | "pointStep"
+        | "pairStep";
 
     /** What the Cursor's bar does with the selected object. */
     export interface ObjectActions {
@@ -326,6 +327,46 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
             done();
         }}>Delete<TrashCan /></Button
     >
+{:else if id === "pairStep" && layers?.pairs}
+    {@const pairs = layers.pairs}
+    <!-- The text has no live role; row 2 speaks. -->
+    <div role="group" aria-label="Pairs" class="flex items-center gap-1">
+        <IconButton
+            variant="outline"
+            size="icon-xs"
+            label="Previous pair"
+            shortcut="["
+            description={pairs.canStep(-1)
+                ? undefined
+                : "This is the first pair"}
+            aria-disabled={!pairs.canStep(-1) || undefined}
+            onclick={() => {
+                pairs.step(-1);
+                done();
+            }}
+        >
+            <ChevronLeft />
+        </IconButton>
+        <span
+            data-slot="pair-text"
+            class="text-body-compact-01 text-text-primary tabular-nums"
+            >{pairs.text}</span
+        >
+        <IconButton
+            variant="outline"
+            size="icon-xs"
+            label="Next pair"
+            shortcut="]"
+            description={pairs.canStep(1) ? undefined : "This is the last pair"}
+            aria-disabled={!pairs.canStep(1) || undefined}
+            onclick={() => {
+                pairs.step(1);
+                done();
+            }}
+        >
+            <ChevronRight />
+        </IconButton>
+    </div>
 {:else if id === "pointStep" && stepper && layers}
     {@const points = stepper}
     {@const viewer = layers.viewerContext}

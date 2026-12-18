@@ -185,7 +185,7 @@ export const TOOLS: readonly ToolDef[] = [
         keys: [
             { keys: "Click", action: "Place a point" },
             { keys: "Drag a point", action: "Move it" },
-            { keys: "Click a point", action: "Cycle its grade" },
+            { keys: "Click a point", action: "Go to its pair" },
             { keys: "⌘ / Ctrl-click", action: "Place on top of a point" },
         ],
     },
@@ -285,7 +285,7 @@ export const ANY_TOOL_KEYS: readonly KeyRow[] = [
     { keys: "Del", action: "Delete on the options bar, when it shows one" },
     {
         keys: "[ / ]",
-        action: "‹ / › on the options bar, when it shows them: the previous / next size or point",
+        action: "‹ / › on the options bar, when it shows them: the previous / next size, point or pair",
     },
     {
         keys: "Esc",

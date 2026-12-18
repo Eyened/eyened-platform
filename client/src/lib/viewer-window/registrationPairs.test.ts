@@ -1,0 +1,423 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { flushSync, tick, type Snippet } from "svelte";
+import { SvelteMap } from "svelte/reactivity";
+import {
+    afterEach,
+    beforeAll,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    vi,
+} from "vitest";
+import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
+import { putFormAnnotationValue } from "$lib/data/helpers";
+import { formAnnotations, formSchemasByName } from "$lib/data/stores.svelte";
+import { BlendStyles } from "$lib/layers/blendStyles";
+import { ME } from "$lib/layers/testContexts";
+import { Matrix } from "$lib/matrix";
+import { formAnnotationSavers } from "$lib/saving/formAnnotationSavers";
+import { viewerOf } from "$lib/viewer/testViewer";
+import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
+import type { AbstractImage } from "$lib/webgl/abstractImage";
+import { entry, expectNoAxeViolations, NO_URL } from "$lib/workspace/testUtils";
+import ToolOptionsBar from "$lib/workspace/tools/ToolOptionsBar.svelte";
+import ViewportGrid from "$lib/workspace/ViewportGrid.svelte";
+import {
+    VIEW_POSITIONS,
+    Workspace,
+    type ViewRole,
+} from "$lib/workspace/workspace.svelte";
+import MainViewer from "./MainViewer.svelte";
+
+vi.mock("$lib/webgl/imageRenderer", () => ({
+    BaseImageRenderer: class {
+        renderImage() {}
+    },
+    getBaseUniforms: () => ({}),
+}));
+vi.mock("$lib/data/helpers", async (original) => ({
+    ...(await original<typeof import("$lib/data/helpers")>()),
+    putFormAnnotationValue: vi.fn(async () => {}),
+}));
+vi.mock("cornerstone-wado-image-loader", () => ({
+    external: {},
+    configure: vi.fn(),
+}));
+vi.mock("cornerstone-core", () => ({}));
+vi.mock("dicom-parser", () => ({}));
+
+const SCHEMA = BUILTIN_VIEWER_FORM_SCHEMA_NAMES.POINTSET_REGISTRATION;
+const REGISTRATION_SCHEMA = {
+    type: "object",
+    additionalProperties: {
+        type: "array",
+        items: {
+            oneOf: [
+                {
+                    type: "object",
+                    properties: {
+                        x: { type: "number" },
+                        y: { type: "number" },
+                    },
+                    required: ["x", "y"],
+                },
+                { type: "null" },
+            ],
+        },
+    },
+};
+
+/** A point at (n, n). */
+const at = (n: number) => ({ x: n, y: n });
+
+/** A 2D context whose every method does nothing. */
+const fake2d = new Proxy(
+    {},
+    { get: () => () => ({ a: 1, width: 0 }), set: () => true },
+);
+
+/** This eye's CF (Fixed), IR (Moving) and FAF, with registration 20 of mine holding `formData`, open in the view with R armed. Image and viewer pixels are the same in both cells. */
+async function inView(formData: Record<string, unknown>) {
+    formSchemasByName.set(SCHEMA, {
+        id: 4,
+        name: SCHEMA,
+        schema: REGISTRATION_SCHEMA,
+    } as never);
+    formAnnotations.set(20, {
+        id: 20,
+        form_schema_id: 4,
+        creator: { id: ME, name: "Me" },
+        form_data: formData,
+    } as never);
+    const workspace = new Workspace();
+    const modalities = {
+        cf: "ColorFundus",
+        ir: "InfraredReflectance",
+        faf: "Autofluorescence",
+    };
+    const loaded = new SvelteMap<string, AbstractImage>();
+    for (const [id, modality] of Object.entries(modalities)) {
+        const { image } = viewerOf("colour", { workspace, imageId: id });
+        Object.assign(image, {
+            webgl: {
+                shaders: {},
+                gl: { getParameter: () => 16 },
+                clear: () => {},
+            },
+            getRenderBounds: () => ({}),
+            segmentationItems: new SvelteMap(),
+        });
+        Object.assign(image.instance, {
+            id: id.toUpperCase(),
+            patient: { id: 1 },
+            study: { id: 2, date: "2024-03-12" },
+            laterality: "R",
+            modality,
+        });
+        loaded.set(id, image);
+    }
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(
+        fake2d as never,
+    );
+    workspace.hydrate(
+        Object.keys(modalities).map((id) => entry(id)),
+        { ...NO_URL, layout: "1x1", v: [{ id: "cf" }] },
+    );
+    const context = new Map<string, unknown>([
+        [
+            "viewerWindowContext",
+            {
+                viewState: workspace,
+                topViewers: new Map(),
+                images: loaded,
+                instanceIds: ["CF", "IR", "FAF"],
+                photoLocators: new Map(),
+                photoLocatorSets: [],
+                enfaceProjectionManagers: new Map(),
+                octaFlowReady: new Map(),
+                twins: new Map(),
+                registration: {
+                    revision: 0,
+                    getPosition: vi.fn(),
+                    setPosition: vi.fn(),
+                    getLinkedImgIds: () => new Set(),
+                    getRegistrationItem: () => undefined,
+                },
+                addViewer: () => () => {},
+                blendStyles: new BlendStyles(),
+            },
+        ],
+        ["workspace", workspace],
+        [
+            "globalContext",
+            {
+                user: { id: ME },
+                canEdit: (a: { creator: { id: number } }) =>
+                    a.creator.id === ME,
+            },
+        ],
+    ]);
+    const viewer = ((anchor: never, id: () => string) =>
+        MainViewer(anchor, {
+            image: loaded.get(id())!,
+        })) as unknown as Snippet<[string]>;
+    render(ToolOptionsBar, { context });
+    render(ViewportGrid, {
+        props: { viewer, titleFor: () => null, onchooseimage: () => {} },
+        context,
+    });
+    workspace.openRegistrationView(20, "cf", "ir");
+    workspace.arm("registration");
+    await tick();
+    for (const role of ["fixed", "moving"] as const)
+        viewerIn(workspace, role).transform = Matrix.identity;
+    return { workspace };
+}
+
+const viewerIn = (workspace: Workspace, role: ViewRole): ViewerContext =>
+    workspace.handleAt(VIEW_POSITIONS[role])!.layers!.viewerContext;
+const imageIn = (role: "Fixed" | "Moving") =>
+    screen
+        .getByRole("group", { name: new RegExp(`^${role}`) })
+        .querySelector<HTMLElement>(".viewer")!;
+/** The stepper's text. */
+const stepper = () =>
+    screen
+        .getByRole("group", { name: "Pairs" })
+        .querySelector("[data-slot=pair-text]")!;
+const row2 = () =>
+    document.querySelector<HTMLElement>(
+        "[data-slot=tool-options] [role=status]",
+    )!;
+
+async function click(el: HTMLElement, x: number, y: number, init = {}) {
+    const p = { pointerId: 1, button: 0, clientX: x, clientY: y, ...init };
+    await fireEvent.pointerMove(el, p);
+    await fireEvent.pointerDown(el, p);
+    await fireEvent.pointerUp(el, p);
+    flushSync();
+}
+
+/** Repaints a cell; returns the circles drawn around a point, each with its radius and whether it is dashed, smallest first. */
+function ringsAt(workspace: Workspace, role: ViewRole, n: number) {
+    const viewer = viewerIn(workspace, role);
+    const circles: { r: number; dashed: boolean }[] = [];
+    let dash: number[] = [];
+    const record: Record<string, unknown> = {
+        setLineDash: (d: number[]) => (dash = d),
+        getLineDash: () => dash,
+        arc: (x: number, y: number, r: number) => {
+            if (Math.round(x) === n && Math.round(y) === n)
+                circles.push({ r, dashed: dash.length > 0 });
+        },
+    };
+    viewer.context2D = new Proxy(
+        {},
+        {
+            get: (_, name) =>
+                record[name as string] ?? (() => ({ a: 1, width: 0 })),
+            set: () => true,
+        },
+    ) as never;
+    viewer.measure = null;
+    viewer.repaint();
+    return circles.sort((a, b) => a.r - b.r);
+}
+
+/** What has been sent to the server, by registration. */
+const sent = () => vi.mocked(putFormAnnotationValue).mock.calls;
+
+beforeAll(() => {
+    // jsdom has no pointer capture.
+    Element.prototype.setPointerCapture ??= () => {};
+    Element.prototype.releasePointerCapture ??= () => {};
+});
+beforeEach(() => vi.mocked(putFormAnnotationValue).mockClear());
+afterEach(() => {
+    formAnnotations.clear();
+    formAnnotationSavers.clear();
+    formSchemasByName.clear();
+});
+
+describe("pairs in the registration view", () => {
+    it("start a new Moving at the first pair missing its Moving point; a click in Moving fills it and saves the whole registration once", async () => {
+        const fixed = [at(100), at(200), at(300)];
+        await inView({ CF: fixed });
+        expect(stepper()).toHaveTextContent(/^Pair 1 of 3 · Moving missing$/);
+        await click(imageIn("Moving"), 150, 150);
+        await waitFor(() =>
+            expect(sent()).toEqual([[20, { CF: fixed, IR: [at(150)] }]]),
+        );
+        expect(stepper()).toHaveTextContent(/^Pair 1 of 3$/);
+        // On pair 3, Moving's click fills pair 3, not the first empty number.
+        const next = screen.getByRole("button", { name: "Next pair" });
+        await fireEvent.click(next);
+        await fireEvent.click(next);
+        await click(imageIn("Moving"), 350, 350);
+        await waitFor(() =>
+            expect(sent().at(-1)).toEqual([
+                20,
+                { CF: fixed, IR: [at(150), null, at(350)] },
+            ]),
+        );
+    });
+
+    it("with the pair full, a click in Fixed starts a new pair one past every image's numbers; its half waits, unsent, while Moving is selected, and Moving's click saves the pair once", async () => {
+        const faf = [null, null, at(50)];
+        const { workspace } = await inView({
+            CF: [at(100)],
+            IR: [at(110)],
+            FAF: faf,
+        });
+        expect(stepper()).toHaveTextContent(/^Pair 1 of 1$/);
+        expect(row2()).toHaveTextContent(
+            "1 of 3 pairs · click a spot in Fixed, then the same spot in Moving",
+        );
+        await click(imageIn("Fixed"), 200, 200);
+        expect(stepper()).toHaveTextContent(/^Pair 2 of 2$/);
+        expect(row2()).toHaveTextContent(
+            "Click the same spot in Moving to finish pair 2 · Esc takes the point back",
+        );
+        workspace.setViewTarget("moving");
+        await tick();
+        expect(stepper()).toHaveTextContent(/^Pair 2 of 2$/);
+        expect(sent()).toEqual([]);
+        await click(imageIn("Moving"), 210, 210);
+        // FAF's point 3 isn't joined: the pair is point 4 on both.
+        await waitFor(() =>
+            expect(sent()).toEqual([
+                [
+                    20,
+                    {
+                        CF: [at(100), null, null, at(200)],
+                        IR: [at(110), null, null, at(210)],
+                        FAF: faf,
+                    },
+                ],
+            ]),
+        );
+        expect(row2()).toHaveTextContent(
+            "2 of 3 pairs · click a spot in Fixed, then the same spot in Moving",
+        );
+    });
+
+    it("drop the half point, unsent, on Esc and on a new image in Moving", async () => {
+        const { workspace } = await inView({ CF: [at(100)], IR: [at(110)] });
+        await click(imageIn("Fixed"), 200, 200);
+        await fireEvent.keyDown(imageIn("Fixed"), { key: "Escape" });
+        expect(stepper()).toHaveTextContent(/^Pair 1 of 1$/);
+        expect(row2()).toHaveTextContent("1 of 3 pairs");
+        expect(workspace.armedTool).toBe("registration");
+
+        await click(imageIn("Fixed"), 200, 200);
+        workspace.setViewTarget("moving");
+        workspace.loadSelected("faf");
+        await tick();
+        // CF's point 1 is IR's too.
+        expect(stepper()).toHaveTextContent(
+            /^Pair 1 of 1 · Moving missing · also IR$/,
+        );
+        expect(sent()).toEqual([]);
+    });
+
+    it("‹ › and [ ] step through the pairs, centring both cells on the pair, and stop at the ends with a reason", async () => {
+        const { workspace } = await inView({
+            CF: [at(100), at(200), at(300)],
+            IR: [at(110), at(210), at(310)],
+        });
+        const previous = screen.getByRole("button", { name: "Previous pair" });
+        const next = screen.getByRole("button", { name: "Next pair" });
+        expect(stepper()).toHaveTextContent(/^Pair 1 of 3$/);
+        expect(previous).toHaveAttribute("aria-disabled", "true");
+        expect(previous).toHaveAccessibleDescription("This is the first pair");
+
+        await fireEvent.click(next);
+        expect(stepper()).toHaveTextContent(/^Pair 2 of 3$/);
+        const centre = { x: 50, y: 50 };
+        const shown = (role: ViewRole, n: number) => {
+            const p = viewerIn(workspace, role).imageToViewerCoordinates(at(n));
+            return { x: Math.round(p.x), y: Math.round(p.y) };
+        };
+        expect(shown("fixed", 200)).toEqual(centre);
+        expect(shown("moving", 210)).toEqual(centre);
+
+        await fireEvent.keyDown(imageIn("Fixed"), {
+            key: "]",
+            code: "BracketRight",
+        });
+        await fireEvent.keyDown(imageIn("Fixed"), {
+            key: "]",
+            code: "BracketRight",
+        });
+        expect(stepper()).toHaveTextContent(/^Pair 3 of 3$/);
+        expect(next).toHaveAttribute("aria-disabled", "true");
+        expect(next).toHaveAccessibleDescription("This is the last pair");
+        await fireEvent.keyDown(imageIn("Fixed"), {
+            key: "[",
+            code: "BracketLeft",
+        });
+        expect(stepper()).toHaveTextContent(/^Pair 2 of 3$/);
+        await expectNoAxeViolations(
+            document.querySelector<HTMLElement>("[data-slot=tool-options]")!,
+        );
+    });
+
+    it("a click on a point, with R or the Cursor, goes to its pair; the Cursor doesn't select the registration", async () => {
+        const { workspace } = await inView({
+            CF: [at(100), at(200), at(300)],
+            IR: [at(110), at(210), at(310)],
+        });
+        await click(imageIn("Moving"), 310, 310);
+        expect(stepper()).toHaveTextContent(/^Pair 3 of 3$/);
+        expect(formAnnotations.get(20)!.form_data).toEqual({
+            CF: [at(100), at(200), at(300)],
+            IR: [at(110), at(210), at(310)],
+        });
+
+        workspace.arm("cursor");
+        await tick();
+        await click(imageIn("Fixed"), 200, 200);
+        const { selection } = workspace.handleAt(VIEW_POSITIONS.fixed)!.layers!;
+        expect(selection.value).toBeNull();
+        workspace.arm("registration");
+        await tick();
+        expect(stepper()).toHaveTextContent(/^Pair 2 of 3$/);
+    });
+
+    it("ring the stepper's pair on both images, and the half point with a dashed ring until its partner lands", async () => {
+        const { workspace } = await inView({
+            CF: [at(100), at(200)],
+            IR: [at(110), at(210)],
+        });
+        const ringed = (role: ViewRole, n: number) => {
+            const circles = ringsAt(workspace, role, n);
+            const ring = circles.at(-1);
+            return ring && ring.r > circles[0].r
+                ? { dashed: ring.dashed }
+                : null;
+        };
+        expect(ringed("fixed", 100)).toEqual({ dashed: false });
+        expect(ringed("moving", 110)).toEqual({ dashed: false });
+        expect(ringed("fixed", 200)).toBeNull();
+
+        await click(imageIn("Fixed"), 300, 300);
+        expect(ringed("fixed", 300)).toEqual({ dashed: true });
+        expect(ringed("fixed", 100)).toBeNull();
+        await click(imageIn("Moving"), 310, 310);
+        expect(ringed("fixed", 300)).toEqual({ dashed: false });
+        expect(ringed("moving", 310)).toEqual({ dashed: false });
+    });
+
+    it("⌘/Ctrl-click on a marker places a point there, starting the next pair", async () => {
+        await inView({ CF: [at(100)], IR: [at(110)] });
+        await click(imageIn("Fixed"), 100, 100, { ctrlKey: true });
+        expect(stepper()).toHaveTextContent(/^Pair 2 of 2$/);
+        await click(imageIn("Moving"), 110, 110, { metaKey: true });
+        await waitFor(() =>
+            expect(sent()).toEqual([
+                [20, { CF: [at(100), at(100)], IR: [at(110), at(110)] }],
+            ]),
+        );
+    });
+});

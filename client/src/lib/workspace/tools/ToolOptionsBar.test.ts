@@ -521,25 +521,6 @@ describe("ToolOptionsBar", () => {
         });
     });
 
-    it("R in the view steps through the registration's points: Point – of 3, then Point 1 of 3", async () => {
-        const tool = new PointTool({ sparse: true });
-        tool.points = [{ x: 1, y: 1 }, null, { x: 3, y: 3 }];
-        const { container } = armWith(
-            "registration",
-            {
-                pointTarget: { id: 4, canEdit: true, reason: null },
-                pointTool: tool,
-            },
-            true,
-        );
-        expect(screen.getByText("Point – of 3")).toBeInTheDocument();
-        await fireEvent.click(
-            screen.getByRole("button", { name: "Next point" }),
-        );
-        expect(screen.getByText("Point 1 of 3")).toBeInTheDocument();
-        await expectNoAxeViolations(container);
-    });
-
     it("Dilate / Erode and Questionable are checkboxes that turn the option on", async () => {
         const ws = workspaceWith(1);
         drawViewport(ws, EDITABLE);
@@ -954,6 +935,13 @@ describe("ToolOptionsBar's two rows", () => {
             {
                 pointTarget: { id: 4, canEdit: true, reason: null },
                 pointTool: new PointTool(),
+                pairs: {
+                    text: "Pair 1 of 1",
+                    canStep: () => false,
+                    half: null,
+                    complete: 1,
+                    indices: [0],
+                },
             },
             true,
         );
@@ -961,7 +949,7 @@ describe("ToolOptionsBar's two rows", () => {
             inOrder(
                 screen.getByText("Registration"),
                 screen.getByText("Fixed"),
-                screen.getByRole("group", { name: "Points" }),
+                screen.getByRole("group", { name: "Pairs" }),
                 screen.getByRole("button", { name: "Delete" }),
                 screen.getByRole("button", { name: "Keys" }),
                 screen.getByRole("status"),

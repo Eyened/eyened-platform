@@ -1437,7 +1437,8 @@ describe("the key of a tool greyed out in the registration view", () => {
         s.workspace.openRegistrationView(20, "a", "b");
         s.workspace.arm("registration");
         await tick();
-        expect(row2()).toBeEmptyDOMElement();
+        // R counts the pairs toward 3 until the grader acts.
+        expect(row2()).toHaveTextContent("0 of 3 pairs");
         return s;
     }
 
@@ -1460,22 +1461,22 @@ describe("the key of a tool greyed out in the registration view", () => {
         });
         expect(row2()).toHaveTextContent(IN_VIEW);
         await fireEvent.keyDown(imageIn(moving), { key: "o", code: "KeyO" });
-        expect(row2()).toBeEmptyDOMElement();
+        expect(row2()).not.toHaveTextContent(IN_VIEW);
 
         await fireEvent.keyDown(imageIn(moving), { key: "d", code: "KeyD" });
         expect(row2()).toHaveTextContent(IN_VIEW);
         await fireEvent.pointerDown(document.body);
-        expect(row2()).toBeEmptyDOMElement();
+        expect(row2()).not.toHaveTextContent(IN_VIEW);
 
         await fireEvent.keyDown(imageIn(moving), { key: "d", code: "KeyD" });
         workspace.setViewTarget("fixed");
         await tick();
-        expect(row2()).toBeEmptyDOMElement();
+        expect(row2()).not.toHaveTextContent(IN_VIEW);
 
         await fireEvent.keyDown(imageIn(moving), { key: "d", code: "KeyD" });
         workspace.arm("cursor");
         await tick();
-        expect(row2()).toBeEmptyDOMElement();
+        expect(row2()).not.toHaveTextContent(IN_VIEW);
         expect(noteIn(moving)).toBeNull();
     });
 

@@ -45,7 +45,12 @@
     import { pointBinding } from "$lib/layers/pointsets";
     import { drawBinding } from "$lib/layers/drawBinding";
     import { cantMoveReason } from "$lib/layers/selectedObject";
-    import { bindRegistrationPointTool } from "./panelRegistration/bindRegistrationPointTool";
+    import {
+        bindRegistrationPointTool,
+        saveRegistration,
+    } from "./panelRegistration/bindRegistrationPointTool";
+    import { PairDraft } from "$lib/viewer/tools/PairDraft";
+    import { modalityField } from "$lib/workspace/imageMeta";
     import { bindDrawTool } from "./panelSegmentation/bindDrawTool";
     import CreateSegmentationDialog from "./panelSegmentation/CreateSegmentationDialog.svelte";
     import RefusalNote from "$lib/workspace/RefusalNote.svelte";
@@ -286,6 +291,9 @@
             return drawTarget;
         },
         gridDraft,
+        get pairs() {
+            return pairDraft;
+        },
         get pointTool() {
             return pointTarget.id === null
                 ? undefined
@@ -462,7 +470,12 @@
             return layers.selection.value;
         },
         objects: () => canvasObjects(layers),
-        select(selected) {
+        select(selected, handle) {
+            // In the registration view the stepper's pair is the selection: a point goes to its pair.
+            if (pairDraft && selected?.kind === "pointset") {
+                if (handle) pairDraft.goTo(handle.index);
+                return;
+            }
             mainViewerContext.highlightedSegmentationItem = undefined;
             layers.selection.select(selected);
         },
@@ -475,7 +488,7 @@
             ),
         startMove(picked) {
             const { selected } = picked.object;
-            cursorTarget.select(selected);
+            cursorTarget.select(selected, picked.handle);
             const reason = () =>
                 cantMoveReason(selected, layers, globalContext);
             if (reason() === null) return startMove(picked, layers);
@@ -571,6 +584,43 @@
         if (id !== undefined)
             untrack(() => mainViewerContext.shownPointsets.add(id));
     });
+    /** An image's short name by public ID, "IR". */
+    function shortName(id: string): string {
+        const meta =
+            [...viewerWindowContext.images.values()].find(
+                (i) => i.instance.id === id,
+            )?.instance ?? instances.get(id);
+        return (meta && modalityField(meta)) || id;
+    }
+    // In the view's Fixed and Moving: the view's pairs, which a click there places.
+    const pairDraft =
+        viewRole === "fixed" || viewRole === "moving"
+            ? new PairDraft({
+                  role: viewRole,
+                  workspace,
+                  ids() {
+                      const view = workspace.registrationView;
+                      const idOf = (imageId: string | null) =>
+                          imageId
+                              ? (viewerWindowContext.images.get(imageId)
+                                    ?.instance.id ?? null)
+                              : null;
+                      const fixed = idOf(view?.fixed ?? null);
+                      return fixed
+                          ? { fixed, moving: idOf(view!.moving) }
+                          : null;
+                  },
+                  formData: () =>
+                      viewPointset === undefined
+                          ? undefined
+                          : formAnnotations.get(viewPointset)?.form_data,
+                  save: (formData) =>
+                      saveRegistration(viewPointset!, image.image_id, formData),
+                  nameOf: shortName,
+                  marker: clientConfig.point_marker,
+              })
+            : null;
+    if (pairDraft) onDestroy(viewerContext.addOverlay(pairDraft));
     // The registrations drawn here: each one whose eye is open, and the one R edits while armed.
     const pointIds = $derived.by(() => {
         if (registrationHidden || !image.is2D) return [];
@@ -610,6 +660,13 @@
                         schema: schema as JSONSchema,
                         canEdit: id === edited,
                         pointMarker: clientConfig.point_marker,
+                        ...(pairDraft && id === viewPointset
+                            ? {
+                                  place: (point) => pairDraft.place(point),
+                                  onPressPoint: (index) =>
+                                      pairDraft.goTo(index),
+                              }
+                            : {}),
                     }),
                 }));
             if (!added.length && kept.length === pointBindings.length) return;
@@ -634,6 +691,15 @@
             ),
         ),
     );
+    // The view's registration's current point here is the stepper's, so the bar's Delete acts on it.
+    $effect(() => {
+        const tool =
+            viewPointset === undefined
+                ? undefined
+                : pointTools.get(viewPointset);
+        const current = pairDraft?.current;
+        if (tool && current !== undefined) tool.current = current ?? undefined;
+    });
 
     // Reset view and the options bar act on the selected viewport through this handle.
     $effect(() => {

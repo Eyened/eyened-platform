@@ -1,0 +1,211 @@
+import type { ImagePoint } from "$lib/forms/pointSchema";
+import { pairCount } from "$lib/layers/pointsets";
+import {
+    currentPair,
+    pairIndices,
+    pairNotes,
+    placeInPair,
+} from "$lib/layers/pairs";
+import type { Position2D } from "$lib/types";
+import {
+    VIEW_POSITIONS,
+    type Workspace,
+} from "$lib/workspace/workspace.svelte";
+import { cased, casedText } from "../overlays/casing";
+import type { Overlay } from "../viewer-utils";
+import type { ViewerContext } from "../viewerContext.svelte";
+import { goToPoint } from "./PointTool.svelte";
+
+// Carbon blue 50, the Cursor's selection colour on the viewer's dark background.
+const RING_COLOUR = "#4589ff";
+/** How far the ring sits outside the marker. */
+const RING_GAP_PX = 4;
+
+/** What a cell of the registration view gives its pairs. */
+interface PairDraftHost {
+    /** This cell: Fixed or Moving. */
+    role: "fixed" | "moving";
+    workspace: Workspace;
+    /** The public IDs of the images in Fixed and Moving; null while Fixed has none. */
+    ids(): { fixed: string; moving: string | null } | null;
+    /** The view's registration's form data. */
+    formData(): unknown;
+    /** Saves the view's whole registration, finished in this cell. */
+    save(formData: unknown): void;
+    /** An image's short name, "IR", by public ID. */
+    nameOf(id: string): string;
+    /** The registration markers' radius and colour. */
+    marker: { radius: number; color: string };
+}
+
+/**
+ * The registration view's pairs, seen from Fixed or Moving: the stepper's pair, and the half pair that waits for its partner.
+ * The state is the view's, in the workspace, so both cells share it; this cell draws its side and takes its clicks.
+ */
+export class PairDraft implements Overlay {
+    constructor(private readonly host: PairDraftHost) {}
+
+    private get view() {
+        return this.host.workspace.registrationView;
+    }
+
+    /** The pairs the stepper counts, as point indices. */
+    get indices(): number[] {
+        const ids = this.host.ids();
+        const view = this.view;
+        if (!ids || !view) return [];
+        return pairIndices(
+            this.host.formData(),
+            ids.fixed,
+            ids.moving,
+            view.half,
+        );
+    }
+
+    /** The stepper's pair, as a point index; null without pairs. */
+    get current(): number | null {
+        const ids = this.host.ids();
+        const view = this.view;
+        if (!ids || !view) return null;
+        return currentPair(
+            this.host.formData(),
+            ids.fixed,
+            ids.moving,
+            view.pair,
+            view.half,
+        );
+    }
+
+    /** The pairs with both points placed. */
+    get complete(): number {
+        const ids = this.host.ids();
+        return ids?.moving
+            ? pairCount(this.host.formData(), ids.fixed, ids.moving)
+            : 0;
+    }
+
+    /** The half pair's point, while one waits. */
+    get half() {
+        return this.view?.half ?? null;
+    }
+
+    /** "Pair 3 of 4", with "· Moving missing" or "· also IR" when they apply; null without pairs. */
+    get text(): string | null {
+        const ids = this.host.ids();
+        const current = this.current;
+        if (!ids || current === null) return null;
+        const indices = this.indices;
+        const parts = [
+            `Pair ${indices.indexOf(current) + 1} of ${indices.length}`,
+        ];
+        if (!this.half) {
+            const { missing, shared } = pairNotes(
+                this.host.formData(),
+                ids,
+                current,
+            );
+            if (missing) parts.push(`${missing} missing`);
+            if (shared.length)
+                parts.push(`also ${shared.map(this.host.nameOf).join(", ")}`);
+        }
+        return parts.join(" · ");
+    }
+
+    /** Whether ‹ (-1) or › (1) has a pair to go to; they stop at the ends. */
+    canStep(delta: 1 | -1): boolean {
+        const indices = this.indices;
+        const at = this.current === null ? -1 : indices.indexOf(this.current);
+        return at >= 0 && indices[at + delta] !== undefined;
+    }
+
+    /** ‹ or ›: the previous or next pair, centred in both cells. Leaving a half pair drops it. */
+    step(delta: 1 | -1): void {
+        if (!this.canStep(delta)) return;
+        const indices = this.indices;
+        const next = indices[indices.indexOf(this.current!) + delta];
+        this.host.workspace.setPair(next, null);
+        this.centre(next);
+    }
+
+    /** A press on a point: the stepper goes to its pair. */
+    goTo(index: number): void {
+        if (index !== this.current) this.host.workspace.setPair(index, null);
+    }
+
+    /** A click here: fills this side of the stepper's pair, or starts a new one; a complete pair saves the whole registration. */
+    place(point: ImagePoint): void {
+        const ids = this.host.ids();
+        const view = this.view;
+        if (!ids || !view) return;
+        const formData = this.host.formData();
+        const { pair, half, save } = placeInPair(
+            formData,
+            ids,
+            this.host.role,
+            this.current,
+            view.half,
+            point,
+        );
+        if (save) this.host.save(save);
+        this.host.workspace.setPair(pair, half);
+    }
+
+    /** Each cell's point of the pair, the half point included. */
+    private pointOf(
+        role: "fixed" | "moving",
+        index: number,
+    ): ImagePoint | null {
+        const half = this.half;
+        if (half?.role === role && half.index === index) return half.point;
+        const id = this.host.ids()?.[role];
+        const data = this.host.formData() as Record<string, unknown[]> | null;
+        const point = id ? data?.[id]?.[index] : null;
+        return (point as ImagePoint | null | undefined) ?? null;
+    }
+
+    private centre(index: number): void {
+        for (const role of ["fixed", "moving"] as const) {
+            const viewer = this.host.workspace.handleAt(VIEW_POSITIONS[role])
+                ?.layers?.viewerContext;
+            const point = this.pointOf(role, index);
+            if (viewer && point) goToPoint(point, viewer);
+        }
+    }
+
+    /** Esc drops the half point. */
+    cancel(): boolean {
+        const view = this.view;
+        if (!view?.half) return false;
+        this.host.workspace.setPair(view.pair, null);
+        return true;
+    }
+
+    /** The stepper's pair gets the Cursor's selection ring; a half point is drawn with a dashed ring until its partner lands. */
+    repaint(viewerContext: ViewerContext) {
+        const index = this.current;
+        if (index === null) return;
+        const point = this.pointOf(this.host.role, index);
+        if (!point) return;
+        const ctx = viewerContext.context2D;
+        const p: Position2D = viewerContext.imageToViewerCoordinates(point);
+        const { radius, color } = this.host.marker;
+        const half = this.half?.role === this.host.role;
+        if (half) {
+            ctx.strokeStyle = color;
+            ctx.fillStyle = color;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, radius, 0, 2 * Math.PI);
+            cased(ctx, () => ctx.stroke());
+            ctx.font = "16px sans-serif";
+            casedText(ctx, `${index + 1}`, p.x + radius, p.y + radius + 12);
+        }
+        ctx.strokeStyle = RING_COLOUR;
+        ctx.lineWidth = 2;
+        ctx.setLineDash(half ? [4, 3] : []);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, radius + RING_GAP_PX, 0, 2 * Math.PI);
+        cased(ctx, () => ctx.stroke());
+        ctx.setLineDash([]);
+    }
+}

@@ -62,6 +62,10 @@ export type PointToolOptions = {
      * Use for server persistence — not called on every pointermove.
      */
     onPersist?: (points: PointList) => void;
+    /** When set, a click hands its point here instead of placing it in this list (registration pairs). */
+    place?: (point: ImagePoint) => void;
+    /** A press on one of the points, before it is dragged. */
+    onPressPoint?: (index: number) => void;
 };
 
 /** Sets the point's B-scan and centres it at 100 %. */
@@ -116,6 +120,8 @@ export class PointTool implements Overlay {
     private readonly onChange: ((points: PointList) => void) | undefined;
     private readonly onPersist: ((points: PointList) => void) | undefined;
     private readonly dragThresholdPx: number;
+    private readonly place: ((point: ImagePoint) => void) | undefined;
+    private readonly onPressPoint: ((index: number) => void) | undefined;
     /** True while a place/drag gesture may need a persist on pointerup. */
     private persistOnRelease = false;
     /** The points before this press; undefined between presses. */
@@ -135,6 +141,8 @@ export class PointTool implements Overlay {
         this.onPersist = options.onPersist;
         this.dragThresholdPx =
             options.dragThresholdPx ?? CLICK_DRAG_THRESHOLD_PX;
+        this.place = options.place;
+        this.onPressPoint = options.onPressPoint;
     }
 
     /** The tool goes away: a point in mid-drag stays where it is, saved. */
@@ -177,6 +185,12 @@ export class PointTool implements Overlay {
                 ? { ...indexOpts, enumExtras: this.enumExtras }
                 : undefined;
 
+        if (this.place) {
+            this.place(
+                placePoint([], position, "list", false, placeOptions)[0]!,
+            );
+            return;
+        }
         const after = placePoint(
             before,
             position,
@@ -373,6 +387,7 @@ export class PointTool implements Overlay {
             const hit = this.findHit(cursor, viewerContext);
             if (hit !== undefined) {
                 this.current = hit;
+                this.onPressPoint?.(hit);
                 this.before = this.points;
                 this.pressOrigin = { x: cursor.x, y: cursor.y };
                 const point = this.points[hit];
