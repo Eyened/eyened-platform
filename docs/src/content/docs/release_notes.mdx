@@ -327,8 +327,7 @@ database.
 - **Registrations are rows in Overlays**, under Registrations · OD / OS, each with an eye and
   Delete. Each eye shows that registration's points on its own viewport, closed at first, so
   several registrations can show at once and the Cursor picks among their points.
-  A registration made with + shows with its eye open. Use for OD / OS and the In use tag are
-  gone: a blend lines up by the newest registration with points on both images, and says "No
+  Use for OD / OS, the In use tag and the + on the header are gone: a blend lines up by the newest registration with points on both images, and says "No
   registration lines these images up" when there is none.
 - **Registration (R) replaces Point (P) on the rail.** Arming R opens its list in the options
   bar, headed by the eye: each of this eye's registrations names the images it links, with
@@ -337,6 +336,10 @@ database.
   header reads "EyeNED / Registration view" while it is open. In the view the same list
   switches the registration and keeps Fixed. Points are placed only in the view. The › on a
   registration row is gone.
+- **New registration is the last entry in R's list.** It opens the registration view at once
+  on this image, with Moving empty and selected, and saves nothing until the first pair is
+  complete: that pair creates the registration. Leave before then and nothing is stored. With
+  only one image of the eye open it is off, and says to open a second image.
 - **The registration view's blend shows the alignment, not the points.** Its Hide overlays is
   pressed the first time the view opens and then keeps your choice for the session. With
   Registration armed, a drag there pans and a click is refused with its reason, as points go only
@@ -411,6 +414,10 @@ database.
   first point of a pair waits, with a dashed ring, until its partner lands, and only then is the
   registration saved; Esc or another image in Fixed or Moving takes it back. The current pair has
   a blue ring on both images. Row 2 counts toward three pairs.
+- **In the registration view, a pair can be placed with the keyboard cursor.** Space places the
+  point in Fixed; Tab then takes the cursor to the same spot in Moving, where Space places its
+  partner. ⌘/Ctrl+Space places a point on top of a marker. The options bar says how, and Keys
+  and Help list R's keys.
 - **Delete pair deletes the registration view's current pair at once**, and Del does the same. It
   takes Moving's point, and Fixed's point too unless another image of the registration has it, so
   that image's pair stays; row 2 says what stayed. With nothing to delete, Delete pair is greyed

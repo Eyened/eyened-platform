@@ -5,7 +5,7 @@ import { ENHANCE_ONLY, type DrawTarget } from "$lib/layers/drawBinding";
 import type { GridLayers } from "$lib/layers/gridLayers.svelte";
 import type { LayerSelection } from "$lib/layers/layerSelection.svelte";
 import type { Scale, ScalePick } from "$lib/layers/imageScale";
-import type { PointTarget } from "$lib/layers/pointsets";
+import { LONE_IMAGE, type PointTarget } from "$lib/layers/pointsets";
 import type { HalfPair } from "$lib/layers/pairs";
 import type { PairDraft } from "$lib/viewer/tools/PairDraft";
 import type { EnfaceOverlaySourceResolved } from "$lib/registration/resolveEnfaceOverlaySources";
@@ -140,7 +140,8 @@ export const VIEW_POSITIONS: Readonly<Record<ViewRole, number>> = {
 
 /** One registration's Fixed and Moving above their Blend, shown in place of the grid. Never in the URL. */
 export interface RegistrationView {
-    id: number;
+    /** Null for a New registration, until its first complete pair creates it. */
+    id: number | null;
     fixed: string;
     /** Null until a strip or Images panel pick loads one. */
     moving: string | null;
@@ -153,6 +154,8 @@ export interface RegistrationView {
     half: HalfPair | null;
     /** The view's own undo history of its registration's changes; it ends with the view. */
     history: ImageHistory;
+    /** A New registration's pairs while it is being created; null before its first pair and once it has an id. */
+    unsaved: unknown;
 }
 
 /** The options bar's controls that keys press. */
@@ -578,11 +581,12 @@ export class Workspace {
         }
         this.armedTool = id;
         this.lastPick = { ...this.lastPick, [tool.group]: id };
-        // In the view R's list stays shut, so pressing R again goes on placing.
+        // In the view R's list stays shut, so pressing R again goes on placing. With one image of the eye it still lists the eye's registrations.
+        const reason = this.cantActReason();
         this.registrationList =
             id === "registration" &&
             !this.registrationView &&
-            this.cantActReason() === null;
+            (reason === null || reason === LONE_IMAGE);
     }
 
     /** Esc: takes back the first of these that applies, in this order, or does nothing. It never resets a view and never deletes finished work. */
@@ -759,9 +763,9 @@ export class Workspace {
         return target?.representation === "Probability" ? null : ENHANCE_ONLY;
     }
 
-    /** Opens the registration view, or shows another registration in it, keeping its blend mode; the grid stays mounted underneath, as with maximise. An empty Moving takes the first strip pick. The armed tool stays. */
+    /** Opens the registration view, or shows another registration in it, keeping its blend mode; the grid stays mounted underneath, as with maximise. An empty Moving takes the first strip pick. The armed tool stays. A null id opens a New registration, stored only by its first complete pair. */
     openRegistrationView(
-        id: number,
+        id: number | null,
         fixed: string,
         moving: string | null,
     ): void {
@@ -775,6 +779,7 @@ export class Workspace {
             pair: null,
             half: null,
             history: new ImageHistory(),
+            unsaved: null,
         };
     }
 
@@ -795,6 +800,21 @@ export class Workspace {
     setPair(pair: number | null, half: HalfPair | null): void {
         const view = this.registrationView;
         if (view) this.registrationView = { ...view, pair, half };
+    }
+
+    /** Keeps a New registration's pairs in the view while it is being created. */
+    holdUnsaved(formData: unknown): void {
+        const view = this.registrationView;
+        if (view?.id === null)
+            this.registrationView = { ...view, unsaved: formData };
+    }
+
+    /** The view's New registration is stored: from now on it is shown by its id. Returns false when the view has gone or shows another. */
+    created(id: number): boolean {
+        const view = this.registrationView;
+        if (view?.id !== null || view.unsaved === null) return false;
+        this.registrationView = { ...view, id, unsaved: null };
+        return true;
     }
 
     setViewMode(mode: RegistrationView["mode"]): void {

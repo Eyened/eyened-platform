@@ -14,7 +14,7 @@ import {
     type Workspace,
 } from "$lib/workspace/workspace.svelte";
 import { cased, casedText } from "../overlays/casing";
-import type { Overlay } from "../viewer-utils";
+import type { Overlay, ViewerEvent } from "../viewer-utils";
 import type { ViewerContext } from "../viewerContext.svelte";
 import { goToPoint } from "./PointTool.svelte";
 
@@ -56,13 +56,13 @@ export class PairDraft implements Overlay {
         return this.view?.history ?? null;
     }
 
-    /** Saves the whole registration as a step on the view's history. */
+    /** Saves the whole registration as a step on the view's history. A New registration's first pair, which creates it, is no step. */
     private save(formData: unknown): void {
         const from = this.host.formData();
-        this.host.save(formData);
         const history = this.history;
         const id = this.view?.id;
-        if (history && id !== undefined)
+        this.host.save(formData);
+        if (history && id != null)
             recordRegistration(history, id, from, formData, (data) =>
                 this.host.save(data),
             );
@@ -238,6 +238,29 @@ export class PairDraft implements Overlay {
             const point = this.pointOf(role, index);
             if (viewer && point) goToPoint(point, viewer);
         }
+    }
+
+    /** Tab, with the keyboard cursor on and this cell's half point waiting: the cursor goes on at the same spot in the other cell. */
+    keydown({ event, viewerContext }: ViewerEvent<KeyboardEvent>): void {
+        const cursor = viewerContext.keyboardCursor;
+        if (
+            event.key !== "Tab" ||
+            event.shiftKey ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.altKey ||
+            !cursor.on ||
+            this.half?.role !== this.host.role
+        )
+            return;
+        const other = this.host.workspace.handleAt(
+            VIEW_POSITIONS[this.host.role === "fixed" ? "moving" : "fixed"],
+        )?.layers?.viewerContext;
+        if (!other) return;
+        event.preventDefault();
+        const at = cursor.position;
+        other.focus();
+        other.keyboardCursor.enter(at);
     }
 
     /** Esc drops the half point. */

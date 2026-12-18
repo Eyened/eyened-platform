@@ -1,4 +1,4 @@
-import { formAnnotations } from "$lib/data";
+import { createFormAnnotation, formAnnotations } from "$lib/data";
 import { formAnnotationSaver } from "$lib/saving/formAnnotationSavers";
 import {
     analyzePointSchema,
@@ -10,6 +10,8 @@ import type { JSONSchema } from "$lib/forms/schemaType";
 import type { PointMarkerStyle } from "$lib/config/clientDefaults";
 import { PointTool } from "$lib/viewer/tools/PointTool.svelte";
 import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
+import type { Workspace } from "$lib/workspace/workspace.svelte";
+import { registrationSchemaId } from "$lib/layers/pointsets";
 
 const REGISTRATION_POINTS: JSONSchema = {
     type: "array",
@@ -68,9 +70,58 @@ export function saveRegistration(
     saverOf(annotationId, imageId).edit(formData);
 }
 
+/** Whether a New registration's create is on its way; one at a time. */
+let creating = false;
+
+/**
+ * A New registration's complete pair. The first creates the registration on Fixed's image in one request, and the view then shows it by its id.
+ * A pair finished while the create is on its way waits for it, then saves the whole registration.
+ */
+export async function createRegistration(
+    workspace: Workspace,
+    fixed: {
+        id: string;
+        patient: { id: number };
+        study?: { id: number } | null;
+        laterality?: string | null;
+    },
+    subTaskId: number | undefined,
+    imageId: string,
+    formData: unknown,
+): Promise<void> {
+    const schemaId = registrationSchemaId();
+    if (schemaId === undefined || workspace.registrationView?.id !== null)
+        return;
+    workspace.holdUnsaved(formData);
+    if (creating) return;
+    creating = true;
+    try {
+        const { id } = await createFormAnnotation({
+            form_schema_id: schemaId,
+            patient_id: fixed.patient.id,
+            study_id: fixed.study?.id ?? undefined,
+            image_id: fixed.id,
+            laterality: (fixed.laterality ?? undefined) as
+                | "L"
+                | "R"
+                | undefined,
+            sub_task_id: subTaskId,
+            form_data: formData,
+        });
+        const latest = workspace.registrationView?.unsaved;
+        if (!workspace.created(id)) return;
+        if (latest !== formData) saveRegistration(id, imageId, latest);
+    } catch {
+        // ASSUMPTION: the pairs stay in the view, and the next complete pair sends the create again.
+    } finally {
+        creating = false;
+    }
+}
+
 export function bindRegistrationPointTool(args: {
     viewerContext: ViewerContext;
-    annotationId: number;
+    /** Null for a New registration: its points come only through `sync`, and the tool saves nothing. */
+    annotationId: number | null;
     schema: JSONSchema;
     canEdit: boolean;
     pointMarker: { style: PointMarkerStyle; radius: number; color: string };
@@ -90,7 +141,10 @@ export function bindRegistrationPointTool(args: {
     const publicId = args.viewerContext.image.instance.id;
     const annotationId = args.annotationId;
     // A failed save shows on the pointset's pane; Retry or the next move saves the whole set again.
-    const saver = saverOf(annotationId, args.viewerContext.image.image_id);
+    const saver =
+        annotationId === null
+            ? null
+            : saverOf(annotationId, args.viewerContext.image.image_id);
     // This tool's own last write, so its echo from the store is not taken back in mid-drag.
     let lastWritten: unknown;
     // This image's points before the drag being written, for its undo step.
@@ -99,6 +153,7 @@ export function bindRegistrationPointTool(args: {
         points: ReturnType<typeof getPointsForImage>,
         persist: boolean,
     ) => {
+        if (annotationId === null || !saver) return;
         const existing = formAnnotations.get(annotationId);
         if (!existing) return;
         startPoints ??= getPointsForImage(
@@ -135,7 +190,10 @@ export function bindRegistrationPointTool(args: {
         place: args.place,
         onPressPoint: args.onPressPoint,
     });
-    const existing = formAnnotations.get(annotationId)?.form_data;
+    const existing =
+        annotationId === null
+            ? undefined
+            : formAnnotations.get(annotationId)?.form_data;
     tool.points = getPointsForImage(existing, publicId, analysis);
     const removeOverlay = args.viewerContext.addOverlay(tool);
     return {

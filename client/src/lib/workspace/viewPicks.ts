@@ -49,7 +49,9 @@ export function viewPickStatus(
     if (imageId === view.moving) return { label: "Moving", reason };
     if (reason) return { label: reason, reason };
     const pairs = pairCount(
-        formAnnotations.get(view.id)?.form_data,
+        view.id === null
+            ? view.unsaved
+            : formAnnotations.get(view.id)?.form_data,
         instanceIdFromImageId(view.fixed),
         instanceIdFromImageId(imageId),
     );

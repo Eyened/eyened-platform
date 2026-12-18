@@ -5,19 +5,12 @@ import {
     screen,
     within,
 } from "@testing-library/svelte";
-import { tick } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
 import { formAnnotations, formSchemasByName } from "$lib/data/stores.svelte";
 import { expectNoAxeViolations } from "$lib/workspace/testUtils";
 import { fakeImage, layersContexts, ME, reg } from "./testContexts";
 
-vi.mock("$lib/data/api", async (original) => ({
-    ...(await original<typeof import("$lib/data/api")>()),
-    createFormAnnotation: vi.fn(),
-}));
-
-const { createFormAnnotation } = await import("$lib/data/api");
 const { default: RegistrationSection } = await import(
     "./RegistrationSection.svelte"
 );
@@ -108,47 +101,6 @@ describe("RegistrationSection", () => {
         ).toBeInTheDocument();
     });
 
-    it("New creates on this image, selects it with its eye open here and arms R; a failed New says so and arms nothing", async () => {
-        vi.mocked(createFormAnnotation).mockImplementationOnce(async (body) => {
-            return reg(
-                20,
-                ME,
-                {},
-                { image_id: (body as { image_id: string }).image_id },
-            );
-        });
-        const { workspace, selection, mainViewerContext } = renderSection();
-        const newButton = () =>
-            screen.getByRole("button", { name: "New registration" });
-        await fireEvent.click(newButton());
-        expect(createFormAnnotation).toHaveBeenLastCalledWith(
-            expect.objectContaining({
-                form_schema_id: 4,
-                image_id: "inst-1",
-                patient_id: 1,
-            }),
-        );
-        expect(selection.pointsetId()).toBe(20);
-        expect(mainViewerContext.shownPointsets.has(20)).toBe(true);
-        expect(workspace.arm).toHaveBeenCalledWith("registration");
-        await tick();
-        expect(
-            within(
-                screen.getByRole("group", { name: "Registration [20]" }),
-            ).getByRole("button", { name: "Hide" }),
-        ).toBeInTheDocument();
-
-        vi.mocked(createFormAnnotation).mockRejectedValueOnce(
-            new Error("offline"),
-        );
-        workspace.arm.mockClear();
-        await fireEvent.click(newButton());
-        expect(
-            await screen.findByText("Couldn't create a registration"),
-        ).toBeInTheDocument();
-        expect(workspace.arm).not.toHaveBeenCalled();
-    });
-
     it("with none, the hint names R, and hides while R is armed", () => {
         renderSection();
         expect(
@@ -166,13 +118,10 @@ describe("RegistrationSection", () => {
         expect(screen.queryByText(/to add one/)).toBeNull();
     });
 
-    it("offers no New when the eye has no other loaded 2D image", () => {
+    it("with no other loaded 2D image of the eye, the hint says to open one", () => {
         renderSection("inst-1", {
             images: [fakeImage("inst-9", { laterality: "L" })],
         });
-        expect(
-            screen.queryByRole("button", { name: /New registration/ }),
-        ).toBeNull();
         expect(
             screen.getByText("Open another image of this eye to add one."),
         ).toBeInTheDocument();

@@ -323,6 +323,9 @@ export interface PointTarget {
     reason: string | null;
 }
 
+/** R's reason in the grid while no other image of the eye is open. Its list still opens on this eye's registrations. */
+export const LONE_IMAGE = "Open a second image of this eye to register";
+
 /** R edits the registration view's registration while armed; in the grid it places nothing, as its list opens the view, and neither does it in the view's Blend. */
 export function pointBinding(input: {
     armed: boolean;
@@ -330,6 +333,10 @@ export function pointBinding(input: {
     is2D: boolean;
     /** The registration view's Blend. */
     blend: boolean;
+    /** In the grid: no other 2D image of this eye is open. */
+    lone: boolean;
+    /** The view's New registration, not saved yet: the grader's own. */
+    unsaved: boolean;
     selected: FormAnnotationGET | null;
     canEdit: (annotation: FormAnnotationGET) => boolean;
 }): PointTarget {
@@ -346,6 +353,8 @@ export function pointBinding(input: {
             canEdit: false,
             reason: "Registration works on a fundus or en-face image. Select one.",
         };
+    if (input.unsaved) return { id: null, canEdit: input.armed, reason: null };
+    if (input.lone) return { id: null, canEdit: false, reason: LONE_IMAGE };
     const editable = input.selected !== null && input.canEdit(input.selected);
     return {
         id: input.selected?.id ?? null,

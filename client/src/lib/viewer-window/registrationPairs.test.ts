@@ -11,6 +11,7 @@ import {
     vi,
 } from "vitest";
 import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
+import { createFormAnnotation } from "$lib/data/api";
 import { putFormAnnotationValue } from "$lib/data/helpers";
 import { formAnnotations, formSchemasByName } from "$lib/data/stores.svelte";
 import { BlendStyles } from "$lib/layers/blendStyles";
@@ -39,6 +40,10 @@ vi.mock("$lib/webgl/imageRenderer", () => ({
 vi.mock("$lib/data/helpers", async (original) => ({
     ...(await original<typeof import("$lib/data/helpers")>()),
     putFormAnnotationValue: vi.fn(async () => {}),
+}));
+vi.mock("$lib/data/api", async (original) => ({
+    ...(await original<typeof import("$lib/data/api")>()),
+    createFormAnnotation: vi.fn(),
 }));
 vi.mock("cornerstone-wado-image-loader", () => ({
     external: {},
@@ -77,19 +82,20 @@ const fake2d = new Proxy(
     { get: () => () => ({ a: 1, width: 0 }), set: () => true },
 );
 
-/** This eye's CF (Fixed), IR (Moving) and FAF, with registration 20 of mine holding `formData`, open in the view with R armed. Image and viewer pixels are the same in both cells. */
-async function inView(formData: Record<string, unknown>) {
+/** This eye's CF (Fixed), IR (Moving) and FAF, with registration 20 of mine holding `formData`, open in the view with R armed; with null, a New registration is open instead. Image and viewer pixels are the same in both cells. */
+async function inView(formData: Record<string, unknown> | null) {
     formSchemasByName.set(SCHEMA, {
         id: 4,
         name: SCHEMA,
         schema: REGISTRATION_SCHEMA,
     } as never);
-    formAnnotations.set(20, {
-        id: 20,
-        form_schema_id: 4,
-        creator: { id: ME, name: "Me" },
-        form_data: formData,
-    } as never);
+    if (formData)
+        formAnnotations.set(20, {
+            id: 20,
+            form_schema_id: 4,
+            creator: { id: ME, name: "Me" },
+            form_data: formData,
+        } as never);
     const workspace = new Workspace();
     const modalities = {
         cf: "ColorFundus",
@@ -167,7 +173,7 @@ async function inView(formData: Record<string, unknown>) {
         props: { viewer, titleFor: () => null, onchooseimage: () => {} },
         context,
     });
-    workspace.openRegistrationView(20, "cf", "ir");
+    workspace.openRegistrationView(formData ? 20 : null, "cf", "ir");
     workspace.arm("registration");
     await tick();
     for (const role of ["fixed", "moving"] as const)
@@ -199,6 +205,15 @@ async function click(el: HTMLElement, x: number, y: number, init = {}) {
     flushSync();
 }
 
+/** A key pressed where focus is, and let go. */
+async function press(key: string, init: KeyboardEventInit = {}) {
+    const code = key === " " ? "Space" : key;
+    const target = document.activeElement as HTMLElement;
+    await fireEvent.keyDown(target, { key, code, ...init });
+    await fireEvent.keyUp(target, { key, code, ...init });
+    flushSync();
+}
+
 /** Repaints a cell; returns the circles drawn around a point, each with its radius and whether it is dashed, smallest first. */
 function ringsAt(workspace: Workspace, role: ViewRole, n: number) {
     const viewer = viewerIn(workspace, role);
@@ -227,13 +242,29 @@ function ringsAt(workspace: Workspace, role: ViewRole, n: number) {
 
 /** What has been sent to the server, by registration. */
 const sent = () => vi.mocked(putFormAnnotationValue).mock.calls;
+/** The registrations created, by their form data. */
+const created = () =>
+    vi.mocked(createFormAnnotation).mock.calls.map(([body]) => body.form_data);
+/** The server's answer to a create: registration 30, stored as the client stores it. */
+function answer(body: object) {
+    const registration = { ...body, id: 30, creator: { id: ME, name: "Me" } };
+    formAnnotations.set(30, registration as never);
+    return registration;
+}
+const field = () => screen.getByRole("combobox", { name: /^Registration/ });
 
 beforeAll(() => {
     // jsdom has no pointer capture.
     Element.prototype.setPointerCapture ??= () => {};
     Element.prototype.releasePointerCapture ??= () => {};
 });
-beforeEach(() => vi.mocked(putFormAnnotationValue).mockClear());
+beforeEach(() => {
+    vi.mocked(putFormAnnotationValue).mockClear();
+    vi.mocked(createFormAnnotation).mockReset();
+    vi.mocked(createFormAnnotation).mockImplementation(async (body) =>
+        answer(body),
+    );
+});
 afterEach(() => {
     formAnnotations.clear();
     formAnnotationSavers.clear();
@@ -419,6 +450,130 @@ describe("pairs in the registration view", () => {
                 [20, { CF: [at(100), at(100)], IR: [at(110), at(110)] }],
             ]),
         );
+    });
+    it("place a whole pair by keyboard: Space in Fixed, Tab to Moving with the cursor on at the same spot, Space there; row 2 says how", async () => {
+        await inView({ CF: [at(10)], IR: [at(12)] });
+        imageIn("Fixed").focus();
+        await press("Enter");
+        expect(row2()).toHaveTextContent(
+            "1 of 3 pairs · Arrows move, Space places the point in Fixed",
+        );
+        // The cursor starts in the middle, (50, 50).
+        await press("ArrowRight");
+        await press(" ");
+        expect(stepper()).toHaveTextContent(/^Pair 2 of 2$/);
+        expect(row2()).toHaveTextContent(
+            "1 of 3 pairs · Tab to Moving, then Space places the same spot",
+        );
+        await press("Tab");
+        expect(document.activeElement).toBe(imageIn("Moving"));
+        await press("ArrowDown");
+        await press(" ");
+        await waitFor(() =>
+            expect(sent()).toEqual([
+                [
+                    20,
+                    {
+                        CF: [at(10), { x: 51, y: 50 }],
+                        IR: [at(12), { x: 51, y: 51 }],
+                    },
+                ],
+            ]),
+        );
+        expect(row2()).toHaveTextContent(
+            "2 of 3 pairs · Arrows move, Space places the point in Moving",
+        );
+    });
+
+    it("⌘/Ctrl+Space places on top of a marker, starting the next pair", async () => {
+        await inView({ CF: [at(50)], IR: [at(50)] });
+        imageIn("Fixed").focus();
+        await press("Enter");
+        await press(" ", { ctrlKey: true });
+        expect(stepper()).toHaveTextContent(/^Pair 2 of 2$/);
+        await press("Tab");
+        await press(" ", { metaKey: true });
+        await waitFor(() =>
+            expect(sent()).toEqual([
+                [20, { CF: [at(50), at(50)], IR: [at(50), at(50)] }],
+            ]),
+        );
+    });
+});
+
+describe("a New registration in the view", () => {
+    it("is created by its first complete pair, in one request with both points; then later pairs save it as any registration", async () => {
+        const { workspace } = await inView(null);
+        expect(field()).toHaveTextContent("New registration");
+        await click(imageIn("Fixed"), 100, 100);
+        expect(created()).toEqual([]);
+        await click(imageIn("Moving"), 110, 110);
+        await waitFor(() =>
+            expect(createFormAnnotation).toHaveBeenCalledWith({
+                form_schema_id: 4,
+                patient_id: 1,
+                study_id: 2,
+                image_id: "CF",
+                laterality: "R",
+                sub_task_id: undefined,
+                form_data: { CF: [at(100)], IR: [at(110)] },
+            }),
+        );
+        await waitFor(() => expect(workspace.registrationView?.id).toBe(30));
+        expect(field()).toHaveTextContent("Registration [30]");
+        expect(sent()).toEqual([]);
+
+        await click(imageIn("Fixed"), 200, 200);
+        await click(imageIn("Moving"), 210, 210);
+        await waitFor(() =>
+            expect(sent()).toEqual([
+                [30, { CF: [at(100), at(200)], IR: [at(110), at(210)] }],
+            ]),
+        );
+        expect(createFormAnnotation).toHaveBeenCalledTimes(1);
+    });
+
+    it("stores nothing when left with a half pair; Esc drops the half point, and the first complete pair is created without it", async () => {
+        const { workspace } = await inView(null);
+        await click(imageIn("Fixed"), 100, 100);
+        workspace.closeRegistrationView();
+        await tick();
+        expect(created()).toEqual([]);
+        expect(formAnnotations.size).toBe(0);
+
+        workspace.openRegistrationView(null, "cf", "ir");
+        await tick();
+        for (const role of ["fixed", "moving"] as const)
+            viewerIn(workspace, role).transform = Matrix.identity;
+        await click(imageIn("Fixed"), 100, 100);
+        await fireEvent.keyDown(imageIn("Fixed"), { key: "Escape" });
+        await click(imageIn("Fixed"), 200, 200);
+        await click(imageIn("Moving"), 210, 210);
+        await waitFor(() =>
+            expect(created()).toEqual([{ CF: [at(200)], IR: [at(210)] }]),
+        );
+    });
+
+    it("a pair finished while the create is on its way is saved after it, not created again", async () => {
+        let resolve = (_: unknown) => {};
+        vi.mocked(createFormAnnotation).mockImplementationOnce(
+            (body) =>
+                new Promise((done) => (resolve = () => done(answer(body)))),
+        );
+        await inView(null);
+        await click(imageIn("Fixed"), 100, 100);
+        await click(imageIn("Moving"), 110, 110);
+        await click(imageIn("Fixed"), 200, 200);
+        await click(imageIn("Moving"), 210, 210);
+        expect(created()).toEqual([{ CF: [at(100)], IR: [at(110)] }]);
+        expect(stepper()).toHaveTextContent(/^Pair 2 of 2$/);
+        resolve(null);
+        await waitFor(() =>
+            expect(sent()).toEqual([
+                [30, { CF: [at(100), at(200)], IR: [at(110), at(210)] }],
+            ]),
+        );
+        expect(createFormAnnotation).toHaveBeenCalledTimes(1);
     });
 });
 
