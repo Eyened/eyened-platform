@@ -525,3 +525,92 @@ describe("Delete pair", () => {
         expect(sent()).toEqual([]);
     });
 });
+
+describe("the registration view's undo", () => {
+    const key = (role: "Fixed" | "Moving", key: "z" | "y") =>
+        fireEvent.keyDown(imageIn(role), { key, ctrlKey: true });
+    const stored = () => formAnnotations.get(20)!.form_data;
+
+    it("takes back Delete pair and a placed pair from either cell, and Redo does them again, each saving the whole registration", async () => {
+        const start = { CF: [at(100), at(200)], IR: [at(110), at(210)] };
+        const { workspace } = await inView(start);
+        await fireEvent.click(
+            screen.getByRole("button", { name: "Delete pair" }),
+        );
+        const deleted = { CF: [null, at(200)], IR: [null, at(210)] };
+        await waitFor(() => expect(sent()).toEqual([[20, deleted]]));
+
+        workspace.setViewTarget("moving");
+        await tick();
+        await key("Moving", "z");
+        expect(stored()).toEqual(start);
+        await waitFor(() => expect(sent().at(-1)).toEqual([20, start]));
+        await key("Fixed", "y");
+        expect(stored()).toEqual(deleted);
+        await waitFor(() => expect(sent().at(-1)).toEqual([20, deleted]));
+        await key("Fixed", "z");
+        expect(stored()).toEqual(start);
+
+        // A new pair, then undone from Moving.
+        for (const role of ["fixed", "moving"] as const)
+            viewerIn(workspace, role).transform = Matrix.identity;
+        await click(imageIn("Fixed"), 300, 300);
+        await click(imageIn("Moving"), 310, 310);
+        await waitFor(() =>
+            expect(stored()).toEqual({
+                CF: [at(100), at(200), at(300)],
+                IR: [at(110), at(210), at(310)],
+            }),
+        );
+        await key("Moving", "z");
+        expect(stored()).toEqual(start);
+        await waitFor(() => expect(sent().at(-1)).toEqual([20, start]));
+    });
+
+    it("takes back a point dragged with R; its Undo is named for the view and off while a half pair waits; the history is the view's and ends with it", async () => {
+        const start = { CF: [at(100)], IR: [at(110)] };
+        const moved = { CF: [at(100)], IR: [at(130)] };
+        const { workspace } = await inView(start);
+        const moving = imageIn("Moving");
+        const p = (n: number) => ({
+            pointerId: 1,
+            button: 0,
+            clientX: n,
+            clientY: n,
+        });
+        await fireEvent.pointerMove(moving, p(110));
+        await fireEvent.pointerDown(moving, p(110));
+        await fireEvent.pointerMove(moving, p(130));
+        await fireEvent.pointerUp(moving, p(130));
+        await waitFor(() => expect(sent().at(-1)).toEqual([20, moved]));
+
+        const undo = () =>
+            screen.getByRole("button", {
+                name: "Undo in the registration view",
+            });
+        await click(imageIn("Fixed"), 200, 200);
+        expect(undo()).toHaveAttribute("aria-disabled", "true");
+        await key("Fixed", "z");
+        expect(stored()).toEqual(moved);
+        await fireEvent.keyDown(imageIn("Fixed"), { key: "Escape" });
+        expect(undo()).toHaveAttribute("aria-disabled", "false");
+        await fireEvent.click(undo());
+        expect(stored()).toEqual(start);
+        await waitFor(() => expect(sent().at(-1)).toEqual([20, start]));
+
+        // Not on the images' own histories; reopening starts empty.
+        for (const role of ["fixed", "moving"] as const)
+            expect(viewerIn(workspace, role).image.history.can("undo")).toBe(
+                false,
+            );
+        const redo = () =>
+            screen.getByRole("button", {
+                name: "Redo in the registration view",
+            });
+        expect(redo()).toHaveAttribute("aria-disabled", "false");
+        workspace.closeRegistrationView();
+        workspace.openRegistrationView(20, "cf", "ir");
+        await tick();
+        expect(redo()).toHaveAttribute("aria-disabled", "true");
+    });
+});

@@ -15,6 +15,8 @@ export interface Step {
     segmentation?: SegmentationGET | ModelSegmentationGET;
     /** The ETDRS grid it changed, if it changed one. */
     gridId?: number;
+    /** The registration it changed, if it changed one. */
+    registrationId?: number;
     /** Whether it can still be taken back or done again; left out when it always can. */
     can?(way: Way): boolean;
 }

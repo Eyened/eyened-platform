@@ -43,6 +43,7 @@
     import { formAnnotations, formSchemasByName } from "$lib/data";
     import type { JSONSchema } from "$lib/forms/schemaType";
     import { pointBinding } from "$lib/layers/pointsets";
+    import { historyOf, recordRegistration } from "$lib/layers/objectHistory";
     import { drawBinding } from "$lib/layers/drawBinding";
     import { cantMoveReason } from "$lib/layers/selectedObject";
     import {
@@ -664,6 +665,20 @@
                         schema: schema as JSONSchema,
                         canEdit: id === edited,
                         pointMarker: clientConfig.point_marker,
+                        // A move of a point is a step on this image, or in the registration view on the view's history.
+                        record: (from, to) =>
+                            recordRegistration(
+                                historyOf(layers),
+                                id,
+                                from,
+                                to,
+                                (data) =>
+                                    saveRegistration(
+                                        id,
+                                        viewerContext.image.image_id,
+                                        data,
+                                    ),
+                            ),
                         ...(pairDraft && id === viewPointset
                             ? {
                                   place: (point) => pairDraft.place(point),

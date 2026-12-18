@@ -970,7 +970,7 @@ describe("ToolOptionsBar's two rows", () => {
         ).toBe(true);
     });
 
-    it("names the selected viewport for a tool that acts in it, and Fixed or Moving in the registration view", async () => {
+    it("names the selected viewport for a tool that acts in it, and Fixed or Moving in the registration view, whose Undo is the view's", async () => {
         const ws = workspaceWith(2, { layout: "1x2" });
         render(ToolOptionsBar, { context: workspaceContext(ws) });
         ws.arm("segment");
@@ -980,7 +980,7 @@ describe("ToolOptionsBar's two rows", () => {
         expect(named("Undo in viewport 2")).toBeInTheDocument();
         ws.openRegistrationView(12, "img01", null);
         expect(await screen.findByText("Moving")).toBeInTheDocument();
-        expect(named("Undo in Moving")).toBeInTheDocument();
+        expect(named("Undo in the registration view")).toBeInTheDocument();
         expect(screen.queryByText("Viewport 2")).toBeNull();
     });
 

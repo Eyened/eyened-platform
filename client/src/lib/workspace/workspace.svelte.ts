@@ -17,6 +17,7 @@ import type { MainViewerContext } from "$lib/viewer/overlays/MainViewerContext.s
 import { OPEN_FLOATING, OPEN_TOOLTIP } from "$lib/viewer/viewer-utils";
 import { DistanceLines } from "$lib/layers/distanceLines.svelte";
 import type { GridDraft } from "$lib/viewer/tools/GridDraft.svelte";
+import { ImageHistory } from "$lib/webgl/imageHistory.svelte";
 import type { PointTool } from "$lib/viewer/tools/PointTool.svelte";
 import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
 import type { SegmentationContext } from "$lib/viewer-window/panelSegmentation/segmentationContext.svelte";
@@ -150,6 +151,8 @@ export interface RegistrationView {
     pair: number | null;
     /** The pair's one placed point, not stored and not saved until its partner lands. */
     half: HalfPair | null;
+    /** The view's own undo history of its registration's changes; it ends with the view. */
+    history: ImageHistory;
 }
 
 /** The options bar's controls that keys press. */
@@ -771,6 +774,7 @@ export class Workspace {
             mode: this.registrationView?.mode ?? "overlay",
             pair: null,
             half: null,
+            history: new ImageHistory(),
         };
     }
 

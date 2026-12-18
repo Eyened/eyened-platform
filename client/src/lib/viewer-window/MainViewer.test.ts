@@ -1158,6 +1158,59 @@ describe("a drag with the Cursor", () => {
         expect(putFormAnnotationValue).toHaveBeenCalledOnce();
     });
 
+    it("a Cursor drag of a registration point is a step on its image: undo puts it back and saves, opens the eye, and leaves another image's later change", async () => {
+        showRegistration();
+        reg(21, ME, {
+            "inst-1": [{ x: 100, y: 100 }],
+            "inst-2": [{ x: 5, y: 5 }],
+        });
+        const { layers, el } = renderObjects();
+        layers.mainViewerContext.shownPointsets.add(21);
+        await tick();
+        await dragTo(el, [100, 100], [130, 120]);
+        // Another viewport moves inst-2's point, then this eye closes.
+        formAnnotations.set(21, {
+            ...formAnnotations.get(21)!,
+            form_data: {
+                "inst-1": [{ x: 130, y: 120 }],
+                "inst-2": [{ x: 9, y: 9 }],
+            },
+        });
+        layers.mainViewerContext.shownPointsets.delete(21);
+        layers.selection.select(null);
+        await undo(el);
+        const back = {
+            "inst-1": [{ x: 100, y: 100 }],
+            "inst-2": [{ x: 9, y: 9 }],
+        };
+        expect(formData(21)).toEqual(back);
+        expect(sent().at(-1)).toEqual(back);
+        expect(layers.mainViewerContext.shownPointsets.has(21)).toBe(true);
+        await redo(el);
+        expect(formData(21)).toEqual({
+            "inst-1": [{ x: 130, y: 120 }],
+            "inst-2": [{ x: 9, y: 9 }],
+        });
+    });
+
+    it("undo passes over the changes of a registration deleted since", async () => {
+        showRegistration();
+        reg(21, ME, { "inst-1": [{ x: 300, y: 300 }] });
+        const { layers, el } = renderObjects();
+        layers.mainViewerContext.shownPointsets.add(21);
+        const line = new Line({ x: 100, y: 100 }, { x: 200, y: 100 }, 0);
+        layers.distance.add(line);
+        await tick();
+        await dragTo(el, [150, 100], [150, 120]);
+        await dragTo(el, [300, 300], [310, 310]);
+        formAnnotations.delete(21);
+        await undo(el);
+        expect(ends(line)).toEqual([
+            [100, 100],
+            [200, 100],
+        ]);
+    });
+
     it("a line drawn is one undo step, and so is its end dragged with Distance armed", async () => {
         const { workspace, layers, el } = renderObjects();
         const older = new Line({ x: 100, y: 300 }, { x: 200, y: 300 }, 0);

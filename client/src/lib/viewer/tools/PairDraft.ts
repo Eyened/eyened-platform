@@ -1,4 +1,5 @@
 import type { ImagePoint } from "$lib/forms/pointSchema";
+import { recordRegistration } from "$lib/layers/objectHistory";
 import { pairCount } from "$lib/layers/pointsets";
 import {
     currentPair,
@@ -48,6 +49,23 @@ export class PairDraft implements Overlay {
 
     private get view() {
         return this.host.workspace.registrationView;
+    }
+
+    /** The view's own undo history. */
+    get history() {
+        return this.view?.history ?? null;
+    }
+
+    /** Saves the whole registration as a step on the view's history. */
+    private save(formData: unknown): void {
+        const from = this.host.formData();
+        this.host.save(formData);
+        const history = this.history;
+        const id = this.view?.id;
+        if (history && id !== undefined)
+            recordRegistration(history, id, from, formData, (data) =>
+                this.host.save(data),
+            );
     }
 
     /** The pairs the stepper counts, as point indices. */
@@ -169,7 +187,7 @@ export class PairDraft implements Overlay {
         const index = this.current!;
         const shared = this.sharedNames(index);
         const save = deletePair(this.host.formData(), ids, index)!;
-        this.host.save(save);
+        this.save(save);
         // The stepper stays on a kept Fixed point, else goes to the next pair, else the last.
         const half = this.view!.half;
         const left = pairIndices(save, ids.fixed, ids.moving, half);
@@ -196,7 +214,7 @@ export class PairDraft implements Overlay {
             view.half,
             point,
         );
-        if (save) this.host.save(save);
+        if (save) this.save(save);
         this.host.workspace.setPair(pair, half);
     }
 

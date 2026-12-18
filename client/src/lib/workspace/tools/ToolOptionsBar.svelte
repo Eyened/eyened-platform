@@ -1,6 +1,6 @@
 <!--
 @component
-The tool options bar: the armed tool's icon, then two rows. Row 1 holds every control: the tool's name, its target (the viewport number, then what it writes into), its options, More, then Undo and Redo for the selected viewport's image and Keys, which lists the keys without a button. Row 2 is one line of text that wraps: why the tool can't act, what it waits for, or a tip. When row 1 is short, options move into More one at a time, last first, then the target cuts with … to 120 px, then More and Keys drop their words, then the row wraps. With Segment the target cuts first, then Class to 96 px, then only Dilate / Erode, Pressure, Hardness and Size fold. The viewport number, Scale, the ETDRS grid's two steps, Undo, Redo and Keys always show. Row 1 is a toolbar with one Tab stop. A form's armed point field takes the bar instead of the armed tool. R's list sits in the target's place.
+The tool options bar: the armed tool's icon, then two rows. Row 1 holds every control: the tool's name, its target (the viewport number, then what it writes into), its options, More, then Undo and Redo for the selected viewport's image (in the registration view, for the view) and Keys, which lists the keys without a button. Row 2 is one line of text that wraps: why the tool can't act, what it waits for, or a tip. When row 1 is short, options move into More one at a time, last first, then the target cuts with … to 120 px, then More and Keys drop their words, then the row wraps. With Segment the target cuts first, then Class to 96 px, then only Dilate / Erode, Pressure, Hardness and Size fold. The viewport number, Scale, the ETDRS grid's two steps, Undo, Redo and Keys always show. Row 1 is a toolbar with one Tab stop. A form's armed point field takes the bar instead of the armed tool. R's list sits in the target's place.
 -->
 <script lang="ts">
     import { getContext, tick, untrack } from "svelte";
@@ -121,6 +121,12 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
             options: () => onoptions(s),
         };
     });
+    // In the registration view Undo and Redo act on the view's own history.
+    const historyPlace = $derived(
+        workspace.registrationView
+            ? "the registration view"
+            : workspace.showTarget.place,
+    );
     const canUndo = $derived(layers !== null && canStep(layers, "undo"));
     const canRedo = $derived(layers !== null && canStep(layers, "redo"));
     // After a mouse click the keys go back to the image; keyboard users stay on the button.
@@ -757,7 +763,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                 <div data-stop="history" class="flex">
                     <IconButton
                         size="icon-xs"
-                        label="Undo in {workspace.showTarget.place}"
+                        label="Undo in {historyPlace}"
                         shortcut="⌘Z / Ctrl+Z"
                         aria-keyshortcuts="Control+Z Meta+Z"
                         aria-disabled={!canUndo}
@@ -765,7 +771,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                     >
                     <IconButton
                         size="icon-xs"
-                        label="Redo in {workspace.showTarget.place}"
+                        label="Redo in {historyPlace}"
                         shortcut="⇧⌘Z / Ctrl+Y"
                         aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z"
                         aria-disabled={!canRedo}

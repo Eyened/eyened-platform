@@ -415,6 +415,11 @@ database.
   takes Moving's point, and Fixed's point too unless another image of the registration has it, so
   that image's pair stays; row 2 says what stayed. With nothing to delete, Delete pair is greyed
   out with the reason. It replaces Delete, which took one point.
+- **The registration view has its own undo history.** Ctrl+Z, or Undo in the options bar, takes
+  back the last pair placed, point moved or pair deleted in the view, from Fixed or Moving, and
+  Redo does it again; each saves the registration. Undo waits while a pair has only its first
+  point. These changes aren't on the images' own histories, and the history ends with the view.
+  In the grid, moving a registration point with the Cursor is now a step on that image's history.
 - **The B-scan number and Lock are on the bar under the image**, no longer over it. Type a number
   and press Enter to go there. The chevron or ↓ lists the B-scans with segmentation, in place of
   the number links, so you can jump to one with the keyboard. The list and the ticks on the scrollbar

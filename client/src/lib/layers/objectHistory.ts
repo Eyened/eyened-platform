@@ -1,3 +1,4 @@
+import { formAnnotations } from "$lib/data/stores.svelte";
 import type { PointList } from "$lib/forms/pointSchema";
 import { getSegmentationKey } from "$lib/viewer-window/panelSegmentation/segmentationContext.svelte";
 import type { ImageHistory, Step, Way } from "$lib/webgl/imageHistory.svelte";
@@ -67,23 +68,65 @@ export function deleteLine(
     });
 }
 
-/** Whether Undo or Redo can act in a viewport now: not while a stroke or a line is being drawn or a new grid waits for its disc edge or is being saved. */
+type Lists = Record<string, unknown>;
+
+/** `now` with each image's points that differ between `from` and `to` put back as in `from`, so another image's later change stays. */
+function putBack(now: unknown, from: unknown, to: unknown): Lists {
+    const a = (from ?? {}) as Lists;
+    const b = (to ?? {}) as Lists;
+    const out = { ...((now ?? {}) as Lists) };
+    for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) {
+        if (JSON.stringify(a[id]) === JSON.stringify(b[id])) continue;
+        if (id in a) out[id] = a[id];
+        else delete out[id];
+    }
+    return out;
+}
+
+/** Records a change to a registration's points; undo and redo put back the images it changed and save the whole registration. One that changed nothing is no step. */
+export function recordRegistration(
+    history: ImageHistory,
+    id: number,
+    from: unknown,
+    to: unknown,
+    save: (formData: unknown) => void,
+): void {
+    if (JSON.stringify(from) === JSON.stringify(to)) return;
+    const now = () => formAnnotations.get(id)?.form_data;
+    history.record({
+        registrationId: id,
+        // A registration deleted since is passed over.
+        can: () => formAnnotations.has(id),
+        undo: () => save(putBack(now(), from, to)),
+        redo: () => save(putBack(now(), to, from)),
+    });
+}
+
+/** The history Ctrl+Z steps through in a viewport: the registration view's own in its Fixed and Moving, else the image's. */
+export function historyOf(layers: LayersTarget): ImageHistory {
+    return layers.pairs?.history ?? layers.viewerContext.image.history;
+}
+
+/** Whether Undo or Redo can act in a viewport now: not while a stroke or a line is being drawn, a new grid waits for its disc edge or is being saved, or a half pair waits. */
 export function canStep(layers: LayersTarget, way: Way): boolean {
     return (
         !layers.mainViewerContext.segmentationContext.isDrawing &&
         !layers.distance.drawing &&
-        layers.viewerContext.image.history.can(way) &&
-        layers.gridDraft.step !== 2
+        historyOf(layers).can(way) &&
+        layers.gridDraft.step !== 2 &&
+        !layers.pairs?.half
     );
 }
 
-/** Takes back, or does again, the last change to a viewport's image, whatever is selected. Goes to the B-scan it was made on and opens the eye of the segmentation or grid it changed. */
+/** Takes back, or does again, the last change to a viewport's image, or in the registration view, whatever is selected. Goes to the B-scan it was made on and opens the eye of the segmentation, grid or registration it changed. */
 export function stepHistory(layers: LayersTarget, way: Way): void {
     if (!canStep(layers, way)) return;
     const { viewerContext, mainViewerContext } = layers;
-    const step = viewerContext.image.history.go(way);
+    const step = historyOf(layers).go(way);
     if (!step) return;
-    const { index, segmentation, gridId } = step;
+    const { index, segmentation, gridId, registrationId } = step;
+    if (registrationId !== undefined)
+        mainViewerContext.shownPointsets.add(registrationId);
     if (segmentation)
         mainViewerContext.segmentationContext.shownSegmentations.add(
             getSegmentationKey(segmentation),

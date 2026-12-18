@@ -77,6 +77,8 @@ export function bindRegistrationPointTool(args: {
     /** In the registration view: a click's point goes to its pair, not to this list. */
     place?: (point: ImagePoint) => void;
     onPressPoint?: (index: number) => void;
+    /** A saved change to this image's points, as the whole registration before and after it. */
+    record?: (from: unknown, to: unknown) => void;
 }): {
     tool: PointTool | undefined;
     dispose: () => void;
@@ -91,12 +93,19 @@ export function bindRegistrationPointTool(args: {
     const saver = saverOf(annotationId, args.viewerContext.image.image_id);
     // This tool's own last write, so its echo from the store is not taken back in mid-drag.
     let lastWritten: unknown;
+    // This image's points before the drag being written, for its undo step.
+    let startPoints: ReturnType<typeof getPointsForImage> | undefined;
     const write = (
         points: ReturnType<typeof getPointsForImage>,
         persist: boolean,
     ) => {
         const existing = formAnnotations.get(annotationId);
         if (!existing) return;
+        startPoints ??= getPointsForImage(
+            existing.form_data,
+            publicId,
+            analysis,
+        );
         const next = setPointsForImage(
             existing.form_data,
             publicId,
@@ -105,7 +114,11 @@ export function bindRegistrationPointTool(args: {
         );
         lastWritten = next;
         formAnnotations.set(annotationId, { ...existing, form_data: next });
-        if (persist) saver.edit(next);
+        if (!persist) return;
+        saver.edit(next);
+        const from = setPointsForImage(next, publicId, startPoints, analysis);
+        startPoints = undefined;
+        args.record?.(from, next);
     };
     const tool = new PointTool({
         canEdit: args.canEdit,
@@ -134,6 +147,7 @@ export function bindRegistrationPointTool(args: {
         // Another viewport's edit of this image, so this tool's next edit starts from it.
         sync: (formData) => {
             if (formData === lastWritten) return;
+            startPoints = undefined;
             tool.points = getPointsForImage(formData, publicId, analysis);
         },
     };

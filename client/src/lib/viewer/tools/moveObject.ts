@@ -26,7 +26,7 @@ export interface ObjectMove {
 interface MovablePoints {
     start: PointList;
     write(points: PointList, save: boolean): void;
-    /** Records the finished move in the image's history; a registration's isn't recorded. */
+    /** Records the finished move in the image's history; a registration records its own as it saves. */
     record?(to: PointList): void;
 }
 
