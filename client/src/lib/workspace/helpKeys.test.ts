@@ -15,18 +15,26 @@ const shape = (query: string) =>
     ]);
 
 describe("searchHelp", () => {
-    it('"space" finds the five key rows that press or hold Space', () => {
-        expect(searchHelp("space").count).toBe(5);
+    it('"space" finds the eight key rows that press or hold Space', () => {
+        expect(searchHelp("space").count).toBe(8);
         expect(shape("space")).toEqual([
             [
                 "Make",
                 [
                     ["Segment", ["Hold Space"]],
+                    [
+                        "Registration",
+                        ["Enter, arrows, Space, Tab", "⌘ / Ctrl+Space"],
+                    ],
                     ["ETDRS grid", ["Hold Space", "Enter, arrows, Space"]],
                 ],
                 [],
             ],
-            ["Keyboard cursor", [], ["Space", "Hold Space + arrows"]],
+            [
+                "Keyboard cursor",
+                [],
+                ["Space", "Hold Space + arrows", "⌘ / Ctrl+Space"],
+            ],
         ]);
     });
 
@@ -39,12 +47,35 @@ describe("searchHelp", () => {
     });
 
     it("ignores case, and a tool with no key rows still counts its own key", () => {
-        expect(searchHelp("SPACE").count).toBe(5);
+        expect(searchHelp("SPACE").count).toBe(8);
         expect(searchHelp("reset view").count).toBe(1);
     });
 
-    it("Esc is listed once for every tool, for the keyboard cursor and for the left panels, and resets nothing", () => {
+    it('"pair" finds R\'s keys for going to, placing, stepping, deleting and taking back a pair', () => {
+        expect(shape("pair")).toEqual([
+            [
+                "Make",
+                [
+                    [
+                        "Registration",
+                        [
+                            "Click a point",
+                            "Enter, arrows, Space, Tab",
+                            "‹ / ›, [ / ]",
+                            "Del",
+                            "Esc",
+                        ],
+                    ],
+                ],
+                [],
+            ],
+            ["Magnifier and viewport", [], ["[ / ]"]],
+        ]);
+    });
+
+    it("Esc is listed once for every tool, for R's half pair, for the keyboard cursor and for the left panels, and resets nothing", () => {
         expect(shape("esc")).toEqual([
+            ["Make", [["Registration", ["Esc"]]], []],
             ["Magnifier and viewport", [], ["Esc"]],
             ["Images, layout and panels", [], ["Esc"]],
             ["Keyboard cursor", [], ["Esc"]],
@@ -96,7 +127,7 @@ describe("HELP_SECTIONS", () => {
         ]);
     });
 
-    it("state Del and [ / ] once, for every tool; Distance's Del at the pointer stays its own", () => {
+    it("state Del and [ / ] once, for every tool; Distance's Del at the pointer and R's Delete pair stay their own", () => {
         /** Where a key is listed: the tool's name, or the section's title. */
         const listed = (keys: string) =>
             HELP_SECTIONS.flatMap((s) => [
@@ -105,13 +136,27 @@ describe("HELP_SECTIONS", () => {
                     .map((t) => t.name),
                 ...s.rows.filter((r) => r.keys === keys).map(() => s.title),
             ]);
-        expect(listed("Del")).toEqual(["Distance", "Magnifier and viewport"]);
+        expect(listed("Del")).toEqual([
+            "Distance",
+            "Registration",
+            "Magnifier and viewport",
+        ]);
         expect(listed("[ / ]")).toEqual(["Magnifier and viewport"]);
     });
 
-    it("name turning the keyboard cursor on, and placing a grid with it", () => {
+    it("name turning the keyboard cursor on, and placing a pair and a grid with it", () => {
         expect(shape("keyboard cursor")).toEqual([
-            ["Make", [["ETDRS grid", ["Enter, arrows, Space"]]], []],
+            [
+                "Make",
+                [
+                    [
+                        "Registration",
+                        ["Enter, arrows, Space, Tab", "⌘ / Ctrl+Space"],
+                    ],
+                    ["ETDRS grid", ["Enter, arrows, Space"]],
+                ],
+                [],
+            ],
             ["Magnifier and viewport", [], ["Enter"]],
         ]);
     });

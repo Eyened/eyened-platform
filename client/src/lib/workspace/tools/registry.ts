@@ -187,6 +187,17 @@ export const TOOLS: readonly ToolDef[] = [
             { keys: "Drag a point", action: "Move it" },
             { keys: "Click a point", action: "Go to its pair" },
             { keys: "⌘ / Ctrl-click", action: "Place on top of a point" },
+            {
+                keys: "Enter, arrows, Space, Tab",
+                action: "Place a pair with the keyboard cursor: Space in one image, Tab to the other, Space at the same spot",
+            },
+            {
+                keys: "⌘ / Ctrl+Space",
+                action: "Place on top of a point with the keyboard cursor",
+            },
+            { keys: "‹ / ›, [ / ]", action: "Previous / next pair" },
+            { keys: "Del", action: "Delete pair" },
+            { keys: "Esc", action: "Take back the half pair's point" },
         ],
     },
     {
@@ -299,6 +310,7 @@ export const KEYBOARD_CURSOR_KEYS: readonly KeyRow[] = [
     { keys: "Shift+arrows", action: "Move 10 px" },
     { keys: "Space", action: "Click" },
     { keys: "Hold Space + arrows", action: "Drag" },
+    { keys: "⌘ / Ctrl+Space", action: "⌘ / Ctrl-click" },
     { keys: "Esc", action: "Leave" },
 ];
 
