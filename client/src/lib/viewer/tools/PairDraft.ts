@@ -2,6 +2,7 @@ import type { ImagePoint } from "$lib/forms/pointSchema";
 import { pairCount } from "$lib/layers/pointsets";
 import {
     currentPair,
+    deletePair,
     pairIndices,
     pairNotes,
     placeInPair,
@@ -130,6 +131,55 @@ export class PairDraft implements Overlay {
     /** A press on a point: the stepper goes to its pair. */
     goTo(index: number): void {
         if (index !== this.current) this.host.workspace.setPair(index, null);
+    }
+
+    /** Why Delete pair has nothing to remove from the stepper's saved pair; null when it has something. */
+    get cantDelete(): string | null {
+        const ids = this.host.ids();
+        const index = this.current;
+        if (!ids || index === null) return null;
+        const formData = this.host.formData();
+        if (deletePair(formData, ids, index)) return null;
+        const shared = this.sharedNames(index);
+        return shared
+            ? `Nothing to delete: this pair has no Moving point, and ${shared} its Fixed point too`
+            : "Nothing to delete: this pair isn't saved yet · Esc takes the point back";
+    }
+
+    /** "FAF has" or "IR, FAF have": the other images with the pair's Fixed point; null when none. */
+    private sharedNames(index: number): string | null {
+        const ids = this.host.ids()!;
+        const { shared } = pairNotes(this.host.formData(), ids, index);
+        if (!shared.length) return null;
+        return `${shared.map(this.host.nameOf).join(", ")} ${shared.length > 1 ? "have" : "has"}`;
+    }
+
+    /**
+     * Delete pair, or Del: removes the stepper's saved pair at once, keeping a Fixed point another image has, and says on row 2 what stayed.
+     * The half point stays for Esc. With nothing to remove it is refused.
+     */
+    remove(): void {
+        const { workspace } = this.host;
+        const reason = () => this.cantDelete;
+        if (reason() !== null) {
+            workspace.refuse(workspace.selectedViewport, reason);
+            return;
+        }
+        const ids = this.host.ids()!;
+        const index = this.current!;
+        const shared = this.sharedNames(index);
+        const save = deletePair(this.host.formData(), ids, index)!;
+        this.host.save(save);
+        // The stepper stays on a kept Fixed point, else goes to the next pair, else the last.
+        const half = this.view!.half;
+        const left = pairIndices(save, ids.fixed, ids.moving, half);
+        workspace.setPair(
+            left.find((i) => i >= index) ?? left.at(-1) ?? null,
+            half,
+        );
+        workspace.notice = shared
+            ? `Pair deleted · its Fixed point stays, as ${shared} it too · Ctrl+Z brings the pair back`
+            : "Pair deleted · Ctrl+Z brings it back";
     }
 
     /** A click here: fills this side of the stepper's pair, or starts a new one; a complete pair saves the whole registration. */

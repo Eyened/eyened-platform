@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { newPairIndex, startPair } from "./pairs";
+import { deletePair, newPairIndex, startPair } from "./pairs";
 
 const p = { x: 1, y: 2 };
 
@@ -27,5 +27,37 @@ describe("startPair", () => {
     it("is the first pair when none misses its Moving point, and none without pairs", () => {
         expect(startPair({ F: [null, p], M: [null, p] }, "F", "M")).toBe(1);
         expect(startPair({ IR: [p] }, "F", "M")).toBeNull();
+    });
+});
+
+describe("deletePair", () => {
+    const ids = { fixed: "F", moving: "M" };
+
+    it("removes the Moving point and keeps the Fixed point another image has, so that image's pair stays", () => {
+        expect(deletePair({ F: [p], M: [p], IR: [p] }, ids, 0)).toEqual({
+            F: [p],
+            IR: [p],
+        });
+    });
+
+    it("removes both points when no other image has that number, leaving the other pairs' numbers as they are", () => {
+        expect(deletePair({ F: [p, p, p], M: [p, p, p] }, ids, 1)).toEqual({
+            F: [p, null, p],
+            M: [p, null, p],
+        });
+    });
+
+    it("removes a Fixed point without a Moving point when no other image has it", () => {
+        expect(deletePair({ F: [p, p], M: [p] }, ids, 1)).toEqual({
+            F: [p],
+            M: [p],
+        });
+    });
+
+    it("has nothing to remove when Moving is missing and the Fixed point is shared, or nothing is saved", () => {
+        expect(
+            deletePair({ F: [p, p], M: [p], IR: [null, p] }, ids, 1),
+        ).toBeNull();
+        expect(deletePair({ F: [p], M: [p] }, ids, 1)).toBeNull();
     });
 });

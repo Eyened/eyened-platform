@@ -1,3 +1,4 @@
+import { deletePointAt } from "$lib/forms/pointMutations";
 import type { ImagePoint, PointList } from "$lib/forms/pointSchema";
 
 /** A registration's point lists by public ID. Point k on every image is one landmark. */
@@ -137,4 +138,29 @@ export function pairNotes(
           )
         : [];
     return { missing, shared };
+}
+
+/**
+ * Delete pair on a saved pair: the Moving point goes, and the Fixed point too unless another image has that number, so other images' pairs stay.
+ * Returns the whole registration without them, or null when there is nothing to remove.
+ */
+export function deletePair(
+    formData: unknown,
+    ids: { fixed: string; moving: string | null },
+    index: number,
+): Lists | null {
+    const data = lists(formData);
+    const { fixed, moving } = ids;
+    const kept = pairNotes(formData, ids, index).shared.length > 0;
+    const gone = [moving, kept ? null : fixed].filter(
+        (id): id is string => id !== null && placed(data[id], index),
+    );
+    if (!gone.length) return null;
+    const save = { ...data };
+    for (const id of gone) {
+        const list = deletePointAt(save[id]!, index, true);
+        if (list.length) save[id] = list;
+        else delete save[id];
+    }
+    return save;
 }
