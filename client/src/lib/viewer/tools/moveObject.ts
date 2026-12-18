@@ -69,7 +69,7 @@ function movablePoints(
             };
         }
         case "pointset": {
-            const tool = layers.pointTool;
+            const tool = layers.pointTools.get(selected.id);
             return tool
                 ? {
                       start: tool.points,

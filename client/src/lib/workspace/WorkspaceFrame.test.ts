@@ -1365,8 +1365,7 @@ describe("deleting saved work", () => {
     it.each([
         ["segmentation", "Segmentations", /^Drusen segmentation/],
         ["grid", "Overlays", /^ETDRS grid/],
-        // A registration's row has no Delete.
-        ["registration", "Display", null],
+        ["registration", "Overlays", /^Registration \[21\]/],
     ] as const)(
         "a %s asks first, on Cancel, from each place that deletes it",
         async (kind, panel, rowName) => {

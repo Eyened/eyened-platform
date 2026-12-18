@@ -24,7 +24,6 @@ import { formSchemasByName, segmentations } from "$lib/data/stores.svelte";
 import { pointArming } from "$lib/forms/pointArming.svelte";
 import { BlendStyles } from "$lib/layers/blendStyles";
 import { Line } from "$lib/layers/distanceLines.svelte";
-import { PointsetState } from "$lib/layers/pointsets";
 import { graderSegmentation, ME, reg } from "$lib/layers/testContexts";
 import { Matrix } from "$lib/matrix";
 import { viewerOf, type ImageKind } from "$lib/viewer/testViewer";
@@ -142,7 +141,6 @@ function stage(
                     getRegistrationItem: () => undefined,
                 },
                 addViewer: () => () => {},
-                pointsets: new PointsetState(),
                 blendStyles: new BlendStyles(),
             },
         ],

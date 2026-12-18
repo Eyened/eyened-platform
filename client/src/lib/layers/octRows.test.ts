@@ -40,9 +40,11 @@ function renderOverlays(
     const ctx = layersContexts(imageId, { is3D });
     const viewer = viewerOf(is3D ? "bscan" : "grey", { imageId });
     viewer.instance.id = imageId;
+    Object.assign(viewer.instance, { patient: { id: 1 }, laterality: "R" });
     Object.assign(viewer.viewerWindowContext, {
         octaFlowReady: new Map([[imageId, is3D]]),
         twins: new Map(),
+        images: new Map(),
     });
     const localizer = new LocalizerLines(() =>
         octs.map((octImageId) => ({ octImageId }) as PhotoLocator),
@@ -74,6 +76,7 @@ function renderOverlays(
             },
             gridDraft: {} as never,
             pointTool: undefined,
+            pointTools: new Map(),
             blend: {} as never,
         },
     });
@@ -107,6 +110,7 @@ describe("Overlays", () => {
         renderOverlays("faf-1", { octs: ["oct-1", "oct-2"] });
         expect(types()).toEqual([
             "ETDRS grids 0",
+            "Registrations · OD 0",
             "Distance lines 0",
             "Localizer lines 1",
             "En-face projection 2",

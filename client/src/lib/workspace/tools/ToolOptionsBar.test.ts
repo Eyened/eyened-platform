@@ -2033,7 +2033,8 @@ describe("the Cursor's bar with an object selected", () => {
                     line: !hidden.has(scene.line),
                     grid: scene.grids.isShown(11),
                     ai: scene.grids.isShown("ai"),
-                    registration: !hidden.has(21),
+                    registration:
+                        scene.mainViewerContext.shownPointsets.has(21),
                 })[key];
             for (const s of segmentations.values())
                 segmentationContext.toggleShowSegmentation(s);
@@ -2041,6 +2042,7 @@ describe("the Cursor's bar with an object selected", () => {
                 segmentationContext.toggleShowSegmentation(s);
             scene.grids.setShown(11, true);
             scene.grids.setShown("ai", true);
+            scene.mainViewerContext.shownPointsets.add(21);
             await select(objects[key]);
             expect(eyeOpen()).toBeTruthy();
             await fireEvent.click(button("Hide")!);

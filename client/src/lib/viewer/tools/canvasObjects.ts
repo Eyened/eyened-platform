@@ -59,7 +59,7 @@ export function segmentDistance(
     return distance(p, { x: a.x + t * dx, y: a.y + t * dy });
 }
 
-/** The lines, grids and registration a viewport shows now, whoever made them. */
+/** The lines, grids and registrations a viewport shows now, whoever made them. */
 export function canvasObjects(layers: LayersTarget): CanvasObject[] {
     const { viewerContext: viewer, distance: lines, grids } = layers;
     const handles = (...points: Position2D[]): Handle[] =>
@@ -93,11 +93,10 @@ export function canvasObjects(layers: LayersTarget): CanvasObject[] {
             contains: (p) => isInsideGrid(p, a, b, grids.radiusFraction),
         });
     }
-    const { pointTool, pointTarget } = layers;
-    if (pointTool && pointTarget.id !== null)
+    for (const [id, tool] of layers.pointTools)
         objects.push({
-            selected: { kind: "pointset", id: pointTarget.id },
-            handles: pointTool.handles(viewer),
+            selected: { kind: "pointset", id },
+            handles: tool.handles(viewer),
             strokeDistance: () => Infinity,
             contains: () => false,
         });

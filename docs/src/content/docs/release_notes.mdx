@@ -225,7 +225,7 @@ database.
   page. When the browser drops the graphics context, it shows "The viewer stopped" with a Reload
   page button; before, that message never appeared.
 - **The right column shows one panel at a time**: Segmentations, Overlays (what else is drawn on
-  the image), Display (registration and blend, for images that take them), or, below a divider,
+  the image, registrations too), Display (blend, for images that take it), or, below a divider,
   Grading (Forms on `/view`). The grade route
   opens on Grading, `/view` on Segmentations; the shown panel's icon folds the column. Each
   title says what its panel follows, such as "Segmentations · Viewport 5" or "Grading · Set 12
@@ -286,7 +286,7 @@ database.
 - **A deleted distance line can be brought back** with Undo. It goes from the image and the list at
   once. Segmentations, grids and registrations still ask before they are deleted, and can't be
   brought back.
-- **Distance lines and the shown registration have an eye** in their rows. With several ETDRS
+- **Distance lines and registrations have an eye** in their rows. With several ETDRS
   grids by one person, each row adds the grid's number.
 - **Points are easier to hit**: at least 24 px wide however small they are drawn. The cross-hair
   and region boxes have a dark edge, so they show on bright images.
@@ -323,8 +323,13 @@ database.
 - **Scale and registration no longer follow the selection.** The scale comes from the Scale
   picker, or the stored resolution. Showing a grid no longer gives an image a scale: without a
   stored resolution, distance lines are in pixels and the ETDRS circle doesn't show until you pick
-  a grid, or type a number, in Scale. The grid that gives the scale is tagged Scale. Display › Registration · OD / OS picks the registration Blend and the shown points
-  use; it is tagged In use.
+  a grid, or type a number, in Scale. The grid that gives the scale is tagged Scale.
+- **Registrations are rows in Overlays**, under Registrations · OD / OS, each with an eye and
+  Delete. Each eye shows that registration's points on its own viewport, closed at first, so
+  several registrations can show at once and the Cursor picks among their points.
+  A registration made with + shows with its eye open. Use for OD / OS and the In use tag are
+  gone: a blend lines up by the newest registration with points on both images, and says "No
+  registration lines these images up" when there is none.
 - **The Layers list is compact.** Rows and headers are 24 px; each level steps in with its own
   chevron and a guide line under the open one. An empty type shows one hint that
   names its tool, gone while that tool is armed. The grey + on the Registration header is how you

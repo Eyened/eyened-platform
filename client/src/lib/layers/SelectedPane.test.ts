@@ -88,7 +88,7 @@ const line = ({ distance }: Contexts): Selected => {
 describe("SelectedPane", () => {
     it.each([
         ["overlays", "ETDRS grid · Yours", annotation("grid", ME)],
-        ["display", "Registration · Yours", annotation("pointset", ME)],
+        ["overlays", "Registration · Yours", annotation("pointset", ME)],
         ["overlays", "Distance line · Yours", line],
         ["segmentations", "Segmentation · AI · read only", aiSegmentation],
         [
@@ -112,7 +112,7 @@ describe("SelectedPane", () => {
             () => ({ kind: "aiGrid" }) satisfies Selected,
         ],
         [
-            "display",
+            "overlays",
             "Registration · Grader 9 · read only",
             annotation("pointset", 9),
         ],
@@ -127,7 +127,7 @@ describe("SelectedPane", () => {
     it.each([
         ["segmentations", segmentation(ME)],
         ["overlays", annotation("grid", ME)],
-        ["display", annotation("pointset", ME)],
+        ["overlays", annotation("pointset", ME)],
     ] as const)(
         "%s: the save state of your own item is announced politely",
         (panel, select) => {
@@ -137,7 +137,7 @@ describe("SelectedPane", () => {
     );
 
     it("another grader's registration shows no save state", () => {
-        const pane = renderPane("display", annotation("pointset", 9));
+        const pane = renderPane("overlays", annotation("pointset", 9));
         expect(within(pane).queryByText("Saved")).toBeNull();
     });
 

@@ -95,14 +95,16 @@ export interface LayersTarget {
     readonly projectionSources: EnfaceOverlaySourceResolved[];
     /** This viewport's localizer lines: the mode and the B-scan positions it draws. */
     readonly localizer: LocalizerLines;
-    /** The registration this viewport shows and P binds, and why P can't place. */
+    /** The registration P edits here, and why P can't place. */
     readonly pointTarget: PointTarget;
     /** The current segmentation Segment writes into here, or why it can't. */
     readonly drawTarget: DrawTarget;
     /** The grid G is placing here, until it is saved. */
     readonly gridDraft: GridDraft;
-    /** P's tool for the eye's current registration, when there is one. */
+    /** P's tool for the registration it edits, when there is one. */
     readonly pointTool: PointTool | undefined;
+    /** The tool of each registration drawn here, by id. */
+    readonly pointTools: ReadonlyMap<number, PointTool>;
     /** The armed form point field's tool in this viewport. */
     readonly formPointTool?: PointTool;
     /** This viewport's blend, kept while it is mounted. */

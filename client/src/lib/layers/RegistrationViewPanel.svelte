@@ -7,7 +7,6 @@ Display while the registration view is open: ‹ back, Fixed and Moving as radio
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
     import { InlineNotification } from "$lib/components/ui/inline-notification/index.js";
     import { RadioButton } from "$lib/components/ui/radio-button/index.js";
-    import { Tag } from "$lib/components/ui/tag/index.js";
     import { ToggleGroup } from "$lib/components/ui/toggle-group/index.js";
     import { getThumbUrl } from "$lib/data-loading/utils";
     import type { ViewerWindowContext } from "$lib/viewer-window/viewerWindowContext.svelte";
@@ -20,7 +19,6 @@ Display while the registration view is open: ‹ back, Fixed and Moving as radio
     import ChevronLeft from "carbon-icons-svelte/lib/ChevronLeft.svelte";
     import { getContext, tick } from "svelte";
     import BlendStyleFields from "./BlendStyleFields.svelte";
-    import { eyeKey } from "./pointsets";
 
     let { titleId }: { titleId: string } = $props();
     const uid = $props.id();
@@ -32,10 +30,6 @@ Display while the registration view is open: ‹ back, Fixed and Moving as radio
         workspace.handleAt(VIEW_POSITIONS.blend)?.layers?.blend ?? null,
     );
     const fixedImage = $derived(win.images.get(view.fixed));
-    const inUse = $derived(
-        fixedImage !== undefined &&
-            win.pointsets.currentId(eyeKey(fixedImage.instance)) === view.id,
-    );
     const rows = $derived(
         (["fixed", "moving"] as const).map((role) => {
             const id = view[role];
@@ -98,7 +92,6 @@ Display while the registration view is open: ‹ back, Fixed and Moving as radio
     >
         Registration [{view.id}]
     </h2>
-    {#if inUse}<Tag>In use</Tag>{/if}
 </div>
 <div class="flex flex-col gap-3 px-4 py-2">
     <fieldset class="flex min-w-0 flex-col">

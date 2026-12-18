@@ -40,8 +40,10 @@ export class MainViewerContext implements Overlay {
     public highlightedSegmentationItem: SegmentationItem | undefined =
         $state(undefined);
     public readonly selection = new LayerSelection();
-    /** The lines, and the registrations by id, whose eye is closed in this viewport. */
-    public readonly hidden = new SvelteSet<Line | number>();
+    /** The lines whose eye is closed in this viewport. */
+    public readonly hidden = new SvelteSet<Line>();
+    /** The registrations, by id, whose eye is open in this viewport; none at first. */
+    public readonly shownPointsets = new SvelteSet<number>();
     /** The Cursor's move or reshape in progress in this viewport; null when there is none. */
     public move: ObjectMove | null = null;
     public readonly segmentationContext: SegmentationContext;

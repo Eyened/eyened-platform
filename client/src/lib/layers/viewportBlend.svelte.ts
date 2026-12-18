@@ -18,7 +18,13 @@ import {
     type TitleSuffix,
 } from "$lib/workspace/imageMeta";
 import { registeredImageSize } from "./blendStyles";
-import { eyeKey, eyeSuffix, pairCount } from "./pointsets";
+import type { FormAnnotationGET } from "../../types/openapi_types";
+import {
+    eyeKey,
+    newestLinking,
+    pairCount,
+    registrationSchemaId,
+} from "./pointsets";
 import { defaultTicks, nextStop, seriesLayerWeights } from "./seriesBlend";
 
 export type BlendMode = "off" | "overlay" | "checker" | "flicker" | "series";
@@ -33,12 +39,7 @@ export type SeriesItem = { image: AbstractImage; mapping: string };
 /** What a viewport's blend reads from its window. */
 export type BlendWindow = Pick<
     ViewerWindowContext,
-    | "pointsets"
-    | "blendStyles"
-    | "images"
-    | "registration"
-    | "topViewers"
-    | "twins"
+    "blendStyles" | "images" | "registration" | "topViewers" | "twins"
 >;
 
 function reducedMotion(): boolean {
@@ -73,36 +74,58 @@ export class ViewportBlend {
         private readonly catalogue: () => readonly string[],
         /** Images one shader can sample: the device's texture units. */
         readonly cap: number,
-        /** The registration view's Blend: this registration, never the eye's one in use. */
+        /** The registration view's Blend: this registration, never another. */
         private readonly pinned?: () => number | undefined,
     ) {}
 
     // Deriveds that read constructor parameters use `.by`: a plain `$derived(expr)` initializer runs before them (TS2729).
 
-    /** The eye's registration in use, or the pinned one; pair modes blend with its images. */
+    /** Every saved point registration, newest last. */
+    private registrations = $derived.by(() => {
+        const schemaId = registrationSchemaId();
+        return [...formAnnotations.values()].filter(
+            (a) => a.form_schema_id === schemaId,
+        );
+    });
+
+    /** The registration that lines this image up with another: the pinned one, else the newest with points on both. */
+    private linking(image: AbstractImage): FormAnnotationGET | null {
+        if (this.pinned) return this.registration;
+        return newestLinking(
+            this.registrations,
+            this.image.instance.id,
+            image.instance.id,
+        );
+    }
+
+    /** The pinned registration, else the one that lines up With; pair modes blend through it. */
     registration = $derived.by(() => {
         if (this.pinned) {
             const id = this.pinned();
             return id === undefined ? null : (formAnnotations.get(id) ?? null);
         }
-        return this.win.pointsets.current(eyeKey(this.image.instance));
+        return this.other ? this.linking(this.other) : null;
     });
 
-    /** The registration's other loaded 2D images, in strip order. */
-    candidates = $derived.by((): AbstractImage[] => {
-        const data = this.registration?.form_data;
-        if (!data || typeof data !== "object") return [];
-        return this.catalogue().flatMap((id) => {
+    /** Loaded 2D images a registration links to this one, in strip order; the view's Blend, its registration's. */
+    candidates = $derived.by((): AbstractImage[] =>
+        this.catalogue().flatMap((id) => {
             const image = this.win.images.get(id);
             return image?.is2D &&
                 image.image_id !== this.image.image_id &&
-                image.instance.id in data
+                this.linksTo(image)
                 ? [image]
                 : [];
-        });
-    });
+        }),
+    );
 
-    /** "With": the picked image while the registration has it, else its first; the view's Blend always its Moving. */
+    private linksTo(image: AbstractImage): boolean {
+        if (!this.pinned) return this.linking(image) !== null;
+        const data = this.registration?.form_data;
+        return !!data && typeof data === "object" && image.instance.id in data;
+    }
+
+    /** "With": the picked image while a registration links it, else the first; the view's Blend always its Moving. */
     other = $derived.by(() => {
         if (this.pinned)
             return this.withId
@@ -196,8 +219,7 @@ export class ViewportBlend {
     /** One line over the viewport when a pair mode cannot draw the other image. */
     viewportLine = $derived.by((): string | null => {
         if (this.mode === "off" || this.mode === "series") return null;
-        if (!this.registration)
-            return `No registration in use. Pick one in Registration${eyeSuffix(this.image.instance.laterality)}.`;
+        if (!this.registration) return "No registration lines these images up";
         if (!this.other) return null;
         const missing = MIN_PAIRS - this.pairs(this.other);
         return missing > 0
@@ -207,7 +229,7 @@ export class ViewportBlend {
 
     pairs(image: AbstractImage): number {
         return pairCount(
-            this.registration?.form_data,
+            this.linking(image)?.form_data,
             this.image.instance.id,
             image.instance.id,
         );

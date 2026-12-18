@@ -68,9 +68,9 @@ export function layerSections(input: LayerSectionsInput): LayerSectionId[] {
 /** The right-rail panels that hold layer sections. */
 export type LayerPanel = "segmentations" | "overlays" | "display";
 
-/** The panel a section sits in: segmentations, what else is drawn over the image, or registration and blend. */
+/** The panel a section sits in: segmentations, blend, or what else is drawn over the image. */
 export function panelOf(id: LayerSectionId): LayerPanel {
     if (id === "segmentations") return "segmentations";
-    if (id === "registration" || id === "blend") return "display";
+    if (id === "blend") return "display";
     return "overlays";
 }

@@ -1,12 +1,11 @@
 <!--
 @component
-Display › Registration · OD / OS for the selected viewport: this eye's registrations with points on this image, created on it, or in use.
-A row selects the registration P edits and the viewport shows; its eye hides the points here. The one in use is set in its Selected pane. › opens the registration view.
+Overlays › Registrations · OD / OS for the selected viewport: this eye's registrations with points on this image, or created on it.
+A row selects the registration P edits; its eye shows the points on this viewport alone, closed at first. › opens the registration view.
 -->
 <script lang="ts">
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
     import { InlineNotification } from "$lib/components/ui/inline-notification/index.js";
-    import { Tag } from "$lib/components/ui/tag/index.js";
     import { createFormAnnotation, formAnnotations } from "$lib/data";
     import type { GlobalContext } from "$lib/data/globalContext.svelte";
     import { formAnnotationSavers } from "$lib/saving/formAnnotationSavers";
@@ -16,12 +15,15 @@ A row selects the registration P edits and the viewport shows; its eye hides the
     import type { Workspace } from "$lib/workspace/workspace.svelte";
     import Add from "carbon-icons-svelte/lib/Add.svelte";
     import ChevronRight from "carbon-icons-svelte/lib/ChevronRight.svelte";
+    import TrashCan from "carbon-icons-svelte/lib/TrashCan.svelte";
     import View from "carbon-icons-svelte/lib/View.svelte";
     import ViewOff from "carbon-icons-svelte/lib/ViewOff.svelte";
     import { toggleInSet } from "$lib/utils";
     import { getContext, tick } from "svelte";
     import type { FormAnnotationGET } from "../../types/openapi_types";
+    import { focusAfterDelete } from "./focusAfterDelete";
     import LayerRow from "./LayerRow.svelte";
+    import RegistrationDeleteModal from "./RegistrationDeleteModal.svelte";
     import SaveFailedIcon from "./SaveFailedIcon.svelte";
     import LayerSection from "./LayerSection.svelte";
     import {
@@ -40,16 +42,25 @@ A row selects the registration P edits and the viewport shows; its eye hides the
     const workspace = getContext<Workspace>("workspace");
     const viewerContext = getContext<ViewerContext>("viewerContext");
     const { instance } = viewerContext.image;
-    const { selection, hidden } =
+    const { selection, shownPointsets } =
         getContext<MainViewerContext>("mainViewerContext");
     const win = viewerContext.viewerWindowContext;
-    const pointsets = win.pointsets;
     const eye = eyeKey(instance);
 
-    const inUseId = $derived(pointsets.currentId(eye));
-    // This viewport shows the selected registration's points, else those of the one in use.
-    const hereId = $derived(selection.pointsetId() ?? inUseId);
-    const rows = $derived(eyeRegistrationRows(instance, inUseId));
+    const rows = $derived(eyeRegistrationRows(instance));
+    let section: HTMLElement | undefined = $state();
+
+    let deleting: FormAnnotationGET | null = $state(null);
+    let deleteOpen = $state(false);
+    let fallback = () => {};
+    function askDelete(row: FormAnnotationGET, event: MouseEvent) {
+        fallback = focusAfterDelete(
+            (event.currentTarget as Element).closest("[data-layer-row]"),
+            section ?? null,
+        );
+        deleting = row;
+        deleteOpen = true;
+    }
 
     const loaded = $derived(loadedEyeImages(workspace.catalogue, win, eye));
     // A registration pairs this image with another image of the eye.
@@ -81,9 +92,9 @@ A row selects the registration P edits and the viewport shows; its eye hides the
                 sub_task_id: taskContext?.subTask?.id,
                 form_data: {},
             });
-            // New selects what it makes and puts it in use.
+            // New selects what it makes and shows it here.
             selection.select({ kind: "pointset", id: created.id });
-            pointsets.setCurrent(eye, created.id);
+            shownPointsets.add(created.id);
             workspace.arm("point");
         } catch {
             createError = true;
@@ -114,9 +125,9 @@ A row selects the registration P edits and the viewport shows; its eye hides the
     }
 </script>
 
-<div data-layer-section="registration">
+<div bind:this={section} data-layer-section="registration">
     <LayerSection
-        title="Registration{eyeSuffix(instance.laterality)}"
+        title="Registrations{eyeSuffix(instance.laterality)}"
         count={rows.length}
         {open}
         {ontoggle}
@@ -150,14 +161,13 @@ A row selects the registration P edits and the viewport shows; its eye hides the
                 {#each rows as row (row.id)}
                     {@const current = selection.pointsetId() === row.id}
                     {@const n = pointsHere(row)}
+                    {@const shown = shownPointsets.has(row.id)}
                     <li>
                         <LayerRow
                             label="Registration [{row.id}]"
                             name="Registration [{row.id}]"
-                            nameLabel={row.id === inUseId
-                                ? `Registration [${row.id}], in use`
-                                : undefined}
                             selected={current}
+                            visible={shown}
                             onselect={() =>
                                 selection.select(
                                     current
@@ -166,25 +176,20 @@ A row selects the registration P edits and the viewport shows; its eye hides the
                                 )}
                         >
                             {#snippet tags()}
-                                {#if row.id === inUseId}<Tag>In use</Tag>{/if}
                                 <!-- A failed save marks the row until it saves; Retry sits in the pane. -->
                                 {#if formAnnotationSavers.get(row.id)?.state === "error"}<SaveFailedIcon
                                     />{/if}
                             {/snippet}
                             {#snippet icons()}
-                                {#if row.id === hereId}
-                                    {@const shown = !hidden.has(row.id)}
-                                    <IconButton
-                                        size="icon-xs"
-                                        label={shown ? "Hide" : "Show"}
-                                        data-sticky="true"
-                                        onclick={() =>
-                                            toggleInSet(hidden, row.id)}
-                                    >
-                                        {#if shown}<View />{:else}<ViewOff
-                                            />{/if}
-                                    </IconButton>
-                                {/if}
+                                <IconButton
+                                    size="icon-xs"
+                                    label={shown ? "Hide" : "Show"}
+                                    data-sticky="true"
+                                    onclick={() =>
+                                        toggleInSet(shownPointsets, row.id)}
+                                >
+                                    {#if shown}<View />{:else}<ViewOff />{/if}
+                                </IconButton>
                                 <!-- Shows at rest, with the eye the other exception to icons on hover. -->
                                 <IconButton
                                     size="icon-xs"
@@ -194,6 +199,14 @@ A row selects the registration P edits and the viewport shows; its eye hides the
                                     onclick={() => openView(row.id)}
                                     ><ChevronRight /></IconButton
                                 >
+                                {#if globalContext.canEdit(row)}
+                                    <IconButton
+                                        size="icon-xs"
+                                        label="Delete"
+                                        onclick={(e) => askDelete(row, e)}
+                                        ><TrashCan /></IconButton
+                                    >
+                                {/if}
                             {/snippet}
                             <p
                                 class="ps-(--row-indent) pe-2 pb-1 text-label-01 text-text-secondary"
@@ -209,3 +222,8 @@ A row selects the registration P edits and the viewport shows; its eye hides the
         {/if}
     </LayerSection>
 </div>
+<RegistrationDeleteModal
+    registration={deleting}
+    bind:open={deleteOpen}
+    onfallback={() => fallback()}
+/>

@@ -129,7 +129,7 @@ export function isSelectedShown(
         case "aiGrid":
             return layers.grids.isShown(AI_GRID);
         case "pointset":
-            return !hidden.has(selected.id);
+            return layers.mainViewerContext.shownPointsets.has(selected.id);
         case "line":
             return !hidden.has(selected.line);
         case "localizer":
@@ -161,7 +161,7 @@ export function toggleSelectedShown(
             grids.setShown(AI_GRID, !grids.isShown(AI_GRID));
             return;
         case "pointset":
-            toggleInSet(hidden, selected.id);
+            toggleInSet(layers.mainViewerContext.shownPointsets, selected.id);
             return;
         case "line":
             toggleInSet(hidden, selected.line);

@@ -78,6 +78,7 @@ function attach(
             },
             gridDraft: {} as never,
             pointTool: undefined,
+            pointTools: new Map(),
             blend: {} as never,
             ...extra,
         },
@@ -364,30 +365,24 @@ describe("LayersPanel", () => {
         ).toBeInTheDocument();
     });
 
-    it("› opens the registration view; ‹ back leaves it, keeps the armed tool and focuses the row's ›", async () => {
+    it("lists registrations in Overlays, not Display; a row's › opens the registration view and arms P", async () => {
         const schema = BUILTIN_VIEWER_FORM_SCHEMA_NAMES.POINTSET_REGISTRATION;
         formSchemasByName.set(schema, { id: 4, name: schema } as never);
         reg(20, ME, { "inst-a": [{ x: 1, y: 2 }] });
         const ws = workspaceWith(1);
         attach(ws, 0, "inst-a");
-        // Registration starts closed, and a closed section renders no rows.
+        // Registrations start closed, and a closed section renders no rows.
         ws.setLayerSection("registration", true);
         renderPanel(ws, [], "display");
+        expect(
+            screen.queryByRole("button", { name: "Open Registration [20]" }),
+        ).toBeNull();
+        cleanup();
+        renderPanel(ws, [], "overlays");
         await fireEvent.click(
             screen.getByRole("button", { name: "Open Registration [20]" }),
         );
         expect(ws.registrationView?.id).toBe(20);
         expect(ws.armedTool).toBe("point");
-        ws.arm("zoom");
-        await fireEvent.click(
-            await screen.findByRole("button", { name: "Back to the grid" }),
-        );
-        expect(ws.registrationView).toBeNull();
-        expect(ws.armedTool).toBe("zoom");
-        await waitFor(() =>
-            expect(document.activeElement).toBe(
-                screen.getByRole("button", { name: "Open Registration [20]" }),
-            ),
-        );
     });
 });
