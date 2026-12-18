@@ -1,10 +1,11 @@
 <!--
 @component
-The registration view, in place of the hidden grid: Fixed and Moving side by side above their Blend.
+The registration view, in place of the hidden grid: its bar, then Fixed and Moving side by side above their Blend.
 -->
 <script lang="ts">
     import { getContext, type Snippet } from "svelte";
     import { titleText, type ViewportTitle } from "./imageMeta";
+    import RegistrationViewBar from "./RegistrationViewBar.svelte";
     import ViewCell from "./ViewCell.svelte";
     import type { Workspace } from "./workspace.svelte";
     import { GRID_GAP } from "./workspaceRules";
@@ -33,35 +34,44 @@ The registration view, in place of the hidden grid: Fixed and Moving side by sid
     );
 </script>
 
-<div class="view" style="gap: {GRID_GAP}px;">
-    <ViewCell
-        role="fixed"
-        imageId={view.fixed}
-        title="Fixed · {nameOf(view.fixed)}"
-        {viewer}
-    />
-    <ViewCell
-        role="moving"
-        imageId={view.moving}
-        title={view.moving ? `Moving · ${nameOf(view.moving)}` : "Moving"}
-        {pickText}
-        {viewer}
-    />
-    <ViewCell
-        role="blend"
-        imageId={view.fixed}
-        title="Blend · {nameOf(view.fixed)}{view.moving
-            ? ` + ${nameOf(view.moving)}`
-            : ''}"
-        note="place points in Fixed or Moving"
-        {viewer}
-    />
+<div class="frame">
+    <RegistrationViewBar {titleFor} />
+    <div class="view" style="gap: {GRID_GAP}px;">
+        <ViewCell
+            role="fixed"
+            imageId={view.fixed}
+            title="Fixed · {nameOf(view.fixed)}"
+            {viewer}
+        />
+        <ViewCell
+            role="moving"
+            imageId={view.moving}
+            title={view.moving ? `Moving · ${nameOf(view.moving)}` : "Moving"}
+            {pickText}
+            {viewer}
+        />
+        <ViewCell
+            role="blend"
+            imageId={view.fixed}
+            title="Blend · {nameOf(view.fixed)}{view.moving
+                ? ` + ${nameOf(view.moving)}`
+                : ''}"
+            note="place points in Fixed or Moving"
+            {viewer}
+        />
+    </div>
 </div>
 
 <style>
-    .view {
+    .frame {
         position: absolute;
         inset: 0;
+        display: flex;
+        flex-direction: column;
+    }
+    .view {
+        flex: 1;
+        min-height: 0;
         display: grid;
         grid-template-columns: 1fr 1fr;
         grid-template-rows: 1fr 1fr;

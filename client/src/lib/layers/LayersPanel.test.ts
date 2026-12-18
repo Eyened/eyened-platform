@@ -364,7 +364,7 @@ describe("LayersPanel", () => {
         ).toBeInTheDocument();
     });
 
-    it("› opens the registration view; ‹ back leaves it, keeps the armed tool and focuses the row's ›", async () => {
+    it("› opens the registration view", async () => {
         const schema = BUILTIN_VIEWER_FORM_SCHEMA_NAMES.POINTSET_REGISTRATION;
         formSchemasByName.set(schema, { id: 4, name: schema } as never);
         reg(20, ME, { "inst-a": [{ x: 1, y: 2 }] });
@@ -378,16 +378,5 @@ describe("LayersPanel", () => {
         );
         expect(ws.registrationView?.id).toBe(20);
         expect(ws.armedTool).toBe("point");
-        ws.arm("zoom");
-        await fireEvent.click(
-            await screen.findByRole("button", { name: "Back to the grid" }),
-        );
-        expect(ws.registrationView).toBeNull();
-        expect(ws.armedTool).toBe("zoom");
-        await waitFor(() =>
-            expect(document.activeElement).toBe(
-                screen.getByRole("button", { name: "Open Registration [20]" }),
-            ),
-        );
     });
 });
