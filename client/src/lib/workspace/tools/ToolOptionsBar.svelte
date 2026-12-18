@@ -236,7 +236,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     const known = $derived(warning !== null && warning === announced);
     const tip = $derived.by(() => {
         if (cursorOn) return "Arrows move · Space clicks · Esc leaves";
-        // P can't place here, so its tip would be wrong.
+        // R can't place on this registration, so its tip would be wrong.
         if (!formSession && point && !point.canEdit) return null;
         // A drag inside a grid the grader can change moves it, where the Cursor's tip says it pans.
         if (
@@ -265,7 +265,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                 : "";
         return `${workspace.remove ? drag.remove : drag.add}${on} · ${tip}`;
     }
-    // On a read-only pointset P can only step through the points, which [ / ] does with any tool.
+    // On a read-only registration R only steps through its pairs, with ‹ › and [ ], so it lists no keys.
     const shownKeys = $derived(
         formSession
             ? FORM_POINT_KEYS
@@ -622,6 +622,9 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     $effect(() => {
         if (!moreOpen && fitAfterMore) untrack(() => void fit());
     });
+    const onBarButton = (e: Event) =>
+        e.target instanceof Element &&
+        !!bar?.contains(e.target.closest("button"));
 </script>
 
 {#snippet divider()}
@@ -631,11 +634,17 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     ></span>
 {/snippet}
 
-<!-- Before anything else sees them, so a press or key that is refused itself sets the new refusal after this. -->
+<!-- Before anything else sees them, so a press or key that is refused itself sets the new refusal after this. A bar button's press ends it at its click, so row 2 doesn't speak the old text in between. -->
 <svelte:window
-    onpointerdowncapture={() => workspace.endRefusal()}
+    onpointerdowncapture={(e) => {
+        if (!onBarButton(e)) workspace.endRefusal();
+    }}
     onkeydowncapture={(e) => {
-        if (!e.repeat) workspace.endRefusal();
+        const presses = e.key === " " || e.key === "Enter";
+        if (!e.repeat && !(presses && onBarButton(e))) workspace.endRefusal();
+    }}
+    onclickcapture={(e) => {
+        if (onBarButton(e)) workspace.endRefusal();
     }}
 />
 

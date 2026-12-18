@@ -1624,9 +1624,9 @@ describe("R's list", () => {
         expect(within(list).getByText("This eye · OD")).toBeInTheDocument();
         const options = within(list).getAllByRole("option");
         expect(options).toHaveLength(3);
-        expect(options[0]).toHaveAccessibleName("Registration [12]");
+        expect(options[0]).toHaveAccessibleName("Registration 12 · OD");
         expect(options[0]).toHaveAccessibleDescription("IR (2), CF 2021 (3)");
-        expect(options[1]).toHaveAccessibleName("Registration [14]");
+        expect(options[1]).toHaveAccessibleName("Registration 14 · OD");
         expect(options[1]).toHaveAccessibleDescription(
             "Grader 7 · read only · IR (0)",
         );
@@ -1668,7 +1668,7 @@ describe("R's list", () => {
         await armR();
         await tick();
         await fireEvent.pointerUp(
-            screen.getByRole("option", { name: "Registration [12]" }),
+            screen.getByRole("option", { name: "Registration 12 · OD" }),
         );
         await tick();
         expect(ws.registrationView).toMatchObject({
@@ -1695,7 +1695,7 @@ describe("R's list", () => {
         await armR();
         await tick();
         await fireEvent.pointerUp(
-            screen.getByRole("option", { name: "Registration [12]" }),
+            screen.getByRole("option", { name: "Registration 12 · OD" }),
         );
         expect(ws.registrationView).toMatchObject({
             fixed: "img02",
@@ -1709,7 +1709,7 @@ describe("R's list", () => {
         await armR();
         await tick();
         await fireEvent.pointerUp(
-            screen.getByRole("option", { name: "Registration [14]" }),
+            screen.getByRole("option", { name: "Registration 14 · OD" }),
         );
         await tick();
         expect(ws.registrationView).toMatchObject({
@@ -1717,7 +1717,7 @@ describe("R's list", () => {
             fixed: "img01",
             moving: "img02",
         });
-        expect(field()).toHaveTextContent("Registration [14] · read only");
+        expect(field()).toHaveTextContent("Registration 14 · OD · read only");
     });
 
     it("in the view R opens no list; its list switches the registration, keeping Fixed", async () => {
@@ -1727,7 +1727,7 @@ describe("R's list", () => {
         await armR();
         await tick();
         await fireEvent.pointerUp(
-            screen.getByRole("option", { name: "Registration [12]" }),
+            screen.getByRole("option", { name: "Registration 12 · OD" }),
         );
         await tick();
         // R again in the view: back to the Cursor, then R, and no list opens.
@@ -1736,12 +1736,12 @@ describe("R's list", () => {
         await tick();
         expect(ws.armedTool).toBe("registration");
         expect(field()).toHaveAttribute("aria-expanded", "false");
-        expect(field()).toHaveTextContent("Registration [12]");
+        expect(field()).toHaveTextContent("Registration 12 · OD");
         // Carbon's keys: ArrowDown opens the list, arrows move, Enter picks.
         field().focus();
         await fireEvent.keyDown(field(), { key: "ArrowDown" });
         await fireEvent.pointerUp(
-            await screen.findByRole("option", { name: "Registration [13]" }),
+            await screen.findByRole("option", { name: "Registration 13 · OD" }),
         );
         expect(ws.registrationView).toMatchObject({
             id: 13,
@@ -1793,7 +1793,7 @@ describe("R's list", () => {
         await armR();
         await tick();
         await fireEvent.pointerUp(
-            screen.getByRole("option", { name: "Registration [12]" }),
+            screen.getByRole("option", { name: "Registration 12 · OD" }),
         );
         await tick();
         field().focus();

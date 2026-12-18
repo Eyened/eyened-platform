@@ -21,6 +21,7 @@ import { createFormAnnotation } from "$lib/data/api";
 import { putFormAnnotationValue } from "$lib/data/helpers";
 import { formAnnotations, formSchemasByName } from "$lib/data/stores.svelte";
 import { BlendStyles } from "$lib/layers/blendStyles";
+import { Line } from "$lib/layers/distanceLines.svelte";
 import { ME } from "$lib/layers/testContexts";
 import { Matrix } from "$lib/matrix";
 import {
@@ -323,11 +324,13 @@ describe("pairs in the registration view", () => {
         await waitFor(() =>
             expect(sent()).toEqual([[20, { CF: fixed, IR: [at(150)] }]]),
         );
-        expect(stepper()).toHaveTextContent(/^Pair 1 of 3$/);
-        // On pair 3, Moving's click fills pair 3, not the first empty number.
-        const next = screen.getByRole("button", { name: "Next pair" });
-        await fireEvent.click(next);
-        await fireEvent.click(next);
+        // The finished pair moves the stepper on to the next pair missing its Moving point, named on row 2.
+        expect(stepper()).toHaveTextContent(/^Pair 2 of 3 · Moving missing$/);
+        expect(row2()).toHaveTextContent(/^Pair 2 of 3 · Moving missing$/);
+        // On pair 3, Moving's click fills pair 3, not the first empty number; the stepper goes back to pair 2.
+        await fireEvent.click(
+            screen.getByRole("button", { name: "Next pair" }),
+        );
         await click(imageIn("Moving"), 350, 350);
         await waitFor(() =>
             expect(sent().at(-1)).toEqual([
@@ -335,6 +338,16 @@ describe("pairs in the registration view", () => {
                 { CF: fixed, IR: [at(150), null, at(350)] },
             ]),
         );
+        expect(stepper()).toHaveTextContent(/^Pair 2 of 3 · Moving missing$/);
+        // With no pair missing Moving, the stepper stays on the pair just finished.
+        await click(imageIn("Moving"), 250, 250);
+        await waitFor(() =>
+            expect(sent().at(-1)).toEqual([
+                20,
+                { CF: fixed, IR: [at(150), at(250), at(350)] },
+            ]),
+        );
+        expect(stepper()).toHaveTextContent(/^Pair 2 of 3$/);
     });
 
     it("with the pair full, a click in Fixed starts a new pair one past every image's numbers; its half waits, unsent, while Moving is selected, and Moving's click saves the pair once", async () => {
@@ -459,6 +472,45 @@ describe("pairs in the registration view", () => {
         expect(stepper()).toHaveTextContent(/^Pair 2 of 3$/);
     });
 
+    it("the Cursor in a cell reaches only the view's registration: a line drawn on Fixed can't be picked or dragged there", async () => {
+        const { workspace } = await inView({ CF: [at(100)], IR: [at(110)] });
+        const lines = workspace.distanceLinesFor("cf");
+        lines.add(new Line(at(300), at(400), 0));
+        workspace.arm("cursor");
+        await tick();
+        const fixed = imageIn("Fixed");
+        const p = (n: number) => ({
+            pointerId: 1,
+            button: 0,
+            clientX: n,
+            clientY: n,
+        });
+        await fireEvent.pointerMove(fixed, p(300));
+        await fireEvent.pointerDown(fixed, p(300));
+        await fireEvent.pointerMove(fixed, p(350));
+        await fireEvent.pointerUp(fixed, p(350));
+        flushSync();
+        expect(lines.lines[0].start).toEqual(at(300));
+        const { selection } = workspace.handleAt(VIEW_POSITIONS.fixed)!.layers!;
+        expect(selection.value).toBeNull();
+    });
+
+    it("a blend that fails says so in a note on the Blend cell, which Close ends", async () => {
+        const { workspace } = await inView({ CF: [at(100)], IR: [at(110)] });
+        workspace.handleAt(VIEW_POSITIONS.blend)!.layers!.blend.error = true;
+        await tick();
+        const cell = screen.getByRole("group", { name: /^Blend · / });
+        const note = cell.querySelector<HTMLElement>(
+            "[data-slot=failure-note]",
+        );
+        expect(note).toHaveTextContent("Couldn't blend these images");
+        await expectNoAxeViolations(note!);
+        await fireEvent.click(
+            within(note!).getByRole("button", { name: "Close" }),
+        );
+        expect(cell.querySelector("[data-slot=failure-note]")).toBeNull();
+    });
+
     it("ring the stepper's pair on both images, and the half point with a dashed ring until its partner lands", async () => {
         const { workspace } = await inView({
             CF: [at(100), at(200)],
@@ -563,7 +615,7 @@ describe("a New registration in the view", () => {
             }),
         );
         await waitFor(() => expect(workspace.registrationView?.id).toBe(30));
-        expect(field()).toHaveTextContent("Registration [30]");
+        expect(field()).toHaveTextContent("Registration 30 · OD");
         expect(sent()).toEqual([]);
 
         await click(imageIn("Fixed"), 200, 200);
@@ -1143,6 +1195,41 @@ describe("a New registration's create that doesn't save", () => {
         expect(saveTracker.text).not.toContain("couldn't save");
     });
 
+    it("its pair stays drawn whichever tool is armed, while it is created and after the create failed", async () => {
+        const marker = (role: ViewRole, n: number) =>
+            ringsAt(workspace, role, n).filter((c) => !c.dashed);
+        const resolve = hold();
+        const { workspace } = await inView(null);
+        await click(imageIn("Fixed"), 100, 100);
+        await click(imageIn("Moving"), 110, 110);
+        const drawn = marker("fixed", 100);
+        // The marker and the stepper's ring.
+        expect(drawn).toHaveLength(2);
+        workspace.arm("cursor");
+        await tick();
+        expect(marker("fixed", 100)).toEqual(drawn);
+        expect(marker("moving", 110)).toHaveLength(2);
+        resolve();
+        await waitFor(() => expect(workspace.registrationView?.id).toBe(30));
+
+        saveTracker.savers = [];
+        formAnnotations.clear();
+        formAnnotationSavers.clear();
+        refuse();
+        workspace.openRegistrationView(null, "cf", "ir");
+        workspace.arm("registration");
+        await tick();
+        for (const role of ["fixed", "moving"] as const)
+            viewerIn(workspace, role).transform = Matrix.identity;
+        await click(imageIn("Fixed"), 200, 200);
+        await click(imageIn("Moving"), 210, 210);
+        await waitFor(() => expect(noteIn("Moving")).not.toBeNull());
+        workspace.arm("cursor");
+        await tick();
+        expect(marker("fixed", 200)).toHaveLength(2);
+        expect(marker("moving", 210)).toHaveLength(2);
+    });
+
     it("Retry creates it once", async () => {
         const { workspace } = await inView(null);
         refuse();
@@ -1248,15 +1335,86 @@ describe("a New registration's create that doesn't save", () => {
         expect(sent()).toEqual([]);
     });
 
-    it("left while it failed, it still asks before the set is left", async () => {
+    const question = () =>
+        screen.queryByRole("dialog", {
+            name: "Leave the registration view without saving",
+        });
+    const answer = (name: string) =>
+        fireEvent.click(within(question()!).getByRole("button", { name }));
+
+    it("left by Back to grid or the Esc ladder while it failed, it asks first: Stay keeps the view, Discard leaves and stores nothing", async () => {
         refuse();
-        await inView(null);
+        const { workspace } = await inView(null, { frame: true });
         await click(imageIn("Fixed"), 100, 100);
         await click(imageIn("Moving"), 110, 110);
         await waitFor(() => expect(noteIn("Moving")).not.toBeNull());
         await fireEvent.click(
             screen.getByRole("button", { name: "Back to grid" }),
         );
+        await waitFor(() => expect(question()).not.toBeNull());
+        expect(question()).toHaveTextContent(
+            "The new registration couldn't be saved. Retry saves it and leaves; Discard leaves without it, and its pairs are lost.",
+        );
+        expect(workspace.registrationView).not.toBeNull();
+        expect(
+            within(question()!).getByRole("button", { name: "Stay" }),
+        ).toHaveFocus();
+        await expectNoAxeViolations(question()!);
+        await answer("Stay");
+        await waitFor(() => expect(question()).toBeNull());
+        expect(workspace.registrationView?.id).toBeNull();
+
+        workspace.arm("cursor");
+        workspace.escape();
+        await waitFor(() => expect(question()).not.toBeNull());
+        await answer("Discard");
+        await waitFor(() => expect(question()).toBeNull());
+        expect(workspace.registrationView).toBeNull();
+        expect(saveTracker.text).not.toContain("couldn't save");
+        expect(await flushWithin(saveTracker, 1000)).toBe(true);
+        expect(created()).toEqual([{ CF: [at(100)], IR: [at(110)] }]);
+    });
+
+    it("left by Show for another item while it failed, it asks first; Retry creates it, then leaves", async () => {
+        vi.mocked(putFormAnnotationValue).mockRejectedValueOnce(
+            new Error("offline"),
+        );
+        const other = formAnnotationSaver(20, "registration", {
+            to: "layers",
+            section: "registration",
+            imageId: "faf",
+            item: { kind: "pointset", id: 20 },
+        });
+        other.edit({ FAF: [at(1)] });
+        await other.flush();
+        refuse();
+        const { workspace } = await inView(null, { frame: true });
+        await click(imageIn("Fixed"), 100, 100);
+        await click(imageIn("Moving"), 110, 110);
+        await waitFor(() => expect(noteIn("Moving")).not.toBeNull());
+        await fireEvent.click(
+            await screen.findByRole("button", { name: "Show" }),
+        );
+        await waitFor(() => expect(question()).not.toBeNull());
+        expect(workspace.registrationView).not.toBeNull();
+        await answer("Retry");
+        await waitFor(() => expect(workspace.registrationView).toBeNull());
+        expect(question()).toBeNull();
+        expect(created()).toEqual([
+            { CF: [at(100)], IR: [at(110)] },
+            { CF: [at(100)], IR: [at(110)] },
+        ]);
+    });
+
+    it("forced out by a removed Moving while it failed, it leaves, and still asks before the set is left", async () => {
+        refuse();
+        const { workspace } = await inView(null);
+        await click(imageIn("Fixed"), 100, 100);
+        await click(imageIn("Moving"), 110, 110);
+        await waitFor(() => expect(noteIn("Moving")).not.toBeNull());
+        workspace.removeImage("ir");
+        await tick();
+        expect(workspace.registrationView).toBeNull();
         refuse();
         expect(await flushWithin(saveTracker, 1000)).toBe(false);
         // The same check sends it again; once that works, the set can be left.
@@ -1276,7 +1434,7 @@ describe("row 2 in the registration view", () => {
     function liveTexts() {
         const regions = () => [
             ...document.querySelectorAll<HTMLElement>(
-                "[role=status], [aria-live]",
+                "[role=status]:not([aria-live=off]), [aria-live]:not([aria-live=off])",
             ),
         ];
         const last = new Map(regions().map((r) => [r, r.textContent!.trim()]));
@@ -1327,6 +1485,62 @@ describe("row 2 in the registration view", () => {
             cellOf("Fixed").querySelector("[data-slot=refusal-note]"),
         ).toHaveTextContent(READ_ONLY);
         expect(sent()).toEqual([]);
+    });
+
+    it("a mouse press or Space on ‹ › or Delete pair is announced once, without the old text first", async () => {
+        await inView(
+            { CF: [at(100), at(200)], IR: [at(110), at(210)] },
+            { frame: true },
+        );
+        const button = (name: string) => screen.getByRole("button", { name });
+        // As a browser sends them: the press, then the click.
+        const mouse = async (el: HTMLElement) => {
+            await fireEvent.pointerDown(el, { pointerId: 1, button: 0 });
+            await fireEvent.pointerUp(el, { pointerId: 1, button: 0 });
+            await fireEvent.click(el);
+        };
+        const space = async (el: HTMLElement) => {
+            el.focus();
+            await fireEvent.keyDown(el, { key: " ", code: "Space" });
+            await fireEvent.keyUp(el, { key: " ", code: "Space" });
+            await fireEvent.click(el);
+        };
+        const live = liveTexts();
+        await mouse(button("Next pair"));
+        await space(button("Previous pair"));
+        await mouse(button("Delete pair"));
+        await tick();
+        // The header's save state speaks too, for Delete pair's save.
+        expect(live.filter((t) => t.row2)).toEqual([
+            { row2: true, text: "Pair 2 of 2" },
+            { row2: true, text: "Pair 1 of 2" },
+            { row2: true, text: "Pair deleted · Ctrl+Z brings it back" },
+        ]);
+    });
+
+    it("a pair that doesn't save is announced by row 2 alone; the toast still shows it, and is live again once the view is left", async () => {
+        await inView({ CF: [at(100)], IR: [at(110)] }, { frame: true });
+        const live = liveTexts();
+        vi.mocked(putFormAnnotationValue).mockRejectedValueOnce(
+            new Error("offline"),
+        );
+        await click(imageIn("Fixed"), 200, 200);
+        await click(imageIn("Moving"), 210, 210);
+        const PAIR_2 =
+            "Couldn't save pair 2 · it saves with the next pair, or Retry";
+        await waitFor(() => expect(row2()).toHaveTextContent(PAIR_2));
+        const toast = screen
+            .getByRole("button", { name: "Show" })
+            .closest<HTMLElement>("[role=status]")!;
+        expect(toast).toHaveTextContent("Couldn't save Registration [20]");
+        expect(live.filter((t) => t.text.includes("Couldn't save"))).toEqual([
+            { row2: true, text: PAIR_2 },
+        ]);
+        await fireEvent.click(
+            screen.getByRole("button", { name: "Back to grid" }),
+        );
+        expect(toast).not.toHaveAttribute("aria-live", "off");
+        saveTracker.savers = [];
     });
 
     it("puts a refused click first, then what the view waits for (the open list before the pairs' count), then why not under the pointer; from 3 pairs a tip, which isn't announced", async () => {

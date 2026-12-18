@@ -50,6 +50,11 @@ Names the segmentations, ETDRS grids and registrations that couldn't save, over 
         failed.filter((saver) => !closed.includes(saver.group)),
     );
     const names = $derived(shown.map(nameOf));
+    // In the registration view row 2 speaks for its registration's failed save, so a toast about only that one is silent.
+    const quiet = $derived(
+        shown.length > 0 &&
+            shown.every((saver) => saver === workspace.viewSaver),
+    );
 
     // Where focus was before it entered the toast; closing returns it there.
     let returnTo: HTMLElement | null = null;
@@ -65,7 +70,11 @@ Names the segmentations, ETDRS grids and registrations that couldn't save, over 
 </script>
 
 <!-- Always mounted, so screen readers announce the toast when it appears or changes. 288 px is Carbon's toast width. -->
-<div role="status" class="w-72 max-w-full self-end">
+<div
+    role="status"
+    aria-live={quiet ? "off" : undefined}
+    class="w-72 max-w-full self-end"
+>
     {#if shown.length > 0}
         <InlineNotification
             class="wrap-anywhere shadow-popover *:data-[slot=alert-description]:block *:data-[slot=alert-description]:whitespace-pre-line *:data-[slot=alert-title]:block"

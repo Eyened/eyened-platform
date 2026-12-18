@@ -29,7 +29,7 @@ The Selected pane for a pointset: its save state, then its points per image.
     const readOnly = $derived(!globalContext.canEdit(row));
     const loaded = $derived(loadedEyeImages(workspace.catalogue, win, eye));
     const lines = $derived(imageLines(row.form_data, instance.id, loaded));
-    // A pointset's saver exists once P is bound to it in a viewport on this page.
+    // A registration's saver exists once R is bound to it in a viewport on this page, or once it is created here.
     const saver = $derived(formAnnotationSavers.get(pointsetId));
 </script>
 

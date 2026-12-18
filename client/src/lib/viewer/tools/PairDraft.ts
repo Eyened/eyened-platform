@@ -5,6 +5,7 @@ import type { Saver } from "$lib/saving/saveTracker.svelte";
 import {
     currentPair,
     deletePair,
+    missingMovingAfter,
     pairIndices,
     pairNotes,
     placeInPair,
@@ -217,7 +218,13 @@ export class PairDraft implements Overlay {
             point,
         );
         if (save) this.save(save);
-        this.host.workspace.setPair(pair, half);
+        // A finished pair moves the stepper on to the next pair missing its Moving point, named on row 2 as ‹ › do.
+        const next =
+            save && ids.moving
+                ? missingMovingAfter(save, ids.fixed, ids.moving, pair)
+                : null;
+        this.host.workspace.setPair(next ?? pair, half);
+        if (next !== null) this.host.workspace.notice = this.text;
         if (save) this.watch(pair);
     }
 

@@ -89,7 +89,7 @@ When the bar is full, the pair text folds first, then the name's word; Back to g
         }),
     );
 
-    const back = () => workspace.closeRegistrationView();
+    const back = () => void workspace.leaveRegistrationView();
 
     let bar: HTMLElement | undefined = $state();
     /** 0: nothing folded; 1: the pair text; 2: also the name's word. */

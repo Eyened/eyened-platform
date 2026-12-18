@@ -346,8 +346,11 @@ database.
   so the next pair's save carries it. A New registration's first pair that can't be created works
   the same way. Show, or the header's "Couldn't save", for the registration open in the view
   stays in the view and goes to that pair. Pairs placed or points moved while a New registration
-  is being created are saved after it, also when you leave the view meanwhile.
-- **The registration view's blend shows the alignment, not the points.** Its Hide overlays is
+  is being created are saved after it, also when you leave the view meanwhile. Leaving the view
+  while a New registration couldn't be created asks first: Retry saves it and leaves, Discard
+  leaves without it, Stay keeps the view.
+- **The registration view's blend shows the alignment, not the points.** If the images can't be
+  blended, a note on the blend says so. Its Hide overlays is
   pressed the first time the view opens and then keeps your choice for the session. With
   Registration armed, a drag there pans and a click is refused with its reason, as points go only
   in Fixed and Moving.
@@ -415,7 +418,9 @@ database.
 - **In the registration view, a click fills the pair the options bar is on.** Row 1 reads
   "Pair 3 of 4", with "Moving missing" when Moving has no point there and "also IR" when Fixed's
   point is shared with another image. ‹ › or `[` `]` step through the pairs and centre both cells
-  on the pair; clicking a point, with R or the Cursor, goes to its pair. With the pair full, a
+  on the pair; clicking a point, with R or the Cursor, goes to its pair. In the view the Cursor
+  reaches only the registration: lines and grids are drawn but can't be picked. Finishing a pair
+  moves on to the next pair missing its Moving point, named on row 2. With the pair full, a
   click starts a new pair numbered past every point the registration has, so it never joins
   another image's point. A new Moving starts at the first pair missing its Moving point. The
   first point of a pair waits, with a dashed ring, until its partner lands, and only then is the

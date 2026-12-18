@@ -73,7 +73,7 @@ R's list in row 1: a Carbon Dropdown of this eye's registrations, then New regis
                 : `${authorName(row, globalContext.user.id)} · read only`;
             return {
                 id: String(row.id),
-                name: `Registration [${row.id}]`,
+                name: `Registration ${row.id}${eye ? ` · ${eye}` : ""}`,
                 // ASSUMPTION: a registration with no other image yet says so.
                 line: [owner, links || "No other image yet"]
                     .filter(Boolean)

@@ -33,6 +33,20 @@ export function startPair(
     return missing ?? indices[0] ?? null;
 }
 
+/** Where the stepper goes after pair `after` is finished: the next pair missing its Moving point, else the first one; null when none misses it. */
+export function missingMovingAfter(
+    formData: unknown,
+    fixed: string,
+    moving: string,
+    after: number,
+): number | null {
+    const data = lists(formData);
+    const missing = pairIndices(formData, fixed, moving, null).filter(
+        (i) => placed(data[fixed], i) && !placed(data[moving], i),
+    );
+    return missing.find((i) => i > after) ?? missing[0] ?? null;
+}
+
 /** The half-placed pair the registration view holds: one point, in Fixed or Moving, not stored. */
 export interface HalfPair {
     index: number;
@@ -91,8 +105,7 @@ function withPoint(
 }
 
 /**
- * A click in Fixed or Moving fills that image's side of the stepper's pair; with that side placed already it starts a new pair.
- * A point whose partner isn't placed is held as the half pair, and a second click on its side moves it.
+ * A click in Fixed or Moving fills that side of the stepper's pair, or starts a new pair when that side is placed; a point without its partner is held as the half pair, which a second click on its side moves.
  * A point that completes its pair returns the whole registration to save.
  */
 export function placeInPair(

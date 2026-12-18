@@ -9,7 +9,8 @@ import { ENHANCE_ONLY, type DrawTarget } from "$lib/layers/drawBinding";
 import type { GridLayers } from "$lib/layers/gridLayers.svelte";
 import type { LayerSelection } from "$lib/layers/layerSelection.svelte";
 import type { Scale, ScalePick } from "$lib/layers/imageScale";
-import { LONE_IMAGE, type PointTarget } from "$lib/layers/pointsets";
+import type { PointTarget } from "$lib/layers/pointsets";
+import type { DebouncedSaver } from "$lib/saving/debouncedSaver.svelte";
 import type { HalfPair } from "$lib/layers/pairs";
 import type { PairDraft } from "$lib/viewer/tools/PairDraft";
 import type { EnfaceOverlaySourceResolved } from "$lib/registration/resolveEnfaceOverlaySources";
@@ -168,7 +169,7 @@ export interface RegistrationView {
 
 /** A New registration's create: its saver, and its next edit, which the saver sends once the create has an id. */
 export interface NewRegistration {
-    saver: Saver;
+    saver: DebouncedSaver<unknown>;
     edit(formData: unknown): void;
 }
 
@@ -336,6 +337,9 @@ export class Workspace {
         imageId: string;
         id: number | null;
     } | null = null;
+    /** The open "Leave the registration view without saving"; answerLeaveView answers it. */
+    leaveQuestion = $state(false);
+    private leaveAnswer: ((left: boolean) => void) | null = null;
     private nextId = 1;
     /** True once the grader (or the URL) named a layout; only then is it carried to the next set. */
     private layoutChosen = false;
@@ -608,12 +612,11 @@ export class Workspace {
         }
         this.armedTool = id;
         this.lastPick = { ...this.lastPick, [tool.group]: id };
-        // In the view R's list stays shut, so pressing R again goes on placing. With one image of the eye it still lists the eye's registrations.
-        const reason = this.cantActReason();
+        // In the view R's list stays shut, so pressing R again goes on placing. In the grid it opens on a 2D image, even the eye's only one, as the list is greyed on any other.
         this.registrationList =
             id === "registration" &&
             !this.registrationView &&
-            (reason === null || reason === LONE_IMAGE);
+            !!this.selectedViewport?.layers?.viewerContext.image.is2D;
     }
 
     /** Esc: takes back the first of these that applies, in this order, or does nothing. It never resets a view and never deletes finished work. */
@@ -643,7 +646,7 @@ export class Workspace {
             layers.selection.select(null);
             return;
         }
-        this.closeRegistrationView();
+        void this.leaveRegistrationView();
     }
 
     /** Why a tool can't be armed now, whether or not it is armed; null when it can. */
@@ -798,7 +801,7 @@ export class Workspace {
         return target?.representation === "Probability" ? null : ENHANCE_ONLY;
     }
 
-    /** Opens the registration view, or shows another registration in it, keeping its blend mode; the grid stays mounted underneath, as with maximise. An empty Moving takes the first strip pick. The armed tool stays. A null id opens a New registration, stored only by its first complete pair. */
+    /** Opens the registration view, or shows another registration in it, keeping its blend mode and the armed tool; the grid stays mounted underneath, as with maximise. A null id opens a New registration, stored only by its first complete pair, and an empty Moving takes the first pick. */
     openRegistrationView(
         id: number | null,
         fixed: string,
@@ -821,7 +824,7 @@ export class Workspace {
         };
     }
 
-    /** Every way out of the registration view. Its half pair and undo history go with it, the Cursor is armed, and the registration is selected on a grid viewport showing Fixed, with its eye open there and focus on it; with none showing Fixed, Fixed loads into the selected viewport. A registration deleted meanwhile isn't selected, and row 2 says why the view closed. */
+    /** Every way out of the registration view: its half pair and history go, the Cursor is armed, and the registration is selected, with its eye open and focus, on a grid viewport showing Fixed (Fixed loads into the selected one when none does). A registration deleted meanwhile isn't selected, and row 2 says why the view closed. */
     closeRegistrationView(): void {
         const view = this.registrationView;
         if (!view) return;
@@ -853,6 +856,29 @@ export class Workspace {
               }
             : null;
         this.land();
+    }
+
+    /** The grader's ways out: Back to grid, the Esc ladder and Show for another item. A New registration whose create failed asks first; resolves whether the view was left. */
+    leaveRegistrationView(): Promise<boolean> {
+        const view = this.registrationView;
+        if (view?.id !== null || !view.create?.saver.failed) {
+            this.closeRegistrationView();
+            return Promise.resolve(true);
+        }
+        // A second way out while it is asked waits for the same answer.
+        if (this.leaveQuestion) return Promise.resolve(false);
+        this.leaveQuestion = true;
+        return new Promise((resolve) => (this.leaveAnswer = resolve));
+    }
+
+    /** Answers the question: Retry (once the create has worked) and Discard leave, Stay keeps the view. Discard drops the pairs, so nothing is stored. */
+    answerLeaveView(answer: "retry" | "discard" | "stay"): void {
+        const create = this.registrationView?.create;
+        if (answer === "discard") create?.saver.discard();
+        this.leaveQuestion = false;
+        if (answer !== "stay") this.closeRegistrationView();
+        this.leaveAnswer?.(answer !== "stay");
+        this.leaveAnswer = null;
     }
 
     /** Leaving's last part, once the viewport's viewer shows the image: the registration selected with its eye open, and focus. */

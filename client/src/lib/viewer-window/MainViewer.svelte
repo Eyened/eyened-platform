@@ -480,7 +480,14 @@
         get selected() {
             return layers.selection.value;
         },
-        objects: () => canvasObjects(layers),
+        // In a cell of the registration view only its registration can be reached; lines and grids are only drawn.
+        objects: () =>
+            canvasObjects(layers).filter(
+                ({ selected }) =>
+                    !pairDraft ||
+                    (selected?.kind === "pointset" &&
+                        selected.id === viewPointset),
+            ),
         select(selected, handle) {
             // In the registration view the stepper's pair is the selection: a point goes to its pair.
             if (pairDraft && selected?.kind === "pointset") {
@@ -737,16 +744,16 @@
     onDestroy(() => {
         for (const b of pointBindings) b.dispose();
     });
-    // A New registration has nothing stored yet: one tool here takes R's clicks for its pairs, and draws them from the view while it is created.
+    // A New registration has nothing stored yet: one tool here draws its pairs from the view, whatever tool is armed, and takes R's clicks for them.
     let unsaved = $state.raw<ReturnType<
         typeof bindRegistrationPointTool
     > | null>(null);
-    // A primitive, so a pair placed doesn't rebuild the tool.
-    const placesUnsaved = $derived(
-        viewPointset === null && pointTarget.canEdit,
-    );
+    // Primitives, so a pair placed doesn't rebuild the tool.
+    const isNew = $derived(viewPointset === null);
+    const placesUnsaved = $derived(isNew && pointTarget.canEdit);
     $effect(() => {
-        if (!pairDraft || !placesUnsaved) return;
+        if (!pairDraft || !isNew) return;
+        const canEdit = placesUnsaved;
         const schema = formSchemasByName.get(
             BUILTIN_VIEWER_FORM_SCHEMA_NAMES.POINTSET_REGISTRATION,
         )?.schema;
@@ -756,7 +763,7 @@
                 viewerContext,
                 annotationId: null,
                 schema: schema as JSONSchema,
-                canEdit: true,
+                canEdit,
                 pointMarker: clientConfig.point_marker,
                 place: (point) => pairDraft.place(point),
                 onPressPoint: (index) => pairDraft.goTo(index),
@@ -912,6 +919,12 @@
                     workspace.pairFailure,
                     () => workspace.endPairFailure(true),
                     () => void workspace.viewSaver?.flush(),
+                )}
+            {/if}
+            {#if viewRole === "blend" && blend.error}
+                {@render failureNote(
+                    "Couldn't blend these images",
+                    () => (blend.error = false),
                 )}
             {/if}
             {#if gridDraft.failed}

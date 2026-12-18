@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { deletePair, newPairIndex, startPair } from "./pairs";
+import {
+    deletePair,
+    missingMovingAfter,
+    newPairIndex,
+    startPair,
+} from "./pairs";
 
 const p = { x: 1, y: 2 };
 
@@ -27,6 +32,23 @@ describe("startPair", () => {
     it("is the first pair when none misses its Moving point, and none without pairs", () => {
         expect(startPair({ F: [null, p], M: [null, p] }, "F", "M")).toBe(1);
         expect(startPair({ IR: [p] }, "F", "M")).toBeNull();
+    });
+});
+
+describe("missingMovingAfter", () => {
+    it("after a finished pair, is the next pair missing its Moving point, else the first one before it", () => {
+        // Pairs 1 and 3 have both points; 2, 4 and 5 miss Moving.
+        const formData = { F: [p, p, p, p, p], M: [p, null, p] };
+        expect(missingMovingAfter(formData, "F", "M", 2)).toBe(3);
+        expect(missingMovingAfter(formData, "F", "M", 0)).toBe(1);
+        const lastOnes = { F: [p, p, p], M: [p, null, p] };
+        expect(missingMovingAfter(lastOnes, "F", "M", 2)).toBe(1);
+    });
+
+    it("is none when every pair has its Moving point", () => {
+        expect(
+            missingMovingAfter({ F: [p, p], M: [p, p] }, "F", "M", 1),
+        ).toBeNull();
     });
 });
 

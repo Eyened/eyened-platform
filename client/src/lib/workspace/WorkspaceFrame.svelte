@@ -52,6 +52,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
     import InfoPanel from "./InfoPanel.svelte";
     import ImagesPanel from "./ImagesPanel.svelte";
     import LayoutPopover from "./LayoutPopover.svelte";
+    import LeaveViewModal from "./LeaveViewModal.svelte";
     import MagnifierPanel from "./MagnifierPanel.svelte";
     import Pager from "./Pager.svelte";
     import {
@@ -334,7 +335,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
             document.querySelector<HTMLElement>("[data-note-retry]")?.focus();
             return;
         }
-        workspace.closeRegistrationView();
+        if (!(await workspace.leaveRegistrationView())) return;
         const slotOf = () =>
             workspace.slots.findIndex(
                 (slot) => slot.imageId === target.imageId,
@@ -1017,6 +1018,10 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         <div class="scrim" aria-hidden="true" onclick={dismiss}></div>
     {/if}
 </div>
+
+{#if workspace.leaveQuestion}
+    <LeaveViewModal />
+{/if}
 
 <style>
     .frame {

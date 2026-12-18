@@ -13,7 +13,7 @@ import {
 } from "$lib/workspace/imageMeta";
 import type { FormAnnotationGET } from "../../types/openapi_types";
 
-/** "patient:eye", the key of one eye's current registration. */
+/** "patient:eye", the key that groups one eye's images and registrations. */
 export function eyeKey(instance: {
     patient: { id: number };
     laterality?: string | null;
@@ -84,7 +84,7 @@ export function defaultMoving(
     return best;
 }
 
-/** What R's list says under a registration's name: each other image with a point, by modality, the year only where a modality repeats (this image's counts), then its pairs with this image. "CF F2 2021 (5), IR (3)". Empty with no other image. */
+/** What R's list says under a registration's name: each other image with a point, by modality with the year only where a modality repeats, and its pairs with this image. "CF F2 2021 (5), IR (3)", or empty with no other image. */
 export function linkedImagesLine(
     formData: unknown,
     thisId: string,
