@@ -142,6 +142,14 @@ export interface RegistrationView {
     mode: "overlay" | "checker" | "flicker";
 }
 
+/** The options bar's controls that keys press. */
+export interface BarKeys {
+    remove: (() => void) | null;
+    step: ((delta: 1 | -1) => void) | null;
+}
+
+export const NO_BAR_KEYS: BarKeys = { remove: null, step: null };
+
 /** Where a refusal's note shows: in a viewer, or in an empty viewport, by its position. */
 export type NotePlace = ViewportHandle | number;
 
@@ -212,6 +220,8 @@ export class Workspace {
     readonly hiddenTools: readonly ToolId[];
     /** The images a Grading row or group under the pointer or focus is about; viewports and tiles outline them. */
     highlightedImages: readonly string[] = $state.raw([]);
+    /** What Del and `[` `]` press: the options bar's Delete and its ‹ › (or size), null where the bar shows none. The bar sets it. */
+    barKeys: BarKeys = $state.raw(NO_BAR_KEYS);
 
     catalogue = $derived(this.entries.map((e) => e.imageId));
     pageCount = $derived(countPages(this.catalogue.length, this.slots.length));

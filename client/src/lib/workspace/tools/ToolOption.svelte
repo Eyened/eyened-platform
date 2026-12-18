@@ -92,9 +92,9 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
     const image = $derived(layers?.viewerContext.image);
     const size = $derived(image ? workspace.paint[sizeKey(image)] : null);
 
-    // P's Delete: its current point.
+    // The stepper's Delete: its current point.
     const remove = $derived.by(() => {
-        const points = layers?.pointTool;
+        const points = stepper;
         return points?.hasCurrent ? () => points.deleteCurrent() : null;
     });
 
@@ -343,7 +343,7 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
             <ChevronLeft />
         </IconButton>
         <span class="text-body-compact-01 text-text-primary tabular-nums"
-            >Point {points.current === undefined ? "–" : points.current + 1} / {points
+            >Point {points.current === undefined ? "–" : points.current + 1} of {points
                 .points.length}</span
         >
         <IconButton

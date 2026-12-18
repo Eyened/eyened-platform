@@ -1,4 +1,5 @@
 import { fireEvent, render } from "@testing-library/svelte";
+import { flushSync } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("$lib/webgl/imageRenderer", () => ({ BaseImageRenderer: class {} }));
@@ -10,13 +11,16 @@ vi.mock("cornerstone-core", () => ({}));
 vi.mock("dicom-parser", () => ({}));
 
 import { DistanceLines, Line } from "$lib/layers/distanceLines.svelte";
+import { LayerSelection } from "$lib/layers/layerSelection.svelte";
 import { viewerOf } from "$lib/viewer/testViewer";
 import type { ViewerEvent } from "$lib/viewer/viewer-utils";
 import Viewer from "$lib/viewer/Viewer.svelte";
+import { workspaceContext } from "../testUtils";
 import { readPaint } from "../workspacePrefs";
 import { Workspace } from "../workspace.svelte";
 import { Keymap } from "./keymap";
 import { hiddenTools } from "./registry";
+import ToolOptionsBar from "./ToolOptionsBar.svelte";
 
 type ViewerCtx = ReturnType<typeof viewerOf>;
 
@@ -57,11 +61,17 @@ function attachSelected(
             viewerContext: viewer,
             mainViewerContext: { segmentationContext },
             distance: new DistanceLines(),
+            selection: new LayerSelection(),
+            scale: { x: 11.2, y: 11.2 },
             gridDraft: { step: 1 },
             drawTarget: { representation, reason: null },
         } as never,
     });
 }
+
+/** The options bar, whose ‹ › and size `[` `]` press. */
+const renderBar = (workspace: Workspace) =>
+    render(ToolOptionsBar, { context: workspaceContext(workspace) });
 
 const ENHANCE_ONLY = "Enhance works on probability segmentations only";
 const armed = (workspace: Workspace) => [workspace.armedTool, workspace.method];
@@ -358,24 +368,33 @@ describe("Keymap", () => {
         const workspace = new Workspace();
         const viewer = viewerOf("colour", { workspace });
         attachSelected(workspace, viewer, false, false, "Probability");
+        renderBar(workspace);
         press(viewer, { key: "s" });
+        flushSync();
         press(viewer, { key: "]" });
         expect(workspace.paint.size2D).toBe(5);
         press(viewer, { key: "l" });
+        flushSync();
         press(viewer, { key: "]" });
         expect(workspace.paint.size2D).toBe(5);
         press(viewer, { key: "e" });
+        flushSync();
         press(viewer, { key: "]" });
         expect(workspace.paint.size2D).toBe(6.25);
     });
 
-    it("] and [ step the brush size for this image's kind only, and store it", () => {
+    it("] and [ step the brush size for the selected viewport's kind of image only, and store it", () => {
         const workspace = new Workspace();
         const fundus = viewerOf("colour", { workspace });
         const bscan = viewerOf("bscan", { workspace });
+        attachSelected(workspace, fundus);
+        renderBar(workspace);
         workspace.arm("segment");
+        flushSync();
         press(fundus, { key: "]" });
         expect(workspace.paint).toMatchObject({ size2D: 5, sizeBscan: 4 });
+        attachSelected(workspace, bscan);
+        flushSync();
         press(bscan, { key: "[" });
         expect(workspace.paint).toMatchObject({ size2D: 5, sizeBscan: 3.2 });
         expect(readPaint()).toMatchObject({ size2D: 5, sizeBscan: 3.2 });
@@ -384,7 +403,10 @@ describe("Keymap", () => {
     it("] and [ step the ETDRS circle size and stop at the ends", () => {
         const workspace = new Workspace();
         const viewer = viewerOf("colour", { workspace });
+        attachSelected(workspace, viewer);
+        renderBar(workspace);
         workspace.arm("circle");
+        flushSync();
         for (let i = 0; i < 8; i++) press(viewer, { key: "]" });
         expect(workspace.circleSize).toBe("O2");
         press(viewer, { key: "[" });

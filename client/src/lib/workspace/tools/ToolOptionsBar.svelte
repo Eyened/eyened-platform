@@ -11,15 +11,18 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     import OverflowMenuHorizontal from "carbon-icons-svelte/lib/OverflowMenuHorizontal.svelte";
     import Redo from "carbon-icons-svelte/lib/Redo.svelte";
     import Undo from "carbon-icons-svelte/lib/Undo.svelte";
+    import Location from "carbon-icons-svelte/lib/Location.svelte";
     import { rovingIndex } from "../rovingIndex";
     import BarMessage from "./BarMessage.svelte";
     import BarPopover from "./BarPopover.svelte";
     import GridSteps from "./GridSteps.svelte";
     import KeysPopover from "./KeysPopover.svelte";
     import PaintInto from "./PaintInto.svelte";
-    import type { Workspace } from "../workspace.svelte";
+    import { NO_BAR_KEYS, type Workspace } from "../workspace.svelte";
+    import { SIZE_STEP, sizeKey } from "../paint";
     import {
         ANY_TOOL_KEYS,
+        FORM_POINT_KEYS,
         KEYBOARD_CURSOR_KEYS,
         METHODS,
         toolById,
@@ -58,7 +61,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     // An armed form point field takes the bar: its field and form.
     // ASSUMPTION: the form session wins over a palette tool armed at the same time.
     const formSession = $derived(pointArming.session);
-    const shownTool = $derived(formSession ? toolById("point") : tool);
+    const ShownIcon = $derived(formSession ? Location : tool.icon);
     const shownName = $derived(formSession ? "Form points" : tool.name);
     // P names its pointset.
     const point = $derived(
@@ -170,7 +173,9 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
             canEditSelected(object, layers, globalContext)
         )
             return "Drag the grid to move it, or its fovea or disc edge to reshape it · drag beside it to pan";
-        return shownTool.id === "segment" ? segmentTip() : shownTool.tip;
+        if (formSession)
+            return "Click to place a point · drag a point to move it";
+        return tool.id === "segment" ? segmentTip() : tool.tip;
     });
     /** What a drag does now, on which B-scan of an OCT, then the method's keys. */
     function segmentTip(): string {
@@ -184,11 +189,13 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                 : "";
         return `${workspace.remove ? drag.remove : drag.add}${on} · ${tip}`;
     }
-    // On a read-only pointset P only steps through the points, so Keys lists only [ / ].
+    // On a read-only pointset P can only step through the points, which [ / ] does with any tool.
     const shownKeys = $derived(
-        point?.id != null && !point.canEdit
-            ? shownTool.keys.filter((row) => row.keys === "[ / ]")
-            : shownTool.keys,
+        formSession
+            ? FORM_POINT_KEYS
+            : point?.id != null && !point.canEdit
+              ? []
+              : tool.keys,
     );
     // The armed tool's keys, or the keyboard cursor's while it is on, then those that work with any tool.
     const keyLists = $derived([
@@ -248,7 +255,9 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         formSession
             ? reason
                 ? []
-                : ["pointStep"]
+                : formSession.canEdit
+                  ? ["pointStep", "delete"]
+                  : ["pointStep"]
             : reason
               ? tool.id === "circle"
                   ? ["scale"]
@@ -261,6 +270,35 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                     (id) => id !== "size" || layers?.viewerContext.image,
                 ),
     );
+
+    // Del and [ ] press the bar's Delete and ‹ › (or size), also while folded into More.
+    $effect(() => {
+        const at = layers;
+        const points = formSession ? at?.formPointTool : at?.pointTool;
+        const image = at?.viewerContext.image;
+        const has = (id: OptionId) => options.includes(id);
+        const remove = objectActions?.remove ?? (() => points?.deleteCurrent());
+        workspace.barKeys = {
+            remove: has("delete") ? remove : null,
+            step:
+                has("pointStep") && points && at
+                    ? (delta) => points.step(delta, at.viewerContext)
+                    : has("circleSize")
+                      ? (delta) => workspace.stepCircle(delta)
+                      : has("size") && image
+                        ? (delta) => {
+                              const size = workspace.paint[sizeKey(image)];
+                              workspace.setSize(
+                                  image,
+                                  delta > 0
+                                      ? size * SIZE_STEP
+                                      : size / SIZE_STEP,
+                              );
+                          }
+                        : null,
+        };
+        return () => (workspace.barKeys = NO_BAR_KEYS);
+    });
 
     /** The target's text that cuts with … when the row is full. */
     const targetText = $derived.by(() => {
@@ -519,7 +557,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
             class="flex w-12 shrink-0 justify-center border-e border-border-subtle-01"
         >
             <span class="flex w-10 items-center justify-center selected-look"
-                ><shownTool.icon /></span
+                ><ShownIcon /></span
             >
         </span>
     {/if}
