@@ -201,13 +201,6 @@ class AccountAdministration:
         creator = self._creator_by_id(creator_id)
         check_new_password(password, username=creator.CreatorName)
         creator.PasswordHash = hash_password(password)
-        # AuthService.authenticate falls through to this legacy pbkdf2 column when PasswordHash
-        # misses. Leaving it set would let the password this command is resetting
-        # away from keep authenticating -- a reset that doesn't reset. Do not
-        # "simplify" this away: on a row with no legacy hash it is a no-op, but on
-        # one that still carries it, it is the only line that actually revokes the
-        # old credential.
-        creator.Password = None
         self._creators.save(creator)
         self._login_sessions.delete_for_creator(creator_id)
         self._audit.write(

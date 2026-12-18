@@ -100,7 +100,7 @@ def _user_response(creator: Creator) -> AdminUserResponse:
         username=creator.CreatorName,
         is_admin=creator.IsAdmin,
         active=not creator.Inactive,
-        has_credential=has_password(creator) or creator.Password is not None,
+        has_credential=has_password(creator),
         employee_identifier=creator.EmployeeIdentifier,
     )
 

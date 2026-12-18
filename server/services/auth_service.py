@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import secrets
 from datetime import timedelta
-from hashlib import pbkdf2_hmac
 
 from fastapi import Depends
 from sqlalchemy.orm import Session
@@ -72,8 +71,7 @@ class AuthService:
             # Checked before the password is verified, and answered with the same
             # "Invalid credentials" as an unknown name, so the refusal does not
             # tell a caller whether the account exists or whether the password was
-            # right. It also stops the legacy-hash migration below from writing to
-            # a revoked row.
+            # right.
             raise UnauthenticatedError(_INVALID_CREDENTIALS)
 
         # Verify password using Argon2 hash. Gated: this is the one hashing site an
@@ -82,29 +80,6 @@ class AuthService:
             with password_hash_capacity():
                 if verify_password(password, creator.PasswordHash):
                     return creator
-
-        # Legacy password hash support (for migration)
-        if creator.Password:
-            old_hash = pbkdf2_hmac(
-                "sha256", password.encode(), "6f4b661212".encode(), 10000
-            )
-            if old_hash == creator.Password:
-                # Migrate to new hash. Flushed here; get_db commits it at the
-                # request boundary.
-                with password_hash_capacity():
-                    new_hash = hash_password(password)
-                self._lock_account(creator, same_password=True)
-                creator.PasswordHash = new_hash
-                creator.Password = None
-                self._creators.save(creator)
-                self._audit.record(
-                    action="UPDATE",
-                    entity="Creator",
-                    actor=ActingUser(id=creator.CreatorID, username=creator.CreatorName),
-                    entity_id=creator.CreatorID,
-                    changes={"password_hash": "migrated from legacy"},
-                )
-                return creator
 
         raise UnauthenticatedError(_INVALID_CREDENTIALS)
 
@@ -198,7 +173,6 @@ class AuthService:
             new_hash = hash_password(new_password)
         self._lock_account(creator, same_password=True)
         creator.PasswordHash = new_hash
-        creator.Password = None  # Clear old hash if it exists
         self._creators.save(creator)
         self._login_sessions.delete_for_creator(creator.CreatorID, keep=keep_session)
 

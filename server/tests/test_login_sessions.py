@@ -4,7 +4,6 @@ Most tests keep a copy of a token and send that, because the test browser drops
 its cookie at logout and replaces it at login.
 """
 from datetime import datetime, timedelta, timezone
-from hashlib import pbkdf2_hmac
 
 import pytest
 import requests
@@ -597,7 +596,6 @@ def _change_during_login(monkeypatch, session, login, **columns):
 
     module, name = {
         "sso": (routes, "check_oidc_login"),
-        "legacy": (service, "pbkdf2_hmac"),
     }.get(login, (service, "verify_password"))
     check = getattr(module, name)
 
@@ -615,7 +613,7 @@ def _change_during_login(monkeypatch, session, login, **columns):
     monkeypatch.setattr(module, name, check_then_change)
 
 
-_RESET = {"PasswordHash": "another-hash", "Password": None}
+_RESET = {"PasswordHash": "another-hash"}
 
 
 @pytest.mark.parametrize(
@@ -624,8 +622,6 @@ _RESET = {"PasswordHash": "another-hash", "Password": None}
         ("password", _RESET, 401),
         ("password", {"Inactive": True}, 401),
         ("script", _RESET, 401),
-        ("legacy", _RESET, 401),
-        ("legacy", {"Inactive": True}, 401),
         ("change-password", _RESET, 401),
         # SSO doesn't use the password, so a reset doesn't concern it.
         ("sso", _RESET, 200),
@@ -635,11 +631,6 @@ _RESET = {"PasswordHash": "another-hash", "Password": None}
 def test_a_login_is_refused_when_the_account_changes_during_it(
     client_anonymous, session, alice, oidc_provider, monkeypatch, login, change, status_code
 ):
-    if login == "legacy":
-        creator = session.get(Creator, alice)
-        creator.PasswordHash = None
-        creator.Password = pbkdf2_hmac("sha256", b"alice-pw", b"6f4b661212", 10000)
-        session.commit()
     headers = None
     if login == "change-password":
         headers = _bearer(_script_login(client_anonymous))

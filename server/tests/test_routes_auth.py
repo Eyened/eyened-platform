@@ -1,5 +1,4 @@
 from datetime import timedelta
-from hashlib import pbkdf2_hmac
 from types import SimpleNamespace
 
 import pytest
@@ -12,71 +11,6 @@ from eyened_orm.utils.db_users import hash_password, verify_password
 from eyened_orm.utils.factories import make_tag
 
 from server.config import settings
-
-
-def _legacy_hash(password: str) -> bytes:
-    """Reproduce AuthService.authenticate's legacy pbkdf2 hash for seeding a pre-migration Creator."""
-    return pbkdf2_hmac("sha256", password.encode(), "6f4b661212".encode(), 10000)
-
-
-def test_login_with_legacy_password_migrates_hash_and_audits_once(
-    client, session
-):
-    """Legacy-hash login migrates PasswordHash/clears Password and records exactly
-    one AuditLog UPDATE row for Creator -- committed only at the request boundary
-    (get_db), not mid-handler inside AuthService.authenticate."""
-    creator = Creator(
-        CreatorName="legacy-user",
-        Password=_legacy_hash("old-password"),
-        PasswordHash=None,
-        IsHuman=True,
-    )
-    session.add(creator)
-    session.commit()
-    creator_id = creator.CreatorID
-    LoginSessionRepository(session).add(
-        "earlier-login",
-        creator_id=creator_id,
-        remember=True,
-        max_age=timedelta(days=30),
-    )
-    session.commit()
-
-    original_commit = session.commit
-    commit_calls = []
-
-    def _tracking_commit():
-        commit_calls.append(1)
-        return original_commit()
-
-    session.commit = _tracking_commit
-
-    response = client.post(
-        "/auth/login",
-        json={"username": "legacy-user", "password": "old-password"},
-    )
-
-    assert response.status_code == 200, response.text
-
-    migrated = session.get(Creator, creator_id)
-    assert migrated.Password is None
-    assert migrated.PasswordHash is not None
-
-    audit_rows = (
-        session.query(AuditLog)
-        .filter_by(Entity="Creator", EntityID=str(creator_id))
-        .all()
-    )
-    assert len(audit_rows) == 1
-    assert audit_rows[0].Action == "UPDATE"
-    assert audit_rows[0].Changes == {"password_hash": "migrated from legacy"}
-
-    # Exactly one commit -- get_db's request-boundary commit. A second commit here
-    # would mean AuthService.authenticate is still committing mid-handler.
-    assert commit_calls == [1]
-
-    # The password is the same, so the earlier session is still there beside the new one.
-    assert session.query(LoginSession).filter_by(CreatorID=creator_id).count() == 2
 
 
 def test_change_password_persists_new_password_and_invalidates_old(
