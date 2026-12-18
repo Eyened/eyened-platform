@@ -12,11 +12,12 @@ export type SaveKind =
     | "status"
     | "comments";
 
-/** The Layers item a Retry belongs to; grid and pointset have the shape of a Layers selection. */
+/** The Layers item a Retry belongs to; grid and pointset have the shape of a Layers selection. A New registration not created yet has no row. */
 export type RevealItem =
     | { kind: "segmentation"; segmentation: Segmentation }
     | { kind: "grid"; id: number }
-    | { kind: "pointset"; id: number };
+    | { kind: "pointset"; id: number }
+    | { kind: "new registration" };
 
 /** Where a saver's Retry is: a Layers item in a viewport that shows `imageId`, or something to focus. */
 export type RevealTarget =

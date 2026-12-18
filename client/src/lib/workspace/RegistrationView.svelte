@@ -37,6 +37,11 @@ The registration view, in place of the hidden grid: its bar, then Fixed and Movi
         else if (id !== null && id === stored)
             untrack(() => workspace.closeRegistrationView());
     });
+    // A pair's note goes once a save of the registration works: Retry, the next pair or a move.
+    $effect(() => {
+        if (workspace.registrationView?.failed && !workspace.viewSaver?.failed)
+            untrack(() => workspace.endPairFailure(false));
+    });
     const eye = $derived(titleFor(view.fixed)?.eye);
     const pickText = $derived(
         `Pick an image${eye ? ` of ${eye}` : ""} in Images or the strip`,

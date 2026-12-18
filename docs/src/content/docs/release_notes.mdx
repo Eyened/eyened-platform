@@ -340,6 +340,13 @@ database.
   on this image, with Moving empty and selected, and saves nothing until the first pair is
   complete: that pair creates the registration. Leave before then and nothing is stored. With
   only one image of the eye open it is off, and says to open a second image.
+- **A pair that doesn't save never stops you.** A note with Retry and Close sits on the cell
+  where you finished the pair ("Couldn't save pair 3 · it saves with the next pair, or Retry"),
+  the options bar says the same, and you go on placing: each save sends the whole registration,
+  so the next pair's save carries it. A New registration's first pair that can't be created works
+  the same way. Show, or the header's "Couldn't save", for the registration open in the view
+  stays in the view and goes to that pair. Pairs placed or points moved while a New registration
+  is being created are saved after it, also when you leave the view meanwhile.
 - **The registration view's blend shows the alignment, not the points.** Its Hide overlays is
   pressed the first time the view opens and then keeps your choice for the session. With
   Registration armed, a drag there pans and a click is refused with its reason, as points go only

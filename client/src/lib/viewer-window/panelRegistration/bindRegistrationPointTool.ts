@@ -1,5 +1,14 @@
-import { createFormAnnotation, formAnnotations } from "$lib/data";
-import { formAnnotationSaver } from "$lib/saving/formAnnotationSavers";
+import {
+    createFormAnnotation,
+    formAnnotations,
+    putFormAnnotationValue,
+} from "$lib/data";
+import { DebouncedSaver } from "$lib/saving/debouncedSaver.svelte";
+import {
+    formAnnotationSaver,
+    formAnnotationSavers,
+} from "$lib/saving/formAnnotationSavers";
+import type { RevealTarget, Saver } from "$lib/saving/saveTracker.svelte";
 import {
     analyzePointSchema,
     type ImagePoint,
@@ -10,7 +19,10 @@ import type { JSONSchema } from "$lib/forms/schemaType";
 import type { PointMarkerStyle } from "$lib/config/clientDefaults";
 import { PointTool } from "$lib/viewer/tools/PointTool.svelte";
 import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
-import type { Workspace } from "$lib/workspace/workspace.svelte";
+import type {
+    NewRegistration,
+    Workspace,
+} from "$lib/workspace/workspace.svelte";
 import { registrationSchemaId } from "$lib/layers/pointsets";
 
 const REGISTRATION_POINTS: JSONSchema = {
@@ -49,13 +61,21 @@ function registrationAnalysis(schema: JSONSchema) {
 }
 
 /** Where a registration's failed save is shown: its pointset on the image it was edited on. */
-function saverOf(annotationId: number, imageId: string) {
-    return formAnnotationSaver(annotationId, "registration", {
+function targetOf(annotationId: number, imageId: string): RevealTarget {
+    return {
         to: "layers",
         section: "registration",
         imageId,
         item: { kind: "pointset", id: annotationId },
-    });
+    };
+}
+
+function saverOf(annotationId: number, imageId: string) {
+    return formAnnotationSaver(
+        annotationId,
+        "registration",
+        targetOf(annotationId, imageId),
+    );
 }
 
 /** Writes a registration's whole form data to the store and saves it, edited on this image. */
@@ -63,21 +83,23 @@ export function saveRegistration(
     annotationId: number,
     imageId: string,
     formData: unknown,
-): void {
+): Saver | undefined {
     const existing = formAnnotations.get(annotationId);
     if (!existing) return;
     formAnnotations.set(annotationId, { ...existing, form_data: formData });
-    saverOf(annotationId, imageId).edit(formData);
+    const saver = saverOf(annotationId, imageId);
+    saver.edit(formData);
+    return saver;
 }
 
-/** Whether a New registration's create is on its way; one at a time. */
-let creating = false;
+/** Each New registration counts as its own item in the header and the toast. */
+let newCount = 0;
 
 /**
- * A New registration's complete pair. The first creates the registration on Fixed's image in one request, and the view then shows it by its id.
- * A pair finished while the create is on its way waits for it, then saves the whole registration.
+ * A New registration's complete pair, or a moved point. The first send creates the registration on Fixed's image in one request, and the view then shows it by its id.
+ * Its saver goes on after that, also once the view has gone: what was edited while the create was on its way, or after it failed, is sent next as the whole registration.
  */
-export async function createRegistration(
+export function createRegistration(
     workspace: Workspace,
     fixed: {
         id: string;
@@ -88,40 +110,68 @@ export async function createRegistration(
     subTaskId: number | undefined,
     imageId: string,
     formData: unknown,
-): Promise<void> {
+): Saver | undefined {
     const schemaId = registrationSchemaId();
-    if (schemaId === undefined || workspace.registrationView?.id !== null)
-        return;
-    workspace.holdUnsaved(formData);
-    if (creating) return;
-    creating = true;
-    try {
-        const { id } = await createFormAnnotation({
-            form_schema_id: schemaId,
-            patient_id: fixed.patient.id,
-            study_id: fixed.study?.id ?? undefined,
-            image_id: fixed.id,
-            laterality: (fixed.laterality ?? undefined) as
-                | "L"
-                | "R"
-                | undefined,
-            sub_task_id: subTaskId,
-            form_data: formData,
+    const view = workspace.registrationView;
+    if (schemaId === undefined || !view || view.id !== null) return;
+    let create = view.create;
+    if (!create) {
+        let id: number | null = null;
+        let latest: unknown;
+        const saver = new DebouncedSaver<unknown>({
+            kind: "registration",
+            group: `new-registration-${++newCount}`,
+            target: {
+                to: "layers",
+                section: "registration",
+                imageId,
+                item: { kind: "new registration" },
+            },
+            delay: 0,
+            send: async (value) => {
+                if (id !== null) return putFormAnnotationValue(id, value);
+                const stored = await createFormAnnotation({
+                    form_schema_id: schemaId,
+                    patient_id: fixed.patient.id,
+                    study_id: fixed.study?.id ?? undefined,
+                    image_id: fixed.id,
+                    laterality: (fixed.laterality ?? undefined) as
+                        | "L"
+                        | "R"
+                        | undefined,
+                    sub_task_id: subTaskId,
+                    form_data: value,
+                });
+                id = stored.id as number;
+                // From now on it saves as any registration, by this saver.
+                formAnnotationSavers.set(id, saver);
+                saver.target = targetOf(id, imageId);
+                const existing = formAnnotations.get(id);
+                if (existing && latest !== value)
+                    formAnnotations.set(id, { ...existing, form_data: latest });
+                workspace.created(id, made);
+            },
         });
-        const latest = workspace.registrationView?.unsaved;
-        if (!workspace.created(id)) return;
-        if (latest !== formData) saveRegistration(id, imageId, latest);
-    } catch {
-        // ASSUMPTION: the pairs stay in the view, and the next complete pair sends the create again.
-    } finally {
-        creating = false;
+        const made: NewRegistration = {
+            saver,
+            edit(formData) {
+                latest = formData;
+                saver.edit(formData);
+            },
+        };
+        create = made;
     }
+    workspace.holdUnsaved(formData, create);
+    create.edit(formData);
+    return create.saver;
 }
 
 export function bindRegistrationPointTool(args: {
     viewerContext: ViewerContext;
-    /** Null for a New registration: its points come only through `sync`, and the tool saves nothing. */
+    /** Null for a New registration: its points come through `sync`, and a moved point goes to `unsaved`. */
     annotationId: number | null;
+    /** A New registration's pairs so far, and where its whole form data goes after a point is moved. */
+    unsaved?: { formData(): unknown; save(formData: unknown): void };
     schema: JSONSchema;
     canEdit: boolean;
     pointMarker: { style: PointMarkerStyle; radius: number; color: string };
@@ -153,7 +203,18 @@ export function bindRegistrationPointTool(args: {
         points: ReturnType<typeof getPointsForImage>,
         persist: boolean,
     ) => {
-        if (annotationId === null || !saver) return;
+        if (annotationId === null || !saver) {
+            if (!persist || !args.unsaved) return;
+            const next = setPointsForImage(
+                args.unsaved.formData(),
+                publicId,
+                points,
+                analysis,
+            );
+            lastWritten = next;
+            args.unsaved.save(next);
+            return;
+        }
         const existing = formAnnotations.get(annotationId);
         if (!existing) return;
         startPoints ??= getPointsForImage(

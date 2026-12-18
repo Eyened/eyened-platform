@@ -1,6 +1,7 @@
 import type { ImagePoint } from "$lib/forms/pointSchema";
 import { recordRegistration } from "$lib/layers/objectHistory";
 import { pairCount } from "$lib/layers/pointsets";
+import type { Saver } from "$lib/saving/saveTracker.svelte";
 import {
     currentPair,
     deletePair,
@@ -32,8 +33,8 @@ interface PairDraftHost {
     ids(): { fixed: string; moving: string | null } | null;
     /** The view's registration's form data. */
     formData(): unknown;
-    /** Saves the view's whole registration, finished in this cell. */
-    save(formData: unknown): void;
+    /** Saves the view's whole registration, finished in this cell, and gives its saver. */
+    save(formData: unknown): Saver | undefined;
     /** An image's short name, "IR", by public ID. */
     nameOf(id: string): string;
     /** The registration markers' radius and colour. */
@@ -216,6 +217,18 @@ export class PairDraft implements Overlay {
         );
         if (save) this.save(save);
         this.host.workspace.setPair(pair, half);
+        if (save) this.watch(pair);
+    }
+
+    /** The save just started for a pair, placed or moved here: if it fails, the pair's note shows on this cell. */
+    watch(pair: number): void {
+        const { workspace, role } = this.host;
+        const saver = workspace.viewSaver;
+        if (!saver) return;
+        const number = this.indices.indexOf(pair) + 1;
+        void saver
+            .flush()
+            .then(() => workspace.pairFailed(saver, { pair, number, role }));
     }
 
     /** Each cell's point of the pair, the half point included. */

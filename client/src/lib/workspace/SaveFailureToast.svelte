@@ -17,6 +17,7 @@ Names the segmentations, ETDRS grids and registrations that couldn't save, over 
 
     function itemName(item: RevealItem): string {
         if (item.kind === "segmentation") return item.segmentation.feature.name;
+        if (item.kind === "new registration") return "New registration";
         return item.kind === "grid"
             ? "ETDRS grid"
             : `Registration [${item.id}]`;

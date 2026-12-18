@@ -616,6 +616,22 @@
             )?.instance ?? instances.get(id);
         return (meta && modalityField(meta)) || id;
     }
+    /** Saves the view's whole registration, finished in this cell; a New registration's is created first. */
+    function saveView(formData: unknown) {
+        const fixed = viewerWindowContext.images.get(
+            workspace.registrationView?.fixed ?? "",
+        );
+        if (viewPointset != null)
+            return saveRegistration(viewPointset, image.image_id, formData);
+        if (fixed)
+            return createRegistration(
+                workspace,
+                fixed.instance,
+                taskContext?.subTask?.id,
+                image.image_id,
+                formData,
+            );
+    }
     // In the view's Fixed and Moving: the view's pairs, which a click there places.
     const pairDraft =
         viewRole === "fixed" || viewRole === "moving"
@@ -640,25 +656,7 @@
                           : viewPointset === undefined
                             ? undefined
                             : formAnnotations.get(viewPointset)?.form_data,
-                  save(formData) {
-                      const fixed = viewerWindowContext.images.get(
-                          workspace.registrationView?.fixed ?? "",
-                      );
-                      if (viewPointset != null)
-                          saveRegistration(
-                              viewPointset,
-                              image.image_id,
-                              formData,
-                          );
-                      else if (fixed)
-                          void createRegistration(
-                              workspace,
-                              fixed.instance,
-                              taskContext?.subTask?.id,
-                              image.image_id,
-                              formData,
-                          );
-                  },
+                  save: saveView,
                   nameOf: shortName,
                   marker: clientConfig.point_marker,
               })
@@ -704,7 +702,7 @@
                         canEdit: id === edited,
                         pointMarker: clientConfig.point_marker,
                         // A move of a point is a step on this image, or in the registration view on the view's history.
-                        record: (from, to) =>
+                        record: (from, to) => {
                             recordRegistration(
                                 historyOf(layers),
                                 id,
@@ -716,7 +714,12 @@
                                         viewerContext.image.image_id,
                                         data,
                                     ),
-                            ),
+                            );
+                            // A moved point of the view's registration is a pair that may not save.
+                            const pair = pairDraft?.current;
+                            if (id === viewPointset && pair != null)
+                                pairDraft!.watch(pair);
+                        },
                         ...(pairDraft && id === viewPointset
                             ? {
                                   place: (point) => pairDraft.place(point),
@@ -757,6 +760,14 @@
                 pointMarker: clientConfig.point_marker,
                 place: (point) => pairDraft.place(point),
                 onPressPoint: (index) => pairDraft.goTo(index),
+                unsaved: {
+                    formData: () => workspace.registrationView?.unsaved,
+                    save(formData) {
+                        saveView(formData);
+                        const pair = pairDraft.current;
+                        if (pair !== null) pairDraft.watch(pair);
+                    },
+                },
             });
             unsaved = binding;
             return () => {
@@ -865,11 +876,12 @@
 </script>
 
 <!-- Without a live role, as the text is announced elsewhere; screen readers can still read and close it. -->
-{#snippet failureNote(text: string, clear: () => void)}
+{#snippet failureNote(text: string, clear: () => void, onretry?: () => void)}
     <div data-slot="failure-note" class="note">
         <BarMessage
             kind="warning"
             {text}
+            {onretry}
             onclose={() => {
                 clear();
                 // Closing the note unmounts its button; focus goes back to this viewport's image.
@@ -893,6 +905,13 @@
                 {@render failureNote(
                     segmentationContext.drawFailed,
                     () => (segmentationContext.drawFailed = null),
+                )}
+            {/if}
+            {#if pairDraft && workspace.registrationView?.failed?.role === viewRole && workspace.pairFailure}
+                {@render failureNote(
+                    workspace.pairFailure,
+                    () => workspace.endPairFailure(true),
+                    () => void workspace.viewSaver?.flush(),
                 )}
             {/if}
             {#if gridDraft.failed}

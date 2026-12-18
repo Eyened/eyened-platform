@@ -1,6 +1,8 @@
 import { tick, untrack } from "svelte";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { formAnnotations } from "$lib/data/stores.svelte";
+import { formAnnotationSavers } from "$lib/saving/formAnnotationSavers";
+import type { Saver } from "$lib/saving/saveTracker.svelte";
 import { pointArming } from "$lib/forms/pointArming.svelte";
 import { canPlaceOnViewer } from "$lib/forms/pointSchema";
 import { ENHANCE_ONLY, type DrawTarget } from "$lib/layers/drawBinding";
@@ -158,6 +160,24 @@ export interface RegistrationView {
     history: ImageHistory;
     /** A New registration's pairs while it is being created; null before its first pair and once it has an id. */
     unsaved: unknown;
+    /** A New registration's create, from its first complete pair until it has an id. */
+    create: NewRegistration | null;
+    /** The pair whose save failed, until a save works. */
+    failed: PairFailure | null;
+}
+
+/** A New registration's create: its saver, and its next edit, which the saver sends once the create has an id. */
+export interface NewRegistration {
+    saver: Saver;
+    edit(formData: unknown): void;
+}
+
+/** A pair whose save failed: its point index, its number on the stepper, the cell it was finished in, and whether its note was closed. */
+export interface PairFailure {
+    pair: number;
+    number: number;
+    role: "fixed" | "moving";
+    closed: boolean;
 }
 
 /** The options bar's controls that keys press. */
@@ -692,14 +712,15 @@ export class Workspace {
         if (this.notes.get(at) === note) this.notes.delete(at);
     }
 
-    /** The create, the new grid or the stroke that failed in the selected viewport; the create first, as the other two also have their note on the image. A grid that went when its save failed has only its note. */
+    /** The create, the pair (in the registration view), the new grid or the stroke that failed in the selected viewport; the create first, as the others also have their note on the image. A grid that went when its save failed has only its note. */
     get failure(): string | null {
         const layers = this.selectedViewport?.layers;
         const draft = layers?.gridDraft;
         const into = layers?.mainViewerContext.segmentationContext;
         return into?.createFailed
             ? `Couldn't create ${into.createFailed}. Pick it again to retry`
-            : ((draft?.step === 2 ? draft.failed : null) ??
+            : (this.pairFailure ??
+                  (draft?.step === 2 ? draft.failed : null) ??
                   into?.drawFailed ??
                   null);
     }
@@ -789,6 +810,8 @@ export class Workspace {
             half: null,
             history: new ImageHistory(),
             unsaved: null,
+            create: null,
+            failed: null,
         };
     }
 
@@ -863,18 +886,69 @@ export class Workspace {
     }
 
     /** Keeps a New registration's pairs in the view while it is being created. */
-    holdUnsaved(formData: unknown): void {
+    holdUnsaved(formData: unknown, create: NewRegistration): void {
         const view = this.registrationView;
         if (view?.id === null)
-            this.registrationView = { ...view, unsaved: formData };
+            this.registrationView = { ...view, unsaved: formData, create };
     }
 
     /** The view's New registration is stored: from now on it is shown by its id. Returns false when the view has gone or shows another. */
-    created(id: number): boolean {
+    created(id: number, create: NewRegistration): boolean {
         const view = this.registrationView;
-        if (view?.id !== null || view.unsaved === null) return false;
-        this.registrationView = { ...view, id, unsaved: null };
+        if (view?.id !== null || view.create !== create) return false;
+        this.registrationView = { ...view, id, unsaved: null, create: null };
         return true;
+    }
+
+    /** What saves the view's registration: its create while it has no id. */
+    get viewSaver(): Saver | undefined {
+        const view = this.registrationView;
+        if (!view) return undefined;
+        return view.id === null
+            ? view.create?.saver
+            : formAnnotationSavers.get(view.id);
+    }
+
+    /** A pair's save has ended: when it failed, its note shows. An earlier pair that still isn't saved keeps the note. */
+    pairFailed(saver: Saver, failure: Omit<PairFailure, "closed">): void {
+        const view = this.registrationView;
+        if (!view || !saver.failed || this.viewSaver !== saver) return;
+        this.registrationView = {
+            ...view,
+            failed: { ...(view.failed ?? failure), closed: false },
+        };
+    }
+
+    /** A save of the view's registration worked, or its note was closed. */
+    endPairFailure(close: boolean): void {
+        const view = this.registrationView;
+        if (!view?.failed) return;
+        this.registrationView = {
+            ...view,
+            failed: close ? { ...view.failed, closed: true } : null,
+        };
+    }
+
+    /** The failed pair's note and row 2's warning; null once closed. */
+    get pairFailure(): string | null {
+        const failed = this.registrationView?.failed;
+        return failed && !failed.closed
+            ? `Couldn't save pair ${failed.number} · it saves with the next pair, or Retry`
+            : null;
+    }
+
+    /** Show for the view's registration: the stepper goes to the pair that didn't save, in the cell it was finished in, and its note shows again. */
+    showPairFailure(): void {
+        const view = this.registrationView;
+        const failed = view?.failed;
+        if (!view || !failed) return;
+        this.registrationView = {
+            ...view,
+            target: failed.role,
+            pair: failed.pair,
+            half: null,
+            failed: { ...failed, closed: false },
+        };
     }
 
     setViewMode(mode: RegistrationView["mode"]): void {

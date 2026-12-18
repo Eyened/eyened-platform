@@ -324,6 +324,16 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
 
     /** Stay and the header's "couldn't save" bring the grader to the item: selected in a viewport showing its image, the selected one if none does, on its pane's Retry. */
     async function revealItem(target: Extract<RevealTarget, { to: "layers" }>) {
+        // The registration open in the view stays there, on the pair that didn't save and its note's Retry.
+        if (workspace.viewSaver?.target === target) {
+            workspace.showPairFailure();
+            await tick();
+            (
+                document.querySelector<HTMLElement>("[data-note-retry]") ??
+                workspace.selectedViewport?.layers?.viewerContext
+            )?.focus();
+            return;
+        }
         workspace.closeRegistrationView();
         const slotOf = () =>
             workspace.slots.findIndex(
@@ -359,7 +369,9 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
                     segmentationContext.activateSegmentationItem(
                         segmentationContext.getSegmentationItem(segmentation),
                     );
-            } else layers.selection.select(item);
+            } else if (item.kind !== "new registration")
+                // A New registration not created yet has no row to select.
+                layers.selection.select(item);
         }
         workspace.setLayerSection(target.section, true);
         panel = panelOf(target.section);
