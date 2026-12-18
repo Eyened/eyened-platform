@@ -355,13 +355,14 @@ export function pointBinding(input: {
         };
     if (input.unsaved) return { id: null, canEdit: input.armed, reason: null };
     if (input.lone) return { id: null, canEdit: false, reason: LONE_IMAGE };
-    const editable = input.selected !== null && input.canEdit(input.selected);
+    const { selected } = input;
+    const editable = selected !== null && input.canEdit(selected);
     return {
-        id: input.selected?.id ?? null,
+        id: selected?.id ?? null,
         canEdit: input.armed && editable,
         reason:
-            input.selected === null || editable
+            selected === null || editable
                 ? null
-                : "Another grader's registration can't be edited.",
+                : `Read only: ${selected.creator.name}'s registration. Step through its pairs; placing is off`,
     };
 }

@@ -136,18 +136,6 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         layers.viewerContext.returnFocus();
     }
     const reason = $derived(workspace.cantActReason());
-    const warning = $derived(workspace.warning);
-    /** The failure row 2 has announced. When it comes back after a refusal it shows outside the live region, so it isn't read twice. */
-    let announced: string | null = $state(null);
-    $effect(() => {
-        const failure = workspace.failure;
-        if (failure === null || warning !== failure) return;
-        return () => (announced = failure);
-    });
-    $effect(() => {
-        if (workspace.failure !== announced) announced = null;
-    });
-    const known = $derived(warning !== null && warning === announced);
     // Cross-hair, and the Cursor with nothing selected, have no options for the selected viewport, so they name none.
     const place = $derived.by(() => {
         if (
@@ -169,9 +157,15 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     // The one action the next press has to be, when there is one.
     const instruction = $derived.by(() => {
         const view = workspace.registrationView;
-        if (view && !view.moving) {
-            const eye = titleFor(view.fixed)?.eye;
-            return `Pick an image${eye ? ` of ${eye}` : ""} in Images or the strip to make it Moving`;
+        if (view) {
+            // What an action just did, until the next one; then the open list, as row 2 describes it.
+            if (workspace.notice) return workspace.notice;
+            if (regHere && workspace.registrationList)
+                return "Pick a registration to show it here with the same Fixed, or start a new one from this Fixed";
+            if (!view.moving) {
+                const eye = titleFor(view.fixed)?.eye;
+                return `Pick an image${eye ? ` of ${eye}` : ""} in Images or the strip to make it Moving`;
+            }
         }
         if (!layers) return null;
         if (layers.mainViewerContext.segmentationContext.regionToolActive)
@@ -223,6 +217,23 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         }
         return null;
     });
+    // In the registration view what it waits for comes before a standing reason, such as read only or why not under the pointer.
+    const warning = $derived(
+        workspace.registrationView && instruction
+            ? workspace.urgent
+            : workspace.warning,
+    );
+    /** The failure row 2 has announced. When it comes back after a refusal it shows outside the live region, so it isn't read twice. */
+    let announced: string | null = $state(null);
+    $effect(() => {
+        const failure = workspace.failure;
+        if (failure === null || warning !== failure) return;
+        return () => (announced = failure);
+    });
+    $effect(() => {
+        if (workspace.failure !== announced) announced = null;
+    });
+    const known = $derived(warning !== null && warning === announced);
     const tip = $derived.by(() => {
         if (cursorOn) return "Arrows move · Space clicks · Esc leaves";
         // P can't place here, so its tip would be wrong.
@@ -236,6 +247,10 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
             return "Drag the grid to move it, or its fovea or disc edge to reshape it · drag beside it to pan";
         if (formSession)
             return "Click to place a point · drag a point to move it";
+        // R in the view from 3 pairs, when row 2 no longer counts toward them.
+        const pairs = layers?.pairs;
+        if (workspace.registrationView && pairs && point?.canEdit)
+            return `${pairs.complete} pairs · click Fixed, then the same spot in Moving, to add a pair · drag a point to move it`;
         return tool.id === "segment" ? segmentTip() : tool.tip;
     });
     /** What a drag does now, on which B-scan of an OCT, then the method's keys. */
@@ -318,7 +333,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                 return [];
         }
     }
-    // A reason replaces the options, but the circle keeps its scale, the ETDRS grid its fraction and Segment its class and method, so they can be set here. Size shows nothing without an image, so it is left out.
+    // A reason replaces the options, but the circle keeps its scale, the ETDRS grid its fraction and Segment its class and method, so they can be set here, and R its stepper, so a read-only registration can be walked. Size shows nothing without an image, so it is left out.
     const options = $derived<OptionId[]>(
         formSession
             ? reason
@@ -333,7 +348,9 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                     ? ["radiusFraction"]
                     : tool.id === "segment"
                       ? chooseOptions
-                      : []
+                      : tool.id === "registration"
+                        ? optionsFor("registration")
+                        : []
               : optionsFor(tool.id).filter(
                     (id) => id !== "size" || layers?.viewerContext.image,
                 ),

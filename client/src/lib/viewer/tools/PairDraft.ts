@@ -138,13 +138,14 @@ export class PairDraft implements Overlay {
         return at >= 0 && indices[at + delta] !== undefined;
     }
 
-    /** ‹ or ›: the previous or next pair, centred in both cells. Leaving a half pair drops it. */
+    /** ‹ or ›: the previous or next pair, centred in both cells, and named on row 2. Leaving a half pair drops it. */
     step(delta: 1 | -1): void {
         if (!this.canStep(delta)) return;
         const indices = this.indices;
         const next = indices[indices.indexOf(this.current!) + delta];
         this.host.workspace.setPair(next, null);
         this.centre(next);
+        this.host.workspace.notice = this.text;
     }
 
     /** A press on a point: the stepper goes to its pair. */

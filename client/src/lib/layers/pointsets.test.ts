@@ -108,7 +108,7 @@ describe("imageLines", () => {
 
 describe("pointBinding", () => {
     const mine = { id: 7, creator: { id: 1 } } as never;
-    const theirs = { id: 8, creator: { id: 2 } } as never;
+    const theirs = { id: 8, creator: { id: 2, name: "A. Jansen" } } as never;
     const canEdit = (a: { creator: { id: number } }) => a.creator.id === 1;
     const base = {
         armed: true,
@@ -137,7 +137,7 @@ describe("pointBinding", () => {
         expect(pointBinding({ ...base, selected: theirs })).toEqual({
             id: 8,
             canEdit: false,
-            reason: "Another grader's registration can't be edited.",
+            reason: "Read only: A. Jansen's registration. Step through its pairs; placing is off",
         });
     });
 

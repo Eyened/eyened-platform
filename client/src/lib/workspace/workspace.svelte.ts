@@ -725,10 +725,16 @@ export class Workspace {
                   null);
     }
 
-    /** The options bar's warning: the last refusal, what failed in the selected viewport, why the armed tool can't act in the selected viewport, or why not in the one under the pointer. */
-    get warning(): string | null {
+    /** What row 2 shows before anything else: the last refusal, then what failed in the selected viewport. */
+    get urgent(): string | null {
         if (this.refusal && stands(this.refusal)) return this.refusal.text;
-        if (this.failure) return this.failure;
+        return this.failure;
+    }
+
+    /** The options bar's warning: the urgent one, why the armed tool can't act in the selected viewport, or why not in the one under the pointer. */
+    get warning(): string | null {
+        const urgent = this.urgent;
+        if (urgent) return urgent;
         const into =
             this.selectedViewport?.layers?.mainViewerContext
                 .segmentationContext;

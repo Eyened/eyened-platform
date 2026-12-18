@@ -100,10 +100,10 @@ const fake2d = new Proxy(
     { get: () => () => ({ a: 1, width: 0 }), set: () => true },
 );
 
-/** This eye's CF (Fixed), IR (Moving) and FAF, with registration 20 of mine holding `formData`, open in the view with R armed; with null, a New registration is open instead. Image and viewer pixels are the same in both cells. */
+/** This eye's CF (Fixed), IR (Moving) and FAF, with registration 20 of mine (or `owner`'s) holding `formData`, open in the view with R armed; with null, a New registration is open instead. Image and viewer pixels are the same in both cells. */
 async function inView(
     formData: Record<string, unknown> | null,
-    { frame = false } = {},
+    { frame = false, owner = { id: ME, name: "Me" } } = {},
 ) {
     formSchemasByName.set(SCHEMA, {
         id: 4,
@@ -114,7 +114,7 @@ async function inView(
         formAnnotations.set(20, {
             id: 20,
             form_schema_id: 4,
-            creator: { id: ME, name: "Me" },
+            creator: owner,
             form_data: formData,
         } as never);
     const workspace = new Workspace();
@@ -1266,5 +1266,107 @@ describe("a New registration's create that doesn't save", () => {
             { CF: [at(100)], IR: [at(110)] },
             { CF: [at(100)], IR: [at(110)] },
         ]);
+    });
+});
+
+describe("row 2 in the registration view", () => {
+    const cellOf = (role: "Fixed" | "Moving") =>
+        screen.getByRole("group", { name: new RegExp(`^${role}`) });
+    /** Every text the page's live regions get from now on, and whether row 2 got it. */
+    function liveTexts() {
+        const regions = () => [
+            ...document.querySelectorAll<HTMLElement>(
+                "[role=status], [aria-live]",
+            ),
+        ];
+        const last = new Map(regions().map((r) => [r, r.textContent!.trim()]));
+        const texts: { row2: boolean; text: string }[] = [];
+        new MutationObserver(() => {
+            for (const region of regions()) {
+                const text = region.textContent!.trim();
+                if (text && text !== last.get(region))
+                    texts.push({ row2: region === row2(), text });
+                last.set(region, text);
+            }
+        }).observe(document.body, {
+            childList: true,
+            subtree: true,
+            characterData: true,
+        });
+        return texts;
+    }
+
+    it("a colleague's registration is read only: row 2 warns, the stepper walks its pairs and each step is announced once by row 2, and a click is refused", async () => {
+        await inView(
+            { CF: [at(100), at(200)], IR: [at(110), null] },
+            { frame: true, owner: { id: 2, name: "A. Jansen" } },
+        );
+        const READ_ONLY =
+            "Read only: A. Jansen's registration. Step through its pairs; placing is off";
+        expect(row2()).toHaveTextContent(READ_ONLY);
+        const live = liveTexts();
+        await fireEvent.click(
+            screen.getByRole("button", { name: "Previous pair" }),
+        );
+        expect(stepper()).toHaveTextContent(/^Pair 1 of 2$/);
+        expect(row2()).toHaveTextContent(/^Pair 1 of 2$/);
+        await fireEvent.keyDown(imageIn("Fixed"), {
+            key: "]",
+            code: "BracketRight",
+        });
+        expect(row2()).toHaveTextContent(/^Pair 2 of 2 · Moving missing$/);
+        await tick();
+        expect(live).toEqual([
+            { row2: true, text: "Pair 1 of 2" },
+            { row2: true, text: "Pair 2 of 2 · Moving missing" },
+        ]);
+
+        await click(imageIn("Fixed"), 300, 300);
+        expect(row2()).toHaveTextContent(READ_ONLY);
+        expect(
+            cellOf("Fixed").querySelector("[data-slot=refusal-note]"),
+        ).toHaveTextContent(READ_ONLY);
+        expect(sent()).toEqual([]);
+    });
+
+    it("puts a refused click first, then what the view waits for (the open list before the pairs' count), then why not under the pointer; from 3 pairs a tip, which isn't announced", async () => {
+        await inView(
+            { CF: [at(100), at(200)], IR: [at(110), at(210)] },
+            { frame: true },
+        );
+        const COUNT =
+            "2 of 3 pairs · click a spot in Fixed, then the same spot in Moving";
+        const blend = screen
+            .getByRole("group", { name: /^Blend · / })
+            .querySelector<HTMLElement>(".viewer")!;
+        await fireEvent.pointerEnter(blend, { pointerId: 1 });
+        await fireEvent.pointerMove(blend, {
+            pointerId: 1,
+            clientX: 20,
+            clientY: 20,
+        });
+        expect(row2()).toHaveTextContent(COUNT);
+        await click(blend, 20, 20);
+        expect(row2()).toHaveTextContent(
+            "Registration places points in Fixed and Moving, not in Blend",
+        );
+        await fireEvent.pointerLeave(blend, { pointerId: 1 });
+
+        field().focus();
+        await fireEvent.keyDown(field(), { key: "ArrowDown" });
+        expect(field()).toHaveAttribute("aria-expanded", "true");
+        expect(row2()).toHaveTextContent(
+            "Pick a registration to show it here with the same Fixed, or start a new one from this Fixed",
+        );
+        await press("Escape");
+        expect(row2()).toHaveTextContent(COUNT);
+
+        await click(imageIn("Fixed"), 300, 300);
+        await click(imageIn("Moving"), 310, 310);
+        await waitFor(() => expect(sent()).toHaveLength(1));
+        expect(row2()).toBeEmptyDOMElement();
+        expect(row2().parentElement).toHaveTextContent(
+            "3 pairs · click Fixed, then the same spot in Moving, to add a pair · drag a point to move it",
+        );
     });
 });
