@@ -108,7 +108,7 @@ describe("RegistrationSection", () => {
         ).toBeInTheDocument();
     });
 
-    it("New creates on this image, selects it with its eye open here and arms P; a failed New says so and arms nothing", async () => {
+    it("New creates on this image, selects it with its eye open here and arms R; a failed New says so and arms nothing", async () => {
         vi.mocked(createFormAnnotation).mockImplementationOnce(async (body) => {
             return reg(
                 20,
@@ -118,11 +118,6 @@ describe("RegistrationSection", () => {
             );
         });
         const { workspace, selection, mainViewerContext } = renderSection();
-        expect(
-            screen.getByText(
-                "Use + to add one, then Point (P) on this image and another of this eye.",
-            ),
-        ).toBeInTheDocument();
         const newButton = () =>
             screen.getByRole("button", { name: "New registration" });
         await fireEvent.click(newButton());
@@ -135,7 +130,7 @@ describe("RegistrationSection", () => {
         );
         expect(selection.pointsetId()).toBe(20);
         expect(mainViewerContext.shownPointsets.has(20)).toBe(true);
-        expect(workspace.arm).toHaveBeenCalledWith("point");
+        expect(workspace.arm).toHaveBeenCalledWith("registration");
         await tick();
         expect(
             within(
@@ -152,6 +147,23 @@ describe("RegistrationSection", () => {
             await screen.findByText("Couldn't create a registration"),
         ).toBeInTheDocument();
         expect(workspace.arm).not.toHaveBeenCalled();
+    });
+
+    it("with none, the hint names R, and hides while R is armed", () => {
+        renderSection();
+        expect(
+            screen.getByText("Use Registration (R) to add one."),
+        ).toBeInTheDocument();
+        cleanup();
+        const ctx = layersContexts("inst-1", { images: [fakeImage("inst-2")] });
+        Object.assign(ctx.workspace, {
+            isArmed: (id: string) => id === "registration",
+        });
+        render(RegistrationSection, {
+            props: { open: true, ontoggle: vi.fn() },
+            context: ctx.context,
+        });
+        expect(screen.queryByText(/to add one/)).toBeNull();
     });
 
     it("offers no New when the eye has no other loaded 2D image", () => {

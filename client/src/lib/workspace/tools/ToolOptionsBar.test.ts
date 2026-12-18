@@ -1,4 +1,3 @@
-import type { PointTarget } from "$lib/layers/pointsets";
 import { pointArming } from "$lib/forms/pointArming.svelte";
 import {
     cleanup,
@@ -24,7 +23,7 @@ import {
     workspaceWith,
 } from "../testUtils";
 import { drawBinding, type DrawTarget } from "$lib/layers/drawBinding";
-import { Workspace } from "../workspace.svelte";
+import { VIEW_POSITIONS, Workspace } from "../workspace.svelte";
 import { DistanceLines, Line } from "$lib/layers/distanceLines.svelte";
 import {
     LayerSelection,
@@ -141,9 +140,11 @@ function heard(el: Element): string {
 }
 
 /** Arms a tool with one selected viewport whose layers handle carries `layers`. */
-function armWith(tool: ToolId, layers: object) {
-    const ws = workspaceWith(1);
-    ws.attachViewport(0, {
+/** `inView`: in the registration view's Fixed, as R places only there. */
+function armWith(tool: ToolId, layers: object, inView = false) {
+    const ws = workspaceWith(inView ? 2 : 1);
+    if (inView) ws.openRegistrationView(4, "img01", "img02");
+    ws.attachViewport(inView ? VIEW_POSITIONS.fixed : 0, {
         zoomPercent: 100,
         zoomBy: vi.fn(),
         reset: vi.fn(),
@@ -169,10 +170,9 @@ function armWith(tool: ToolId, layers: object) {
         } as never,
     });
     ws.arm(tool);
-    return {
-        ws,
-        ...render(ToolOptionsBar, { context: workspaceContext(ws) }),
-    };
+    const context = workspaceContext(ws);
+    context.set("globalContext", { user: { id: ME }, canEdit: () => true });
+    return { ws, ...render(ToolOptionsBar, { context }) };
 }
 
 describe("ToolOptionsBar", () => {
@@ -253,44 +253,24 @@ describe("ToolOptionsBar", () => {
         expect(within(dialog).getByText("Leave")).toBeInTheDocument();
     });
 
-    it("names the registration P places into, read-only for a colleague's, or asks for one", () => {
-        const show = (pointTarget: PointTarget) => {
-            const ws = workspaceWith(1);
-            ws.attachViewport(0, {
-                zoomPercent: 100,
-                zoomBy: vi.fn(),
-                reset: vi.fn(),
-                layers: {
-                    selection: new LayerSelection(),
-                    distance: new DistanceLines(),
-                    pointTarget,
-                    mainViewerContext: NO_BOX,
-                    gridDraft: { step: 1 },
-                    viewerContext: {
-                        image: { history: new ImageHistory() },
-                        keyboardCursor: { on: false },
-                    },
-                } as never,
-            });
-            ws.arm("point");
-            return render(ToolOptionsBar, { context: workspaceContext(ws) });
-        };
-        show({
-            id: null,
-            canEdit: false,
-            reason: "Select a registration to add points",
-        });
-        expect(screen.getByRole("status")).toHaveTextContent(
-            "Select a registration to add points",
+    it("R in the view says on row 2 why a colleague's registration can't take points", () => {
+        armWith(
+            "registration",
+            {
+                pointTarget: {
+                    id: 640,
+                    canEdit: false,
+                    reason: "Another grader's registration can't be edited.",
+                },
+            },
+            true,
         );
-        cleanup();
-        show({ id: 640, canEdit: false, reason: null });
-        expect(
-            screen.getByText("Registration [640] · read only"),
-        ).toBeInTheDocument();
+        expect(screen.getByRole("status")).toHaveTextContent(
+            "Another grader's registration can't be edited.",
+        );
     });
 
-    it("keeps Point's reason it can't act visible while the keyboard cursor is on", () => {
+    it("keeps R's reason it can't act visible while the keyboard cursor is on", () => {
         const ws = workspaceWith(1);
         ws.attachViewport(0, {
             zoomPercent: 100,
@@ -302,7 +282,7 @@ describe("ToolOptionsBar", () => {
                 pointTarget: {
                     id: null,
                     canEdit: false,
-                    reason: "Select a registration to add points",
+                    reason: "Registration works on a fundus or en-face image. Select one.",
                 },
                 mainViewerContext: NO_BOX,
                 gridDraft: { step: 1 },
@@ -312,10 +292,10 @@ describe("ToolOptionsBar", () => {
                 },
             } as never,
         });
-        ws.arm("point");
+        ws.arm("registration");
         render(ToolOptionsBar, { context: workspaceContext(ws) });
         expect(screen.getByRole("status")).toHaveTextContent(
-            "Select a registration to add points",
+            "Registration works on a fundus or en-face image. Select one.",
         );
     });
 
@@ -541,14 +521,17 @@ describe("ToolOptionsBar", () => {
         });
     });
 
-    it("Point steps through the registration's points: Point – of 3, then Point 1 of 3", async () => {
+    it("R in the view steps through the registration's points: Point – of 3, then Point 1 of 3", async () => {
         const tool = new PointTool({ sparse: true });
         tool.points = [{ x: 1, y: 1 }, null, { x: 3, y: 3 }];
-        const { container } = armWith("point", {
-            pointTarget: { id: 4, canEdit: true, reason: null },
-            pointTool: tool,
-        });
-        expect(screen.getByText("Registration [4]")).toBeInTheDocument();
+        const { container } = armWith(
+            "registration",
+            {
+                pointTarget: { id: 4, canEdit: true, reason: null },
+                pointTool: tool,
+            },
+            true,
+        );
         expect(screen.getByText("Point – of 3")).toBeInTheDocument();
         await fireEvent.click(
             screen.getByRole("button", { name: "Next point" }),
@@ -955,15 +938,29 @@ describe("ToolOptionsBar's two rows", () => {
     }
 
     it("row 1 runs name, viewport number, target, settings, actions, Keys; row 2 follows", () => {
-        armWith("point", {
-            pointTarget: { id: 4, canEdit: true, reason: null },
-            pointTool: new PointTool(),
-        });
+        armWith("distance", { scale: STORED });
         expect(
             inOrder(
-                screen.getByText("Point"),
+                screen.getByText("Distance"),
                 screen.getByText("Viewport 1"),
-                screen.getByText("Registration [4]"),
+                screen.getByRole("button", { name: /11\.20 µm\/px/ }),
+                screen.getByRole("button", { name: "Keys" }),
+                screen.getByRole("status"),
+            ),
+        ).toBe(true);
+        cleanup();
+        armWith(
+            "registration",
+            {
+                pointTarget: { id: 4, canEdit: true, reason: null },
+                pointTool: new PointTool(),
+            },
+            true,
+        );
+        expect(
+            inOrder(
+                screen.getByText("Registration"),
+                screen.getByText("Fixed"),
                 screen.getByRole("group", { name: "Points" }),
                 screen.getByRole("button", { name: "Delete" }),
                 screen.getByRole("button", { name: "Keys" }),
@@ -1441,15 +1438,24 @@ describe("ToolOptionsBar when short", () => {
     });
 
     it("every other tool folds its settings before the target cuts, to no less than 120 px", async () => {
+        // The Cursor with a line selected: its name is the target, then Hide, Delete and Options.
         const renderPoint = (px: number) => {
             barWidth(px, 300);
-            return armWith("point", {
-                pointTarget: { id: 4, canEdit: true, reason: null },
-                pointTool: new PointTool(),
+            const distance = new DistanceLines();
+            const line = new Line({ x: 0, y: 0 }, { x: 3, y: 4 }, 0);
+            distance.add(line);
+            const selection = new LayerSelection();
+            selection.select({ kind: "line", line, lines: distance });
+            return armWith("cursor", {
+                distance,
+                selection,
+                mainViewerContext: { ...NO_BOX, hidden: new Set() },
             });
         };
-        const { container } = renderPoint(400);
-        await vi.waitFor(() => expect(inRow(container)).toEqual(["pointStep"]));
+        const { container } = renderPoint(500);
+        await vi.waitFor(() =>
+            expect(inRow(container)).toEqual(["hide", "delete"]),
+        );
         expect(targetIn(container)).toHaveClass("shrink-0");
         cleanup();
 

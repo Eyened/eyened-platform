@@ -324,6 +324,8 @@ describe("ViewportGrid", () => {
         });
         const openAndFocusFixed = async () => {
             ws.openRegistrationView(20, "img01", "img02");
+            // As a pick in R's list does.
+            ws.arm("registration");
             const fixed = within(
                 await screen.findByRole("group", { name: /^Fixed/ }),
             ).getByTestId("viewer-img01");

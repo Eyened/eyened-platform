@@ -3,10 +3,10 @@
 import AreaCustom from "carbon-icons-svelte/lib/AreaCustom.svelte";
 import CenterSquare from "carbon-icons-svelte/lib/CenterSquare.svelte";
 import Cursor from "carbon-icons-svelte/lib/Cursor_1.svelte";
-import Location from "carbon-icons-svelte/lib/Location.svelte";
 import MagicWand from "carbon-icons-svelte/lib/MagicWand.svelte";
 import PaintBrush from "carbon-icons-svelte/lib/PaintBrush.svelte";
 import Ruler from "carbon-icons-svelte/lib/Ruler.svelte";
+import ShapeJoin from "carbon-icons-svelte/lib/ShapeJoin.svelte";
 import Target from "carbon-icons-svelte/lib/Target.svelte";
 import WatsonHealthCircleMeasurement from "carbon-icons-svelte/lib/WatsonHealthCircleMeasurement.svelte";
 import WatsonHealthContourDraw from "carbon-icons-svelte/lib/WatsonHealthContourDraw.svelte";
@@ -30,7 +30,7 @@ export type ToolId =
     | "distance"
     | "circle"
     | "segment"
-    | "point"
+    | "registration"
     | "etdrs";
 
 /** The rail's bands, top to bottom. */
@@ -171,14 +171,15 @@ export const TOOLS: readonly ToolDef[] = [
         ],
     },
     // ASSUMPTION: one key text for every platform, as the ⌘Z / Ctrl+Z shortcuts do.
+    // In the grid R only opens its list; it places points in the registration view.
     {
-        id: "point",
-        name: "Point",
-        key: "P",
+        id: "registration",
+        name: "Registration",
+        key: "R",
         group: "Make",
         kind: "modal",
-        icon: Location,
-        does: "Places matching points of the selected registration",
+        icon: ShapeJoin,
+        does: "Opens the registration view",
         tip: "Click to place a point · drag a point to move it",
         cantAct: (layers) => layers.pointTarget.reason,
         keys: [
@@ -332,7 +333,7 @@ const HIDDEN_BY: Partial<Record<ToolId, string>> = {
     circle: "Measure",
     segment: "Segmentation",
     etdrs: "ETDRS",
-    point: "Registration",
+    registration: "Registration",
 };
 
 /** The tools a task's `layout.hide` takes away: off the rail, and their keys do nothing. */

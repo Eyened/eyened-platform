@@ -1,10 +1,11 @@
 <!--
 @component
-The registration view, in place of the hidden grid: Fixed and Moving side by side above their Blend.
+The registration view, in place of the hidden grid: its name, then Fixed and Moving side by side above their Blend.
 -->
 <script lang="ts">
     import { getContext, type Snippet } from "svelte";
     import { titleText, type ViewportTitle } from "./imageMeta";
+    import ShapeJoin from "carbon-icons-svelte/lib/ShapeJoin.svelte";
     import ViewCell from "./ViewCell.svelte";
     import type { Workspace } from "./workspace.svelte";
     import { GRID_GAP } from "./workspaceRules";
@@ -33,6 +34,13 @@ The registration view, in place of the hidden grid: Fixed and Moving side by sid
     );
 </script>
 
+<!-- The view's name; the view's bar grows around it. -->
+<p
+    data-view-name
+    class="name flex items-center gap-2 px-2 text-body-compact-01 text-text-primary"
+>
+    <ShapeJoin aria-hidden="true" />Registration view
+</p>
 <div class="view" style="gap: {GRID_GAP}px;">
     <ViewCell
         role="fixed"
@@ -59,9 +67,14 @@ The registration view, in place of the hidden grid: Fixed and Moving side by sid
 </div>
 
 <style>
+    .name {
+        position: absolute;
+        inset: 0 0 auto;
+        height: 2rem;
+    }
     .view {
         position: absolute;
-        inset: 0;
+        inset: 2rem 0 0;
         display: grid;
         grid-template-columns: 1fr 1fr;
         grid-template-rows: 1fr 1fr;

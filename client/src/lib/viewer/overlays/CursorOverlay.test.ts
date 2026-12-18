@@ -59,7 +59,7 @@ describe("CursorOverlay", () => {
         const workspace = new Workspace();
         const viewer = viewerOf("grey", { workspace });
         viewer.active = true;
-        workspace.arm("point");
+        workspace.arm("registration");
         expect(strokes(viewer, 0)).toBe(0);
         viewer.keyboardCursor.on = true;
         expect(strokes(viewer, 0)).toBe(2);

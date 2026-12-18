@@ -1,6 +1,6 @@
 <!--
 @component
-Help: every key, in a fixed order (Cursor, View, Measure, Make, Magnifier and viewport, Images, layout and panels, Keyboard cursor).
+Help: every key, in a fixed order (Cursor, View, Measure, Make, Magnifier and viewport, Images, layout and panels, Keyboard cursor, Form points), without the tools the task hides.
 Each time it opens, only the armed tool's band is open, scrolled to just under the search field. The search filters in place and counts what matches.
 -->
 <script lang="ts">
@@ -10,7 +10,7 @@ Each time it opens, only the armed tool's band is open, scrolled to just under t
     import { getContext, tick, untrack } from "svelte";
     import {
         armedSection,
-        HELP_SECTIONS,
+        helpSections,
         searchHelp,
         type HelpSection,
     } from "./helpKeys";
@@ -26,9 +26,9 @@ Each time it opens, only the armed tool's band is open, scrolled to just under t
 
     let query = $state("");
     const searching = $derived(query.trim() !== "");
-    const result = $derived(searchHelp(query));
+    const result = $derived(searchHelp(query, workspace.hiddenTools));
     const sections: readonly HelpSection[] = $derived(
-        searching ? result.sections : HELP_SECTIONS,
+        searching ? result.sections : helpSections(workspace.hiddenTools),
     );
     /** Open sections outside a search; untouched while searching, so clearing the search brings them back. */
     let open: string[] = $state([]);

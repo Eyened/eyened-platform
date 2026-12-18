@@ -329,10 +329,9 @@ describe("MainViewer", () => {
         expect(workspace.cantActReason()).toBeNull();
         segmentationContext.regionToolActive = false;
 
-        workspace.arm("point");
-        expect(workspace.cantActReason()).toBe(
-            "Select a registration to add points",
-        );
+        // R in the grid places nothing, so it has nothing to refuse.
+        workspace.arm("registration");
+        expect(workspace.cantActReason()).toBeNull();
         workspace.arm("etdrs");
         expect(workspace.cantActReason()).toBeNull();
         workspace.arm("circle");
@@ -486,6 +485,12 @@ function drawn(viewer: ViewerContext) {
 const handlesDrawn = (viewer: ViewerContext) => drawn(viewer).handles;
 
 /** Loads the registration form's schema, without which no points show. */
+/** The registration view open on a registration, with R armed; the viewport is its Fixed. */
+function openView(workspace: Workspace, id: number) {
+    workspace.openRegistrationView(id, "img", null);
+    workspace.arm("registration");
+}
+
 function showRegistration() {
     formSchemasByName.set(POINT_SCHEMA, {
         id: 4,
@@ -729,7 +734,7 @@ describe("a click with the Cursor", () => {
         expect(handlesDrawn(viewer)).toEqual(lineEnds);
     });
 
-    it("neither draws nor picks a line or a registration whose eye is closed; P still shows the one it edits", async () => {
+    it("neither draws nor picks a line or a registration whose eye is closed", async () => {
         showRegistration();
         reg(21, ME, { "inst-1": [{ x: 100, y: 300 }] });
         const { workspace, layers, viewer, el } = renderObjects();
@@ -745,11 +750,6 @@ describe("a click with the Cursor", () => {
         layers.selection.select({ kind: "pointset", id: 21 });
         await tick();
         expect(drawn(viewer).texts).toEqual([]);
-        workspace.arm("point");
-        await tick();
-        expect(drawn(viewer).texts).toEqual(["1"]);
-        workspace.arm("cursor");
-        await tick();
         await click(el, 150, 100);
         expect(layers.selection.value).toBeNull();
         // Distance doesn't catch the hidden line's end either: it starts a new line there.
@@ -1567,12 +1567,11 @@ describe("another tool armed in mid-drag", () => {
         await fireEvent.pointerMove(el, at(to));
     }
 
-    it("saves a registration's point where Point left it", async () => {
+    it("saves a registration's point where R left it in the view", async () => {
         showRegistration();
         reg(21, ME, { "inst-1": [{ x: 100, y: 100 }] });
-        const { layers, workspace, el } = renderObjects();
-        layers.selection.select({ kind: "pointset", id: 21 });
-        workspace.arm("point");
+        const { workspace, el } = renderObjects({}, {}, "fixed");
+        openView(workspace, 21);
         await tick();
         await dragWithoutRelease(el, 100, 120);
         await fireEvent.keyDown(el, { key: "v" });
@@ -1852,13 +1851,12 @@ describe("Esc", () => {
         ["moves", 100],
         ["places", 200],
     ])(
-        "puts a registration back and saves nothing while Point %s a point",
+        "puts a registration back and saves nothing while R %s a point in the view",
         async (_, from) => {
             showRegistration();
             reg(21, ME, { "inst-1": [{ x: 100, y: 100 }] });
-            const { workspace, layers, el } = renderObjects();
-            layers.selection.select({ kind: "pointset", id: 21 });
-            workspace.arm("point");
+            const { workspace, el } = renderObjects({}, {}, "fixed");
+            openView(workspace, 21);
             await tick();
             const before = formData(21);
             await pressAndMove(el, from, from);

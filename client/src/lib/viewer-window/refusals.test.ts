@@ -24,7 +24,7 @@ import { formSchemasByName, segmentations } from "$lib/data/stores.svelte";
 import { pointArming } from "$lib/forms/pointArming.svelte";
 import { BlendStyles } from "$lib/layers/blendStyles";
 import { Line } from "$lib/layers/distanceLines.svelte";
-import { graderSegmentation, ME, reg } from "$lib/layers/testContexts";
+import { graderSegmentation, ME } from "$lib/layers/testContexts";
 import { Matrix } from "$lib/matrix";
 import { viewerOf, type ImageKind } from "$lib/viewer/testViewer";
 import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
@@ -390,13 +390,6 @@ describe("a refused click or stroke", () => {
         expect(noteIn(viewport(2))).toBeNull();
         expect(elsewhere).toHaveBeenCalled();
 
-        // Another tool's own reason still shows there.
-        workspace.select(0);
-        workspace.arm("point");
-        await tick();
-        expect(row2()).toHaveTextContent("Select a registration to add points");
-        workspace.arm("segment");
-
         segmentationContext.creating = null;
         await tick();
         await drag(imageIn(viewport(1)));
@@ -513,8 +506,8 @@ describe("a refused click or stroke", () => {
     });
 
     it("leaves Shift+drag, the right button and a held Space of a tool that has no use for it alone", async () => {
-        const { workspace } = stage({ a: "colour" }, ["a"]);
-        workspace.arm("point");
+        const { workspace } = stage({ a: "bscan" }, ["a"]);
+        workspace.arm("registration");
         await tick();
         const viewer = viewerAt(workspace, 0);
         const left = () => viewer.imageToViewerCoordinates({ x: 0, y: 0 }).x;
@@ -528,7 +521,7 @@ describe("a refused click or stroke", () => {
         expect(noteIn(viewport(1))).toBeNull();
         await drag(el);
         expect(noteIn(viewport(1))).toHaveTextContent(
-            "Select a registration to add points",
+            "Registration works on a fundus or en-face image. Select one.",
         );
     });
 
@@ -1235,7 +1228,7 @@ describe("the pointer over an image", () => {
 
     it("follows an armed form point field, not the tool under it", () => {
         const { workspace } = stage({ a: "colour", b: "bscan" }, ["a", "b"]);
-        workspace.arm("point");
+        workspace.arm("registration");
         armFormPoints("enface2d");
         expect(pointer(workspace, 0)).not.toBe("not-allowed");
         expect(pointer(workspace, 1)).toBe("not-allowed");
@@ -1260,8 +1253,17 @@ describe("the pointer over an image", () => {
         );
         segmentationContext.regionToolActive = false;
 
-        // A pointset that isn't there: Fixed and Moving refuse it, Blend takes no tool.
+        // Another grader's registration: Fixed and Moving refuse R's click, Blend takes no tool.
+        Object.assign(context.get("globalContext")!, {
+            canEdit: (a: { creator: { id: number } }) => a.creator.id === 5,
+        });
+        formAnnotations.set(20, {
+            id: 20,
+            creator: { id: 9 },
+            form_data: {},
+        } as never);
         workspace.openRegistrationView(20, "a", "b");
+        workspace.arm("registration");
         expect(pointer(workspace, -1)).toBe("not-allowed");
         expect(pointer(workspace, -3)).not.toBe("not-allowed");
         await drag(imageIn(cell(/^Blend/)));
@@ -1415,16 +1417,16 @@ describe("row 2 while the pointer is over another viewport", () => {
 
     it("keeps the selected viewport's reason when that one can't act either", async () => {
         const { workspace } = stage({ a: "bscan", b: "colour" }, ["a", "b"]);
-        workspace.arm("point");
+        workspace.arm("registration");
         await hover(imageIn(viewport(2)));
         expect(row2()).toHaveTextContent(
-            "Registration points go on a fundus or en-face image. Select one.",
+            "Registration works on a fundus or en-face image. Select one.",
         );
     });
 });
 
 describe("the key of a tool greyed out in the registration view", () => {
-    /** The view on images a and b, with a pointset of this grader's, so Point can act. */
+    /** The view on images a and b, with a pointset of this grader's, so R can act. */
     async function inView() {
         formAnnotations.set(20, {
             id: 20,
@@ -1433,6 +1435,7 @@ describe("the key of a tool greyed out in the registration view", () => {
         } as never);
         const s = stage({ a: "colour", b: "colour" }, ["a"]);
         s.workspace.openRegistrationView(20, "a", "b");
+        s.workspace.arm("registration");
         await tick();
         expect(row2()).toBeEmptyDOMElement();
         return s;
@@ -1443,7 +1446,7 @@ describe("the key of a tool greyed out in the registration view", () => {
         const moving = cell(/^Moving/);
         imageIn(moving).focus();
         await fireEvent.keyDown(imageIn(moving), { key: "b", code: "KeyB" });
-        expect(workspace.armedTool).toBe("point");
+        expect(workspace.armedTool).toBe("registration");
         expect(noteIn(moving)).toHaveTextContent(IN_VIEW);
         expect(noteIn(cell(/^Fixed/))).toBeNull();
         expect(row2()).toHaveTextContent(IN_VIEW);
@@ -1695,36 +1698,18 @@ describe("a viewport's Hide overlays toggle", () => {
         expect(placed()).toBeGreaterThan(0);
     });
 
-    it.each(["distance", "point", "form points"] as const)(
+    it.each(["distance", "form points"] as const)(
         "takes Del with %s while the toggle is on",
         async (tool) => {
             const { workspace } = stage({ a: "colour" }, ["a"]);
             const here = { x: 20, y: 20 };
             const viewer = viewerAt(workspace, 0);
             viewer.transform = Matrix.identity;
-            const { selection } = workspace.handleAt(0)!.layers!;
             let left: () => unknown;
             if (tool === "distance") {
                 const lines = workspace.distanceLinesFor("a");
                 lines.add(new Line({ ...here }, { x: 90, y: 90 }, 0));
                 left = () => lines.lines.length;
-            } else if (tool === "point") {
-                const name =
-                    BUILTIN_VIEWER_FORM_SCHEMA_NAMES.POINTSET_REGISTRATION;
-                formSchemasByName.set(name, {
-                    id: 4,
-                    name,
-                    schema: {},
-                } as never);
-                reg(20, 5, { "inst-a": [here] });
-                selection.select({ kind: "pointset", id: 20 });
-                left = () =>
-                    (
-                        formAnnotations.get(20)!.form_data as Record<
-                            string,
-                            unknown[]
-                        >
-                    )["inst-a"]?.length ?? 0;
             } else {
                 armFormPoints("enface2d");
                 const session = pointArming.session!;
@@ -1739,7 +1724,7 @@ describe("a viewport's Hide overlays toggle", () => {
             const del = { key: "Delete", code: "Delete" };
             await fireEvent.click(toggle(1));
             await hover(el);
-            // P and form points delete the stepper's point.
+            // Form points delete the stepper's point.
             if (tool !== "distance") await fireEvent.keyDown(el, { key: "]" });
             await fireEvent.keyDown(el, del);
             expect(noteIn(viewport(1))).toBeNull();

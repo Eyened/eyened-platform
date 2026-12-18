@@ -107,6 +107,7 @@ Fixed or Moving without a viewer (empty, or while its image loads) takes focus i
 <div
     role="group"
     aria-label={name}
+    data-view-cell={role}
     tabindex={standsIn ? 0 : undefined}
     aria-current={targeted ? "true" : undefined}
     class="cell"

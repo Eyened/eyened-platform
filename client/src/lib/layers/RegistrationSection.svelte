@@ -1,12 +1,12 @@
 <!--
 @component
 Overlays › Registrations · OD / OS for the selected viewport: this eye's registrations with points on this image, or created on it.
-A row selects the registration P edits; its eye shows the points on this viewport alone, closed at first. › opens the registration view.
+A row selects the registration; its eye shows the points on this viewport alone, closed at first. R's list opens the registration view.
 -->
 <script lang="ts">
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
     import { InlineNotification } from "$lib/components/ui/inline-notification/index.js";
-    import { createFormAnnotation, formAnnotations } from "$lib/data";
+    import { createFormAnnotation } from "$lib/data";
     import type { GlobalContext } from "$lib/data/globalContext.svelte";
     import { formAnnotationSavers } from "$lib/saving/formAnnotationSavers";
     import type { TaskContext } from "$lib/tasks/TaskContext.svelte";
@@ -14,12 +14,11 @@ A row selects the registration P edits; its eye shows the points on this viewpor
     import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
     import type { Workspace } from "$lib/workspace/workspace.svelte";
     import Add from "carbon-icons-svelte/lib/Add.svelte";
-    import ChevronRight from "carbon-icons-svelte/lib/ChevronRight.svelte";
     import TrashCan from "carbon-icons-svelte/lib/TrashCan.svelte";
     import View from "carbon-icons-svelte/lib/View.svelte";
     import ViewOff from "carbon-icons-svelte/lib/ViewOff.svelte";
     import { toggleInSet } from "$lib/utils";
-    import { getContext, tick } from "svelte";
+    import { getContext } from "svelte";
     import type { FormAnnotationGET } from "../../types/openapi_types";
     import { focusAfterDelete } from "./focusAfterDelete";
     import LayerRow from "./LayerRow.svelte";
@@ -27,7 +26,6 @@ A row selects the registration P edits; its eye shows the points on this viewpor
     import SaveFailedIcon from "./SaveFailedIcon.svelte";
     import LayerSection from "./LayerSection.svelte";
     import {
-        defaultMoving,
         eyeKey,
         eyeRegistrationRows,
         eyeSuffix,
@@ -95,33 +93,10 @@ A row selects the registration P edits; its eye shows the points on this viewpor
             // New selects what it makes and shows it here.
             selection.select({ kind: "pointset", id: created.id });
             shownPointsets.add(created.id);
-            workspace.arm("point");
+            workspace.arm("registration");
         } catch {
             createError = true;
         }
-    }
-
-    /** Opens the registration view: Fixed is this viewport's image, Moving the one with the most pairs with it. */
-    async function openView(id: number) {
-        const candidates = workspace.catalogue.flatMap((imageId) => {
-            const image = win.images.get(imageId);
-            return image?.is2D
-                ? [{ imageId, instanceId: image.instance.id }]
-                : [];
-        });
-        workspace.openRegistrationView(
-            id,
-            viewerContext.image.image_id,
-            defaultMoving(
-                formAnnotations.get(id)?.form_data,
-                instance.id,
-                candidates,
-            ),
-        );
-        await tick();
-        document
-            .querySelector<HTMLElement>("[data-registration-back]")
-            ?.focus();
     }
 </script>
 
@@ -131,11 +106,11 @@ A row selects the registration P edits; its eye shows the points on this viewpor
         count={rows.length}
         {open}
         {ontoggle}
-        empty={!canCreate
-            ? "Open another image of this eye to add one."
-            : workspace.isArmed("point")
-              ? undefined
-              : "Use + to add one, then Point (P) on this image and another of this eye."}
+        empty={workspace.isArmed("registration")
+            ? undefined
+            : canCreate
+              ? "Use Registration (R) to add one."
+              : "Open another image of this eye to add one."}
     >
         {#snippet action()}
             {#if canCreate}
@@ -190,15 +165,6 @@ A row selects the registration P edits; its eye shows the points on this viewpor
                                 >
                                     {#if shown}<View />{:else}<ViewOff />{/if}
                                 </IconButton>
-                                <!-- Shows at rest, with the eye the other exception to icons on hover. -->
-                                <IconButton
-                                    size="icon-xs"
-                                    label="Open Registration [{row.id}]"
-                                    data-sticky="true"
-                                    data-open-registration={row.id}
-                                    onclick={() => openView(row.id)}
-                                    ><ChevronRight /></IconButton
-                                >
                                 {#if globalContext.canEdit(row)}
                                     <IconButton
                                         size="icon-xs"

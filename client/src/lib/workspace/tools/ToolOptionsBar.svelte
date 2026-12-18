@@ -1,6 +1,6 @@
 <!--
 @component
-The tool options bar: the armed tool's icon, then two rows. Row 1 holds every control: the tool's name, its target (the viewport number, then what it writes into), its options, More, then Undo and Redo for the selected viewport's image and Keys, which lists the keys without a button. Row 2 is one line of text that wraps: why the tool can't act, what it waits for, or a tip. When row 1 is short, options move into More one at a time, last first, then the target cuts with … to 120 px, then More and Keys drop their words, then the row wraps. With Segment the target cuts first, then Class to 96 px, then only Dilate / Erode, Pressure, Hardness and Size fold. The viewport number, Scale, the ETDRS grid's two steps, Undo, Redo and Keys always show. Row 1 is a toolbar with one Tab stop. A form's armed point field takes the bar instead of the armed tool.
+The tool options bar: the armed tool's icon, then two rows. Row 1 holds every control: the tool's name, its target (the viewport number, then what it writes into), its options, More, then Undo and Redo for the selected viewport's image and Keys, which lists the keys without a button. Row 2 is one line of text that wraps: why the tool can't act, what it waits for, or a tip. When row 1 is short, options move into More one at a time, last first, then the target cuts with … to 120 px, then More and Keys drop their words, then the row wraps. With Segment the target cuts first, then Class to 96 px, then only Dilate / Erode, Pressure, Hardness and Size fold. The viewport number, Scale, the ETDRS grid's two steps, Undo, Redo and Keys always show. Row 1 is a toolbar with one Tab stop. A form's armed point field takes the bar instead of the armed tool. R's list sits in the target's place.
 -->
 <script lang="ts">
     import { getContext, tick, untrack } from "svelte";
@@ -18,6 +18,9 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     import GridSteps from "./GridSteps.svelte";
     import KeysPopover from "./KeysPopover.svelte";
     import PaintInto from "./PaintInto.svelte";
+    import RegistrationList from "./RegistrationList.svelte";
+    import { eyeRegistrations } from "$lib/layers/pointsets";
+    import { eyeLabel } from "../imageMeta";
     import { NO_BAR_KEYS, type Workspace } from "../workspace.svelte";
     import { SIZE_STEP, sizeKey } from "../paint";
     import {
@@ -55,6 +58,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         /** Names the registration view's eye. */
         titleFor?: (imageId: string) => ViewportTitle | null;
     } = $props();
+    const uid = $props.id();
     const globalContext = getContext<GlobalContext>("globalContext");
     const workspace = getContext<Workspace>("workspace");
     // Below 42rem there is no rail beside the bar: no tool cell, and row 1 always wraps.
@@ -67,10 +71,24 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     const formSession = $derived(pointArming.session);
     const ShownIcon = $derived(formSession ? Location : tool.icon);
     const shownName = $derived(formSession ? "Form points" : tool.name);
-    // P names its pointset.
+    // R edits the registration view's registration.
     const point = $derived(
-        tool.id === "point" ? (layers?.pointTarget ?? null) : null,
+        tool.id === "registration" ? (layers?.pointTarget ?? null) : null,
     );
+    // R's list is for the selected viewport's image, or the view's Fixed; the grid stays mounted under the view.
+    const gridLayers = $derived(
+        workspace.handleAt(workspace.selected)?.layers ?? null,
+    );
+    const regWin = $derived(
+        gridLayers?.viewerContext.viewerWindowContext ?? null,
+    );
+    const regHere = $derived.by(() => {
+        if (tool.id !== "registration" || formSession || !regWin) return null;
+        const view = workspace.registrationView;
+        return view
+            ? (regWin.images.get(view.fixed) ?? null)
+            : gridLayers!.viewerContext.image;
+    });
     // Segment names the selected viewport's current segmentation, unless
     // a form's point field is armed, which names itself.
     const draw = $derived(
@@ -169,6 +187,13 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
             return cursorOn
                 ? "2 of 2 · Arrows move, Space places the disc edge · Esc cancels the grid"
                 : "2 of 2 · Click the disc edge · Esc cancels the grid";
+        // R in the grid: a pick in its list changes the layout, so row 2 says so first (WCAG 3.2.2).
+        if (regHere && !view) {
+            const eye = eyeLabel(regHere.instance.laterality);
+            return eyeRegistrations(regHere.instance).length > 0
+                ? `Pick a registration${eye ? ` of ${eye}` : ""} to open it in the registration view, or start a new one`
+                : `Start a new registration · Fixed is viewport ${workspace.selected + 1}'s image`;
+        }
         return null;
     });
     const tip = $derived.by(() => {
@@ -252,7 +277,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                 return ["circleSize", "scale", "radiusFraction"];
             case "etdrs":
                 return ["radiusFraction"];
-            case "point":
+            case "registration":
                 if (point?.id == null) return [];
                 return point.canEdit ? ["pointStep", "delete"] : ["pointStep"];
             default:
@@ -319,8 +344,6 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
             return selectedName(object, layers, globalContext.user.id);
         if (creatingText) return creatingText;
         if (draw?.name) return draw.name;
-        if (point && point.id !== null && !point.reason)
-            return `Registration [${point.id}]${point.canEdit ? "" : " · read only"}`;
         return null;
     });
 
@@ -617,6 +640,14 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                                 bind:field={targetEl}
                             />
                         </span>
+                    {:else if regHere && regWin}
+                        <span data-stop="target" class="contents">
+                            <RegistrationList
+                                here={regHere}
+                                win={regWin}
+                                describedBy="{uid}-row2"
+                            />
+                        </span>
                     {:else if gridStep !== null}
                         <GridSteps current={gridStep} />
                     {:else if targetText}
@@ -724,7 +755,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
             </div>
         </div>
         <!-- Always mounted, so screen readers announce a new warning or instruction. A tip stays outside: arming a tool doesn't read it out. -->
-        <div role="status">
+        <div role="status" id="{uid}-row2">
             {#if warning}
                 {#if !known}<BarMessage kind="warning" text={warning} />{/if}
             {:else if instruction}

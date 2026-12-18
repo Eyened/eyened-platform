@@ -19,6 +19,7 @@ import {
 import { Line } from "$lib/layers/distanceLines.svelte";
 import { recordLineDrawn } from "$lib/layers/objectHistory";
 import {
+    fakeImage,
     graderSegmentation,
     layersContexts,
     ME,
@@ -1540,5 +1541,209 @@ describe("Fixed and Moving in the registration view", () => {
         const moving = screen.getByRole("group", { name: "Moving, empty" });
         expect(within(moving).getByText("Other eye")).toBeInTheDocument();
         expect(bar()).toHaveTextContent("Other eye");
+    });
+});
+
+describe("R's list", () => {
+    const { POINTSET_REGISTRATION } = BUILTIN_VIEWER_FORM_SCHEMA_NAMES;
+    const pt = { x: 1, y: 2 };
+    const bar = () =>
+        document.querySelector<HTMLElement>("[data-slot=tool-options]")!;
+    const field = () => screen.getByRole("combobox", { name: /^Registration/ });
+    // This eye's images: img01 a CF of 2022 (the selected viewport), img02 an IR, img03 a CF of 2021.
+    const images = () => [
+        fakeImage("img02", { modality: "InfraredReflectance" }),
+        fakeImage("img03", { modality: "ColorFundus", date: "2021-06-03" }),
+    ];
+
+    beforeEach(() => {
+        mockWidth({ md: true, xlg: true });
+        formSchemasByName.set(POINTSET_REGISTRATION, {
+            id: 4,
+            name: POINTSET_REGISTRATION,
+        } as never);
+    });
+    afterEach(() => {
+        formAnnotations.clear();
+        formSchemasByName.clear();
+    });
+
+    /** Viewport 1 shows img01 with a real Workspace around stand-in viewers. */
+    function renderWithLayers(
+        over: Parameters<typeof layersContexts>[1] = {},
+        task: TaskHeader | null = null,
+    ) {
+        const ws = workspaceWith(3);
+        const layers = layersContexts("img01", { images: images(), ...over });
+        Object.assign(layers, {
+            localizer: { locators: () => [] },
+            projectionSources: [],
+            drawTarget: { name: null, representation: null, reason: null },
+            pointTarget: {
+                id: null,
+                canEdit: false,
+                reason: over.is3D
+                    ? "Registration works on a fundus or en-face image. Select one."
+                    : null,
+            },
+        });
+        Object.assign(layers.viewerContext, { keyboardCursor: { on: false } });
+        const context = workspaceContext(ws);
+        context.set("globalContext", layers.globalContext);
+        ws.attachViewport(0, {
+            zoomPercent: 100,
+            zoomBy: vi.fn(),
+            reset: vi.fn(),
+            layers: layers as never,
+        });
+        const view = renderFrame(ws, task, {}, context);
+        return { ws, layers, ...view };
+    }
+
+    const armR = () =>
+        fireEvent.click(screen.getByRole("button", { name: "Registration" }));
+
+    it("opens at once with focus in it, headed by this eye; each option names the images it links with their pairs, New last", async () => {
+        reg(12, ME, {
+            img01: [pt, pt, pt],
+            img02: [pt, pt, null],
+            img03: [pt, pt, pt],
+        });
+        reg(14, 7, { img02: [pt] });
+        reg(15, ME, { img01: [pt] }, { laterality: "L" }); // the other eye
+        const { container } = renderWithLayers();
+        await armR();
+        await tick();
+        expect(field()).toHaveFocus();
+        expect(field()).toHaveAttribute("aria-expanded", "true");
+        expect(field()).toHaveTextContent("Choose a registration");
+        const list = screen.getByRole("listbox");
+        expect(within(list).getByText("This eye · OD")).toBeInTheDocument();
+        const options = within(list).getAllByRole("option");
+        expect(options).toHaveLength(3);
+        expect(options[0]).toHaveAccessibleName("Registration [12]");
+        expect(options[0]).toHaveAccessibleDescription("IR (2), CF 2021 (3)");
+        expect(options[1]).toHaveAccessibleName("Registration [14]");
+        expect(options[1]).toHaveAccessibleDescription(
+            "Grader 7 · read only · IR (0)",
+        );
+        expect(options[2]).toHaveAccessibleName("New registration");
+        const advice =
+            "Pick a registration of OD to open it in the registration view, or start a new one";
+        expect(bar()).toHaveTextContent(advice);
+        expect(field()).toHaveAccessibleDescription(advice);
+        await expectNoAxeViolations(container);
+    });
+
+    it("with no registration of this eye, row 2 says to start one from viewport 1's image", async () => {
+        renderWithLayers();
+        await armR();
+        await tick();
+        expect(bar()).toHaveTextContent(
+            "Start a new registration · Fixed is viewport 1's image",
+        );
+    });
+
+    it("on an OCT volume stays closed and greyed, and row 2 says why", async () => {
+        renderWithLayers({ is3D: true });
+        await armR();
+        await tick();
+        expect(field()).toHaveAttribute("aria-expanded", "false");
+        expect(field()).toBeDisabled();
+        expect(bar()).toHaveTextContent(
+            "Registration works on a fundus or en-face image. Select one.",
+        );
+    });
+
+    it("a pick opens the view on this image and the one with the most pairs, names it in the header and the view, and focuses Fixed", async () => {
+        reg(12, ME, {
+            img01: [pt, pt, pt],
+            img02: [pt, null, null],
+            img03: [pt, pt, pt],
+        });
+        const { ws, container } = renderWithLayers({}, taskHeader());
+        await armR();
+        await tick();
+        await fireEvent.pointerUp(
+            screen.getByRole("option", { name: "Registration [12]" }),
+        );
+        await tick();
+        expect(ws.registrationView).toMatchObject({
+            id: 12,
+            fixed: "img01",
+            moving: "img03",
+        });
+        const header = screen.getByRole("banner");
+        expect(header).toHaveTextContent(
+            /EyeNED.*Set 1234 of 5000\s*\/\s*Registration view/,
+        );
+        expect(
+            screen.getByRole("main").querySelector("[data-view-name]"),
+        ).toHaveTextContent("Registration view");
+        expect(document.activeElement).toBe(
+            screen.getByRole("group", { name: /^Fixed/ }),
+        );
+        await expectNoAxeViolations(container);
+    });
+
+    it("with no points on this image the view opens on the registration's best pair among the open images", async () => {
+        reg(12, ME, { img02: [pt, pt], img03: [pt, pt] });
+        const { ws } = renderWithLayers();
+        await armR();
+        await tick();
+        await fireEvent.pointerUp(
+            screen.getByRole("option", { name: "Registration [12]" }),
+        );
+        expect(ws.registrationView).toMatchObject({
+            fixed: "img02",
+            moving: "img03",
+        });
+    });
+
+    it("another grader's registration opens the same way, read only", async () => {
+        reg(14, 7, { img01: [pt], img02: [pt] });
+        const { ws } = renderWithLayers();
+        await armR();
+        await tick();
+        await fireEvent.pointerUp(
+            screen.getByRole("option", { name: "Registration [14]" }),
+        );
+        await tick();
+        expect(ws.registrationView).toMatchObject({
+            id: 14,
+            fixed: "img01",
+            moving: "img02",
+        });
+        expect(field()).toHaveTextContent("Registration [14] · read only");
+    });
+
+    it("in the view R opens no list; its list switches the registration, keeping Fixed", async () => {
+        reg(12, ME, { img01: [pt], img02: [pt] });
+        reg(13, ME, { img01: [pt, pt], img03: [pt, pt] });
+        const { ws } = renderWithLayers();
+        await armR();
+        await tick();
+        await fireEvent.pointerUp(
+            screen.getByRole("option", { name: "Registration [12]" }),
+        );
+        await tick();
+        // R again in the view: back to the Cursor, then R, and no list opens.
+        await armR();
+        await armR();
+        await tick();
+        expect(ws.armedTool).toBe("registration");
+        expect(field()).toHaveAttribute("aria-expanded", "false");
+        expect(field()).toHaveTextContent("Registration [12]");
+        // Carbon's keys: ArrowDown opens the list, arrows move, Enter picks.
+        field().focus();
+        await fireEvent.keyDown(field(), { key: "ArrowDown" });
+        await fireEvent.pointerUp(
+            await screen.findByRole("option", { name: "Registration [13]" }),
+        );
+        expect(ws.registrationView).toMatchObject({
+            id: 13,
+            fixed: "img01",
+            moving: "img03",
+        });
     });
 });

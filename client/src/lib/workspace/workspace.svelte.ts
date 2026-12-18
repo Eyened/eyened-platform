@@ -95,13 +95,13 @@ export interface LayersTarget {
     readonly projectionSources: EnfaceOverlaySourceResolved[];
     /** This viewport's localizer lines: the mode and the B-scan positions it draws. */
     readonly localizer: LocalizerLines;
-    /** The registration P edits here, and why P can't place. */
+    /** The registration R edits here, and why R can't act. */
     readonly pointTarget: PointTarget;
     /** The current segmentation Segment writes into here, or why it can't. */
     readonly drawTarget: DrawTarget;
     /** The grid G is placing here, until it is saved. */
     readonly gridDraft: GridDraft;
-    /** P's tool for the registration it edits, when there is one. */
+    /** R's tool for the registration it edits, when there is one. */
     readonly pointTool: PointTool | undefined;
     /** The tool of each registration drawn here, by id. */
     readonly pointTools: ReadonlyMap<number, PointTool>;
@@ -211,6 +211,8 @@ export class Workspace {
     method: SegmentMethod = $state("brush");
     /** The open "Paint into" list: what is typed in its Feature box, and whether Enter picks the highlighted entry. Null while it is closed. */
     paintInto: { typed: string; choosing: boolean } | null = $state(null);
+    /** Whether R's list is open. Arming R in the grid opens it, as its pick is the next step. */
+    registrationList = $state(false);
     /** Each band's last picked tool, shown by its slot when the band is folded. */
     lastPick: Record<ToolGroup, ToolId> = $state({
         Cursor: "cursor",
@@ -556,6 +558,11 @@ export class Workspace {
         }
         this.armedTool = id;
         this.lastPick = { ...this.lastPick, [tool.group]: id };
+        // In the view R's list stays shut, so pressing R again goes on placing.
+        this.registrationList =
+            id === "registration" &&
+            !this.registrationView &&
+            this.cantActReason() === null;
     }
 
     /** Esc: takes back the first of these that applies, in this order, or does nothing. It never resets a view and never deletes finished work. */
@@ -731,20 +738,20 @@ export class Workspace {
         return target?.representation === "Probability" ? null : ENHANCE_ONLY;
     }
 
-    /** Opens the registration view and arms P; the grid stays mounted underneath, as with maximise. An empty Moving takes the first strip pick. */
+    /** Opens the registration view, or shows another registration in it, keeping its blend mode; the grid stays mounted underneath, as with maximise. An empty Moving takes the first strip pick. The armed tool stays. */
     openRegistrationView(
         id: number,
         fixed: string,
         moving: string | null,
     ): void {
+        this.registrationList = false;
         this.registrationView = {
             id,
             fixed,
             moving,
             target: moving === null ? "moving" : "fixed",
-            mode: "overlay",
+            mode: this.registrationView?.mode ?? "overlay",
         };
-        this.arm("point");
     }
 
     /** ‹ back, Page Down or a reveal: the grid shows again and the armed tool stays. */

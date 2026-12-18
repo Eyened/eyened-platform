@@ -1,5 +1,6 @@
 import {
     ANY_TOOL_KEYS,
+    FORM_POINT_KEYS,
     GROUPS,
     KEYBOARD_CURSOR_KEYS,
     toolById,
@@ -50,25 +51,35 @@ const PANEL_KEYS: readonly KeyRow[] = [
     { keys: "Esc", action: "Close Images, Info or Help" },
 ];
 
-/** In the rail's order, then the keys that aren't a tool's. */
-export const HELP_SECTIONS: readonly HelpSection[] = [
-    ...GROUPS.map((group) => ({
-        title: group,
-        tools: TOOLS.filter((t) => t.group === group).map((t) => ({
-            name: t.name,
-            key: t.key,
-            does: t.does,
-            rows: t.keys,
+/** In the rail's order, then the keys that aren't a tool's; without the tools the task hides. */
+export function helpSections(hidden: readonly ToolId[] = []): HelpSection[] {
+    return [
+        ...GROUPS.map((group) => ({
+            title: group,
+            tools: TOOLS.filter(
+                (t) => t.group === group && !hidden.includes(t.id),
+            ).map((t) => ({
+                name: t.name,
+                key: t.key,
+                does: t.does,
+                rows: t.keys,
+            })),
+            rows: [],
         })),
-        rows: [],
-    })),
-    { title: "Magnifier and viewport", tools: [], rows: VIEWPORT_KEYS },
-    { title: "Images, layout and panels", tools: [], rows: PANEL_KEYS },
-    { title: "Keyboard cursor", tools: [], rows: KEYBOARD_CURSOR_KEYS },
-];
+        { title: "Magnifier and viewport", tools: [], rows: VIEWPORT_KEYS },
+        { title: "Images, layout and panels", tools: [], rows: PANEL_KEYS },
+        { title: "Keyboard cursor", tools: [], rows: KEYBOARD_CURSOR_KEYS },
+        { title: "Form points", tools: [], rows: FORM_POINT_KEYS },
+    ];
+}
+
+export const HELP_SECTIONS: readonly HelpSection[] = helpSections();
 
 /** The sections with a match, keeping only matching rows, and how many key rows match. A tool's own key is a row; a tool's name and `does` match each of its rows. */
-export function searchHelp(query: string): {
+export function searchHelp(
+    query: string,
+    hidden: readonly ToolId[] = [],
+): {
     sections: HelpSection[];
     count: number;
 } {
@@ -77,7 +88,7 @@ export function searchHelp(query: string): {
         texts.join(" ").toLowerCase().includes(q);
     let count = 0;
     const sections: HelpSection[] = [];
-    for (const section of HELP_SECTIONS) {
+    for (const section of helpSections(hidden)) {
         const tools: HelpTool[] = [];
         for (const tool of section.tools) {
             const own = has(tool.name, tool.does, tool.key ?? "no key");

@@ -219,6 +219,7 @@ describe("Keymap", () => {
         const workspace = new Workspace();
         const viewer = viewerOf("colour", { workspace });
         workspace.openRegistrationView(20, "a", "b");
+        workspace.arm("registration");
         press(viewer, { key: "Escape", code: "Escape" });
         press(viewer, { key: "Escape", code: "Escape", repeat: true });
         expect(workspace.armedTool).toBe("cursor");

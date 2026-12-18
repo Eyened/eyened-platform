@@ -365,7 +365,7 @@ describe("LayersPanel", () => {
         ).toBeInTheDocument();
     });
 
-    it("lists registrations in Overlays, not Display; a row's › opens the registration view and arms P", async () => {
+    it("lists registrations in Overlays, not Display", () => {
         const schema = BUILTIN_VIEWER_FORM_SCHEMA_NAMES.POINTSET_REGISTRATION;
         formSchemasByName.set(schema, { id: 4, name: schema } as never);
         reg(20, ME, { "inst-a": [{ x: 1, y: 2 }] });
@@ -375,14 +375,12 @@ describe("LayersPanel", () => {
         ws.setLayerSection("registration", true);
         renderPanel(ws, [], "display");
         expect(
-            screen.queryByRole("button", { name: "Open Registration [20]" }),
+            screen.queryByRole("group", { name: "Registration [20]" }),
         ).toBeNull();
         cleanup();
         renderPanel(ws, [], "overlays");
-        await fireEvent.click(
-            screen.getByRole("button", { name: "Open Registration [20]" }),
-        );
-        expect(ws.registrationView?.id).toBe(20);
-        expect(ws.armedTool).toBe("point");
+        expect(
+            screen.getByRole("group", { name: "Registration [20]" }),
+        ).toBeInTheDocument();
     });
 });

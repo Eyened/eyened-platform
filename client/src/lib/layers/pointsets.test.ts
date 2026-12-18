@@ -3,7 +3,9 @@ import type { FormAnnotationGET } from "../../types/openapi_types";
 import {
     defaultMoving,
     imageLines,
+    linkedImagesLine,
     newestLinking,
+    openingPair,
     pointBinding,
     registrationRows,
 } from "./pointsets";
@@ -115,7 +117,7 @@ describe("pointBinding", () => {
         canEdit,
     } as const;
 
-    it("P edits the selected pointset while armed; with none selected it says to select one; a colleague's is read-only and says so", () => {
+    it("R edits the view's registration while armed; with none (the grid) it asks nothing; a colleague's is read-only and says so", () => {
         expect(pointBinding({ ...base, selected: mine })).toEqual({
             id: 7,
             canEdit: true,
@@ -127,7 +129,7 @@ describe("pointBinding", () => {
         expect(pointBinding({ ...base, selected: null })).toEqual({
             id: null,
             canEdit: false,
-            reason: "Select a registration to add points",
+            reason: null,
         });
         expect(pointBinding({ ...base, selected: theirs })).toEqual({
             id: 8,
@@ -147,7 +149,7 @@ describe("pointBinding", () => {
         ).toEqual({ ...none, reason: null });
         expect(pointBinding({ ...base, is2D: false, selected: mine })).toEqual({
             ...none,
-            reason: "Registration points go on a fundus or en-face image. Select one.",
+            reason: "Registration works on a fundus or en-face image. Select one.",
         });
     });
 });
@@ -171,5 +173,80 @@ describe("defaultMoving", () => {
         expect(
             defaultMoving({ "inst-1": [pt] }, "inst-1", candidates),
         ).toBeNull();
+    });
+});
+
+describe("linkedImagesLine", () => {
+    // This image is a CF F2 of 2024; the registration also has a CF F2 of 2021, an IR, a FAF and a UWF.
+    const names: Record<string, { modality: string; date: string }> = {
+        here: { modality: "CF F2", date: "2024-03-12" },
+        cf: { modality: "CF F2", date: "2021-06-03" },
+        ir: { modality: "IR", date: "2024-03-12" },
+        faf: { modality: "FAF", date: "2023-01-20" },
+        uwf: { modality: "UWF", date: "2022-11-02" },
+    };
+    const nameOf = (id: string) => names[id] ?? null;
+
+    it("names each other image with its pairs with this one, the year only where a modality repeats", () => {
+        const data = {
+            here: [pt, pt, pt, pt, pt],
+            cf: [pt, pt, pt, pt, pt],
+            ir: [pt, pt, pt, null, null],
+            faf: [pt, pt, pt, pt],
+            uwf: [null, pt, pt, pt, null],
+        };
+        expect(linkedImagesLine(data, "here", nameOf)).toBe(
+            "CF F2 2021 (5), IR (3), FAF (4), UWF (3)",
+        );
+    });
+
+    it("counts no pairs where this image has no points, names an image it can't name by its public ID, and is empty with no other image", () => {
+        expect(
+            linkedImagesLine(
+                { ir: [pt], faf: [pt], "inst-9": [pt], gone: [null] },
+                "here",
+                nameOf,
+            ),
+        ).toBe("IR (0), FAF (0), inst-9 (0)");
+        expect(linkedImagesLine({ here: [pt] }, "here", nameOf)).toBe("");
+    });
+});
+
+describe("openingPair", () => {
+    const open = ["1", "2", "3", "4"].map((n) => ({
+        imageId: `img-${n}`,
+        instanceId: `inst-${n}`,
+    }));
+    const here = open[0];
+
+    it("opens on this image with the image that has the most pairs with it", () => {
+        const data = {
+            "inst-1": [pt, pt],
+            "inst-2": [pt, null],
+            "inst-3": [pt, pt],
+        };
+        expect(openingPair(data, here, open)).toEqual({
+            fixed: "img-1",
+            moving: "img-3",
+        });
+    });
+
+    it("with no points on this image opens on the open pair with the most pairs, the earlier one as Fixed", () => {
+        const data = {
+            "inst-2": [pt, null, pt],
+            "inst-3": [pt, pt, pt],
+            "inst-4": [pt, pt, pt],
+            "inst-9": [pt, pt, pt], // not open
+        };
+        expect(openingPair(data, here, open)).toEqual({
+            fixed: "img-3",
+            moving: "img-4",
+        });
+    });
+
+    it("with no pair among the open images opens on this image, Moving empty", () => {
+        expect(
+            openingPair({ "inst-2": [pt], "inst-9": [pt] }, here, open),
+        ).toEqual({ fixed: "img-1", moving: null });
     });
 });

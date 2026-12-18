@@ -56,7 +56,7 @@ describe("ToolPalette", () => {
             "Distance",
             "ETDRS circle",
             "Segment",
-            "Point",
+            "Registration",
             "ETDRS grid",
             "Magnifier",
         ]);
@@ -81,7 +81,7 @@ describe("ToolPalette", () => {
             "Distance",
             "Measure tools",
             "Segment",
-            "Point",
+            "Registration",
             "ETDRS grid",
             "Magnifier",
         ]);
@@ -168,6 +168,18 @@ describe("ToolPalette", () => {
         );
     });
 
+    it("Registration's tooltip gives its name, its key R and that it opens the registration view", async () => {
+        renderPalette(workspaceWith(1));
+        button("Registration").focus();
+        await waitFor(() =>
+            expect(
+                document.querySelector('[data-slot="tooltip-content"]'),
+            ).toHaveTextContent(
+                /^Registration\s*R\s*Opens the registration view$/,
+            ),
+        );
+    });
+
     it("Esc closes a tooltip that focus opened, before it puts the tool away", async () => {
         const ws = workspaceWith(1);
         ws.arm("zoom");
@@ -223,7 +235,7 @@ describe("ToolPalette", () => {
             ),
         );
         await fireEvent.click(button("Distance"));
-        expect(ws.armedTool).toBe("point");
+        expect(ws.armedTool).toBe("cursor");
 
         ws.closeRegistrationView();
         await waitFor(() => expect(off()).toEqual([]));
@@ -241,7 +253,7 @@ describe("ToolPalette", () => {
             "Not available in the registration view",
         );
         await fireEvent.click(circle);
-        expect(ws.armedTool).toBe("point");
+        expect(ws.armedTool).toBe("cursor");
         expect(button("Measure tools")).toHaveAttribute(
             "aria-expanded",
             "true",
@@ -267,6 +279,10 @@ describe("ToolPalette", () => {
         });
         ws.hydrate(entries(1), NO_URL);
         renderPalette(ws);
-        expect(names().slice(-3)).toEqual(["Point", "ETDRS grid", "Magnifier"]);
+        expect(names().slice(-3)).toEqual([
+            "Registration",
+            "ETDRS grid",
+            "Magnifier",
+        ]);
     });
 });

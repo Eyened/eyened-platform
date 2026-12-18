@@ -84,7 +84,7 @@
     );
     viewerContext.renderControls =
         !clientConfig.layout.hide.includes("Rendering");
-    // `layout.hide: ["Registration"]` hides Registration and Blend, so P cannot place here.
+    // `layout.hide: ["Registration"]` hides Registration and Blend, so R cannot place here.
     const registrationHidden =
         clientConfig.layout.hide.includes("Registration");
     const workspace = getContext<Workspace>("workspace");
@@ -515,17 +515,14 @@
         });
     });
 
+    // R edits the registration view's registration; in the grid it places nothing.
     const selectedPointset = $derived.by(() => {
-        // In the registration view P edits the view's registration.
-        const id = viewRole
-            ? workspace.registrationView?.id
-            : mainViewerContext.selection.pointsetId();
+        const id = viewRole ? workspace.registrationView?.id : undefined;
         return id === undefined ? null : (formAnnotations.get(id) ?? null);
     });
-    // P edits the selected pointset while armed.
     const pointTarget = $derived(
         pointBinding({
-            armed: actingTool === "point",
+            armed: actingTool === "registration",
             hidden: registrationHidden,
             is2D: image.is2D,
             selected: selectedPointset,
@@ -574,13 +571,13 @@
         if (id !== undefined)
             untrack(() => mainViewerContext.shownPointsets.add(id));
     });
-    // The registrations drawn here: each one whose eye is open, and the one P edits while armed.
+    // The registrations drawn here: each one whose eye is open, and the one R edits while armed.
     const pointIds = $derived.by(() => {
         if (registrationHidden || !image.is2D) return [];
         const ids = [...mainViewerContext.shownPointsets].filter(
             (id) => viewPointset === undefined || id === viewPointset,
         );
-        const edited = actingTool === "point" ? pointTarget.id : null;
+        const edited = actingTool === "registration" ? pointTarget.id : null;
         if (edited !== null && !ids.includes(edited)) ids.push(edited);
         return ids.filter((id) => formAnnotations.has(id));
     });

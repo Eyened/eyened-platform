@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { armedSection, HELP_SECTIONS, searchHelp } from "./helpKeys";
+import {
+    armedSection,
+    HELP_SECTIONS,
+    helpSections,
+    searchHelp,
+} from "./helpKeys";
+import { hiddenTools } from "./tools/registry";
 
 const shape = (query: string) =>
     searchHelp(query).sections.map((s) => [
@@ -56,6 +62,37 @@ describe("HELP_SECTIONS", () => {
             "Magnifier and viewport",
             "Images, layout and panels",
             "Keyboard cursor",
+            "Form points",
+        ]);
+    });
+
+    it("list Registration (R) in Make, and leave it and its rows out when the task hides Registration", () => {
+        const make = (hidden: Parameters<typeof helpSections>[0]) =>
+            helpSections(hidden)
+                .find((s) => s.title === "Make")!
+                .tools.map((t) => [t.name, t.key]);
+        expect(make([])).toEqual([
+            ["Segment", "S"],
+            ["Registration", "R"],
+            ["ETDRS grid", "G"],
+        ]);
+        expect(make(hiddenTools(["Registration"]))).toEqual([
+            ["Segment", "S"],
+            ["ETDRS grid", "G"],
+        ]);
+        expect(
+            searchHelp("place on top", hiddenTools(["Registration"])).sections,
+        ).toEqual([
+            {
+                title: "Form points",
+                tools: [],
+                rows: [
+                    {
+                        keys: "⌘ / Ctrl-click",
+                        action: "Place on top of a point",
+                    },
+                ],
+            },
         ]);
     });
 
@@ -91,7 +128,7 @@ describe("HELP_SECTIONS", () => {
 describe("armedSection", () => {
     it("is the armed tool's band; an armed form point field is Make, whatever tool is armed", () => {
         expect(armedSection("cursor", false)).toBe("Cursor");
-        expect(armedSection("point", false)).toBe("Make");
+        expect(armedSection("registration", false)).toBe("Make");
         expect(armedSection("cursor", true)).toBe("Make");
     });
 });

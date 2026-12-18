@@ -79,6 +79,20 @@
     }
 </script>
 
+{#snippet viewName()}
+    <!-- A special view names itself after the product name, or after the set (Carbon Global header, Sense of place). -->
+    {#if !narrow && workspace.registrationView}
+        <span
+            aria-hidden="true"
+            class="px-1 text-body-compact-01 text-text-secondary">/</span
+        >
+        <span
+            class="pe-2 text-body-compact-01 whitespace-nowrap text-text-primary"
+            >Registration view</span
+        >
+    {/if}
+{/snippet}
+
 {#snippet divider()}
     <!-- Divides the header's groups; decorative, so screen readers skip it. -->
     <Separator
@@ -99,6 +113,7 @@
             class="ps-4 pe-2 text-heading-compact-01 text-text-primary lg:pe-4"
             >EyeNED</span
         >
+        {#if !task?.show.title}{@render viewName()}{/if}
     {/if}
     <!-- ASSUMPTION: reserved slots in the overview's order. -->
     {#if task}
@@ -120,6 +135,7 @@
                     >{task.label}</span
                 >
             {/if}
+            {@render viewName()}
         {/if}
         <!-- Below md the set's status waits for the narrow footer. -->
         {#if lg.current}{@render task.tag?.()}{/if}

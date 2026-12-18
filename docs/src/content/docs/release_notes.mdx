@@ -319,7 +319,7 @@ database.
   open the full dialog, or pick one of your own on this image. The list opens by itself when you
   arm Segment with nothing to paint into. The + on the Segmentations header is gone.
 - **Tools act on the selection and say what they need.** With nothing to paint into, Segment says
-  so, with the viewport's number, and paints nothing; Point says what it needs for registrations.
+  so, with the viewport's number, and paints nothing.
 - **Scale and registration no longer follow the selection.** The scale comes from the Scale
   picker, or the stored resolution. Showing a grid no longer gives an image a scale: without a
   stored resolution, distance lines are in pixels and the ETDRS circle doesn't show until you pick
@@ -330,10 +330,16 @@ database.
   A registration made with + shows with its eye open. Use for OD / OS and the In use tag are
   gone: a blend lines up by the newest registration with points on both images, and says "No
   registration lines these images up" when there is none.
+- **Registration (R) replaces Point (P) on the rail.** Arming R opens its list in the options
+  bar, headed by the eye: each of this eye's registrations names the images it links, with
+  their pairs with this image. A pick opens the registration view on this image and the one
+  with the most pairs with it, or, with no points here, on the registration's best pair. The
+  header reads "EyeNED / Registration view" while it is open. In the view the same list
+  switches the registration and keeps Fixed. Points are placed only in the view. The › on a
+  registration row is gone.
 - **The Layers list is compact.** Rows and headers are 24 px; each level steps in with its own
   chevron and a guide line under the open one. An empty type shows one hint that
-  names its tool, gone while that tool is armed. The grey + on the Registration header is how you
-  create one.
+  names its tool, gone while that tool is armed.
 - **The options bar starts at the window's left edge with the armed tool's icon**, under the
   tool column, and has two rows. The first holds the tool's name, its target (the viewport's
   number, then the name) and its options; a **Keys** button at the end lists the armed tool's

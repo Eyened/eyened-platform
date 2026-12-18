@@ -150,9 +150,9 @@ describe("Workspace.arm", () => {
             const ws = workspaceWith(2);
             ws.openRegistrationView(12, "img01", "img02");
             ws.arm(tool);
-            expect(ws.armedTool).toBe("point");
+            expect(ws.armedTool).toBe("cursor");
             ws.toggleTool(tool);
-            expect(ws.armedTool).toBe("point");
+            expect(ws.armedTool).toBe("cursor");
             expect(ws.cantArmReason(tool)).toBe(
                 "Not available in the registration view",
             );
@@ -182,7 +182,7 @@ describe("Workspace.arm", () => {
         ws.arm("zoom");
         expect(ws.armedTool).toBe("zoom");
     });
-    it.each(["cursor", "point"] as const)(
+    it.each(["cursor", "registration"] as const)(
         "arming %s saves and drops an armed form point field, so a click only ever does one thing",
         (tool) => {
             const persist = vi.fn();
@@ -202,7 +202,7 @@ describe("Draw toggles", () => {
         ws.dilateErode = true;
         ws.arm("segment", "polygon");
         expect([ws.questionable, ws.dilateErode]).toEqual([true, true]);
-        ws.arm("point");
+        ws.arm("registration");
         expect([ws.questionable, ws.dilateErode]).toEqual([false, false]);
     });
 
