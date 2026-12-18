@@ -37,9 +37,13 @@ The registration view, in place of the hidden grid: its bar, then Fixed and Movi
         else if (id !== null && id === stored)
             untrack(() => workspace.closeRegistrationView());
     });
-    // A pair's note goes once a save of the registration works: Retry, the next pair or a move.
+    // A pair's note, or a failed change's warning, goes once a save of the registration works: Retry, the next pair or a move.
     $effect(() => {
-        if (workspace.registrationView?.failed && !workspace.viewSaver?.failed)
+        const view = workspace.registrationView;
+        if (
+            (view?.failed || view?.changeFailed) &&
+            !workspace.viewSaver?.failed
+        )
             untrack(() => workspace.endPairFailure(false));
     });
     const eye = $derived(titleFor(view.fixed)?.eye);

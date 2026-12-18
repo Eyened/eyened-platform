@@ -5,6 +5,7 @@ import type { Saver } from "$lib/saving/saveTracker.svelte";
 import {
     currentPair,
     deletePair,
+    type HalfPair,
     missingMovingAfter,
     pairIndices,
     pairNotes,
@@ -13,6 +14,7 @@ import {
 import type { Position2D } from "$lib/types";
 import {
     VIEW_POSITIONS,
+    type ViewChange,
     type Workspace,
 } from "$lib/workspace/workspace.svelte";
 import { cased, casedText } from "../overlays/casing";
@@ -58,16 +60,39 @@ export class PairDraft implements Overlay {
         return this.view?.history ?? null;
     }
 
-    /** Saves the whole registration as a step on the view's history. A New registration's first pair, which creates it, is no step. */
-    private save(formData: unknown): void {
+    /** Saves the whole registration as a step on the view's history, for the pair it changed. */
+    private save(formData: unknown, pair: number): void {
         const from = this.host.formData();
+        this.host.save(formData);
+        this.record(from, formData, pair);
+    }
+
+    /** Records a change to a pair on the view's history: Undo and Redo save the whole registration and put the stepper on that pair. A New registration's first pair, which creates it, is no step. */
+    record(from: unknown, to: unknown, pair: number): void {
         const history = this.history;
         const id = this.view?.id;
-        this.host.save(formData);
-        if (history && id != null)
-            recordRegistration(history, id, from, formData, (data) =>
-                this.host.save(data),
-            );
+        if (!history || id == null) return;
+        recordRegistration(history, id, from, to, (data, way) => {
+            this.host.save(data);
+            this.land(pair, null);
+            this.watchChange(way);
+        });
+    }
+
+    /** Puts the stepper on a pair; when it has gone, on the next pair, else the last. */
+    private land(index: number, half: HalfPair | null): void {
+        const ids = this.host.ids();
+        if (!ids) return;
+        const left = pairIndices(
+            this.host.formData(),
+            ids.fixed,
+            ids.moving,
+            half,
+        );
+        this.host.workspace.setPair(
+            left.find((i) => i >= index) ?? left.at(-1) ?? null,
+            half,
+        );
     }
 
     /** The pairs the stepper counts, as point indices. */
@@ -189,15 +214,10 @@ export class PairDraft implements Overlay {
         const ids = this.host.ids()!;
         const index = this.current!;
         const shared = this.sharedNames(index);
-        const save = deletePair(this.host.formData(), ids, index)!;
-        this.save(save);
+        this.save(deletePair(this.host.formData(), ids, index)!, index);
         // The stepper stays on a kept Fixed point, else goes to the next pair, else the last.
-        const half = this.view!.half;
-        const left = pairIndices(save, ids.fixed, ids.moving, half);
-        workspace.setPair(
-            left.find((i) => i >= index) ?? left.at(-1) ?? null,
-            half,
-        );
+        this.land(index, this.view!.half);
+        this.watchChange("delete");
         workspace.notice = shared
             ? `Pair deleted · its Fixed point stays, as ${shared} it too · Ctrl+Z brings the pair back`
             : "Pair deleted · Ctrl+Z brings it back";
@@ -217,7 +237,7 @@ export class PairDraft implements Overlay {
             view.half,
             point,
         );
-        if (save) this.save(save);
+        if (save) this.save(save, pair);
         // A finished pair moves the stepper on to the next pair missing its Moving point, named on row 2 as ‹ › do.
         const next =
             save && ids.moving
@@ -237,6 +257,14 @@ export class PairDraft implements Overlay {
         void saver
             .flush()
             .then(() => workspace.pairFailed(saver, { pair, number, role }));
+    }
+
+    /** The save just started for a Delete pair, Undo or Redo: if it fails, row 2 says so. */
+    private watchChange(change: ViewChange): void {
+        const { workspace } = this.host;
+        const saver = workspace.viewSaver;
+        if (!saver) return;
+        void saver.flush().then(() => workspace.changeFailed(saver, change));
     }
 
     /** Each cell's point of the pair, the half point included. */

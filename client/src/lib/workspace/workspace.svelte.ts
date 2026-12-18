@@ -165,7 +165,18 @@ export interface RegistrationView {
     create: NewRegistration | null;
     /** The pair whose save failed, until a save works. */
     failed: PairFailure | null;
+    /** A Delete pair, Undo or Redo whose save failed, until a save works. It has no note on a cell, and Show leaves the view for it. */
+    changeFailed: ViewChange | null;
 }
+
+/** A change in the registration view that isn't a pair placed or moved. */
+export type ViewChange = "delete" | "undo" | "redo";
+
+const CHANGE_NAMES: Record<ViewChange, string> = {
+    delete: "the deleted pair",
+    undo: "the undo",
+    redo: "the redo",
+};
 
 /** A New registration's create: its saver, and its next edit, which the saver sends once the create has an id. */
 export interface NewRegistration {
@@ -723,6 +734,7 @@ export class Workspace {
         return into?.createFailed
             ? `Couldn't create ${into.createFailed}. Pick it again to retry`
             : (this.pairFailure ??
+                  this.changeFailure ??
                   (draft?.step === 2 ? draft.failed : null) ??
                   into?.drawFailed ??
                   null);
@@ -821,6 +833,7 @@ export class Workspace {
             unsaved: null,
             create: null,
             failed: null,
+            changeFailed: null,
         };
     }
 
@@ -951,14 +964,28 @@ export class Workspace {
         };
     }
 
+    /** A Delete pair, Undo or Redo's save has ended: when it failed, row 2 warns. */
+    changeFailed(saver: Saver, change: ViewChange): void {
+        const view = this.registrationView;
+        if (!view || !saver.failed || this.viewSaver !== saver) return;
+        this.registrationView = { ...view, changeFailed: change };
+    }
+
     /** A save of the view's registration worked, or its note was closed. */
     endPairFailure(close: boolean): void {
         const view = this.registrationView;
-        if (!view?.failed) return;
-        this.registrationView = {
-            ...view,
-            failed: close ? { ...view.failed, closed: true } : null,
-        };
+        if (!view) return;
+        if (close && view.failed)
+            this.registrationView = {
+                ...view,
+                failed: { ...view.failed, closed: true },
+            };
+        else if (!close && (view.failed || view.changeFailed))
+            this.registrationView = {
+                ...view,
+                failed: null,
+                changeFailed: null,
+            };
     }
 
     /** The failed pair's note and row 2's warning; null once closed. */
@@ -966,6 +993,15 @@ export class Workspace {
         const failed = this.registrationView?.failed;
         return failed && !failed.closed
             ? `Couldn't save pair ${failed.number} · it saves with the next pair, or Retry`
+            : null;
+    }
+
+    /** Row 2's warning for a failed Delete pair, Undo or Redo. */
+    get changeFailure(): string | null {
+        const change = this.registrationView?.changeFailed;
+        // ASSUMPTION: the wording, after the pair note's pattern; Kaustav may reword it.
+        return change
+            ? `Couldn't save ${CHANGE_NAMES[change]} · it saves with the next change, or Retry from the toast`
             : null;
     }
 

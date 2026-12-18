@@ -823,6 +823,74 @@ describe("the registration view's undo", () => {
         await waitFor(() => expect(sent().at(-1)).toEqual([20, start]));
     });
 
+    it("Undo and Redo of Delete pair put the stepper on the pair they changed", async () => {
+        const five = (n: number) =>
+            [100, 200, 300, 400, 500].map((p) => at(p + n));
+        await inView({ CF: five(0), IR: five(10) });
+        const next = () =>
+            fireEvent.click(screen.getByRole("button", { name: "Next pair" }));
+        await next();
+        await fireEvent.click(
+            screen.getByRole("button", { name: "Delete pair" }),
+        );
+        await next();
+        expect(stepper()).toHaveTextContent(/^Pair 3 of 4$/);
+        await key("Fixed", "z");
+        expect(stepper()).toHaveTextContent(/^Pair 2 of 5$/);
+        await key("Fixed", "y");
+        expect(stepper()).toHaveTextContent(/^Pair 2 of 4$/);
+    });
+
+    it("Undo of Delete pair on the last pair puts the stepper back on it, and Redo goes back to the pair before", async () => {
+        await inView({
+            CF: [at(100), at(200), at(300)],
+            IR: [at(110), at(210), at(310)],
+        });
+        const next = () =>
+            fireEvent.click(screen.getByRole("button", { name: "Next pair" }));
+        await next();
+        await next();
+        await fireEvent.click(
+            screen.getByRole("button", { name: "Delete pair" }),
+        );
+        expect(stepper()).toHaveTextContent(/^Pair 2 of 2$/);
+        await key("Moving", "z");
+        expect(stepper()).toHaveTextContent(/^Pair 3 of 3$/);
+        await key("Moving", "y");
+        expect(stepper()).toHaveTextContent(/^Pair 2 of 2$/);
+    });
+
+    it("Undo and Redo of a moved point put the stepper on its pair", async () => {
+        await inView({
+            CF: [at(100), at(200), at(300)],
+            IR: [at(110), at(210), at(310)],
+        });
+        const moving = imageIn("Moving");
+        const p = (n: number) => ({
+            pointerId: 1,
+            button: 0,
+            clientX: n,
+            clientY: n,
+        });
+        await fireEvent.pointerMove(moving, p(310));
+        await fireEvent.pointerDown(moving, p(310));
+        await fireEvent.pointerMove(moving, p(330));
+        await fireEvent.pointerUp(moving, p(330));
+        await waitFor(() => expect(sent()).toHaveLength(1));
+        expect(stepper()).toHaveTextContent(/^Pair 3 of 3$/);
+        const previous = () =>
+            fireEvent.click(
+                screen.getByRole("button", { name: "Previous pair" }),
+            );
+        await previous();
+        await previous();
+        await key("Moving", "z");
+        expect(stepper()).toHaveTextContent(/^Pair 3 of 3$/);
+        await previous();
+        await key("Moving", "y");
+        expect(stepper()).toHaveTextContent(/^Pair 3 of 3$/);
+    });
+
     it("takes back a point dragged with R; its Undo is named for the view and off while a half pair waits; the history is the view's and ends with it", async () => {
         const start = { CF: [at(100)], IR: [at(110)] };
         const moved = { CF: [at(100)], IR: [at(130)] };
@@ -1019,6 +1087,50 @@ describe("a pair that doesn't save", () => {
         );
         await waitFor(() => expect(noteIn("Moving")).toBeNull());
         expect(row2()).not.toHaveTextContent("Couldn't save");
+    });
+
+    it("a Delete pair, Undo or Redo that doesn't save warns on row 2 in its own words, with no note on a cell, and the toast names the cell; the next save that works ends it", async () => {
+        await inView(
+            { CF: [at(100), at(200)], IR: [at(110), at(210)] },
+            { frame: true },
+        );
+        const key = (key: "z" | "y") =>
+            fireEvent.keyDown(imageIn("Fixed"), { key, ctrlKey: true });
+        const TAIL =
+            " · it saves with the next change, or Retry from the toast";
+        offline();
+        await fireEvent.click(
+            screen.getByRole("button", { name: "Delete pair" }),
+        );
+        await waitFor(() =>
+            expect(row2()).toHaveTextContent(
+                `Couldn't save the deleted pair${TAIL}`,
+            ),
+        );
+        expect(noteIn("Fixed")).toBeNull();
+        expect(noteIn("Moving")).toBeNull();
+        const toast = screen
+            .getByRole("button", { name: "Show" })
+            .closest<HTMLElement>("[role=status]")!;
+        expect(toast).toHaveTextContent(
+            "Couldn't save Registration [20], Fixed",
+        );
+
+        offline();
+        await key("z");
+        await waitFor(() =>
+            expect(row2()).toHaveTextContent(`Couldn't save the undo${TAIL}`),
+        );
+        offline();
+        await key("y");
+        await waitFor(() =>
+            expect(row2()).toHaveTextContent(`Couldn't save the redo${TAIL}`),
+        );
+        await key("z");
+        await waitFor(() =>
+            expect(row2()).not.toHaveTextContent("Couldn't save"),
+        );
+        expect(noteIn("Fixed")).toBeNull();
     });
 
     it("Retry sends the whole registration again and ends the note; Close ends the note and row 2's warning while the save still hasn't worked", async () => {

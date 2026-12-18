@@ -710,6 +710,13 @@
                         pointMarker: clientConfig.point_marker,
                         // A move of a point is a step on this image, or in the registration view on the view's history.
                         record: (from, to) => {
+                            // A moved point of the view's registration is a step for its pair, and a pair that may not save.
+                            const pair = pairDraft?.current;
+                            if (id === viewPointset && pair != null) {
+                                pairDraft!.record(from, to, pair);
+                                pairDraft!.watch(pair);
+                                return;
+                            }
                             recordRegistration(
                                 historyOf(layers),
                                 id,
@@ -722,10 +729,6 @@
                                         data,
                                     ),
                             );
-                            // A moved point of the view's registration is a pair that may not save.
-                            const pair = pairDraft?.current;
-                            if (id === viewPointset && pair != null)
-                                pairDraft!.watch(pair);
                         },
                         ...(pairDraft && id === viewPointset
                             ? {

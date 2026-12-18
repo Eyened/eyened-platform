@@ -23,13 +23,21 @@ Names the segmentations, ETDRS grids and registrations that couldn't save, over 
             : `Registration [${item.id}]`;
     }
 
-    /** The object and the viewport that shows its image now, if any: "Drusen, viewport 3". */
+    /** The object and the viewport that shows its image now, if any: "Drusen, viewport 3"; in the registration view, its cell: "Registration [20], Moving". */
     function nameOf({ target }: Saver): string | null {
         if (target.to !== "layers") return null;
+        const name = itemName(target.item);
+        const view = workspace.registrationView;
+        const cell =
+            view?.fixed === target.imageId
+                ? "Fixed"
+                : view?.moving === target.imageId
+                  ? "Moving"
+                  : null;
+        if (cell) return `${name}, ${cell}`;
         const position = workspace.slots.findIndex(
             (slot) => slot.imageId === target.imageId,
         );
-        const name = itemName(target.item);
         return position === -1
             ? name
             : `${name}, viewport\u00a0${position + 1}`;

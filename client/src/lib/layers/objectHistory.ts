@@ -89,7 +89,7 @@ export function recordRegistration(
     id: number,
     from: unknown,
     to: unknown,
-    save: (formData: unknown) => void,
+    save: (formData: unknown, way: Way) => void,
 ): void {
     if (JSON.stringify(from) === JSON.stringify(to)) return;
     const now = () => formAnnotations.get(id)?.form_data;
@@ -97,8 +97,8 @@ export function recordRegistration(
         registrationId: id,
         // A registration deleted since is passed over.
         can: () => formAnnotations.has(id),
-        undo: () => save(putBack(now(), from, to)),
-        redo: () => save(putBack(now(), to, from)),
+        undo: () => save(putBack(now(), from, to), "undo"),
+        redo: () => save(putBack(now(), to, from), "redo"),
     });
 }
 
