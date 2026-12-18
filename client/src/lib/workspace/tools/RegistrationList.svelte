@@ -1,6 +1,6 @@
 <!--
 @component
-R's list in row 1: a Carbon Dropdown of this eye's registrations, then New registration. Each option's second line names the images it links, with their pairs with this image. A pick opens the registration view, or in the view shows that registration with the same Fixed, and focus goes to Fixed. Arming R in the grid opens it with focus in it; on an OCT volume it is greyed.
+R's list in row 1: a Carbon Dropdown of this eye's registrations, then New registration. Each option's second line names the images it links, with their pairs with this image. A pick opens the registration view, or in the view shows that registration with the same Fixed, and focus goes to Fixed. New registration opens the view on this image with Moving empty, and focus goes to Moving. Arming R in the grid opens it with focus in it; on an OCT volume it is greyed.
 -->
 <script lang="ts">
     import { Select as SelectPrimitive } from "bits-ui";
@@ -12,6 +12,7 @@ R's list in row 1: a Carbon Dropdown of this eye's registrations, then New regis
         eyeKey,
         eyeRegistrations,
         linkedImagesLine,
+        LONE_IMAGE,
         openingPair,
     } from "$lib/layers/pointsets";
     import type { AbstractImage } from "$lib/webgl/abstractImage";
@@ -81,8 +82,12 @@ R's list in row 1: a Carbon Dropdown of this eye's registrations, then New regis
             };
         }),
     );
+    // A registration pairs this image with another of the eye.
+    const lone = $derived(!open.some((o) => o.instanceId !== instance.id));
     const current = $derived(
-        options.find((o) => view && o.id === String(view.id)),
+        view?.id === null
+            ? { name: "New registration", readOnly: false }
+            : options.find((o) => view && o.id === String(view.id)),
     );
 
     $effect(() => {
@@ -90,7 +95,16 @@ R's list in row 1: a Carbon Dropdown of this eye's registrations, then New regis
     });
 
     async function pick(value: string) {
-        if (value === NEW) return;
+        if (value === NEW) {
+            workspace.openRegistrationView(
+                null,
+                view ? view.fixed : here.image_id,
+                null,
+            );
+            await tick();
+            focusCell("moving");
+            return;
+        }
         const id = Number(value);
         const formData = formAnnotations.get(id)?.form_data;
         if (view)
@@ -108,17 +122,17 @@ R's list in row 1: a Carbon Dropdown of this eye's registrations, then New regis
             workspace.openRegistrationView(id, pair.fixed, pair.moving);
         }
         await tick();
-        focusFixed();
+        focusCell("fixed");
     }
 
-    /** Fixed's viewer, or the cell itself while its image loads. */
-    function focusFixed() {
-        const viewer = workspace.handleAt(VIEW_POSITIONS.fixed)?.layers
+    /** The cell's viewer, or the cell itself while it is empty or its image loads. */
+    function focusCell(role: "fixed" | "moving") {
+        const viewer = workspace.handleAt(VIEW_POSITIONS[role])?.layers
             ?.viewerContext;
         if (viewer) viewer.focus();
         else
             document
-                .querySelector<HTMLElement>('[data-view-cell="fixed"]')
+                .querySelector<HTMLElement>(`[data-view-cell="${role}"]`)
                 ?.focus();
     }
 </script>
@@ -130,11 +144,11 @@ R's list in row 1: a Carbon Dropdown of this eye's registrations, then New regis
         () => workspace.registrationList,
         (on) => (workspace.registrationList = on)
     }
-    value={view ? String(view.id) : ""}
+    value={view ? String(view.id ?? NEW) : ""}
     onValueChange={(value) => void pick(value)}
     items={[
         ...options.map((o) => ({ value: o.id, label: o.name })),
-        { value: NEW, label: "New registration", disabled: true },
+        { value: NEW, label: "New registration", disabled: lone },
     ]}
 >
     <!-- A 24 px Carbon dropdown field, as Paint into's. -->
@@ -181,7 +195,24 @@ R's list in row 1: a Carbon Dropdown of this eye's registrations, then New regis
                 </Select.Item>
             {/each}
         </SelectPrimitive.Group>
-        <!-- New registration keeps its place last; it can't be picked yet. -->
-        <Select.Item value={NEW} label="New registration" disabled />
+        <!-- New registration keeps its place last; off, it says why. -->
+        <Select.Item
+            value={NEW}
+            label="New registration"
+            aria-label="New registration"
+            aria-describedby={lone ? `${uid}-new-line` : undefined}
+            disabled={lone}
+            aria-disabled={lone ? "true" : undefined}
+            class={lone ? "h-auto min-h-12 py-2" : undefined}
+        >
+            <span class="block truncate">New registration</span>
+            {#if lone}
+                <span
+                    id="{uid}-new-line"
+                    class="block truncate text-label-01 text-text-secondary"
+                    >{LONE_IMAGE}</span
+                >
+            {/if}
+        </Select.Item>
     </Select.Content>
 </Select.Root>

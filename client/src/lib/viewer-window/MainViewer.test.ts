@@ -329,9 +329,11 @@ describe("MainViewer", () => {
         expect(workspace.cantActReason()).toBeNull();
         segmentationContext.regionToolActive = false;
 
-        // R in the grid places nothing, so it has nothing to refuse.
+        // R in the grid places nothing; with no other image of this eye open it says to open one.
         workspace.arm("registration");
-        expect(workspace.cantActReason()).toBeNull();
+        expect(workspace.cantActReason()).toBe(
+            "Open a second image of this eye to register",
+        );
         workspace.arm("etdrs");
         expect(workspace.cantActReason()).toBeNull();
         workspace.arm("circle");

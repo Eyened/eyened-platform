@@ -1582,9 +1582,12 @@ describe("R's list", () => {
             pointTarget: {
                 id: null,
                 canEdit: false,
+                // As MainViewer's R binding: an OCT volume, or no other image of this eye.
                 reason: over.is3D
                     ? "Registration works on a fundus or en-face image. Select one."
-                    : null,
+                    : over.images?.length === 0
+                      ? "Open a second image of this eye to register"
+                      : null,
             },
         });
         Object.assign(layers.viewerContext, { keyboardCursor: { on: false } });
@@ -1745,5 +1748,68 @@ describe("R's list", () => {
             fixed: "img01",
             moving: "img03",
         });
+    });
+
+    it("with only one image of this eye open, New registration is off with its reason, and row 2 warns the same", async () => {
+        reg(12, ME, { img01: [pt] });
+        const { ws } = renderWithLayers({ images: [] });
+        await armR();
+        await tick();
+        // The list still opens: this eye's registrations can be picked.
+        expect(field()).toHaveAttribute("aria-expanded", "true");
+        const reason = "Open a second image of this eye to register";
+        const option = screen.getByRole("option", { name: "New registration" });
+        expect(option).toHaveAttribute("aria-disabled", "true");
+        expect(option).toHaveAccessibleDescription(reason);
+        expect(bar()).toHaveTextContent(reason);
+        expect(ws.warning).toBe(reason);
+    });
+
+    it("New registration opens the view at once on this image, Moving empty and focused, named New registration, with nothing saved", async () => {
+        const { ws, container } = renderWithLayers();
+        await armR();
+        await tick();
+        await fireEvent.pointerUp(
+            screen.getByRole("option", { name: "New registration" }),
+        );
+        await tick();
+        expect(ws.registrationView).toMatchObject({
+            id: null,
+            fixed: "img01",
+            moving: null,
+            target: "moving",
+        });
+        expect(document.activeElement).toBe(
+            screen.getByRole("group", { name: "Moving, empty" }),
+        );
+        expect(field()).toHaveTextContent("New registration");
+        expect(formAnnotations.size).toBe(0);
+        await expectNoAxeViolations(container);
+    });
+
+    it("in the view, New registration starts one from this Fixed", async () => {
+        reg(12, ME, { img01: [pt], img02: [pt] });
+        const { ws } = renderWithLayers();
+        await armR();
+        await tick();
+        await fireEvent.pointerUp(
+            screen.getByRole("option", { name: "Registration [12]" }),
+        );
+        await tick();
+        field().focus();
+        await fireEvent.keyDown(field(), { key: "ArrowDown" });
+        await fireEvent.pointerUp(
+            await screen.findByRole("option", { name: "New registration" }),
+        );
+        await tick();
+        expect(ws.registrationView).toMatchObject({
+            id: null,
+            fixed: "img01",
+            moving: null,
+            target: "moving",
+        });
+        expect(document.activeElement).toBe(
+            screen.getByRole("group", { name: "Moving, empty" }),
+        );
     });
 });

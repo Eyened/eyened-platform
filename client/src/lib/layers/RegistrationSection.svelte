@@ -5,15 +5,11 @@ A row selects the registration; its eye shows the points on this viewport alone,
 -->
 <script lang="ts">
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
-    import { InlineNotification } from "$lib/components/ui/inline-notification/index.js";
-    import { createFormAnnotation } from "$lib/data";
     import type { GlobalContext } from "$lib/data/globalContext.svelte";
     import { formAnnotationSavers } from "$lib/saving/formAnnotationSavers";
-    import type { TaskContext } from "$lib/tasks/TaskContext.svelte";
     import type { MainViewerContext } from "$lib/viewer/overlays/MainViewerContext.svelte";
     import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
     import type { Workspace } from "$lib/workspace/workspace.svelte";
-    import Add from "carbon-icons-svelte/lib/Add.svelte";
     import TrashCan from "carbon-icons-svelte/lib/TrashCan.svelte";
     import View from "carbon-icons-svelte/lib/View.svelte";
     import ViewOff from "carbon-icons-svelte/lib/ViewOff.svelte";
@@ -30,13 +26,11 @@ A row selects the registration; its eye shows the points on this viewport alone,
         eyeRegistrationRows,
         eyeSuffix,
         loadedEyeImages,
-        registrationSchemaId,
     } from "./pointsets";
 
     let { open, ontoggle }: { open: boolean; ontoggle: () => void } = $props();
 
     const globalContext = getContext<GlobalContext>("globalContext");
-    const taskContext = getContext<TaskContext | undefined>("taskContext");
     const workspace = getContext<Workspace>("workspace");
     const viewerContext = getContext<ViewerContext>("viewerContext");
     const { instance } = viewerContext.image;
@@ -73,31 +67,6 @@ A row selects the registration; its eye shows the points on this viewport alone,
         ];
         return Array.isArray(list) ? list.filter((p) => p != null).length : 0;
     }
-
-    let createError = $state(false);
-    async function create() {
-        const schemaId = registrationSchemaId();
-        if (schemaId === undefined) return;
-        createError = false;
-        if (!open) ontoggle();
-        try {
-            const created = await createFormAnnotation({
-                form_schema_id: schemaId,
-                patient_id: instance.patient.id,
-                study_id: instance.study?.id ?? undefined,
-                image_id: instance.id,
-                laterality: instance.laterality ?? undefined,
-                sub_task_id: taskContext?.subTask?.id,
-                form_data: {},
-            });
-            // New selects what it makes and shows it here.
-            selection.select({ kind: "pointset", id: created.id });
-            shownPointsets.add(created.id);
-            workspace.arm("registration");
-        } catch {
-            createError = true;
-        }
-    }
 </script>
 
 <div bind:this={section} data-layer-section="registration">
@@ -112,25 +81,6 @@ A row selects the registration; its eye shows the points on this viewport alone,
               ? "Use Registration (R) to add one."
               : "Open another image of this eye to add one."}
     >
-        {#snippet action()}
-            {#if canCreate}
-                <IconButton
-                    size="icon-xs"
-                    variant="secondary"
-                    label="New registration"
-                    onclick={create}><Add /></IconButton
-                >
-            {/if}
-        {/snippet}
-        {#if createError}
-            <div class="py-2 ps-8 pe-4">
-                <InlineNotification
-                    title="Couldn't create a registration"
-                    subtitle="Try again."
-                    role="status"
-                />
-            </div>
-        {/if}
         {#if rows.length > 0}
             <ul>
                 {#each rows as row (row.id)}

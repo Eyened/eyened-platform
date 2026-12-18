@@ -42,11 +42,16 @@
     import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
     import { formAnnotations, formSchemasByName } from "$lib/data";
     import type { JSONSchema } from "$lib/forms/schemaType";
-    import { pointBinding } from "$lib/layers/pointsets";
+    import {
+        eyeKey,
+        loadedEyeImages,
+        pointBinding,
+    } from "$lib/layers/pointsets";
     import { drawBinding } from "$lib/layers/drawBinding";
     import { cantMoveReason } from "$lib/layers/selectedObject";
     import {
         bindRegistrationPointTool,
+        createRegistration,
         saveRegistration,
     } from "./panelRegistration/bindRegistrationPointTool";
     import { PairDraft } from "$lib/viewer/tools/PairDraft";
@@ -139,7 +144,9 @@
         viewerWindowContext,
         () => workspace.catalogue,
         gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) as number,
-        viewRole === "blend" ? () => workspace.registrationView?.id : undefined,
+        viewRole === "blend"
+            ? () => workspace.registrationView?.id ?? undefined
+            : undefined,
     );
     $effect(() => blend.apply(viewerContext));
     onDestroy(() => blend.dispose(viewerContext));
@@ -534,14 +541,27 @@
     // R edits the registration view's registration; in the grid it places nothing.
     const selectedPointset = $derived.by(() => {
         const id = viewRole ? workspace.registrationView?.id : undefined;
-        return id === undefined ? null : (formAnnotations.get(id) ?? null);
+        return id == null ? null : (formAnnotations.get(id) ?? null);
     });
+    // In the grid R needs another image of this eye to register with.
+    const lone = $derived(
+        !viewRole &&
+            !loadedEyeImages(
+                workspace.catalogue,
+                viewerWindowContext,
+                eyeKey(image.instance),
+            ).some((other) => other.id !== image.instance.id),
+    );
     const pointTarget = $derived(
         pointBinding({
             armed: actingTool === "registration",
             hidden: registrationHidden,
             is2D: image.is2D,
             blend: viewRole === "blend",
+            lone,
+            unsaved:
+                (viewRole === "fixed" || viewRole === "moving") &&
+                workspace.registrationView?.id === null,
             selected: selectedPointset,
             canEdit: (annotation) => globalContext.canEdit(annotation),
         }),
@@ -579,14 +599,13 @@
             }),
         );
     });
-    // In the registration view its cells show the view's registration, with its eye open there.
+    // In the registration view its cells show the view's registration, with its eye open there; null for a New registration.
     const viewPointset = $derived(
         viewRole ? workspace.registrationView?.id : undefined,
     );
     $effect(() => {
         const id = viewPointset;
-        if (id !== undefined)
-            untrack(() => mainViewerContext.shownPointsets.add(id));
+        if (id != null) untrack(() => mainViewerContext.shownPointsets.add(id));
     });
     /** An image's short name by public ID, "IR". */
     function shortName(id: string): string {
@@ -615,11 +634,30 @@
                           : null;
                   },
                   formData: () =>
-                      viewPointset === undefined
-                          ? undefined
-                          : formAnnotations.get(viewPointset)?.form_data,
-                  save: (formData) =>
-                      saveRegistration(viewPointset!, image.image_id, formData),
+                      viewPointset === null
+                          ? workspace.registrationView?.unsaved
+                          : viewPointset === undefined
+                            ? undefined
+                            : formAnnotations.get(viewPointset)?.form_data,
+                  save(formData) {
+                      const fixed = viewerWindowContext.images.get(
+                          workspace.registrationView?.fixed ?? "",
+                      );
+                      if (viewPointset != null)
+                          saveRegistration(
+                              viewPointset,
+                              image.image_id,
+                              formData,
+                          );
+                      else if (fixed)
+                          void createRegistration(
+                              workspace,
+                              fixed.instance,
+                              taskContext?.subTask?.id,
+                              image.image_id,
+                              formData,
+                          );
+                  },
                   nameOf: shortName,
                   marker: clientConfig.point_marker,
               })
@@ -681,6 +719,38 @@
     onDestroy(() => {
         for (const b of pointBindings) b.dispose();
     });
+    // A New registration has nothing stored yet: one tool here takes R's clicks for its pairs, and draws them from the view while it is created.
+    let unsaved = $state.raw<ReturnType<
+        typeof bindRegistrationPointTool
+    > | null>(null);
+    $effect(() => {
+        if (!pairDraft || viewPointset !== null || !pointTarget.canEdit) return;
+        const schema = formSchemasByName.get(
+            BUILTIN_VIEWER_FORM_SCHEMA_NAMES.POINTSET_REGISTRATION,
+        )?.schema;
+        if (!schema) return;
+        return untrack(() => {
+            const binding = bindRegistrationPointTool({
+                viewerContext,
+                annotationId: null,
+                schema: schema as JSONSchema,
+                canEdit: true,
+                pointMarker: clientConfig.point_marker,
+                place: (point) => pairDraft.place(point),
+                onPressPoint: (index) => pairDraft.goTo(index),
+            });
+            unsaved = binding;
+            return () => {
+                binding.dispose();
+                unsaved = null;
+            };
+        });
+    });
+    $effect(() => {
+        const binding = unsaved;
+        const formData = workspace.registrationView?.unsaved;
+        untrack(() => binding?.sync(formData));
+    });
     // Another viewport's edit of a registration reaches this viewport's tool.
     $effect(() => {
         for (const binding of pointBindings) {
@@ -698,9 +768,7 @@
     // The view's registration's current point here is the stepper's, so the bar's Delete acts on it.
     $effect(() => {
         const tool =
-            viewPointset === undefined
-                ? undefined
-                : pointTools.get(viewPointset);
+            viewPointset == null ? undefined : pointTools.get(viewPointset);
         const current = pairDraft?.current;
         if (tool && current !== undefined) tool.current = current ?? undefined;
     });

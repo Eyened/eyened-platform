@@ -287,10 +287,11 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
             case "etdrs":
                 return ["radiusFraction"];
             case "registration": {
-                if (point?.id == null) return [];
                 const step: OptionId[] = layers?.pairs?.text
                     ? ["pairStep"]
                     : [];
+                // A New registration has nothing to delete until it is stored.
+                if (point?.id == null) return step;
                 return point.canEdit ? [...step, "delete"] : step;
             }
             default:

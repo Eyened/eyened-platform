@@ -115,6 +115,8 @@ describe("pointBinding", () => {
         hidden: false,
         is2D: true,
         blend: false,
+        lone: false,
+        unsaved: false,
         canEdit,
     } as const;
 
@@ -137,6 +139,20 @@ describe("pointBinding", () => {
             canEdit: false,
             reason: "Another grader's registration can't be edited.",
         });
+    });
+
+    it("in the grid with no other image of this eye open, says to open one", () => {
+        expect(pointBinding({ ...base, lone: true, selected: null })).toEqual({
+            id: null,
+            canEdit: false,
+            reason: "Open a second image of this eye to register",
+        });
+    });
+
+    it("places the view's New registration, unsaved, as the grader's own", () => {
+        expect(
+            pointBinding({ ...base, unsaved: true, selected: null }),
+        ).toEqual({ id: null, canEdit: true, reason: null });
     });
 
     it("in the registration view's Blend, places nothing and says where points go", () => {
