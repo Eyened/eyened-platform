@@ -130,10 +130,9 @@ test_user loop above for RBAC work.
   `eorm set-admin --user U --on` and self-promote, and the audit row that
   records it names no actor -- `ActorID` is NULL by design on this path, the
   same as every other command here.
-- **`grant-all` grants every project to self-registered accounts.**
-  Earlier versions let anyone create an account, and grant-all's population
-  filter is `IsHuman AND NOT Inactive AND PasswordHash IS NOT NULL` -- which a
-  self-registered row matches exactly. Any account registered before the upgrade
+- **`grant-all` grants every project to every active human account with a
+  password.** Its population filter is
+  `IsHuman AND NOT Inactive AND PasswordHash IS NOT NULL`, so each such account
   receives `grader` in all 44 projects. Accepted by decision on 2026-08-13; no
   code change. The confirmation prompt discloses nothing to decide on: it is a
   bare yes/no question that names no creator and does not so much as count
@@ -144,8 +143,7 @@ test_user loop above for RBAC work.
   the creators is a stranger. **The mitigation is a query after the write, run
   before users return -- step 6 of
   [Upgrading to v2026.09.0](https://eyened.github.io/eyened-platform/guides/upgrading_to_v2026_09_0/).**
-  Newest first, because an account that self-registered before the upgrade sorts
-  to the top:
+  Newest first, so the most recently created accounts sort to the top:
 
   ```sql
   SELECT c.CreatorID, c.CreatorName, c.IsAdmin, c.DateInserted, COUNT(pm.ProjectID) AS projects

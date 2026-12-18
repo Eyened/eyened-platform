@@ -1,11 +1,9 @@
-from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import select
 
-from eyened_orm import AuditLog, Creator, CreatorTagLink, LoginSession
-from eyened_orm.repositories.login_session_repository import LoginSessionRepository
+from eyened_orm import AuditLog, Creator, CreatorTagLink
 from eyened_orm.tag import TagType
 from eyened_orm.utils.db_users import hash_password, verify_password
 from eyened_orm.utils.factories import make_tag

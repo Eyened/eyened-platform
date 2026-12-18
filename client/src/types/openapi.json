@@ -8955,6 +8955,7 @@
               "type": "array"
             },
             "type": "object",
+            "minProperties": 0,
             "title": "Groups"
           }
         },
@@ -9581,6 +9582,13 @@
           "type": {
             "type": "string",
             "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
           }
         },
         "type": "object",
