@@ -28,20 +28,20 @@ from eyened_orm.authz.scope import AccessScope
 from eyened_orm.repositories.creator_repository import CreatorRepository
 from eyened_orm.repositories.login_session_repository import LoginSessionRepository
 from eyened_orm.repositories.tag_repository import TagRepository
-from eyened_orm.utils.db_users import build_user, check_new_password, hash_password, verify_password
+from eyened_orm.utils.db_users import check_new_password, hash_password, verify_password
 
 from ..config import settings
 from ..db import get_db
 from .acting_user import ActingUser
 from .audit_service import AuditService, get_audit_service
-from .exceptions import ConflictError, UnauthenticatedError
+from .exceptions import UnauthenticatedError
 from .password_hashing import password_hash_capacity
 
 _INVALID_CREDENTIALS = "Invalid credentials"
 
 
 class AuthService:
-    """Authenticate, register and re-credential password accounts.
+    """Authenticate and re-credential password accounts.
 
     Returns ORM models; the routes build the DTOs.
     """
@@ -171,36 +171,6 @@ class AuthService:
     def starred_tag_ids(self, creator_id: int) -> list[int]:
         """Ids of the tags this account has starred. A seam, like ``get_creator``."""
         return self._tags.starred_tag_ids(creator_id)
-
-    def register(self, username: str, password: str) -> Creator:
-        """Create a password account, attributed to the ``auth:register`` trusted path.
-
-        Raises:
-            ConflictError: If the username is taken.
-            WeakPasswordError: If the password fails the policy (after the name check).
-        """
-        if self._creators.get_by_name(username) is not None:
-            # Uncaught, a taken name reached main.py's blanket handler as a 500,
-            # which made an unauthenticated caller's 200-vs-500 a
-            # username-enumeration oracle. A plain string rather than
-            # ConflictError's structured {"code", "message"} dict, on purpose:
-            # this is the exact body the endpoint has always returned, and no
-            # client branches on it, so it is kept rather than reshaped.
-            raise ConflictError("An account with this username already exists.")
-
-        check_new_password(password, username=username)
-        with password_hash_capacity():
-            creator = build_user(username, password)
-        self._creators.add(creator)
-
-        self._audit.record(
-            action="INSERT",
-            entity="Creator",
-            trusted_path="auth:register",
-            entity_id=creator.CreatorID,
-            changes={"username": creator.CreatorName, "is_human": creator.IsHuman},
-        )
-        return creator
 
     def change_password(
         self,

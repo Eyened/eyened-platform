@@ -250,37 +250,14 @@ def test_a_deactivated_account_cannot_authenticate(
     assert verify_password("correct horse battery staple", session.get(Creator, creator_id).PasswordHash)
 
 
-def test_registering_a_taken_username_is_a_409_not_a_500(client, session):
-    """``AuthService.register`` checks ``CreatorRepository.get_by_name`` for a
-    taken name and raises ``ConflictError`` directly, rather than letting the
-    insert fail; uncaught, a taken name would reach ``main.py``'s blanket
-    handler as a 500. An unauthenticated caller could then tell 200 (name free)
-    from 500 (name taken) and enumerate every account name on the platform.
-
-    A 409 does not remove the distinction -- a registration endpoint cannot
-    hide a collision and still refuse the write -- and the endpoint staying
-    unauthenticated is separately an accepted risk. What it removes is the
-    server error: the collision is now an answer the route gives on purpose.
-    ``check_oidc_login`` answers its own auto-provision collision the same way,
-    but by a different path -- it catches ``create_user``'s ``ValueError`` in
-    ``routes/auth.py``, where this raises ``ConflictError`` from the service.
-
-    The free-name control is what makes the 409 mean "taken" rather than
-    "registration is broken".
-    """
-    first = client.post(
-        "/auth/register", json={"username": "newcomer", "password": "correct horse battery staple"}
+def test_there_is_no_sign_up(client_anonymous):
+    """Accounts come from administrators, so there is no self-service sign-up route."""
+    assert "/auth/register" not in client_anonymous.get("/openapi.json").json()["paths"]
+    response = client_anonymous.post(
+        "/auth/register",
+        json={"username": "newcomer", "password": "correct horse battery staple"},
     )
-    assert first.status_code == 200, first.text
-
-    again = client.post(
-        "/auth/register", json={"username": "newcomer", "password": "other"}
-    )
-    assert again.status_code == 409, again.text
-    assert again.json() == {"detail": "An account with this username already exists."}
-
-    # The refusal must not have created a second row under the same name.
-    assert session.query(Creator).filter_by(CreatorName="newcomer").count() == 1
+    assert response.status_code in (404, 405), response.text
 
 
 def _seed_user(session, name, *, password="pw0", is_admin=False):
@@ -429,22 +406,6 @@ def test_change_password_writes_one_audit_row_attributed_to_the_caller(
     assert row.Changes == {"password_hash": "updated"}
 
 
-def test_register_refuses_a_weak_password(client_anonymous, session):
-    """400 with a stable code and the failed rule, and no account."""
-    response = client_anonymous.post(
-        "/auth/register", json={"username": "newcomer", "password": "short"}
-    )
-
-    assert response.status_code == 400, response.text
-    assert response.json() == {
-        "detail": {
-            "code": "weak_password",
-            "message": "password must be at least 15 characters",
-        }
-    }
-    assert session.query(Creator).filter_by(CreatorName="newcomer").count() == 0
-
-
 def test_change_password_refuses_a_weak_password(
     client_anonymous, session
 ):
@@ -458,51 +419,6 @@ def test_change_password_refuses_a_weak_password(
 
     assert response.status_code == 400, response.text
     assert response.json()["detail"]["code"] == "weak_password"
-
-
-def test_register_writes_one_audit_row_on_the_auth_register_trusted_path(
-    client_anonymous, session
-):
-    """Registration adds exactly one Creator INSERT row attributed to TrustedPath auth:register."""
-    before = _audit_ids(session)
-
-    response = client_anonymous.post(
-        "/auth/register", json={"username": "newcomer", "password": "correct horse battery staple"}
-    )
-
-    assert response.status_code == 200, response.text
-    # control: only rows written by the act are counted, so a pre-existing row cannot satisfy this
-    [row] = _new_audit_rows(session, before)
-    assert (row.Action, row.Entity, row.EntityID) == (
-        "INSERT",
-        "Creator",
-        str(response.json()["id"]),
-    )
-    assert (row.ActorID, row.TrustedPath) == (None, "auth:register")
-    assert row.Changes == {"username": "newcomer", "is_human": True}
-
-
-def test_registering_then_authenticating_with_the_same_password_succeeds(
-    client_anonymous
-):
-    """A password set by /auth/register authenticates through /auth/token."""
-    register = client_anonymous.post(
-        "/auth/register", json={"username": "fresh-account", "password": "correct horse battery staple"}
-    )
-    assert register.status_code == 200, register.text
-
-    right = client_anonymous.post(
-        "/auth/token", json={"username": "fresh-account", "password": "correct horse battery staple"}
-    )
-    assert right.status_code == 200, right.text
-
-    # control: a wrong password must still be refused, so a register that
-    # stores an unusable hash -- or a verify that accepts anything -- cannot
-    # satisfy the assertion above
-    wrong = client_anonymous.post(
-        "/auth/token", json={"username": "fresh-account", "password": "not-pw0"}
-    )
-    assert wrong.status_code == 401, wrong.text
 
 
 @pytest.mark.parametrize("route", ["/auth/login", "/auth/token"])

@@ -2,7 +2,7 @@
 
 New risk, and new with RBAC admin P0. While the audit writer hardcoded
 ``f"eorm {command}"`` the pairing could not drift; the prefix moved to the CLI
-because a production trusted path (``auth:register``) already exists that is not
+because a production trusted path (``auth:oidc-provision``) already exists that is not
 ``eorm``, and that move is what made this guard necessary.
 
 ``@click.command("grant-for-task")`` paired with ``TrustedPath("eorm grant")``

@@ -212,17 +212,6 @@ def change_password(
     return _user_response(creator, auth_service)
 
 
-@router.post("/auth/register", response_model=UserResponse)
-def register_user(
-    user_data: UserLogin,
-    auth_service: AuthService = Depends(get_auth_service),
-):
-    """Register a new user."""
-    _refuse_if_password_login_disabled()
-    new_user = auth_service.register(user_data.username, user_data.password)
-    return _user_response(new_user, auth_service)
-
-
 @router.post("/auth/logout")
 def logout(
     response: Response,

@@ -15,14 +15,14 @@ from eyened_orm.authz.actor import ActingAdmin, TrustedPath
 def test_a_trusted_path_writes_its_full_name_and_no_actor(session):
     """TrustedPath carries the whole name -- the writer adds no prefix.
 
-    `auth:register` is why: a production trusted path already exists that is
+    `auth:oidc-provision` is why: a production trusted path already exists that is
     not `eorm`, so no single prefix belongs here.
     """
     AuditWriter(session).write(
-        actor=TrustedPath("auth:register"), action="INSERT", entity="Creator"
+        actor=TrustedPath("auth:oidc-provision"), action="INSERT", entity="Creator"
     )
     row = session.scalars(select(AuditLog)).one()
-    assert row.TrustedPath == "auth:register"
+    assert row.TrustedPath == "auth:oidc-provision"
     assert row.ActorID is None
 
 
