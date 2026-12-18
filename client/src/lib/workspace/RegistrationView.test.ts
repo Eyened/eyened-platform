@@ -178,7 +178,7 @@ describe("the registration view's bar when full", () => {
     beforeEach(() => mockWidth({ md: true, xlg: true }));
     afterEach(() => vi.restoreAllMocks());
 
-    // jsdom has no layout: the bar is `px` wide; the pair text takes 300 px, the name's word 120 px and the rest 400 px.
+    // jsdom has no layout: the bar is `px` wide; the pair text takes 300 px, the name's word 120 px and the rest 400 px. A wrapped bar fits.
     function barWidth(px: number) {
         const isBar = (el: Element) => el.matches("[data-slot=view-bar]");
         vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(
@@ -189,6 +189,7 @@ describe("the registration view's bar when full", () => {
         vi.spyOn(Element.prototype, "scrollWidth", "get").mockImplementation(
             function (this: Element) {
                 if (!isBar(this)) return 0;
+                if ((this as HTMLElement).style.flexWrap === "wrap") return px;
                 const pair = this.textContent?.includes("P-000417") ? 300 : 0;
                 const word = this.querySelector("[data-slot=view-name-word]")
                     ? 120
@@ -199,12 +200,13 @@ describe("the registration view's bar when full", () => {
     }
 
     it.each([
-        [900, true, true],
-        [700, false, true],
-        [500, false, false],
+        [900, true, true, false],
+        [700, false, true, false],
+        [500, false, false, false],
+        [300, false, false, true],
     ])(
-        "at %i px folds the pair text first, then the name's word; Back to grid never folds",
-        async (px, pair, word) => {
+        "at %i px folds the pair text first, then the name's word, then wraps; Back to grid never folds",
+        async (px, pair, word, wraps) => {
             barWidth(px);
             renderView(openView());
             const bar = theBar();
@@ -213,6 +215,7 @@ describe("the registration view's bar when full", () => {
                 expect(
                     bar.querySelector("[data-slot=view-name-word]") !== null,
                 ).toBe(word);
+                expect(bar.style.flexWrap === "wrap").toBe(wraps);
             });
             // The icon stays.
             expect(

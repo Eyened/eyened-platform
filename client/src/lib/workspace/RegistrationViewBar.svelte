@@ -1,7 +1,7 @@
 <!--
 @component
 The registration view's bar, across the top of the view: its name, the pair, the blend modes (with Play and Swap while Flicker is on), Appearance, and Back to grid at the end.
-When the bar is full, the pair text folds first, then the name's word; Back to grid never folds. Its controls are Tab stops in reading order.
+When the bar is full, the pair text folds first, then the name's word, then the bar wraps; Back to grid never folds. Its controls are Tab stops in reading order.
 -->
 <script lang="ts">
     import { Button } from "$lib/components/ui/button/index.js";
@@ -92,8 +92,9 @@ When the bar is full, the pair text folds first, then the name's word; Back to g
     const back = () => void workspace.leaveRegistrationView();
 
     let bar: HTMLElement | undefined = $state();
-    /** 0: nothing folded; 1: the pair text; 2: also the name's word. */
+    /** 0: nothing folded; 1: the pair text; 2: also the name's word; 3: the bar wraps as well. */
     let folds = $state(0);
+    const wraps = $derived(folds === 3);
     let fitting = 0;
     /** Starts with nothing folded, then folds one step at a time until the bar fits. */
     async function fit() {
@@ -104,7 +105,7 @@ When the bar is full, the pair text folds first, then the name's word; Back to g
         await tick();
         while (
             run === fitting &&
-            folds < 2 &&
+            folds < 3 &&
             el.scrollWidth > el.clientWidth
         ) {
             folds += 1;
@@ -141,7 +142,10 @@ When the bar is full, the pair text folds first, then the name's word; Back to g
     data-slot="view-bar"
     role="group"
     aria-label="Registration view"
-    class="flex h-10 shrink-0 items-center gap-3 overflow-hidden border-b border-border-subtle-01 bg-layer-01 px-3 whitespace-nowrap"
+    style:flex-wrap={wraps ? "wrap" : undefined}
+    class="flex {wraps
+        ? 'min-h-10 py-2'
+        : 'h-10'} shrink-0 items-center gap-3 overflow-hidden border-b border-border-subtle-01 bg-layer-01 px-3 whitespace-nowrap"
 >
     <span
         data-slot="view-name"
@@ -188,7 +192,12 @@ When the bar is full, the pair text folds first, then the name's word; Back to g
         </Tooltip.Provider>
         {@render divider()}
     {/if}
-    <span class="flex shrink-0 items-center gap-2">
+    <!-- When the bar wraps, Play and Swap can wrap too, as with them it can be wider than the bar. -->
+    <span
+        class="flex items-center gap-2 {wraps
+            ? 'min-w-0 flex-wrap gap-y-2'
+            : 'shrink-0'}"
+    >
         <span aria-hidden="true" class="text-label-01 text-text-secondary"
             >Blend</span
         >
