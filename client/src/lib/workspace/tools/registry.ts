@@ -140,7 +140,7 @@ export const TOOLS: readonly ToolDef[] = [
         cantAct: (layers) =>
             layers.scale ? null : "This image has no scale. Pick one in Scale.",
         offInRegistrationView: true,
-        keys: [{ keys: "[ / ]", action: "Previous / next size" }],
+        keys: [],
     },
     {
         id: "segment",
@@ -186,7 +186,6 @@ export const TOOLS: readonly ToolDef[] = [
             { keys: "Drag a point", action: "Move it" },
             { keys: "Click a point", action: "Cycle its grade" },
             { keys: "⌘ / Ctrl-click", action: "Place on top of a point" },
-            { keys: "[ / ]", action: "Previous / next point" },
         ],
     },
     {
@@ -282,6 +281,11 @@ export const ANY_TOOL_KEYS: readonly KeyRow[] = [
     { keys: "Enter", action: "Keyboard cursor" },
     { keys: "Hold H", action: "Hide overlays" },
     { keys: "O", action: "Localizer lines" },
+    { keys: "Del", action: "Delete on the options bar, when it shows one" },
+    {
+        keys: "[ / ]",
+        action: "‹ / › on the options bar, when it shows them: the previous / next size or point",
+    },
     {
         keys: "Esc",
         action: "Take back one step: cancel, back to the Cursor, deselect, leave the registration view",
@@ -295,6 +299,14 @@ export const KEYBOARD_CURSOR_KEYS: readonly KeyRow[] = [
     { keys: "Space", action: "Click" },
     { keys: "Hold Space + arrows", action: "Drag" },
     { keys: "Esc", action: "Leave" },
+];
+
+/** An armed form point field's keys. It is no rail tool, so the options bar lists these in place of a tool's. */
+export const FORM_POINT_KEYS: readonly KeyRow[] = [
+    { keys: "Click", action: "Place a point" },
+    { keys: "Drag a point", action: "Move it" },
+    { keys: "Click a point", action: "Cycle its grade" },
+    { keys: "⌘ / Ctrl-click", action: "Place on top of a point" },
 ];
 
 export function toolById(id: ToolId): ToolDef {

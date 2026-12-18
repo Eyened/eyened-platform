@@ -8,8 +8,6 @@ import {
 import type { WorkspaceView } from "$lib/viewer-window/viewerWindowContext.svelte";
 import { stepHistory } from "$lib/layers/objectHistory";
 import type { Way } from "$lib/webgl/imageHistory.svelte";
-import { pointArming } from "$lib/forms/pointArming.svelte";
-import { SIZE_STEP, sizeKey } from "../paint";
 import { methodForKey, toolForKey } from "./registry";
 
 /** Digits by physical key, so AZERTY works: 1 Original … 0 Blue. */
@@ -115,28 +113,13 @@ export class Keymap implements ViewerEventListener {
                 view?.selectedViewport?.layers?.localizer.toggle();
             return;
         }
+        // One meaning in every tool: Del presses the bar's Delete, [ ] its ‹ ›. Without them on the bar, the key does nothing.
+        if (key === "delete" || key === "backspace") {
+            view?.barKeys.remove?.();
+            return;
+        }
         if (key === "[" || key === "]") {
-            const delta = key === "]" ? 1 : -1;
-            // An armed form point field steps its own points.
-            if (pointArming.session) {
-                const layers = view?.selectedViewport?.layers;
-                layers?.formPointTool?.step(delta, layers.viewerContext);
-                return;
-            }
-            if (!view) return;
-            const armed = view.armedTool;
-            if (armed === "segment") {
-                if (view.method === "polygon") return;
-                const size = view.paint[sizeKey(viewerContext.image)];
-                view.setSize(
-                    viewerContext.image,
-                    delta > 0 ? size * SIZE_STEP : size / SIZE_STEP,
-                );
-            } else if (armed === "circle") view.stepCircle(delta);
-            else if (armed === "point") {
-                const layers = view.selectedViewport?.layers;
-                layers?.pointTool?.step(delta, layers.viewerContext);
-            }
+            view?.barKeys.step?.(key === "]" ? 1 : -1);
             return;
         }
         if (view)

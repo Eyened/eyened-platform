@@ -3,6 +3,7 @@
 The Images panel: the catalogue as one list per run of one patient and one visit, in catalogue order, under a patient heading and a visit heading each time they change.
 One tab stop for the rows: ↑ ↓ Home End move without loading; a click only focuses a row; Enter or Space, or a double-click, shows the image in the selected viewport; a drag shows it in any viewport.
 The row under the pointer or focus swaps its viewport tag for Show in n and Remove; the row that holds the tab stop has them in the Tab order.
+In the registration view the end slot says Fixed, Moving or the pairs with Fixed; a row that can't go into the selected cell dims its picture, says why there and in its description, and refuses a pick.
 -->
 <script lang="ts">
     import { Button } from "$lib/components/ui/button/index.js";
@@ -24,6 +25,7 @@ The row under the pointer or focus swaps its viewport tag for Show in n and Remo
         type ViewportTitle,
     } from "./imageMeta";
     import { rovingIndex } from "./rovingIndex";
+    import { viewPickStatus } from "./viewPicks";
     import type { Workspace } from "./workspace.svelte";
 
     let {
@@ -96,9 +98,15 @@ The row under the pointer or focus swaps its viewport tag for Show in n and Remo
     /** Instances whose thumbnail failed (none stored, 422); their rows show a grey box. */
     const failed = new SvelteSet<string>();
 
+    /** Null while the grid shows. */
+    function viewStatus(imageId: string) {
+        const view = workspace.registrationView;
+        return view ? viewPickStatus(imageId, view, instanceFor) : null;
+    }
+
     function load(imageId: string) {
-        workspace.loadSelected(imageId);
-        onloaded();
+        if (workspace.pick(imageId, () => viewStatus(imageId)?.reason ?? null))
+            onloaded();
     }
 
     /** Keyboard focus that went with a removed control goes to this row, or to Add images… when there is none. */
@@ -225,6 +233,10 @@ The row under the pointer or focus swaps its viewport tag for Show in n and Remo
     {@const tab = imageId === tabStop ? 0 : -1}
     {@const from = unlinksFrom(imageId)}
     {@const removeText = `Remove from this window${from ? ` and from ${from}` : ""}`}
+    {@const inView = viewStatus(imageId)}
+    {@const why = inView?.reason
+        ? `${uid}-why-${order.indexOf(imageId)}`
+        : undefined}
     <li
         class="group/row relative flex min-h-16 items-center {selected
             ? 'selected-look hover:bg-layer-selected-hover-01'
@@ -251,9 +263,12 @@ The row under the pointer or focus swaps its viewport tag for Show in n and Remo
                             role="button"
                             tabindex={tab}
                             aria-current={selected ? "true" : undefined}
+                            aria-describedby={why}
                             draggable="true"
                             data-index={order.indexOf(imageId)}
-                            class="flex min-w-0 flex-1 cursor-default items-center gap-2 self-stretch py-2 ps-4 pe-2"
+                            class="flex min-w-0 flex-1 items-center gap-2 self-stretch py-2 ps-4 pe-2 {why
+                                ? 'cursor-not-allowed'
+                                : 'cursor-default'}"
                         >
                             {#if meta && !failed.has(meta.id)}
                                 <img
@@ -263,12 +278,14 @@ The row under the pointer or focus swaps its viewport tag for Show in n and Remo
                                     width="48"
                                     height="48"
                                     class="size-12 flex-none object-cover"
+                                    class:dimmed={why}
                                     onerror={() => failed.add(meta.id)}
                                 />
                             {:else}
                                 <span
                                     aria-hidden="true"
                                     class="size-12 flex-none bg-layer-accent-01"
+                                    class:dimmed={why}
                                 ></span>
                             {/if}
                             <span class="flex min-w-0 flex-1 flex-col">
@@ -291,13 +308,20 @@ The row under the pointer or focus swaps its viewport tag for Show in n and Remo
                             <span
                                 class="flex-none group-focus-within/row:sr-only group-hover/row:sr-only"
                             >
-                                {#if slots}
+                                {#if inView}
+                                    <!-- The reason is the row's description, so the name leaves it out. -->
+                                    <span
+                                        class="text-label-01 text-text-secondary"
+                                        aria-hidden={why ? "true" : undefined}
+                                        >{inView.label}</span
+                                    >
+                                {:else if slots}
                                     <Tag type="blue"
                                         ><span class="sr-only">in viewport</span
                                         >
                                         {slots.join(", ")}</Tag
                                     >
-                                {:else if !workspace.registrationView}
+                                {:else}
                                     <span
                                         class="text-label-01 text-text-secondary"
                                         >Not in view</span
@@ -312,6 +336,7 @@ The row under the pointer or focus swaps its viewport tag for Show in n and Remo
                 >
             </Tooltip.Root>
         </Tooltip.Provider>
+        {#if why}<span id={why} hidden>{inView?.reason}</span>{/if}
         <!-- Out of sight at rest, not gone, so screen readers and voice control can reach them in every row. -->
         <div
             class="sr-only flex-none group-focus-within/row:not-sr-only group-hover/row:not-sr-only"
@@ -346,3 +371,10 @@ The row under the pointer or focus swaps its viewport tag for Show in n and Remo
         </div>
     </li>
 {/snippet}
+
+<style>
+    /* Only the picture dims; the text keeps its contrast. */
+    .dimmed {
+        opacity: 0.4;
+    }
+</style>

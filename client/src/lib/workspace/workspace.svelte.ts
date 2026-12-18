@@ -139,10 +139,18 @@ export interface RegistrationView {
     fixed: string;
     /** Null until a strip or Images panel pick loads one. */
     moving: string | null;
-    /** The one a strip click loads into and the options bar acts on. */
+    /** The selected cell: picks from Images or the strip load into it, and the options bar acts on it. */
     target: "fixed" | "moving";
     mode: "overlay" | "checker" | "flicker";
 }
+
+/** The options bar's controls that keys press. */
+export interface BarKeys {
+    remove: (() => void) | null;
+    step: ((delta: 1 | -1) => void) | null;
+}
+
+export const NO_BAR_KEYS: BarKeys = { remove: null, step: null };
 
 /** Where a refusal's note shows: in a viewer, or in an empty viewport, by its position. */
 export type NotePlace = ViewportHandle | number;
@@ -214,6 +222,8 @@ export class Workspace {
     readonly hiddenTools: readonly ToolId[];
     /** The images a Grading row or group under the pointer or focus is about; viewports and tiles outline them. */
     highlightedImages: readonly string[] = $state.raw([]);
+    /** What Del and `[` `]` press: the options bar's Delete and its ‹ › (or size), null where the bar shows none. The bar sets it. */
+    barKeys: BarKeys = $state.raw(NO_BAR_KEYS);
 
     catalogue = $derived(this.entries.map((e) => e.imageId));
     pageCount = $derived(countPages(this.catalogue.length, this.slots.length));
@@ -760,6 +770,17 @@ export class Workspace {
         const view = this.registrationView;
         if (view) this.registrationView = { ...view, [view.target]: imageId };
         else this.load(this.selected, imageId);
+    }
+
+    /** A pick in Images or the strip. In the registration view, an image that can't go into the selected cell is refused there with its reason. Returns whether it loaded. */
+    pick(imageId: string, cantPick: () => string | null): boolean {
+        const view = this.registrationView;
+        if (view && cantPick() !== null) {
+            this.refuse(VIEW_POSITIONS[view.target], cantPick);
+            return false;
+        }
+        this.loadSelected(imageId);
+        return true;
     }
 
     /** Changes the Magnifier's settings and stores them; never touches the armed tool. */

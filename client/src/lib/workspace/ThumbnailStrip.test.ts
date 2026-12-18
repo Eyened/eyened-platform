@@ -7,11 +7,16 @@ import {
 } from "@testing-library/svelte";
 import { createRawSnippet, tick } from "svelte";
 import { describe, expect, it, vi } from "vitest";
+import type { ImageGET } from "../../types/openapi_types";
 import {
+    entry,
     expectNoAxeViolations,
+    instance,
+    NO_URL,
     workspaceContext,
     workspaceWith,
 } from "./testUtils";
+import { VIEW_POSITIONS, Workspace } from "./workspace.svelte";
 import ThumbnailStrip from "./ThumbnailStrip.svelte";
 
 const tile = createRawSnippet((imageId: () => string) => ({
@@ -69,6 +74,49 @@ describe("ThumbnailStrip", () => {
         ws.openRegistrationView(7, "img01", "img02");
         await tick();
         expect([0, 1, 2].map(badges)).toEqual([[], [], []]);
+    });
+
+    it("in the registration view a tile that can't be Moving dims its picture, says why in its name and tooltip, and refuses a pick", async () => {
+        const metas: Record<string, ImageGET> = {
+            cf: instance("cf"),
+            ir: instance("ir"),
+            os: instance("os", { laterality: "L" }),
+            oct: instance("oct", { modality: "OCT", nr_of_frames: 128 }),
+        };
+        const ws = new Workspace({ writeUrl: () => {} });
+        ws.hydrate(
+            Object.keys(metas).map((id) => entry(id)),
+            NO_URL,
+        );
+        ws.openRegistrationView(7, "cf", "ir");
+        ws.setViewTarget("moving");
+        const { container } = render(ThumbnailStrip, {
+            props: { tile, titleFor, instanceFor: (id: string) => metas[id] },
+            context: workspaceContext(ws),
+        });
+        const tiles = screen.getAllByRole("listitem");
+        expect(tiles.map((t) => t.classList.contains("dimmed"))).toEqual([
+            true,
+            false,
+            true,
+            true,
+        ]);
+        expect(titles()[0]).toHaveAccessibleName(/cf, Fixed$/);
+        expect(titles()[1]).toHaveAccessibleName(/ir$/);
+        expect(titles()[2]).toHaveAccessibleName(/os, Other eye$/);
+        await fireEvent.focus(titles()[3]);
+        await waitFor(() =>
+            expect(
+                document.querySelector('[data-slot="tooltip-content"]'),
+            ).toHaveTextContent(/oct.*OCT volume/),
+        );
+        await expectNoAxeViolations(container);
+
+        await fireEvent.dblClick(screen.getByTestId("tile-os"));
+        expect(ws.warning).toBe("Other eye");
+        await fireEvent.keyDown(titles()[3], { key: "Enter" });
+        expect(ws.registrationView?.moving).toBe("ir");
+        expect(ws.noteIn(VIEW_POSITIONS.moving)?.text).toBe("OCT volume");
     });
 
     it("the name says when the image couldn't load", () => {

@@ -67,19 +67,6 @@ function pointerEvent(
     };
 }
 
-function keyEvent(
-    viewerContext: ViewerContext,
-    cursor: Position2D,
-    key: string,
-    extra: Partial<KeyboardEvent> = {},
-): ViewerEvent<KeyboardEvent> {
-    return {
-        event: { key, repeat: false, ...extra } as KeyboardEvent,
-        viewerContext,
-        cursor,
-    };
-}
-
 describe("PointTool", () => {
     beforeEach(() => {
         vi.mocked(toast.warning).mockClear();
@@ -155,7 +142,7 @@ describe("PointTool", () => {
         expect(tool.points[0]).toEqual({ x: 1, y: 1 });
     });
 
-    it("drags an existing hit; the right button deletes nothing; Del removes the point under the pointer, only with the pointer over this viewport", () => {
+    it("drags an existing hit; the right button deletes nothing", () => {
         const onPersist = vi.fn();
         const tool = new PointTool({ onPersist, radius: 16 });
         const viewer = mockViewer();
@@ -167,15 +154,7 @@ describe("PointTool", () => {
         expect(tool.points[0]).toMatchObject({ x: 30, y: 40 });
 
         tool.pointerup(pointerEvent(viewer, { x: 30, y: 40 }, { button: 2 }));
-        tool.keydown(
-            keyEvent(mockViewer({ active: false }), { x: 30, y: 40 }, "Delete"),
-        );
-        tool.keydown(keyEvent(viewer, { x: 90, y: 90 }, "Delete"));
         expect(tool.points).toHaveLength(1);
-        onPersist.mockClear();
-        tool.keydown(keyEvent(viewer, { x: 30, y: 40 }, "Delete"));
-        expect(tool.points).toEqual([]);
-        expect(onPersist).toHaveBeenCalledWith([]);
     });
 
     it("ignores shift-clicks", () => {
@@ -345,11 +324,10 @@ describe("PointTool", () => {
         expect(toast.warning).not.toHaveBeenCalled();
     });
 
-    it("ignores keyboard and pointer when not editable", () => {
+    it("ignores the pointer when not editable", () => {
         const tool = new PointTool({ canEdit: false });
         const viewer = mockViewer();
         tool.points = [{ x: 1, y: 1 }];
-        tool.keydown(keyEvent(viewer, { x: 1, y: 1 }, "Delete"));
         tool.pointerdown(pointerEvent(viewer, { x: 50, y: 50 }));
         tool.pointerup(pointerEvent(viewer, { x: 50, y: 50 }));
         expect(tool.points).toEqual([{ x: 1, y: 1 }]);
@@ -366,26 +344,6 @@ describe("PointTool", () => {
             expect.any(Number),
             expect.any(Number),
         );
-    });
-
-    it("C and digit keys do nothing: a click cycles grades, digits are render presets", () => {
-        const onPersist = vi.fn();
-        const tool = new PointTool({
-            onPersist,
-            sparse: true,
-            enumExtras: [{ key: "severity", values: ["mild", "severe"] }],
-        });
-        const viewer = mockViewer({ is3D: true });
-        tool.points = [
-            { x: 10, y: 10, index: 0, severity: "mild" },
-            { x: 2, y: 3, index: 7 },
-        ];
-        tool.pointermove(pointerEvent(viewer, { x: 10, y: 10 }));
-        tool.keydown(keyEvent(viewer, { x: 10, y: 10 }, "c"));
-        tool.keydown(keyEvent(viewer, { x: 10, y: 10 }, "2"));
-        expect(tool.points[0]).toMatchObject({ severity: "mild" });
-        expect(viewer.setIndex).not.toHaveBeenCalled();
-        expect(onPersist).not.toHaveBeenCalled();
     });
 
     it("step goes to the previous or next placed point, skipping gaps and stopping at the ends; it sets the B-scan, centres at 100 % and makes the point current", () => {

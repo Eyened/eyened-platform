@@ -26,7 +26,7 @@ import type { ImageGET } from "../../types/openapi_types";
 import { EnfaceProjectionManager } from "./enfaceProjectionManager.svelte";
 import { instanceIdFromImageId } from "./viewerViewState";
 
-/** What a ViewerContext reads from the workspace: the remembered slice, Lock, strip tracking, the armed tool and what refuses it, the selected viewport, the open "Paint into" list, the Magnifier and the paint settings. */
+/** What a ViewerContext reads from the workspace: the remembered slice, Lock, strip tracking, the armed tool and what refuses it, the selected viewport, the open "Paint into" list, the Magnifier, the paint settings and what Del and [ ] press. */
 export type WorkspaceView = Pick<
     Workspace,
     | "peekIndex"
@@ -56,7 +56,7 @@ export type WorkspaceView = Pick<
     | "remove"
     | "resetDrawToggles"
     | "segmentationPicked"
-    | "stepCircle"
+    | "barKeys"
 >;
 
 export class ViewerWindowContext {

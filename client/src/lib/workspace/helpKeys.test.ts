@@ -59,6 +59,19 @@ describe("HELP_SECTIONS", () => {
         ]);
     });
 
+    it("state Del and [ / ] once, for every tool; Distance's Del at the pointer stays its own", () => {
+        /** Where a key is listed: the tool's name, or the section's title. */
+        const listed = (keys: string) =>
+            HELP_SECTIONS.flatMap((s) => [
+                ...s.tools
+                    .filter((t) => t.rows.some((r) => r.keys === keys))
+                    .map((t) => t.name),
+                ...s.rows.filter((r) => r.keys === keys).map(() => s.title),
+            ]);
+        expect(listed("Del")).toEqual(["Distance", "Magnifier and viewport"]);
+        expect(listed("[ / ]")).toEqual(["Magnifier and viewport"]);
+    });
+
     it("name turning the keyboard cursor on, and placing a grid with it", () => {
         expect(shape("keyboard cursor")).toEqual([
             ["Make", [["ETDRS grid", ["Enter, arrows, Space"]]], []],

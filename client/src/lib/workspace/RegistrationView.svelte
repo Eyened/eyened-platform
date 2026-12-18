@@ -27,6 +27,10 @@ The registration view, in place of the hidden grid: Fixed and Moving side by sid
             ? titleText({ ...title, patient: "", demographics: "" })
             : "";
     };
+    const eye = $derived(titleFor(view.fixed)?.eye);
+    const pickText = $derived(
+        `Pick an image${eye ? ` of ${eye}` : ""} in Images or the strip`,
+    );
 </script>
 
 <div class="view" style="gap: {GRID_GAP}px;">
@@ -40,6 +44,7 @@ The registration view, in place of the hidden grid: Fixed and Moving side by sid
         role="moving"
         imageId={view.moving}
         title={view.moving ? `Moving · ${nameOf(view.moving)}` : "Moving"}
+        {pickText}
         {viewer}
     />
     <ViewCell
