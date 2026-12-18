@@ -105,27 +105,6 @@ class AuthClient {
         return response.json();
     }
 
-    async register(username: string, password: string): Promise<UserResponse> {
-        const response = await fetchApi(`${this.baseUrl}/register`, {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-            },
-            skipLoginRedirect: true,
-            body: JSON.stringify({
-                username,
-                password,
-                remember_me: false,
-            } as UserLogin),
-        });
-
-        if (!response.ok) {
-            throw await apiErrorFromResponse(response);
-        }
-
-        return response.json();
-    }
-
     async options(): Promise<AuthOptionsResponse> {
         const response = await fetchApi(`${this.baseUrl}/options`, {
             skipLoginRedirect: true,
