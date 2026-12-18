@@ -297,6 +297,8 @@ export class Workspace {
 
     /** The last refusal, until the grader's next action. */
     private refusal: Refusal | null = $state.raw(null);
+    /** What an action just did, for row 2, until the grader's next action. */
+    notice: string | null = $state(null);
     /** Each viewport's last refusal, until its note has faded. */
     private readonly notes = new SvelteMap<NotePlace, Refusal>();
 
@@ -658,9 +660,10 @@ export class Workspace {
         if (at !== null) this.notes.set(at, refusal);
     }
 
-    /** The grader's next press or key: the options bar drops the last refusal. */
+    /** The grader's next press or key: the options bar drops the last refusal and notice. */
     endRefusal(): void {
         this.refusal = null;
+        this.notice = null;
     }
 
     /** The refusal a viewport's note shows; null when it has none or its reason no longer holds. */

@@ -21,7 +21,8 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
         | "hide"
         | "options"
         | "pointStep"
-        | "pairStep";
+        | "pairStep"
+        | "deletePair";
 
     /** What the Cursor's bar does with the selected object. */
     export interface ObjectActions {
@@ -50,6 +51,7 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
     import { Slider } from "$lib/components/ui/slider/index.js";
     import { ToggleGroup } from "$lib/components/ui/toggle-group/index.js";
     import { Tag } from "$lib/components/ui/tag/index.js";
+    import * as Tooltip from "$lib/components/ui/tooltip/index.js";
     import Subtract from "carbon-icons-svelte/lib/Subtract.svelte";
     import SettingsAdjust from "carbon-icons-svelte/lib/SettingsAdjust.svelte";
     import TrashCan from "carbon-icons-svelte/lib/TrashCan.svelte";
@@ -367,6 +369,40 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
             <ChevronRight />
         </IconButton>
     </div>
+{:else if id === "deletePair" && layers?.pairs}
+    {@const pairs = layers.pairs}
+    {@const reason = pairs.cantDelete}
+    <!-- aria-disabled with its reason, so focus stays and Del's refusal reads the same. -->
+    <Tooltip.Provider delayDuration={100}>
+        <Tooltip.Root>
+            <Tooltip.Trigger>
+                {#snippet child({ props })}
+                    <Button
+                        {...props}
+                        variant="danger-outline"
+                        size="xs"
+                        aria-keyshortcuts="Delete"
+                        aria-disabled={reason !== null || undefined}
+                        aria-describedby={reason
+                            ? `${uid}-delete-pair`
+                            : undefined}
+                        onclick={() => {
+                            if (reason !== null) return;
+                            pairs.remove();
+                            done();
+                        }}>Delete pair<TrashCan /></Button
+                    >
+                {/snippet}
+            </Tooltip.Trigger>
+            <Tooltip.Content
+                >Delete pair<kbd class="ms-4 font-sans">Del</kbd
+                >{#if reason}<span class="block pb-1 text-helper-text-01"
+                        >{reason}</span
+                    >{/if}</Tooltip.Content
+            >
+        </Tooltip.Root>
+        {#if reason}<span id="{uid}-delete-pair" hidden>{reason}</span>{/if}
+    </Tooltip.Provider>
 {:else if id === "pointStep" && stepper && layers}
     {@const points = stepper}
     {@const viewer = layers.viewerContext}

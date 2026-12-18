@@ -421,3 +421,107 @@ describe("pairs in the registration view", () => {
         );
     });
 });
+
+describe("Delete pair", () => {
+    const deletePair = () =>
+        screen.getByRole("button", { name: "Delete pair" });
+    const noteInFixed = () =>
+        screen
+            .getByRole("group", { name: /^Fixed/ })
+            .querySelector("[data-slot=refusal-note]");
+    const del = () => fireEvent.keyDown(imageIn("Fixed"), { key: "Delete" });
+
+    it("removes the stepper's pair at once as one save, and the next pair takes its place; placing it again with clicks works", async () => {
+        const { workspace } = await inView({
+            CF: [at(100), at(200), at(300)],
+            IR: [at(110), at(210), at(310)],
+        });
+        await fireEvent.click(
+            screen.getByRole("button", { name: "Next pair" }),
+        );
+        await fireEvent.click(deletePair());
+        await waitFor(() =>
+            expect(sent()).toEqual([
+                [
+                    20,
+                    {
+                        CF: [at(100), null, at(300)],
+                        IR: [at(110), null, at(310)],
+                    },
+                ],
+            ]),
+        );
+        expect(stepper()).toHaveTextContent(/^Pair 2 of 2$/);
+        expect(row2()).toHaveTextContent(
+            "Pair deleted · Ctrl+Z brings it back",
+        );
+
+        // Without dragging: the pair goes and is placed again with two clicks.
+        // ‹ › centred the cells; image and viewer pixels are the same again.
+        for (const role of ["fixed", "moving"] as const)
+            viewerIn(workspace, role).transform = Matrix.identity;
+        await click(imageIn("Fixed"), 205, 205);
+        await click(imageIn("Moving"), 215, 215);
+        await waitFor(() =>
+            expect(sent().at(-1)).toEqual([
+                20,
+                {
+                    CF: [at(100), null, at(300), at(205)],
+                    IR: [at(110), null, at(310), at(215)],
+                },
+            ]),
+        );
+    });
+
+    it("with Del, keeps a Fixed point another image has, says so on row 2, then has nothing to remove and refuses in the same words", async () => {
+        const faf = [null, at(50)];
+        await inView({
+            CF: [at(100), at(200), at(300)],
+            IR: [at(110), at(210), at(310)],
+            FAF: faf,
+        });
+        await fireEvent.click(
+            screen.getByRole("button", { name: "Next pair" }),
+        );
+        await del();
+        await waitFor(() =>
+            expect(sent()).toEqual([
+                [
+                    20,
+                    {
+                        CF: [at(100), at(200), at(300)],
+                        IR: [at(110), null, at(310)],
+                        FAF: faf,
+                    },
+                ],
+            ]),
+        );
+        expect(stepper()).toHaveTextContent(
+            /^Pair 2 of 3 · Moving missing · also FAF$/,
+        );
+        expect(row2()).toHaveTextContent(
+            "Pair deleted · its Fixed point stays, as FAF has it too · Ctrl+Z brings the pair back",
+        );
+
+        const NOTHING =
+            "Nothing to delete: this pair has no Moving point, and FAF has its Fixed point too";
+        expect(deletePair()).toHaveAttribute("aria-disabled", "true");
+        expect(deletePair()).toHaveAccessibleDescription(NOTHING);
+        await del();
+        expect(row2()).toHaveTextContent(NOTHING);
+        expect(noteInFixed()).toHaveTextContent(NOTHING);
+        expect(sent()).toHaveLength(1);
+    });
+
+    it("leaves a half point to Esc: with nothing saved in its pair, Del refuses and the point stays", async () => {
+        await inView({ CF: [at(100)], IR: [at(110)] });
+        await click(imageIn("Fixed"), 200, 200);
+        const WAITING =
+            "Nothing to delete: this pair isn't saved yet · Esc takes the point back";
+        expect(deletePair()).toHaveAccessibleDescription(WAITING);
+        await del();
+        expect(row2()).toHaveTextContent(WAITING);
+        expect(stepper()).toHaveTextContent(/^Pair 2 of 2$/);
+        expect(sent()).toEqual([]);
+    });
+});

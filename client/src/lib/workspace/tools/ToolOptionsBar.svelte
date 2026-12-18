@@ -187,6 +187,8 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
             return cursorOn
                 ? "2 of 2 · Arrows move, Space places the disc edge · Esc cancels the grid"
                 : "2 of 2 · Click the disc edge · Esc cancels the grid";
+        // What an action just did, until the next one.
+        if (workspace.notice) return workspace.notice;
         // R in the view: what finishes the half pair, or how far to 3 pairs.
         const pairs = layers.pairs;
         if (view && pairs && !formSession && point?.canEdit) {
@@ -288,10 +290,13 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                 return ["radiusFraction"];
             case "registration": {
                 if (point?.id == null) return [];
+                // Delete pair goes with the stepper.
                 const step: OptionId[] = layers?.pairs?.text
                     ? ["pairStep"]
                     : [];
-                return point.canEdit ? [...step, "delete"] : step;
+                return point.canEdit && step.length
+                    ? [...step, "deletePair"]
+                    : step;
             }
             default:
                 return [];
@@ -326,7 +331,11 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         const has = (id: OptionId) => options.includes(id);
         const remove = objectActions?.remove ?? (() => points?.deleteCurrent());
         workspace.barKeys = {
-            remove: has("delete") ? remove : null,
+            remove: has("deletePair")
+                ? () => at!.pairs!.remove()
+                : has("delete")
+                  ? remove
+                  : null,
             step:
                 has("pairStep") && at?.pairs
                     ? (delta) => at.pairs!.step(delta)
@@ -377,7 +386,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         "hardness",
         "size",
     ];
-    // With every other tool the options fold, last first, then the target cuts. The scale and R's pair have to stay in sight, so they never fold.
+    // With every other tool the options fold, last first, then the target cuts. The scale, R's pair and Delete pair have to stay in sight, so they never fold.
     const optionIds = $derived(options.join());
     const steps = $derived.by((): FitStep[] => {
         if (tool.id === "segment" && !formSession)
@@ -387,7 +396,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                     options.includes(step === "cutClass" ? "class" : step),
             );
         const foldable = options.filter(
-            (id) => id !== "scale" && id !== "pairStep",
+            (id) => id !== "scale" && id !== "pairStep" && id !== "deletePair",
         );
         return [...foldable.reverse(), "cutTarget"];
     });
