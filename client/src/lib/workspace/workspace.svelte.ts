@@ -192,6 +192,8 @@ export class Workspace {
     dilateErode = $state(false);
     /** One ETDRS fraction for the viewer: fovea to disc edge × fraction = 3 mm. This session only. */
     etdrsFraction = $state(0.85);
+    /** The registration view's Blend Hide overlays: pressed until the grader lets go of it, so the Blend shows the alignment. This session only. */
+    readonly blendHideToggle = $state({ on: true });
     /** The scale source the grader picked, per image; this session only. */
     readonly scalePicks = new SvelteMap<string, ScalePick>();
     /** The ETDRS circle's size; this session only. */
@@ -614,14 +616,14 @@ export class Workspace {
             : null;
     }
 
-    /** Why the armed tool can't act in a viewport, the selected one by default; null when it can, or it is the registration view's Blend, which takes only the Cursor. An armed form point field takes the tool's place. */
+    /** Why the armed tool can't act in a viewport, the selected one by default; null when it can. The registration view's Blend takes only the Cursor, and says why for R. An armed form point field takes the tool's place. */
     cantActReason(
         viewport: ViewportHandle | null = this.selectedViewport,
     ): string | null {
         if (!viewport) return this.emptyReason(this.selected);
         const { layers } = viewport;
-        if (!layers || viewport === this.handleAt(VIEW_POSITIONS.blend))
-            return null;
+        const blend = viewport === this.handleAt(VIEW_POSITIONS.blend);
+        if (!layers || (blend && !this.isArmed("registration"))) return null;
         // A waiting region box takes the drag, whatever tool is armed.
         if (layers.mainViewerContext.segmentationContext.regionToolActive)
             return null;

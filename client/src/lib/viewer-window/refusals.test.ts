@@ -573,6 +573,30 @@ describe("a refused click or stroke", () => {
     });
 });
 
+describe("R in the registration view's Blend", () => {
+    const BLEND =
+        "Registration places points in Fixed and Moving, not in Blend";
+
+    it("pans on a drag, as the Cursor; a click is refused in the three places", async () => {
+        const { workspace } = stage({ a: "colour", b: "colour" }, ["a"]);
+        workspace.openRegistrationView(20, "a", "b");
+        workspace.arm("registration");
+        await tick();
+        const blend = () => cell(/^Blend · /);
+        const before = viewerAt(workspace, -3).transform;
+        await drag(imageIn(blend()));
+        expect(viewerAt(workspace, -3).transform).not.toEqual(before);
+        expect(noteIn(blend())).toBeNull();
+
+        const at = { pointerId: 1, button: 0, clientX: 20, clientY: 20 };
+        await fireEvent.pointerDown(imageIn(blend()), at);
+        await fireEvent.pointerUp(imageIn(blend()), at);
+        expect(noteIn(blend())).toHaveTextContent(BLEND);
+        expect(row2()).toHaveTextContent(BLEND);
+        expect(pointer(workspace, -3)).toBe("not-allowed");
+    });
+});
+
 describe("a stroke that fails", () => {
     const FAILED = "Couldn't draw on Drusen. Try the stroke again";
     const contextAt = (workspace: Workspace, position: number) =>
@@ -1239,7 +1263,7 @@ describe("the pointer over an image", () => {
         expect(pointer(workspace, 0)).toBe("not-allowed");
     });
 
-    it("stays normal where a region box waits, in the Blend cell and on a strip tile", async () => {
+    it("stays normal where a region box waits and on a strip tile", async () => {
         const { workspace, context } = stage({ a: "colour", b: "colour" }, [
             "a",
         ]);
@@ -1253,7 +1277,7 @@ describe("the pointer over an image", () => {
         );
         segmentationContext.regionToolActive = false;
 
-        // Another grader's registration: Fixed and Moving refuse R's click, Blend takes no tool.
+        // Another grader's registration: Fixed and Moving refuse R's click.
         Object.assign(context.get("globalContext")!, {
             canEdit: (a: { creator: { id: number } }) => a.creator.id === 5,
         });
@@ -1265,9 +1289,6 @@ describe("the pointer over an image", () => {
         workspace.openRegistrationView(20, "a", "b");
         workspace.arm("registration");
         expect(pointer(workspace, -1)).toBe("not-allowed");
-        expect(pointer(workspace, -3)).not.toBe("not-allowed");
-        await drag(imageIn(cell(/^Blend · /)));
-        expect(noteIn(cell(/^Blend · /))).toBeNull();
 
         const tile = viewerOf("colour", { workspace, tile: true });
         tile.image.getRenderBounds = () => ({}) as never;
@@ -1562,7 +1583,8 @@ describe("a view bar out of use", () => {
         workspace.openRegistrationView(20, "a", "a");
         await tick();
         const blend = () => cell(/^Blend · /);
-        expect(shown(blend())).toEqual(["field"]);
+        // Its Hide overlays starts pressed, and a pressed toggle stays in sight.
+        expect(shown(blend())).toEqual(["hide", "field"]);
         imageIn(blend()).focus();
         await tick();
         expect(shown(blend())).toEqual(ALL);
@@ -1579,7 +1601,7 @@ describe("a view bar out of use", () => {
             expect(named(blend(), "button", /^Stretch/)).toHaveFocus(),
         );
         imageIn(cell(/^Fixed/)).focus();
-        await waitFor(() => expect(shown(blend())).toEqual(["field"]));
+        await waitFor(() => expect(shown(blend())).toEqual(["hide", "field"]));
     });
 });
 
@@ -1647,6 +1669,43 @@ describe("a viewport's Hide overlays toggle", () => {
         workspace.loadSelected("b");
         await tick();
         expect.soft(inMoving()).toHaveAttribute("aria-pressed", "true");
+    });
+
+    it("is pressed in the registration view's Blend the first time it opens, then keeps the grader's choice when the view opens again", async () => {
+        const { workspace } = stage({ a: "colour", b: "colour" }, ["a"]);
+        // The bar shows the toggle while its cell is in use, or while it is pressed.
+        async function inCell(name: RegExp) {
+            await fireEvent.pointerEnter(cell(name));
+            return within(cell(name)).getByRole("button", {
+                name: "Hide overlays",
+            });
+        }
+        workspace.openRegistrationView(20, "a", "b");
+        await tick();
+        expect(await inCell(/^Blend · /)).toHaveAttribute(
+            "aria-pressed",
+            "true",
+        );
+        expect(draws(workspace, -3)).toBe(false);
+
+        // Unpressed stays unpressed, and pressed again stays pressed.
+        await fireEvent.click(await inCell(/^Blend · /));
+        workspace.closeRegistrationView();
+        await tick();
+        workspace.openRegistrationView(20, "a", "b");
+        await tick();
+        expect(await inCell(/^Blend · /)).toHaveAttribute(
+            "aria-pressed",
+            "false",
+        );
+        expect(draws(workspace, -3)).toBe(true);
+
+        await fireEvent.click(await inCell(/^Blend · /));
+        workspace.closeRegistrationView();
+        await tick();
+        workspace.openRegistrationView(20, "a", "b");
+        await tick();
+        expect(draws(workspace, -3)).toBe(false);
     });
 
     /** Arms each tool that can place or paint on image a, and counts what it placed. */

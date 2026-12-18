@@ -115,6 +115,7 @@ class CursorTool implements Overlay {
     }
 
     private click(e: ViewerEvent<PointerEvent>) {
+        if (e.viewerContext.refuseClick()) return;
         const { target } = this;
         // What can't be seen can't be picked, and the selection stays.
         if (!target || e.viewerContext.hideOverlays) return;

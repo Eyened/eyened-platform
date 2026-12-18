@@ -109,6 +109,8 @@ export class ViewerContext {
     readonly defaultStretch: number;
     /** False under `layout.hide: ["Rendering"]`: the view bar keeps only its states, and there are no render-mode keys. */
     renderControls = true;
+    /** True in the registration view's Blend: where the armed tool can't act, a drag still pans and only a click is refused. */
+    pansWhenRefused = false;
     cursorStyle: cursorStyle = $state("default");
     private cursorClaimPriority = 0;
     active: boolean = $state(false);
@@ -510,6 +512,8 @@ export class ViewerContext {
             eventName === "pointerdown" && button === 0 && !modifiers.shift;
         const space = eventName === "keydown" && code === "Space";
         if ((!press && !space) || this.cantActReason === null) return false;
+        // The Cursor takes the press, and refuses it once it turns out a click.
+        if (press && this.pansWhenRefused) return false;
         const view = this.viewerWindowContext.viewState!;
         // An armed form point field takes the tool's place, and has no use for Space or Alt.
         const tool = pointArming.session ? null : view.armedTool;
@@ -525,6 +529,14 @@ export class ViewerContext {
               !event.metaKey &&
               !event.altKey;
         if (acts) view.refuse(view.viewportOf(this), () => this.cantActReason);
+        return true;
+    }
+
+    /** Refuses a click the armed tool can't take here, as a refused press is; false when it can. */
+    refuseClick(): boolean {
+        if (this.cantActReason === null) return false;
+        const view = this.viewerWindowContext.viewState!;
+        view.refuse(view.viewportOf(this), () => this.cantActReason);
         return true;
     }
 
@@ -626,8 +638,11 @@ export class ViewerContext {
                 overlay.repaint?.(this, renderTarget);
             }
         }
-        // Last, so it also wins from a brush outline that hides the pointer.
-        if (this.cantActReason !== null)
+        // Last, so it also wins from a brush outline that hides the pointer; a pan where only clicks are refused keeps its own.
+        if (
+            this.cantActReason !== null &&
+            !(this.pansWhenRefused && this.pressed)
+        )
             this.claimCursor("not-allowed", CursorPriority.Hide);
         this.applyCursor(this.cursorStyle);
     }

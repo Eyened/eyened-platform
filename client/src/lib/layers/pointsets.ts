@@ -323,15 +323,23 @@ export interface PointTarget {
     reason: string | null;
 }
 
-/** R edits the registration view's registration while armed; in the grid it places nothing, as its list opens the view. */
+/** R edits the registration view's registration while armed; in the grid it places nothing, as its list opens the view, and neither does it in the view's Blend. */
 export function pointBinding(input: {
     armed: boolean;
     hidden: boolean;
     is2D: boolean;
+    /** The registration view's Blend. */
+    blend: boolean;
     selected: FormAnnotationGET | null;
     canEdit: (annotation: FormAnnotationGET) => boolean;
 }): PointTarget {
     if (input.hidden) return { id: null, canEdit: false, reason: null };
+    if (input.blend)
+        return {
+            id: null,
+            canEdit: false,
+            reason: "Registration places points in Fixed and Moving, not in Blend",
+        };
     if (!input.is2D)
         return {
             id: null,
