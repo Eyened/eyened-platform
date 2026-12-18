@@ -114,6 +114,7 @@ describe("pointBinding", () => {
         armed: true,
         hidden: false,
         is2D: true,
+        blend: false,
         canEdit,
     } as const;
 
@@ -135,6 +136,14 @@ describe("pointBinding", () => {
             id: 8,
             canEdit: false,
             reason: "Another grader's registration can't be edited.",
+        });
+    });
+
+    it("in the registration view's Blend, places nothing and says where points go", () => {
+        expect(pointBinding({ ...base, blend: true, selected: mine })).toEqual({
+            id: null,
+            canEdit: false,
+            reason: "Registration places points in Fixed and Moving, not in Blend",
         });
     });
 

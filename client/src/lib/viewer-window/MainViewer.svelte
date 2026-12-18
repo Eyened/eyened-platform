@@ -91,12 +91,15 @@
     const position = getContext<(() => number) | undefined>("viewportPosition");
     // In the registration view: which of its viewers this is; undefined in the grid.
     const viewRole = getContext<ViewRole | undefined>("registrationViewRole");
-    // The view's Blend takes only the Cursor.
+    // The view's Blend takes only the Cursor; with R armed it pans as the Cursor would, and refuses a click.
     const armedTool = $derived(
-        viewRole === "blend" && workspace.armedTool !== "cursor"
-            ? null
-            : workspace.armedTool,
+        viewRole !== "blend" || workspace.armedTool === "cursor"
+            ? workspace.armedTool
+            : workspace.armedTool === "registration"
+              ? "cursor"
+              : null,
     );
+    viewerContext.pansWhenRefused = viewRole === "blend";
 
     const mainViewerContext = new MainViewerContext(
         viewerContext.instance.id,
@@ -525,6 +528,7 @@
             armed: actingTool === "registration",
             hidden: registrationHidden,
             is2D: image.is2D,
+            blend: viewRole === "blend",
             selected: selectedPointset,
             canEdit: (annotation) => globalContext.canEdit(annotation),
         }),

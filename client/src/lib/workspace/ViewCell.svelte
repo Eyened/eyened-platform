@@ -1,6 +1,6 @@
 <!--
 @component
-One viewer of the registration view: a title line over the viewer. Fixed and Moving take tools and focus makes them the target; the Blend takes none. Page Down leaves the view, and so does Esc once nothing else is left to take back.
+One viewer of the registration view: a title line over the viewer. Fixed and Moving take tools and focus makes them the target; the Blend takes only the Cursor, and its Hide overlays starts pressed. Page Down leaves the view, and so does Esc once nothing else is left to take back.
 Fixed or Moving without a viewer (empty, or while its image loads) takes focus itself, with Esc and the tool letters, so a click or Tab can make it the target.
 -->
 <script lang="ts">
@@ -42,8 +42,14 @@ Fixed or Moving without a viewer (empty, or while its image loads) takes focus i
     // A cell's role never changes while it is mounted.
     setContext("viewportPosition", () => VIEW_POSITIONS[role]);
     // The viewport keeps its Hide overlays toggle, so another image here doesn't show them again.
-    const hideToggle = $state({ on: false });
-    setContext("hideToggle", hideToggle);
+    // The Blend's is the workspace's, so the grader's choice outlasts the view.
+    const ownHideToggle = $state({ on: false });
+    setContext(
+        "hideToggle",
+        untrack(() => role) === "blend"
+            ? workspace.blendHideToggle
+            : ownHideToggle,
+    );
     let hovered = $state(false);
     let focused = $state(false);
     // As in the grid; Blend is never the target, so focus in it counts too.
