@@ -50,7 +50,7 @@ def test_a_duplicate_username_exits_non_zero(session, stub_cli_database):
 def test_creating_a_user_writes_an_audit_row(session, stub_cli_database):
     """It used to write none -- the only account-creating path with no
     attribution at all, in a command set whose stated contract is that every
-    state change is attributed. `auth:register` already writes the equivalent
+    state change is attributed. The admin page already writes the equivalent
     row for the HTTP path."""
     from sqlalchemy import select
 

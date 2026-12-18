@@ -111,12 +111,6 @@ export class UserManager {
     //     const { creators } = data;
     //     this._creator = creators.get(id) ?? null;
     // }
-
-    async signup(username: string, password: string) {
-        // Register sets no session; log in to get one.
-        await authClient.register(username, password);
-        await this.login(username, password, false);
-    }
 }
 
 function nextFromUrl() {

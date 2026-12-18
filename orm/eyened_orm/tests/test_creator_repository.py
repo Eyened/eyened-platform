@@ -18,7 +18,7 @@ def test_list_humans_returns_people_name_ordered(session):
 def test_list_humans_keeps_the_rows_list_authenticatable_drops(session):
     """The two predicates differ on purpose: who is a person, not who can log in.
 
-    A deactivated account and a legacy password-only account are exactly what an
+    A deactivated account and an account with no password are exactly what an
     administrator opens the console to find.
     """
     live = make_creator(session, "alice")
@@ -26,10 +26,7 @@ def test_list_humans_keeps_the_rows_list_authenticatable_drops(session):
     deactivated = make_creator(session, "bob")
     deactivated.PasswordHash = "$argon2id$v=19$m=65536,t=3,p=4$placeholder"
     deactivated.Inactive = True
-    legacy = make_creator(session, "carol")
-    # Pre-migration rows hold only the legacy Password column.
-    legacy.PasswordHash = None
-    legacy.Password = b"0" * 32
+    make_creator(session, "carol").PasswordHash = None
     session.commit()
 
     repo = CreatorRepository(session, scope=admin_scope())

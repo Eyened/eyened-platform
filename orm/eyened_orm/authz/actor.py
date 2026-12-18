@@ -2,8 +2,8 @@
 
 Two variants and no third. ``ActingAdmin`` is an authenticated administrator;
 ``TrustedPath`` is a named write path v0.3 places outside RBAC enforcement --
-the ``eorm`` CLI, and ``auth:register``, which creates a Creator before there
-is an actor to name. An "unattributed" variant is deliberately absent: no
+the ``eorm`` CLI, and ``auth:oidc-provision``, which creates a Creator before
+there is an actor to name. An "unattributed" variant is deliberately absent: no
 production call site omits attribution today, and defining the variant is what
 would let one start.
 
@@ -24,8 +24,8 @@ __all__ = ["ActingAdmin", "Actor", "TrustedPath"]
 class TrustedPath:
     """A named write path with no authenticated actor.
 
-    ``path`` is the whole name -- ``"eorm grant"``, ``"auth:register"`` -- not a
-    subcommand the writer prefixes. ``auth:register`` is the proof that no
+    ``path`` is the whole name -- ``"eorm grant"``, ``"auth:oidc-provision"`` -- not
+    a subcommand the writer prefixes. ``auth:oidc-provision`` is the proof that no
     single prefix belongs in the writer, so the caller names itself.
     """
 

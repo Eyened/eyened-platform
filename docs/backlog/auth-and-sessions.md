@@ -3,8 +3,8 @@
 ### Validate usernames at every entry point
 - **Status:** open
 - **Source:** PR #247 review, 2026-09-24
-- **Problem:** `Creator.CreatorName` is `String(45)` unique (`orm/eyened_orm/creator.py`), but `CreateUserRequest.username` (`server/routes/admin.py`) has only `min_length=1`, `/auth/register` takes a bare `username: str`, and neither `eorm create-user` nor OIDC provisioning (`preferred_username`, `server/routes/auth.py`) checks. A >45-char name is a 500 under strict `sql_mode` (MySQL 8 default) or silently truncated without it; whitespace-only and leading/trailing-whitespace names are accepted.
-- **Fix:** add `check_new_username()` next to `check_new_password()` in `orm/eyened_orm/utils/db_users.py`; call it from admin create, register and the CLI, mapped to 4xx. Derive the max from `Creator.__table__.c.CreatorName.type.length`; reject leading/trailing whitespace rather than strip.
+- **Problem:** `Creator.CreatorName` is `String(45)` unique (`orm/eyened_orm/creator.py`), but `CreateUserRequest.username` (`server/routes/admin.py`) has only `min_length=1`, and neither `eorm create-user` nor OIDC provisioning (`preferred_username`, `server/routes/auth.py`) checks. A >45-char name is a 500 under strict `sql_mode` (MySQL 8 default) or silently truncated without it; whitespace-only and leading/trailing-whitespace names are accepted.
+- **Fix:** add `check_new_username()` next to `check_new_password()` in `orm/eyened_orm/utils/db_users.py`; call it from admin create and the CLI, mapped to 4xx. Derive the max from `Creator.__table__.c.CreatorName.type.length`; reject leading/trailing whitespace rather than strip.
 - **Note:** OIDC needs its own decision: rejecting an IdP-supplied name locks that user out.
 
 ### Check new passwords against a breached/common-password list

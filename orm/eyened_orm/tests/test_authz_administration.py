@@ -635,18 +635,13 @@ def test_set_admin_round_trip_persists_and_audits_each_change(session, account):
     }
 
 
-def test_set_password_replaces_the_hash_and_clears_the_legacy_column(session, account):
-    """`set_password` is otherwise exercised only through the CLI shell.
-    Mirrors the two `test_set_password_*` cases in test_rbac_cli.py: both
-    halves of the replacement matter (old stops verifying, new starts), and
-    the legacy `Password` column -- `AuthService.authenticate`'s fallback -- must be
-    cleared or a reset away from a password would not actually revoke it."""
+def test_set_password_replaces_the_hash(session, account):
+    """`set_password` is otherwise exercised only through the CLI shell."""
     from eyened_orm import Creator
     from eyened_orm.utils.db_users import verify_password
 
     creator = make_creator(session, "alice")
     creator.PasswordHash = "existing-hash"
-    creator.Password = b"\x00" * 32  # legacy pbkdf2 hash, still live
     session.commit()
     creator_id = creator.CreatorID
 
@@ -657,7 +652,6 @@ def test_set_password_replaces_the_hash_and_clears_the_legacy_column(session, ac
         select(Creator).where(Creator.CreatorName == "alice")
     ).one()
     assert verify_password("correct horse battery staple", stored.PasswordHash) is True
-    assert stored.Password is None
 
     rows = _audit(session, "set-password")
     assert len(rows) == 1

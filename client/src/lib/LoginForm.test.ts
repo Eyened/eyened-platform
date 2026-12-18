@@ -25,24 +25,13 @@ function renderForm(login = vi.fn(), passwordEnabled = true) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("LoginForm", () => {
-    it.each([true, false])(
-        "shows Create an account only with password login (%s)",
-        async (passwordEnabled) => {
-            renderForm(vi.fn(), passwordEnabled);
-            // The OIDC button means the options have loaded.
-            await screen.findByRole("button", { name: "Log in with SURF" });
+    it("offers no way to create an account", async () => {
+        renderForm();
+        // The OIDC button means the options have loaded.
+        await screen.findByRole("button", { name: "Log in with SURF" });
 
-            const link = screen.queryByRole("link", {
-                name: "Create an account",
-            });
-
-            if (passwordEnabled) {
-                expect(link).toHaveAttribute("href", "/users/signup");
-            } else {
-                expect(link).toBeNull();
-            }
-        },
-    );
+        expect(screen.queryByText(/create an account/i)).toBeNull();
+    });
 
     it("reports each empty field on submit and focuses Username", async () => {
         const login = renderForm();

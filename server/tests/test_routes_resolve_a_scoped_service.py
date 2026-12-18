@@ -35,7 +35,6 @@ _NO_PROJECT_DATA = {
     "['POST'] /auth/token",
     "['GET'] /auth/me",
     "['POST'] /auth/change-password",
-    "['POST'] /auth/register",
     "['POST'] /auth/logout",
     "['GET'] /auth/options",
     "['GET'] /auth/oidc/authorize",

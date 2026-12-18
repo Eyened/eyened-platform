@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { asset, resolve } from "$app/paths";
+    import { asset } from "$app/paths";
     import { ApiError } from "$lib/api/client";
     import { Button } from "$lib/components/ui/button/index.js";
     import { Checkbox } from "$lib/components/ui/checkbox/index.js";
@@ -135,16 +135,6 @@
             class="mb-6 w-12"
         />
         <h1 class="text-heading-03">Log in to EyeNED</h1>
-        {#if passwordEnabled}
-            <p class="mt-2 text-body-compact-01">
-                Don't have an account?
-                <a
-                    href={resolve("/users/signup")}
-                    class="text-link-primary underline hover:text-link-primary-hover"
-                    >Create an account</a
-                >
-            </p>
-        {/if}
     </div>
 
     {#if optionsError}

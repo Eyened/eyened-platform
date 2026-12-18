@@ -1,82 +1,14 @@
-from datetime import timedelta
-from hashlib import pbkdf2_hmac
 from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import select
 
-from eyened_orm import AuditLog, Creator, CreatorTagLink, LoginSession
-from eyened_orm.repositories.login_session_repository import LoginSessionRepository
+from eyened_orm import AuditLog, Creator, CreatorTagLink
 from eyened_orm.tag import TagType
-from eyened_orm.utils.db_users import hash_password
+from eyened_orm.utils.db_users import hash_password, verify_password
 from eyened_orm.utils.factories import make_tag
 
 from server.config import settings
-
-
-def _legacy_hash(password: str) -> bytes:
-    """Reproduce AuthService.authenticate's legacy pbkdf2 hash for seeding a pre-migration Creator."""
-    return pbkdf2_hmac("sha256", password.encode(), "6f4b661212".encode(), 10000)
-
-
-def test_login_with_legacy_password_migrates_hash_and_audits_once(
-    client, session
-):
-    """Legacy-hash login migrates PasswordHash/clears Password and records exactly
-    one AuditLog UPDATE row for Creator -- committed only at the request boundary
-    (get_db), not mid-handler inside AuthService.authenticate."""
-    creator = Creator(
-        CreatorName="legacy-user",
-        Password=_legacy_hash("old-password"),
-        PasswordHash=None,
-        IsHuman=True,
-    )
-    session.add(creator)
-    session.commit()
-    creator_id = creator.CreatorID
-    LoginSessionRepository(session).add(
-        "earlier-login",
-        creator_id=creator_id,
-        remember=True,
-        max_age=timedelta(days=30),
-    )
-    session.commit()
-
-    original_commit = session.commit
-    commit_calls = []
-
-    def _tracking_commit():
-        commit_calls.append(1)
-        return original_commit()
-
-    session.commit = _tracking_commit
-
-    response = client.post(
-        "/auth/login",
-        json={"username": "legacy-user", "password": "old-password"},
-    )
-
-    assert response.status_code == 200, response.text
-
-    migrated = session.get(Creator, creator_id)
-    assert migrated.Password is None
-    assert migrated.PasswordHash is not None
-
-    audit_rows = (
-        session.query(AuditLog)
-        .filter_by(Entity="Creator", EntityID=str(creator_id))
-        .all()
-    )
-    assert len(audit_rows) == 1
-    assert audit_rows[0].Action == "UPDATE"
-    assert audit_rows[0].Changes == {"password_hash": "migrated from legacy"}
-
-    # Exactly one commit -- get_db's request-boundary commit. A second commit here
-    # would mean AuthService.authenticate is still committing mid-handler.
-    assert commit_calls == [1]
-
-    # The password is the same, so the earlier session is still there beside the new one.
-    assert session.query(LoginSession).filter_by(CreatorID=creator_id).count() == 2
 
 
 def test_change_password_persists_new_password_and_invalidates_old(
@@ -250,37 +182,14 @@ def test_a_deactivated_account_cannot_authenticate(
     assert verify_password("correct horse battery staple", session.get(Creator, creator_id).PasswordHash)
 
 
-def test_registering_a_taken_username_is_a_409_not_a_500(client, session):
-    """``AuthService.register`` checks ``CreatorRepository.get_by_name`` for a
-    taken name and raises ``ConflictError`` directly, rather than letting the
-    insert fail; uncaught, a taken name would reach ``main.py``'s blanket
-    handler as a 500. An unauthenticated caller could then tell 200 (name free)
-    from 500 (name taken) and enumerate every account name on the platform.
-
-    A 409 does not remove the distinction -- a registration endpoint cannot
-    hide a collision and still refuse the write -- and the endpoint staying
-    unauthenticated is separately an accepted risk. What it removes is the
-    server error: the collision is now an answer the route gives on purpose.
-    ``check_oidc_login`` answers its own auto-provision collision the same way,
-    but by a different path -- it catches ``create_user``'s ``ValueError`` in
-    ``routes/auth.py``, where this raises ``ConflictError`` from the service.
-
-    The free-name control is what makes the 409 mean "taken" rather than
-    "registration is broken".
-    """
-    first = client.post(
-        "/auth/register", json={"username": "newcomer", "password": "correct horse battery staple"}
+def test_there_is_no_sign_up(client_anonymous):
+    """Accounts come from administrators, so there is no self-service sign-up route."""
+    assert "/auth/register" not in client_anonymous.get("/openapi.json").json()["paths"]
+    response = client_anonymous.post(
+        "/auth/register",
+        json={"username": "newcomer", "password": "correct horse battery staple"},
     )
-    assert first.status_code == 200, first.text
-
-    again = client.post(
-        "/auth/register", json={"username": "newcomer", "password": "other"}
-    )
-    assert again.status_code == 409, again.text
-    assert again.json() == {"detail": "An account with this username already exists."}
-
-    # The refusal must not have created a second row under the same name.
-    assert session.query(Creator).filter_by(CreatorName="newcomer").count() == 1
+    assert response.status_code in (404, 405), response.text
 
 
 def _seed_user(session, name, *, password="pw0", is_admin=False):
@@ -429,22 +338,6 @@ def test_change_password_writes_one_audit_row_attributed_to_the_caller(
     assert row.Changes == {"password_hash": "updated"}
 
 
-def test_register_refuses_a_weak_password(client_anonymous, session):
-    """400 with a stable code and the failed rule, and no account."""
-    response = client_anonymous.post(
-        "/auth/register", json={"username": "newcomer", "password": "short"}
-    )
-
-    assert response.status_code == 400, response.text
-    assert response.json() == {
-        "detail": {
-            "code": "weak_password",
-            "message": "password must be at least 15 characters",
-        }
-    }
-    assert session.query(Creator).filter_by(CreatorName="newcomer").count() == 0
-
-
 def test_change_password_refuses_a_weak_password(
     client_anonymous, session
 ):
@@ -458,51 +351,6 @@ def test_change_password_refuses_a_weak_password(
 
     assert response.status_code == 400, response.text
     assert response.json()["detail"]["code"] == "weak_password"
-
-
-def test_register_writes_one_audit_row_on_the_auth_register_trusted_path(
-    client_anonymous, session
-):
-    """Registration adds exactly one Creator INSERT row attributed to TrustedPath auth:register."""
-    before = _audit_ids(session)
-
-    response = client_anonymous.post(
-        "/auth/register", json={"username": "newcomer", "password": "correct horse battery staple"}
-    )
-
-    assert response.status_code == 200, response.text
-    # control: only rows written by the act are counted, so a pre-existing row cannot satisfy this
-    [row] = _new_audit_rows(session, before)
-    assert (row.Action, row.Entity, row.EntityID) == (
-        "INSERT",
-        "Creator",
-        str(response.json()["id"]),
-    )
-    assert (row.ActorID, row.TrustedPath) == (None, "auth:register")
-    assert row.Changes == {"username": "newcomer", "is_human": True}
-
-
-def test_registering_then_authenticating_with_the_same_password_succeeds(
-    client_anonymous
-):
-    """A password set by /auth/register authenticates through /auth/token."""
-    register = client_anonymous.post(
-        "/auth/register", json={"username": "fresh-account", "password": "correct horse battery staple"}
-    )
-    assert register.status_code == 200, register.text
-
-    right = client_anonymous.post(
-        "/auth/token", json={"username": "fresh-account", "password": "correct horse battery staple"}
-    )
-    assert right.status_code == 200, right.text
-
-    # control: a wrong password must still be refused, so a register that
-    # stores an unusable hash -- or a verify that accepts anything -- cannot
-    # satisfy the assertion above
-    wrong = client_anonymous.post(
-        "/auth/token", json={"username": "fresh-account", "password": "not-pw0"}
-    )
-    assert wrong.status_code == 401, wrong.text
 
 
 @pytest.mark.parametrize("route", ["/auth/login", "/auth/token"])
@@ -532,29 +380,28 @@ def test_password_login_follows_the_password_enabled_setting(
         assert "set-cookie" not in response.headers
 
 
-@pytest.mark.parametrize(
-    "password_enabled, expected_status", [(False, 403), (True, 200)], ids=["off", "on"]
-)
-def test_sign_up_follows_the_password_enabled_setting(
-    client_anonymous, session, monkeypatch, password_enabled, expected_status
+@pytest.mark.parametrize("old_password", ["pw0", "wrong"], ids=["right", "wrong"])
+def test_change_password_is_refused_when_password_login_is_off(
+    client_anonymous, session, monkeypatch, old_password
 ):
-    """With password login off, sign-up is refused and creates no account; on, it signs up."""
+    """With password login off, a change is refused and the password stays as it was."""
     import server.routes.auth as auth_routes
 
+    creator_id = _seed_user(session, "gated-changer")
+    bearer = _bearer(client_anonymous, "gated-changer")
     monkeypatch.setattr(
         auth_routes,
         "settings",
-        settings.model_copy(update={"auth_password_enabled": password_enabled}),
+        settings.model_copy(update={"auth_password_enabled": False}),
     )
 
     response = client_anonymous.post(
-        "/auth/register",
-        json={"username": "gated-newcomer", "password": "correct horse battery staple"},
+        "/auth/change-password",
+        json={"old_password": old_password, "new_password": "correct horse battery staple"},
+        headers=bearer,
     )
 
-    assert response.status_code == expected_status, response.text
-    if not password_enabled:
-        assert response.json() == {"detail": "Password login is disabled."}
-        assert session.scalar(
-            select(Creator).where(Creator.CreatorName == "gated-newcomer")
-        ) is None
+    assert response.status_code == 403, response.text
+    assert response.json() == {"detail": "Password login is disabled."}
+    session.expire_all()
+    assert verify_password("pw0", session.get(Creator, creator_id).PasswordHash)

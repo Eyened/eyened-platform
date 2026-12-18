@@ -117,16 +117,14 @@ def test_an_oidc_provisioned_account_has_no_credential(client, session):
     assert rows["oidc-user"]["has_credential"] is False
 
 
-def test_a_legacy_password_only_row_has_a_credential(client, session):
-    """15 human rows in production authenticate through Creator.Password with no
-    PasswordHash. Reading only PasswordHash reports every one as credential-less."""
-    legacy = make_creator(session, "carol")
-    legacy.Password = b"0" * 32
+def test_an_account_with_a_null_password_hash_has_no_credential(client, session):
+    """Older rows can hold NULL rather than the disabled-password hash."""
+    make_creator(session, "carol").PasswordHash = None
     session.commit()
     session.expunge_all()
 
     rows = {row["username"]: row for row in client.get("/admin/users").json()}
-    assert rows["carol"]["has_credential"] is True
+    assert rows["carol"]["has_credential"] is False
 
 
 def test_memberships_serialize_the_role_as_its_name(client, seeded):

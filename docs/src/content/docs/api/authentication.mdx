@@ -45,15 +45,9 @@ Current authenticated user (id, username, role, administrator status, starred ta
 
 **Request body:** `{ "old_password": "string", "new_password": "string" }`
 
-The new password must meet the **[password policy](/eyened-platform/guides/authentication#password-policy)**, which also binds `/register` below. A password that fails it is rejected with **400** and a `weak_password` code naming the rule. A wrong old password returns **401**.
+The new password must meet the **[password policy](/eyened-platform/guides/authentication#password-policy)**. A password that fails it is rejected with **400** and a `weak_password` code naming the rule. A wrong old password returns **401**. When `EYENED_API_AUTH_PASSWORD_ENABLED` is `false`, the request is refused with **403**, like a password login.
 
 The session that made the request continues. The account's other sessions end.
-
-### POST /api/auth/register
-
-Register a new user. **Requires no authentication**, and returns **409** if the username is taken.
-
-The new account holds no project memberships and is not an administrator, so it can log in and see nothing until someone grants it access — see **[Access control](/eyened-platform/guides/access_control)**.
 
 ### POST /api/auth/logout
 

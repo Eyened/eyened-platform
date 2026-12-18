@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import TYPE_CHECKING, ClassVar, List, Optional, Set
 
-from sqlalchemy import BINARY, Boolean, ForeignKey, String, func, text
+from sqlalchemy import Boolean, ForeignKey, String, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .base import Base
@@ -39,7 +39,6 @@ class Creator(Base):
     )
 
     # Authentication (private)
-    Password: Mapped[Optional[bytes]] = mapped_column(BINARY(32), info={"private": True})
     PasswordHash: Mapped[Optional[str]] = mapped_column(String(255), info={"private": True})
 
     # Timestamps

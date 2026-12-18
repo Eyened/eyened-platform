@@ -31,7 +31,7 @@ def test_a_creator_cannot_hold_two_roles_in_one_project(session):
 
 
 def test_new_creators_are_neither_admin_nor_inactive(session):
-    """Both flags default to false, so /auth/register and OIDC land safe."""
+    """Both flags default to false, so admin-created and OIDC accounts land safe."""
     creator = Creator(CreatorName="bob", IsHuman=True)
     session.add(creator)
     session.commit()
