@@ -290,41 +290,6 @@ describe("ToolOptionsBar", () => {
         ).toBeInTheDocument();
     });
 
-    it("on a read-only pointset Keys lists only the previous / next point keys", async () => {
-        const ws = workspaceWith(1);
-        ws.attachViewport(0, {
-            zoomPercent: 100,
-            zoomBy: vi.fn(),
-            reset: vi.fn(),
-            layers: {
-                selection: new LayerSelection(),
-                distance: new DistanceLines(),
-                pointTarget: { id: 640, canEdit: false, reason: null },
-                mainViewerContext: NO_BOX,
-                gridDraft: { step: 1 },
-                viewerContext: {
-                    image: { history: new ImageHistory() },
-                    keyboardCursor: { on: false },
-                },
-            } as never,
-        });
-        ws.arm("point");
-        render(ToolOptionsBar, { context: workspaceContext(ws) });
-        await fireEvent.click(screen.getByRole("button", { name: "Keys" }));
-        const dialog = await screen.findByRole("dialog", { name: "Keys" });
-        const pointTable = within(dialog).getByRole("table", { name: "Point" });
-        expect(
-            within(pointTable)
-                .getAllByRole("row")
-                .slice(1)
-                .map((r) =>
-                    within(r)
-                        .getAllByRole("cell")
-                        .map((c) => c.textContent?.trim()),
-                ),
-        ).toEqual([["[ / ]", "Previous / next point"]]);
-    });
-
     it("keeps Point's reason it can't act visible while the keyboard cursor is on", () => {
         const ws = workspaceWith(1);
         ws.attachViewport(0, {
@@ -576,7 +541,7 @@ describe("ToolOptionsBar", () => {
         });
     });
 
-    it("Point steps through the registration's points: Point – / 3, then Point 1 / 3", async () => {
+    it("Point steps through the registration's points: Point – of 3, then Point 1 of 3", async () => {
         const tool = new PointTool({ sparse: true });
         tool.points = [{ x: 1, y: 1 }, null, { x: 3, y: 3 }];
         const { container } = armWith("point", {
@@ -584,11 +549,11 @@ describe("ToolOptionsBar", () => {
             pointTool: tool,
         });
         expect(screen.getByText("Registration [4]")).toBeInTheDocument();
-        expect(screen.getByText("Point – / 3")).toBeInTheDocument();
+        expect(screen.getByText("Point – of 3")).toBeInTheDocument();
         await fireEvent.click(
             screen.getByRole("button", { name: "Next point" }),
         );
-        expect(screen.getByText("Point 1 / 3")).toBeInTheDocument();
+        expect(screen.getByText("Point 1 of 3")).toBeInTheDocument();
         await expectNoAxeViolations(container);
     });
 
@@ -1831,7 +1796,10 @@ describe("ToolOptionsBar with a form's point field armed", () => {
                 mainViewerContext: NO_BOX,
                 gridDraft: { step: 1 },
                 viewerContext: {
-                    image: { is3D, history: new ImageHistory() },
+                    image: { is3D, width: 100, history: new ImageHistory() },
+                    viewerSize: { width: 100 },
+                    setIndex: vi.fn(),
+                    focusPoint: vi.fn(),
                     keyboardCursor: { on: false },
                     returnFocus: vi.fn(),
                 },
@@ -1863,7 +1831,7 @@ describe("ToolOptionsBar with a form's point field armed", () => {
         ).not.toBeInTheDocument();
     });
 
-    it("titles the Keys list Form points", async () => {
+    it("lists today's form point keys under Form points, and Del and [ / ] once under With any tool", async () => {
         renderFormPoints(true);
         await fireEvent.click(screen.getByRole("button", { name: "Keys" }));
         const dialog = await screen.findByRole("dialog", { name: "Keys" });
@@ -1872,18 +1840,33 @@ describe("ToolOptionsBar with a form's point field armed", () => {
                 .getAllByRole("heading")
                 .map((h) => h.textContent?.trim()),
         ).toEqual(["Form points", "With any tool"]);
+        const keysIn = (name: string) =>
+            within(within(dialog).getByRole("table", { name }))
+                .getAllByRole("row")
+                .slice(1)
+                .map((r) => within(r).getAllByRole("cell")[0].textContent);
+        expect(keysIn("Form points")).toEqual([
+            "Click",
+            "Drag a point",
+            "Click a point",
+            "⌘ / Ctrl-click",
+        ]);
+        expect(keysIn("With any tool")).toEqual(
+            expect.arrayContaining(["Del", "[ / ]"]),
+        );
     });
 
-    it("on the right image names the field and its form and shows the stepper", () => {
+    it("on the right image names the field and its form, and its stepper reads Point 2 of 2", async () => {
         renderFormPoints(true);
         expect(
             screen.getByText("Lesion points · AMD lesion points #9101"),
         ).toBeInTheDocument();
-        expect(
-            within(screen.getByRole("group", { name: "Points" })).getByText(
-                "Point – / 2",
-            ),
-        ).toBeInTheDocument();
+        const stepper = screen.getByRole("group", { name: "Points" });
+        for (let i = 0; i < 2; i++)
+            await fireEvent.click(
+                within(stepper).getByRole("button", { name: "Next point" }),
+            );
+        expect(stepper).toHaveTextContent("Point 2 of 2");
     });
 
     it("with Segment armed too, shows the form's target alone, not the segmentation's", () => {
@@ -2033,7 +2016,8 @@ describe("the Cursor's bar with an object selected", () => {
                     line: !hidden.has(scene.line),
                     grid: scene.grids.isShown(11),
                     ai: scene.grids.isShown("ai"),
-                    registration: !hidden.has(21),
+                    registration:
+                        scene.mainViewerContext.shownPointsets.has(21),
                 })[key];
             for (const s of segmentations.values())
                 segmentationContext.toggleShowSegmentation(s);
@@ -2041,6 +2025,7 @@ describe("the Cursor's bar with an object selected", () => {
                 segmentationContext.toggleShowSegmentation(s);
             scene.grids.setShown(11, true);
             scene.grids.setShown("ai", true);
+            scene.mainViewerContext.shownPointsets.add(21);
             await select(objects[key]);
             expect(eyeOpen()).toBeTruthy();
             await fireEvent.click(button("Hide")!);

@@ -20,7 +20,6 @@ import { FormPointSession, pointArming } from "$lib/forms/pointArming.svelte";
 import { BlendStyles } from "$lib/layers/blendStyles";
 import { AI_GRID } from "$lib/layers/gridLayers.svelte";
 import { canStep } from "$lib/layers/objectHistory";
-import { PointsetState } from "$lib/layers/pointsets";
 import { ME } from "$lib/layers/testContexts";
 import { Matrix } from "$lib/matrix";
 import { formAnnotationSavers } from "$lib/saving/formAnnotationSavers";
@@ -134,7 +133,6 @@ function stage(count = 1) {
                                 p,
                         },
                         addViewer: () => () => {},
-                        pointsets: new PointsetState(),
                         blendStyles: new BlendStyles(),
                     },
                 ],

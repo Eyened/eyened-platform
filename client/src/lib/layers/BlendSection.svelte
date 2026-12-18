@@ -1,6 +1,6 @@
 <!--
 @component
-Display › Blend for the selected viewport: how this viewport draws its image with another. Pair modes use the eye's registration in use (Display › Registration); Series uses every registered image of the eye.
+Display › Blend for the selected viewport: how this viewport draws its image with another. A pair mode lines up by the newest registration with points on both images; Series uses every registered image of the eye.
 -->
 <script lang="ts">
     import { Button } from "$lib/components/ui/button/index.js";
@@ -11,7 +11,6 @@ Display › Blend for the selected viewport: how this viewport draws its image w
     import { getThumbUrl } from "$lib/data-loading/utils";
     import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
     import { getContext } from "svelte";
-    import { eyeSuffix } from "./pointsets";
     import BlendStyleFields from "./BlendStyleFields.svelte";
     import SeriesBody from "./SeriesBody.svelte";
     import LayerSection from "./LayerSection.svelte";
@@ -82,17 +81,9 @@ Display › Blend for the selected viewport: how this viewport draws its image w
             <SeriesBody {blend} {styles} thisId={image.image_id} />
         {/if}
         {#if blend.mode !== "off" && blend.mode !== "series"}
-            {#if !blend.registration}
+            {#if !blend.registration || !blend.other}
                 <p class="text-body-compact-01 text-text-secondary">
-                    No registration in use. Pick one in Registration{eyeSuffix(
-                        image.instance.laterality,
-                    )}.
-                </p>
-            {:else if !blend.other}
-                <!-- ASSUMPTION: the spec gives no text for a registration without another loaded image. -->
-                <p class="text-body-compact-01 text-text-secondary">
-                    No other loaded image is in Registration [{blend
-                        .registration.id}].
+                    No registration lines these images up
                 </p>
             {:else}
                 <p class="text-body-compact-01 text-text-primary">
@@ -100,7 +91,7 @@ Display › Blend for the selected viewport: how this viewport draws its image w
                 </p>
                 <fieldset class="flex min-w-0 flex-col">
                     <legend class="mb-2 text-label-01 text-text-secondary">
-                        With · Registration [{blend.registration.id}]
+                        With
                     </legend>
                     {#each withRows as row, i (row.id)}
                         <!-- Two images can share the name line and differ only by device, so both lines name the radio. -->

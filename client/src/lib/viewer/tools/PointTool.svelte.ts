@@ -283,26 +283,9 @@ export class PointTool implements Overlay {
             this.endDrag(e.viewerContext, e.cursor);
     }
 
-    keydown(e: ViewerEvent<KeyboardEvent>) {
-        if (!this.canEdit) return;
-        const { event, viewerContext, cursor } = e;
-        // Del acts at the pointer, so only in the viewport the pointer is over.
-        if (
-            (event.key === "Delete" || event.key === "Backspace") &&
-            viewerContext.active
-        )
-            this.deleteAt(viewerContext, cursor);
-    }
-
     /** True when the bar's Delete has a point to remove. */
     get hasCurrent(): boolean {
         return this.current !== undefined && !!this.points[this.current];
-    }
-
-    /** Removes the point under the cursor, if any. */
-    private deleteAt(viewerContext: ViewerContext, cursor: Position2D): void {
-        const hit = this.findHit(cursor, viewerContext);
-        if (hit !== undefined) this.deleteIndex(hit);
     }
 
     /** Removes the current point. */

@@ -1,9 +1,9 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { formAnnotations } from "$lib/data/stores.svelte";
+import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
+import { formAnnotations, formSchemasByName } from "$lib/data/stores.svelte";
 import { expectNoAxeViolations } from "$lib/workspace/testUtils";
 import { defaultBlendStyle } from "./blendStyles";
-import { eyeKey } from "./pointsets";
 import { fakeImage, layersContexts } from "./testContexts";
 
 const fakes = vi.hoisted(() => ({ linked: new Set<string>() }));
@@ -15,7 +15,7 @@ vi.mock("$lib/registration/glslPathBetween", () => ({
 const { default: BlendSection } = await import("./BlendSection.svelte");
 const { ViewportBlend } = await import("./viewportBlend.svelte");
 
-const EYE = eyeKey({ patient: { id: 1 }, laterality: "R" });
+const SCHEMA_NAME = BUILTIN_VIEWER_FORM_SCHEMA_NAMES.POINTSET_REGISTRATION;
 const tri = [
     { x: 0, y: 0 },
     { x: 10, y: 0 },
@@ -25,6 +25,7 @@ const tri = [
 afterEach(() => {
     cleanup();
     formAnnotations.clear();
+    formSchemasByName.delete(SCHEMA_NAME);
     fakes.linked.clear();
     vi.unstubAllGlobals();
 });
@@ -36,6 +37,7 @@ function renderBlend({
         fakeImage("inst-3", { modality: "ColorFundus", date: "2020-06-03" }),
     ],
 } = {}) {
+    formSchemasByName.set(SCHEMA_NAME, { id: 4, name: SCHEMA_NAME } as never);
     const ctx = layersContexts("inst-1", { images });
     const blend = new ViewportBlend(
         ctx.viewerContext.image as never,
@@ -55,6 +57,7 @@ describe("BlendSection, pair modes", () => {
     function withTwins() {
         formAnnotations.set(12, {
             id: 12,
+            form_schema_id: 4,
             form_data: {
                 "inst-1": tri,
                 "inst-2": tri,
@@ -64,7 +67,6 @@ describe("BlendSection, pair modes", () => {
         const view = renderBlend({
             images: [fakeImage("inst-2"), fakeImage("inst-3")],
         });
-        view.win.pointsets.setCurrent(EYE, 12);
         view.blend.setMode("overlay");
         return view;
     }
@@ -96,27 +98,23 @@ describe("BlendSection, pair modes", () => {
         );
     });
 
-    it("asks for a current registration only in pair modes, then offers With on the registration's first image; passes axe", async () => {
-        formAnnotations.set(12, {
-            id: 12,
-            form_data: { "inst-1": tri, "inst-2": tri },
-        } as never);
-        const { win, blend, container } = renderBlend();
+    it("says no registration lines these images up only in pair modes; once one does, With offers its first image; passes axe", async () => {
+        const { blend, container } = renderBlend();
         blend.setMode("overlay");
         expect(
-            await screen.findByText(
-                "No registration in use. Pick one in Registration · OD.",
-            ),
+            await screen.findByText("No registration lines these images up"),
         ).toBeInTheDocument();
         blend.setMode("series");
         await vi.waitFor(() =>
             expect(
-                screen.queryByText(
-                    "No registration in use. Pick one in Registration · OD.",
-                ),
+                screen.queryByText("No registration lines these images up"),
             ).toBeNull(),
         );
-        win.pointsets.setCurrent(EYE, 12);
+        formAnnotations.set(12, {
+            id: 12,
+            form_schema_id: 4,
+            form_data: { "inst-1": tri, "inst-2": tri },
+        } as never);
         blend.setMode("overlay");
         expect(
             await screen.findByRole("radio", {
@@ -133,10 +131,10 @@ describe("BlendSection, pair modes", () => {
         vi.stubGlobal("matchMedia", () => ({ matches: false }));
         formAnnotations.set(12, {
             id: 12,
+            form_schema_id: 4,
             form_data: { "inst-1": tri, "inst-2": tri },
         } as never);
-        const { win, blend } = renderBlend();
-        win.pointsets.setCurrent(EYE, 12);
+        const { blend } = renderBlend();
         blend.setMode("flicker");
         expect(
             await screen.findByRole("button", { name: "Swap" }),
@@ -148,6 +146,7 @@ describe("BlendSection, pair modes", () => {
         blend.pause();
         formAnnotations.set(12, {
             id: 12,
+            form_schema_id: 4,
             form_data: { "inst-1": tri, "inst-2": [tri[0]] },
         } as never);
         await vi.waitFor(() =>
@@ -161,10 +160,10 @@ describe("BlendSection, pair modes", () => {
     it("Reset gives the other image its starting look back", async () => {
         formAnnotations.set(12, {
             id: 12,
+            form_schema_id: 4,
             form_data: { "inst-1": tri, "inst-2": tri },
         } as never);
         const { win, blend } = renderBlend();
-        win.pointsets.setCurrent(EYE, 12);
         win.blendStyles.set("inst-2", "other", {
             colour: "#ffffff",
             opacity: 0.2,

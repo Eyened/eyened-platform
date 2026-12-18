@@ -11,7 +11,6 @@ import {
     type PhotoLocator,
 } from "$lib/registration/photoLocators";
 import { BlendStyles } from "$lib/layers/blendStyles";
-import { PointsetState } from "$lib/layers/pointsets";
 import type { Registration } from "$lib/registration/registration.svelte";
 import { ViewerContext } from "$lib/viewer/viewerContext.svelte";
 import { AbstractImage } from "$lib/webgl/abstractImage";
@@ -27,7 +26,7 @@ import type { ImageGET } from "../../types/openapi_types";
 import { EnfaceProjectionManager } from "./enfaceProjectionManager.svelte";
 import { instanceIdFromImageId } from "./viewerViewState";
 
-/** What a ViewerContext reads from the workspace: the remembered slice, Lock, strip tracking, the armed tool and what refuses it, the selected viewport, the open "Paint into" list, the Magnifier and the paint settings. */
+/** What a ViewerContext reads from the workspace: the remembered slice, Lock, strip tracking, the armed tool and what refuses it, the selected viewport, the open "Paint into" list, the Magnifier, the paint settings and what Del and [ ] press. */
 export type WorkspaceView = Pick<
     Workspace,
     | "peekIndex"
@@ -57,7 +56,7 @@ export type WorkspaceView = Pick<
     | "remove"
     | "resetDrawToggles"
     | "segmentationPicked"
-    | "stepCircle"
+    | "barKeys"
 >;
 
 export class ViewerWindowContext {
@@ -88,8 +87,6 @@ export class ViewerWindowContext {
 
     photoLocators = new SvelteMap<string, PhotoLocator[]>();
     photoLocatorSets: PhotoLocator[][] = $state([]);
-    /** Each eye's current registration and point save states, for every viewport of the window. */
-    public readonly pointsets = new PointsetState();
     /** Blend looks per image and role, kept for the page session. */
     public readonly blendStyles = new BlendStyles();
     /** "#2", "#3"… by image id for same-titled images of another instance, in strip order; the strip, the viewports and Layers all read this one map. */

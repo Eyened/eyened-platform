@@ -42,7 +42,7 @@
     import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
     import { formAnnotations, formSchemasByName } from "$lib/data";
     import type { JSONSchema } from "$lib/forms/schemaType";
-    import { eyeKey, pointBinding } from "$lib/layers/pointsets";
+    import { pointBinding } from "$lib/layers/pointsets";
     import { drawBinding } from "$lib/layers/drawBinding";
     import { cantMoveReason } from "$lib/layers/selectedObject";
     import { bindRegistrationPointTool } from "./panelRegistration/bindRegistrationPointTool";
@@ -287,7 +287,12 @@
         },
         gridDraft,
         get pointTool() {
-            return pointTool?.tool;
+            return pointTarget.id === null
+                ? undefined
+                : pointTools.get(pointTarget.id);
+        },
+        get pointTools() {
+            return pointTools;
         },
         get formPointTool() {
             return formPointTool;
@@ -517,16 +522,13 @@
             : mainViewerContext.selection.pointsetId();
         return id === undefined ? null : (formAnnotations.get(id) ?? null);
     });
-    // The selected pointset shows here, else the eye's registration in use; P edits the selected one while armed.
+    // P edits the selected pointset while armed.
     const pointTarget = $derived(
         pointBinding({
             armed: actingTool === "point",
             hidden: registrationHidden,
             is2D: image.is2D,
             selected: selectedPointset,
-            inUse: viewerWindowContext.pointsets.current(
-                eyeKey(image.instance),
-            ),
             canEdit: (annotation) => globalContext.canEdit(annotation),
         }),
     );
@@ -563,48 +565,78 @@
             }),
         );
     });
-    // Primitives: a drag rewrites the registration, which must not remount the tool mid-drag.
-    // A closed eye hides the points, but P never edits points it doesn't show.
-    const pointId = $derived(
-        pointTarget.id !== null &&
-            (actingTool === "point" ||
-                !mainViewerContext.hidden.has(pointTarget.id))
-            ? pointTarget.id
-            : undefined,
+    // In the registration view its cells show the view's registration, with its eye open there.
+    const viewPointset = $derived(
+        viewRole ? workspace.registrationView?.id : undefined,
     );
-    const pointEditable = $derived(pointTarget.canEdit);
-    let pointTool = $state.raw<ReturnType<typeof bindRegistrationPointTool>>();
     $effect(() => {
-        const id = pointId;
-        const canEdit = pointEditable;
+        const id = viewPointset;
+        if (id !== undefined)
+            untrack(() => mainViewerContext.shownPointsets.add(id));
+    });
+    // The registrations drawn here: each one whose eye is open, and the one P edits while armed.
+    const pointIds = $derived.by(() => {
+        if (registrationHidden || !image.is2D) return [];
+        const ids = [...mainViewerContext.shownPointsets].filter(
+            (id) => viewPointset === undefined || id === viewPointset,
+        );
+        const edited = actingTool === "point" ? pointTarget.id : null;
+        if (edited !== null && !ids.includes(edited)) ids.push(edited);
+        return ids.filter((id) => formAnnotations.has(id));
+    });
+    const pointEditedId = $derived(pointTarget.canEdit ? pointTarget.id : null);
+    type PointBinding = ReturnType<typeof bindRegistrationPointTool> & {
+        id: number;
+        canEdit: boolean;
+    };
+    let pointBindings = $state.raw<PointBinding[]>([]);
+    // One tool per drawn registration. A drag rewrites the registration, so a tool is rebuilt only when its id or edit right changes.
+    $effect(() => {
+        const ids = pointIds;
+        const edited = pointEditedId;
         const schema = formSchemasByName.get(
             BUILTIN_VIEWER_FORM_SCHEMA_NAMES.POINTSET_REGISTRATION,
         )?.schema;
-        if (id === undefined || !schema) return;
-        const binding = untrack(() =>
-            bindRegistrationPointTool({
-                viewerContext,
-                annotationId: id,
-                schema: schema as JSONSchema,
-                canEdit,
-                pointMarker: clientConfig.point_marker,
-            }),
-        );
-        pointTool = binding;
-        return () => {
-            binding.dispose();
-            if (pointTool === binding) pointTool = undefined;
-        };
+        untrack(() => {
+            const wanted = schema ? ids : [];
+            const kept = pointBindings.filter(
+                (b) => wanted.includes(b.id) && b.canEdit === (b.id === edited),
+            );
+            const added = wanted
+                .filter((id) => !kept.some((b) => b.id === id))
+                .map((id) => ({
+                    id,
+                    canEdit: id === edited,
+                    ...bindRegistrationPointTool({
+                        viewerContext,
+                        annotationId: id,
+                        schema: schema as JSONSchema,
+                        canEdit: id === edited,
+                        pointMarker: clientConfig.point_marker,
+                    }),
+                }));
+            if (!added.length && kept.length === pointBindings.length) return;
+            for (const b of pointBindings) if (!kept.includes(b)) b.dispose();
+            pointBindings = [...kept, ...added];
+        });
     });
-    // Another viewport's edit of this registration reaches this viewport's tool.
+    onDestroy(() => {
+        for (const b of pointBindings) b.dispose();
+    });
+    // Another viewport's edit of a registration reaches this viewport's tool.
     $effect(() => {
-        const formData =
-            pointId === undefined
-                ? undefined
-                : formAnnotations.get(pointId)?.form_data;
-        const binding = pointTool;
-        if (binding) untrack(() => binding.sync(formData));
+        for (const binding of pointBindings) {
+            const formData = formAnnotations.get(binding.id)?.form_data;
+            untrack(() => binding.sync(formData));
+        }
     });
+    const pointTools = $derived(
+        new Map(
+            pointBindings.flatMap((b) =>
+                b.tool ? [[b.id, b.tool] as const] : [],
+            ),
+        ),
+    );
 
     // Reset view and the options bar act on the selected viewport through this handle.
     $effect(() => {

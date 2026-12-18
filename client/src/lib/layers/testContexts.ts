@@ -11,7 +11,6 @@ import { BlendStyles } from "./blendStyles";
 import { GridLayers } from "./gridLayers.svelte";
 import { ImageHistory } from "$lib/webgl/imageHistory.svelte";
 import { LayerSelection } from "./layerSelection.svelte";
-import { PointsetState } from "./pointsets";
 import { twinNumbers, type ImageMeta } from "$lib/workspace/imageMeta";
 import { readLayerArea, writeLayerArea } from "$lib/workspace/workspacePrefs";
 import { formAnnotations } from "$lib/data/stores.svelte";
@@ -117,7 +116,6 @@ export function fakeImage(
 
 /** The window fake; two calls share one, as two viewports share their window. */
 export interface TestWindow {
-    pointsets: PointsetState;
     blendStyles: BlendStyles;
     images: SvelteMap<string, unknown>;
     registration: unknown;
@@ -220,7 +218,8 @@ export function layersContexts(
         segmentationContext,
         selection,
         alpha: 1,
-        hidden: new SvelteSet<Line | number>(),
+        hidden: new SvelteSet<Line>(),
+        shownPointsets: new SvelteSet<number>(),
         saveOpacity: vi.fn(),
         getFeatureColor: () => [255, 0, 0],
         setFeatureColor: vi.fn(),
@@ -240,7 +239,6 @@ export function layersContexts(
     };
     const others = over.images ?? [];
     const win: TestWindow = over.win ?? {
-        pointsets: new PointsetState(),
         blendStyles: new BlendStyles(),
         images: new SvelteMap<string, unknown>(),
         registration,

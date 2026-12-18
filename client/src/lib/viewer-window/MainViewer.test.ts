@@ -29,7 +29,6 @@ import { getSegmentationData, putFormAnnotationValue } from "$lib/data/helpers";
 import { FormPointSession, pointArming } from "$lib/forms/pointArming.svelte";
 import { BlendStyles } from "$lib/layers/blendStyles";
 import { Line } from "$lib/layers/distanceLines.svelte";
-import { eyeKey, PointsetState } from "$lib/layers/pointsets";
 import {
     graderSegmentation,
     ME,
@@ -131,8 +130,6 @@ function renderViewport(
         },
     } as Record<string, unknown>;
     Object.defineProperties(win, Object.getOwnPropertyDescriptors(overWin));
-    const pointsets = new PointsetState();
-    win.pointsets = pointsets;
     win.blendStyles = new BlendStyles();
     const { container } = render(MainViewer, {
         props: { image },
@@ -155,7 +152,6 @@ function renderViewport(
     return {
         workspace,
         viewer,
-        win: { pointsets },
         layers: workspace.handleAt(position)!.layers!,
         segmentationContext:
             workspace.handleAt(position)!.layers!.mainViewerContext
@@ -664,14 +660,11 @@ describe("a click with the Cursor", () => {
     it("selects the registration whose point it hits, within 12 px whatever the point's drawn size", async () => {
         showRegistration();
         reg(21, 9, { "inst-1": [{ x: 100, y: 100 }] });
-        const { layers, win, el } = renderObjects(
+        const { layers, el } = renderObjects(
             {},
             { point_marker: { radius: 4 } },
         );
-        win.pointsets.setCurrent(
-            eyeKey({ patient: { id: 1 }, laterality: "R" }),
-            21,
-        );
+        layers.mainViewerContext.shownPointsets.add(21);
         await tick();
         await click(el, 111, 100);
         expect(layers.selection.pointsetId()).toBe(21);
@@ -740,15 +733,16 @@ describe("a click with the Cursor", () => {
         showRegistration();
         reg(21, ME, { "inst-1": [{ x: 100, y: 300 }] });
         const { workspace, layers, viewer, el } = renderObjects();
-        const { hidden } = layers.mainViewerContext;
+        const { hidden, shownPointsets } = layers.mainViewerContext;
         const line = new Line({ x: 100, y: 100 }, { x: 200, y: 100 }, 0);
         layers.distance.add(line);
-        layers.selection.select({ kind: "pointset", id: 21 });
+        shownPointsets.add(21);
         await tick();
         expect(drawn(viewer).texts).toEqual(["1000.00 µm", "1"]);
 
         hidden.add(line);
-        hidden.add(21);
+        shownPointsets.delete(21);
+        layers.selection.select({ kind: "pointset", id: 21 });
         await tick();
         expect(drawn(viewer).texts).toEqual([]);
         workspace.arm("point");
@@ -877,11 +871,8 @@ describe("a drag with the Cursor", () => {
             "inst-1": [{ x: 100, y: 100 }, null, { x: 200, y: 100 }],
             "inst-2": [{ x: 5, y: 5 }],
         });
-        const { layers, win, viewer, el } = renderObjects();
-        win.pointsets.setCurrent(
-            eyeKey({ patient: { id: 1 }, laterality: "R" }),
-            21,
-        );
+        const { layers, viewer, el } = renderObjects();
+        layers.mainViewerContext.shownPointsets.add(21);
         await tick();
         await press(el, [200, 100], [210, 100], [230, 120]);
         const moved = {
@@ -896,6 +887,32 @@ describe("a drag with the Cursor", () => {
             [21, moved],
         ]);
         expect(corner(viewer)).toEqual({ x: 0, y: 0 });
+    });
+
+    it("draws every registration whose eye is open here, none at first, and picks and moves the point of either", async () => {
+        showRegistration();
+        reg(21, ME, { "inst-1": [{ x: 100, y: 100 }] });
+        reg(22, ME, { "inst-1": [{ x: 300, y: 300 }] });
+        reg(23, ME, { "inst-1": [{ x: 200, y: 400 }] });
+        const { layers, viewer, el } = renderObjects();
+        await tick();
+        expect(drawn(viewer).texts).toEqual([]);
+        layers.mainViewerContext.shownPointsets.add(21);
+        layers.mainViewerContext.shownPointsets.add(22);
+        await tick();
+        expect(drawn(viewer).texts).toEqual(["1", "1"]);
+
+        await dragTo(el, [300, 300], [320, 310]);
+        expect(layers.selection.pointsetId()).toBe(22);
+        expect(formData(22)).toEqual({ "inst-1": [{ x: 320, y: 310 }] });
+        await dragTo(el, [100, 100], [110, 130]);
+        expect(layers.selection.pointsetId()).toBe(21);
+        expect(formData(21)).toEqual({ "inst-1": [{ x: 110, y: 130 }] });
+        expect(formData(22)).toEqual({ "inst-1": [{ x: 320, y: 310 }] });
+        // The closed eye's point is neither drawn nor picked.
+        await dragTo(el, [200, 400], [210, 410]);
+        expect(formData(23)).toEqual({ "inst-1": [{ x: 200, y: 400 }] });
+        expect(corner(viewer)).toEqual({ x: 10, y: 10 });
     });
 
     it.each([
@@ -925,18 +942,14 @@ describe("a drag with the Cursor", () => {
             addGrid(13, ME, "inst-2");
             showRegistration();
             reg(22, 9, { "inst-1": [{ x: 100, y: 100 }] });
-            const { workspace, layers, win, viewer, el } = renderObjects();
+            const { workspace, layers, viewer, el } = renderObjects();
             Object.assign(viewer.image.instance, {
                 cf_keypoints: {
                     fovea_xy: [300, 300],
                     disc_edge_xy: [400, 300],
                 },
             });
-            if (key === 22)
-                win.pointsets.setCurrent(
-                    eyeKey({ patient: { id: 1 }, laterality: "R" }),
-                    22,
-                );
+            if (key === 22) layers.mainViewerContext.shownPointsets.add(22);
             else layers.grids.setShown(key, true);
             await tick();
             const before = key === "ai" ? null : formData(key);

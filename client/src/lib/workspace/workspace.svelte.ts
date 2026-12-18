@@ -95,14 +95,16 @@ export interface LayersTarget {
     readonly projectionSources: EnfaceOverlaySourceResolved[];
     /** This viewport's localizer lines: the mode and the B-scan positions it draws. */
     readonly localizer: LocalizerLines;
-    /** The registration this viewport shows and P binds, and why P can't place. */
+    /** The registration P edits here, and why P can't place. */
     readonly pointTarget: PointTarget;
     /** The current segmentation Segment writes into here, or why it can't. */
     readonly drawTarget: DrawTarget;
     /** The grid G is placing here, until it is saved. */
     readonly gridDraft: GridDraft;
-    /** P's tool for the eye's current registration, when there is one. */
+    /** P's tool for the registration it edits, when there is one. */
     readonly pointTool: PointTool | undefined;
+    /** The tool of each registration drawn here, by id. */
+    readonly pointTools: ReadonlyMap<number, PointTool>;
     /** The armed form point field's tool in this viewport. */
     readonly formPointTool?: PointTool;
     /** This viewport's blend, kept while it is mounted. */
@@ -141,6 +143,14 @@ export interface RegistrationView {
     target: "fixed" | "moving";
     mode: "overlay" | "checker" | "flicker";
 }
+
+/** The options bar's controls that keys press. */
+export interface BarKeys {
+    remove: (() => void) | null;
+    step: ((delta: 1 | -1) => void) | null;
+}
+
+export const NO_BAR_KEYS: BarKeys = { remove: null, step: null };
 
 /** Where a refusal's note shows: in a viewer, or in an empty viewport, by its position. */
 export type NotePlace = ViewportHandle | number;
@@ -212,6 +222,8 @@ export class Workspace {
     readonly hiddenTools: readonly ToolId[];
     /** The images a Grading row or group under the pointer or focus is about; viewports and tiles outline them. */
     highlightedImages: readonly string[] = $state.raw([]);
+    /** What Del and `[` `]` press: the options bar's Delete and its ‹ › (or size), null where the bar shows none. The bar sets it. */
+    barKeys: BarKeys = $state.raw(NO_BAR_KEYS);
 
     catalogue = $derived(this.entries.map((e) => e.imageId));
     pageCount = $derived(countPages(this.catalogue.length, this.slots.length));

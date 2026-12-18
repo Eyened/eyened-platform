@@ -4,7 +4,8 @@ import { formAnnotations } from "$lib/data/stores.svelte";
 import type { AbstractImage } from "$lib/webgl/abstractImage";
 import type { BlendLayer } from "$lib/webgl/blendRenderer";
 import { BlendStyles } from "./blendStyles";
-import { eyeKey, PointsetState } from "./pointsets";
+import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
+import { formSchemasByName } from "$lib/data/stores.svelte";
 
 const fakes = vi.hoisted(() => ({
     linked: new Set<string>(),
@@ -55,7 +56,7 @@ const A = img("a");
 const B = img("b", "Autofluorescence", "2024-03-12");
 const C = img("c", "ColorFundus", "2020-06-03");
 const D = img("d", "ColorFundus", "2023-01-01");
-const EYE = eyeKey({ patient: { id: 1 }, laterality: "R" });
+const SCHEMA_NAME = BUILTIN_VIEWER_FORM_SCHEMA_NAMES.POINTSET_REGISTRATION;
 const tri = [
     { x: 0, y: 0 },
     { x: 10, y: 0 },
@@ -63,12 +64,12 @@ const tri = [
 ];
 
 function registration(id: number, form_data: Record<string, unknown>) {
-    formAnnotations.set(id, { id, form_data } as never);
+    formAnnotations.set(id, { id, form_schema_id: 4, form_data } as never);
 }
 
 function setup(images = [A, B, C], { cap = 16 } = {}) {
+    formSchemasByName.set(SCHEMA_NAME, { id: 4, name: SCHEMA_NAME } as never);
     const win = {
-        pointsets: new PointsetState(),
         blendStyles: new BlendStyles(),
         images: new Map(images.map((i) => [i.image_id, i])),
         registration: { revision: 0 },
@@ -99,6 +100,7 @@ const drawn = (vc: { imageRenderer: unknown }) =>
 
 afterEach(() => {
     formAnnotations.clear();
+    formSchemasByName.delete(SCHEMA_NAME);
     fakes.linked.clear();
     fakes.failCompile = false;
     vi.useRealTimers();
@@ -109,8 +111,7 @@ describe("ViewportBlend", () => {
     it("titles a pair blend with the other image's name line, #2 for a retake", () => {
         const B2 = img("b2", "Autofluorescence", "2024-03-12");
         registration(12, { a: tri, b2: tri });
-        const { win, blend } = setup([A, B, B2]);
-        win.pointsets.setCurrent(EYE, 12);
+        const { blend } = setup([A, B, B2]);
         blend.setMode("overlay");
         expect(blend.titleSuffix).toEqual({
             rest: " · blended with FAF · 2024-03-12",
@@ -123,8 +124,7 @@ describe("ViewportBlend", () => {
         const sameDay = img("a2", "ColorFundus", "2022-05-10", topcon);
         const faf = img("b3", "Autofluorescence", "2024-03-12", topcon);
         registration(12, { a: tri, a2: tri, b3: tri });
-        const { win, blend } = setup([A, sameDay, faf]);
-        win.pointsets.setCurrent(EYE, 12);
+        const { blend } = setup([A, sameDay, faf]);
         blend.setMode("overlay");
         expect(blend.titleSuffix).toEqual({
             rest: " · blended with CF · 2022-05-10 · Topcon TRC-NW8",
@@ -139,8 +139,7 @@ describe("ViewportBlend", () => {
 
     it("swaps in a BlendRenderer with the viewport's W/L on this image, and Off puts the viewer's renderer back", () => {
         registration(12, { a: tri, b: tri });
-        const { win, blend } = setup();
-        win.pointsets.setCurrent(EYE, 12);
+        const { blend } = setup();
         const vc = viewer();
         blend.setMode("overlay");
         blend.apply(vc);
@@ -159,8 +158,7 @@ describe("ViewportBlend", () => {
 
     it("turns Off and flags the error when the blend shader fails to compile", () => {
         registration(12, { a: tri, b: tri });
-        const { win, blend } = setup();
-        win.pointsets.setCurrent(EYE, 12);
+        const { blend } = setup();
         fakes.failCompile = true;
         const vc = viewer();
         blend.setMode("overlay");
@@ -170,32 +168,30 @@ describe("ViewportBlend", () => {
         expect((vc as { imageRenderer: unknown }).imageRenderer).toBe("base");
     });
 
-    it("keeps With on its image when another registration with it becomes current, else takes that one's first; with none current the mode stays and only this image draws", () => {
+    it("offers With the images a registration links to this one, each lined up by the newest registration with points on both; with none the mode stays, only this image draws and it says so", () => {
         registration(12, { a: tri, b: tri, c: tri });
-        registration(13, { a: tri, c: tri });
-        registration(14, { a: tri, b: tri });
-        const { win, blend } = setup();
-        win.pointsets.setCurrent(EYE, 12);
+        registration(13, { a: tri, c: [tri[0], null, null] });
+        registration(14, { a: tri, b: tri, d: tri });
+        const { blend } = setup([A, B, C]);
         blend.setMode("overlay");
+        expect(blend.candidates).toEqual([B, C]);
+        expect(blend.registration?.id).toBe(14);
         blend.setWith("c");
-        expect(blend.other).toBe(C);
-        win.pointsets.setCurrent(EYE, 13);
-        expect(blend.other).toBe(C);
-        win.pointsets.setCurrent(EYE, 14);
-        expect(blend.other).toBe(B);
-        win.pointsets.setCurrent(EYE, undefined);
+        expect(blend.registration?.id).toBe(13);
+        expect(blend.pairs(C)).toBe(1);
+        expect(blend.pairs(B)).toBe(3);
+        formAnnotations.clear();
         expect(blend.mode).toBe("overlay");
         expect(blend.layers(viewer())).toBeNull();
         expect(blend.viewportLine).toBe(
-            "No registration in use. Pick one in Registration · OD.",
+            "No registration lines these images up",
         );
     });
 
     it("under 3 pairs draws no other image and asks for the missing pairs, never borrowing another registration's path", () => {
         fakes.linked.add("b");
         registration(12, { a: tri, b: [tri[0], tri[1], null] });
-        const { win, blend } = setup();
-        win.pointsets.setCurrent(EYE, 12);
+        const { blend } = setup();
         blend.setMode("overlay");
         expect(blend.layers(viewer())![1]!.mapping).toEqual({ affine: null });
         expect(blend.viewportLine).toBe(
@@ -207,8 +203,7 @@ describe("ViewportBlend", () => {
         vi.useFakeTimers();
         vi.stubGlobal("matchMedia", () => ({ matches: false }));
         registration(12, { a: tri, b: tri });
-        const { win, blend } = setup();
-        win.pointsets.setCurrent(EYE, 12);
+        const { blend } = setup();
         const weights = () => blend.layers(viewer())!.map((l) => l.weight);
         blend.setMode("flicker");
         expect(weights()).toEqual([1, 0]);
@@ -230,7 +225,6 @@ describe("ViewportBlend", () => {
         registration(12, { a: tri, b: tri });
         const { win, blend } = setup();
         const there = new ViewportBlend(B, win as never, () => ["a", "b"], 16);
-        win.pointsets.setCurrent(EYE, 12);
         blend.setMode("overlay");
         there.setMode("overlay");
         expect(blend.layers(viewer())![0]!.style.colour).toBe("#ff0000");

@@ -267,6 +267,7 @@ describe("The save-failure toast", () => {
                 },
                 gridDraft: {} as never,
                 pointTool: undefined,
+                pointTools: new Map(),
                 blend: {} as never,
             },
         });

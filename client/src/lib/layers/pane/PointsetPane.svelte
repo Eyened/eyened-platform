@@ -1,6 +1,6 @@
 <!--
 @component
-The Selected pane for a pointset: its save state, Use for the eye, then its points per image.
+The Selected pane for a pointset: its save state, then its points per image.
 -->
 <script lang="ts">
     import { formAnnotations } from "$lib/data";
@@ -12,7 +12,6 @@ The Selected pane for a pointset: its save state, Use for the eye, then its poin
     import { getContext } from "svelte";
     import { eyeKey, imageLines, loadedEyeImages } from "../pointsets";
     import PaneHeader from "./PaneHeader.svelte";
-    import PaneToggle from "./PaneToggle.svelte";
 
     let {
         id,
@@ -25,13 +24,6 @@ The Selected pane for a pointset: its save state, Use for the eye, then its poin
     const { instance } = viewerContext.image;
     const win = viewerContext.viewerWindowContext;
     const eye = eyeKey(instance);
-    const pointsets = win.pointsets;
-    const eyeName =
-        instance.laterality === "R"
-            ? "OD"
-            : instance.laterality === "L"
-              ? "OS"
-              : "this eye";
     // SelectedPane mounts this only while the pointset exists.
     const row = $derived(formAnnotations.get(pointsetId)!);
     const readOnly = $derived(!globalContext.canEdit(row));
@@ -54,15 +46,6 @@ The Selected pane for a pointset: its save state, Use for the eye, then its poin
     {remove}
 />
 <div class="min-h-0 flex-1 overflow-y-auto px-4 py-2">
-    <!-- The one way to set the eye's registration in use, besides New. -->
-    <div class="pb-2">
-        <PaneToggle
-            label="Use for {eyeName}"
-            checked={pointsets.currentId(eye) === pointsetId}
-            onchange={(on) =>
-                pointsets.setCurrent(eye, on ? pointsetId : undefined)}
-        />
-    </div>
     {#if lines}
         <p id="{id}-points" class="text-label-01 text-text-secondary">
             Points per image

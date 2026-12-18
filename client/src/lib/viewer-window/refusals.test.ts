@@ -24,7 +24,6 @@ import { formSchemasByName, segmentations } from "$lib/data/stores.svelte";
 import { pointArming } from "$lib/forms/pointArming.svelte";
 import { BlendStyles } from "$lib/layers/blendStyles";
 import { Line } from "$lib/layers/distanceLines.svelte";
-import { PointsetState } from "$lib/layers/pointsets";
 import { graderSegmentation, ME, reg } from "$lib/layers/testContexts";
 import { Matrix } from "$lib/matrix";
 import { viewerOf, type ImageKind } from "$lib/viewer/testViewer";
@@ -142,7 +141,6 @@ function stage(
                     getRegistrationItem: () => undefined,
                 },
                 addViewer: () => () => {},
-                pointsets: new PointsetState(),
                 blendStyles: new BlendStyles(),
             },
         ],
@@ -1698,7 +1696,7 @@ describe("a viewport's Hide overlays toggle", () => {
     });
 
     it.each(["distance", "point", "form points"] as const)(
-        "takes Del over an object with %s while the toggle is on",
+        "takes Del with %s while the toggle is on",
         async (tool) => {
             const { workspace } = stage({ a: "colour" }, ["a"]);
             const here = { x: 20, y: 20 };
@@ -1741,9 +1739,95 @@ describe("a viewport's Hide overlays toggle", () => {
             const del = { key: "Delete", code: "Delete" };
             await fireEvent.click(toggle(1));
             await hover(el);
+            // P and form points delete the stepper's point.
+            if (tool !== "distance") await fireEvent.keyDown(el, { key: "]" });
             await fireEvent.keyDown(el, del);
             expect(noteIn(viewport(1))).toBeNull();
             expect(left()).toBe(0);
+        },
+    );
+});
+
+describe("one key rule: Del and [ ] press the options bar's Delete and ‹ ›", () => {
+    const key = (key: string) =>
+        fireEvent.keyDown(imageIn(viewport(1)), { key });
+
+    it("with the Cursor, Del deletes the selected line wherever the pointer is", async () => {
+        const { workspace } = stage({ a: "colour" }, ["a"]);
+        const lines = workspace.distanceLinesFor("a");
+        const line = new Line({ x: 100, y: 300 }, { x: 200, y: 300 }, 0);
+        lines.add(line);
+        workspace.handleAt(0)!.layers!.selection.select({
+            kind: "line",
+            line,
+            lines,
+        });
+        await tick();
+        await key("Delete");
+        expect(lines.lines).toEqual([]);
+    });
+
+    it("placing form points, Del deletes the stepper's point, not the one under the pointer", async () => {
+        const { workspace } = stage({ a: "colour" }, ["a"]);
+        armFormPoints("enface2d");
+        const session = pointArming.session!;
+        let points = [
+            { x: 20, y: 20 },
+            { x: 300, y: 300 },
+        ] as never[];
+        session.getPoints = () => points;
+        session.setPoints = (_, next) => (points = next as never[]);
+        viewerAt(workspace, 0).transform = Matrix.identity;
+        await tick();
+        await hover(imageIn(viewport(1)));
+        await key("]");
+        await key("]");
+        await key("Delete");
+        expect(points).toEqual([{ x: 20, y: 20 }]);
+        expect(workspace.handleAt(0)!.layers!.formPointTool!.current).toBe(
+            undefined,
+        );
+    });
+
+    it.each([
+        [
+            "the ETDRS circle on an image with no scale",
+            (workspace: Workspace) => {
+                workspace.arm("circle");
+                return () => workspace.circleSize;
+            },
+        ],
+        [
+            "Segment with nothing to paint into",
+            async (workspace: Workspace) => {
+                await armSegment(workspace);
+                return () => workspace.paint.size2D;
+            },
+        ],
+        [
+            "form points on the wrong kind of image",
+            (workspace: Workspace) => {
+                armFormPoints("volume");
+                pointArming.session!.getPoints = () => [{ x: 1, y: 1 }];
+                return () =>
+                    workspace.handleAt(0)!.layers!.formPointTool?.current;
+            },
+        ],
+    ])(
+        "[ and ] do nothing with %s, as the bar shows no ‹ › or size",
+        async (_, arm) => {
+            // An image with no scale, so the circle can't act.
+            const { workspace } = stage({ a: "colour" }, ["a"], {
+                resolution: { x: 0, y: 0, z: 0 },
+            });
+            const value = await arm(workspace);
+            await tick();
+            const before = value();
+            await key("]");
+            await key("]");
+            await key("[");
+            expect(value()).toBe(before);
+            expect(workspace.warning).not.toBeNull();
         },
     );
 });
