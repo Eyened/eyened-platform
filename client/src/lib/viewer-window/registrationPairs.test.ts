@@ -23,7 +23,10 @@ import { formAnnotations, formSchemasByName } from "$lib/data/stores.svelte";
 import { BlendStyles } from "$lib/layers/blendStyles";
 import { ME } from "$lib/layers/testContexts";
 import { Matrix } from "$lib/matrix";
-import { formAnnotationSavers } from "$lib/saving/formAnnotationSavers";
+import {
+    formAnnotationSaver,
+    formAnnotationSavers,
+} from "$lib/saving/formAnnotationSavers";
 import { saveTracker } from "$lib/saving/saveTracker.svelte";
 import { flushWithin } from "$lib/tasks/setNavigation.svelte";
 import { viewerOf } from "$lib/viewer/testViewer";
@@ -1051,6 +1054,35 @@ describe("a pair that doesn't save", () => {
             }),
         );
         await back();
+    });
+
+    it("Show for the open registration whose failed save has no pair to go to leaves the view by the rule, to the pane's Retry", async () => {
+        const { workspace } = await inView(
+            { CF: [at(100)], IR: [at(110)] },
+            { frame: true },
+        );
+        // Failed before the view opened, so no pair in it is noted.
+        offline();
+        const saver = formAnnotationSaver(20, "registration", {
+            to: "layers",
+            section: "registration",
+            imageId: "cf",
+            item: { kind: "pointset", id: 20 },
+        });
+        saver.edit({ CF: [at(100)], IR: [at(110)] });
+        await saver.flush();
+        workspace.openRegistrationView(20, "cf", "ir");
+        await tick();
+        const toast = await screen.findByRole("status", {
+            name: (_, el) => el.textContent?.includes("Couldn't save") ?? false,
+        });
+        await fireEvent.click(
+            within(toast).getByRole("button", { name: "Show" }),
+        );
+        expect(workspace.registrationView).toBeNull();
+        await waitFor(() =>
+            expect(screen.getByRole("button", { name: "Retry" })).toHaveFocus(),
+        );
     });
 });
 

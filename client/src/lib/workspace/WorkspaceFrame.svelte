@@ -324,14 +324,14 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
 
     /** Stay and the header's "couldn't save" bring the grader to the item: selected in a viewport showing its image, the selected one if none does, on its pane's Retry. */
     async function revealItem(target: Extract<RevealTarget, { to: "layers" }>) {
-        // The registration open in the view stays there, on the pair that didn't save and its note's Retry.
-        if (workspace.viewSaver?.target === target) {
+        // The registration open in the view stays there, on the pair that didn't save and its note's Retry. With no such pair, the pane's Retry is the way.
+        if (
+            workspace.viewSaver?.target === target &&
+            workspace.registrationView?.failed
+        ) {
             workspace.showPairFailure();
             await tick();
-            (
-                document.querySelector<HTMLElement>("[data-note-retry]") ??
-                workspace.selectedViewport?.layers?.viewerContext
-            )?.focus();
+            document.querySelector<HTMLElement>("[data-note-retry]")?.focus();
             return;
         }
         workspace.closeRegistrationView();
