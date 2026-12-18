@@ -38,6 +38,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     import type { Selected } from "$lib/layers/layerSelection.svelte";
     import { canStep, stepHistory } from "$lib/layers/objectHistory";
     import type { Way } from "$lib/webgl/imageHistory.svelte";
+    import type { ViewportTitle } from "../imageMeta";
     import {
         canEditSelected,
         isSelectedShown,
@@ -47,9 +48,12 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
 
     let {
         onoptions = () => {},
+        titleFor = () => null,
     }: {
         /** Opens the Selected pane on the Cursor's selected object. */
         onoptions?: (selected: Selected) => void;
+        /** Names the registration view's eye. */
+        titleFor?: (imageId: string) => ViewportTitle | null;
     } = $props();
     const globalContext = getContext<GlobalContext>("globalContext");
     const workspace = getContext<Workspace>("workspace");
@@ -140,6 +144,11 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     const cursorOn = $derived(layers?.viewerContext.keyboardCursor.on ?? false);
     // The one action the next press has to be, when there is one.
     const instruction = $derived.by(() => {
+        const view = workspace.registrationView;
+        if (view && !view.moving) {
+            const eye = titleFor(view.fixed)?.eye;
+            return `Pick an image${eye ? ` of ${eye}` : ""} in Images or the strip to make it Moving`;
+        }
         if (!layers) return null;
         if (layers.mainViewerContext.segmentationContext.regionToolActive)
             return "Drag a box, or click two corners · Esc cancels";

@@ -1,6 +1,7 @@
 <!--
 @component
 One viewer of the registration view: a title line over the viewer. Fixed and Moving take tools and focus makes them the target; the Blend takes none. Page Down leaves the view, and so does Esc once nothing else is left to take back.
+Fixed or Moving without a viewer (empty, or while its image loads) takes focus itself, with Esc and the tool letters, so a click or Tab can make it the target.
 -->
 <script lang="ts">
     import {
@@ -10,6 +11,8 @@ One viewer of the registration view: a title line over the viewer. Fixed and Mov
         untrack,
         type Snippet,
     } from "svelte";
+    import RefusalNote from "./RefusalNote.svelte";
+    import { windowKey } from "./tools/keymap";
     import {
         VIEW_POSITIONS,
         type ViewRole,
@@ -21,6 +24,7 @@ One viewer of the registration view: a title line over the viewer. Fixed and Mov
         imageId,
         title,
         note = "",
+        pickText = "",
         viewer,
     }: {
         role: ViewRole;
@@ -28,6 +32,8 @@ One viewer of the registration view: a title line over the viewer. Fixed and Mov
         title: string;
         /** Says why, after the title. */
         note?: string;
+        /** What an empty cell says. */
+        pickText?: string;
         viewer: Snippet<[string]>;
     } = $props();
 
@@ -47,6 +53,14 @@ One viewer of the registration view: a title line over the viewer. Fixed and Mov
         untrack(() => role),
     );
     const targeted = $derived(workspace.registrationView?.target === role);
+    const position = untrack(() => VIEW_POSITIONS[role]);
+    // Without a viewer, the cell takes focus and the keys a viewer would.
+    const standsIn = $derived(
+        role !== "blend" && !workspace.handleAt(position),
+    );
+    const name = $derived(
+        !imageId ? `${title}, empty` : note ? `${title}, ${note}` : title,
+    );
 
     function onfocusin() {
         focused = true;
@@ -63,6 +77,13 @@ One viewer of the registration view: a title line over the viewer. Fixed and Mov
         workspace.selectedViewport?.layers?.viewerContext.focus();
 
     async function onkeydown(e: KeyboardEvent) {
+        const own = standsIn && e.target === e.currentTarget;
+        if (own && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            if (e.key === "Escape") {
+                e.preventDefault();
+                workspace.escape();
+            } else windowKey(workspace, e.key.toLowerCase());
+        }
         // The viewer inside has handled Esc already; its last step leaves the view.
         if (e.key === "Escape" && !workspace.registrationView) {
             await tick();
@@ -81,10 +102,12 @@ One viewer of the registration view: a title line over the viewer. Fixed and Mov
     }
 </script>
 
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<!-- Without a viewer the cell is the Tab stop that takes the keys, as a viewer is. -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex -->
 <div
     role="group"
-    aria-label={note ? `${title}, ${note}` : title}
+    aria-label={name}
+    tabindex={standsIn ? 0 : undefined}
     aria-current={targeted ? "true" : undefined}
     class="cell"
     class:targeted
@@ -103,9 +126,11 @@ One viewer of the registration view: a title line over the viewer. Fixed and Mov
             {#key imageId}{@render viewer(imageId)}{/key}
         {:else}
             <p class="p-4 text-body-compact-01 text-text-secondary">
-                Pick an image in the strip
+                {pickText}
             </p>
         {/if}
+        <!-- A refused pick from Images or the strip. -->
+        <div class="note"><RefusalNote at={position} /></div>
     </div>
 </div>
 
@@ -130,6 +155,11 @@ One viewer of the registration view: a title line over the viewer. Fixed and Mov
     .cell.targeted::after {
         box-shadow: inset 0 0 0 2px var(--color-border-interactive);
     }
+    /* An empty or loading cell takes focus itself. */
+    .cell:focus-visible {
+        outline: none;
+    }
+    .cell:focus-visible::before,
     .cell:has(:focus-visible)::before {
         content: "";
         position: absolute;
@@ -150,5 +180,11 @@ One viewer of the registration view: a title line over the viewer. Fixed and Mov
         display: flex;
         flex: 1;
         min-height: 0;
+    }
+    .note {
+        position: absolute;
+        top: 0.5rem;
+        inset-inline: 0.5rem;
+        pointer-events: none;
     }
 </style>

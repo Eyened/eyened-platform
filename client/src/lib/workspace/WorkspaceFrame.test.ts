@@ -1484,3 +1484,62 @@ describe("Segment on the rail", () => {
         ).toBeInTheDocument();
     });
 });
+
+describe("Fixed and Moving in the registration view", () => {
+    const bar = () =>
+        document.querySelector<HTMLElement>("[data-slot=tool-options]")!;
+
+    it("an empty or loading cell takes focus, which selects it; the empty one says what to pick and takes Esc and the tool letters", async () => {
+        mockWidth({ md: true, xlg: true });
+        const ws = workspaceWith(2);
+        renderFrame(ws);
+        ws.openRegistrationView(20, "img01", null);
+        const moving = await screen.findByRole("group", {
+            name: "Moving, empty",
+        });
+        expect(moving).toHaveTextContent(
+            "Pick an image of OD in Images or the strip",
+        );
+        // The stand-in viewer has no handle, as while the image loads.
+        const fixed = screen.getByRole("group", { name: /^Fixed/ });
+        fixed.focus();
+        expect(ws.registrationView?.target).toBe("fixed");
+        moving.focus();
+        expect(ws.registrationView?.target).toBe("moving");
+
+        await fireEvent.keyDown(moving, { key: "z" });
+        expect(ws.armedTool).toBe("zoom");
+        await fireEvent.keyDown(moving, { key: "Escape" });
+        expect(ws.armedTool).toBe("cursor");
+        await fireEvent.keyDown(moving, { key: "Escape" });
+        expect(ws.registrationView).toBeNull();
+    });
+
+    it("row 2 asks for Moving while it is empty", async () => {
+        mockWidth({ md: true, xlg: true });
+        const ws = workspaceWith(2);
+        renderFrame(ws);
+        ws.openRegistrationView(20, "img01", null);
+        await tick();
+        expect(bar()).toHaveTextContent(
+            "Pick an image of OD in Images or the strip to make it Moving",
+        );
+        ws.loadSelected("img02");
+        await tick();
+        expect(bar()).not.toHaveTextContent("to make it Moving");
+    });
+
+    it("a refused pick shows its reason on row 2 and in the selected cell", async () => {
+        mockWidth({ md: true, xlg: true });
+        const ws = workspaceWith(2);
+        renderFrame(ws, null, {
+            instanceFor: (id: string) =>
+                instance(id, { laterality: id === "img02" ? "L" : "R" }),
+        });
+        ws.openRegistrationView(20, "img01", null);
+        await fireEvent.dblClick(await screen.findByTestId("tile-img02"));
+        const moving = screen.getByRole("group", { name: "Moving, empty" });
+        expect(within(moving).getByText("Other eye")).toBeInTheDocument();
+        expect(bar()).toHaveTextContent("Other eye");
+    });
+});

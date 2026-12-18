@@ -4,6 +4,7 @@ The thumbnail strip: one live picture per catalogue image, in catalogue order, s
 One tab stop for the tiles (plus that tile's Copy): ← → move between tiles, Home / End go to the ends, Enter or Space loads; the tool letters, X and M act as in a viewport.
 The tile's title and gestures are in its tooltip. Its Copy public ID bar shows on hover or while focus is inside the tile; its button takes Tab only in the tile that holds the tab stop.
 A click only focuses a tile; a double-click or Enter loads into the selected viewport, or into the registration view's Fixed or Moving while it is open; drag loads onto any viewport. Tiles never write the shared pointer.
+In the registration view a tile that can't go into the selected cell dims its picture and gives the reason in its name and tooltip; a pick on it is refused.
 -->
 <script lang="ts">
     import {
@@ -23,6 +24,7 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
     import { titleText, type ViewportTitle } from "./imageMeta";
     import { STRIP_PX } from "./magnifier";
     import { rovingIndex } from "./rovingIndex";
+    import { viewPickStatus, type PickMeta } from "./viewPicks";
     import { windowKey } from "./tools/keymap";
     import type { Workspace } from "./workspace.svelte";
 
@@ -30,11 +32,14 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
         tile,
         titleFor,
         failed = () => false,
+        instanceFor = () => null,
     }: {
         tile: Snippet<[string]>;
         titleFor: (imageId: string) => ViewportTitle | null;
         /** Whether the image couldn't load; its tile's name says so. */
         failed?: (imageId: string) => boolean;
+        /** The image's metadata, which says whether it can go into the registration view's selected cell. */
+        instanceFor?: (imageId: string) => PickMeta | null;
     } = $props();
 
     const workspace = getContext<Workspace>("workspace");
@@ -57,12 +62,24 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
     let copiedTimer: ReturnType<typeof setTimeout> | undefined;
     onDestroy(() => clearTimeout(copiedTimer));
 
+    /** Why the image can't go into the registration view's selected cell; null when it can or the grid shows. */
+    function cantPick(imageId: string): string | null {
+        const view = workspace.registrationView;
+        return view ? viewPickStatus(imageId, view, instanceFor).reason : null;
+    }
+
+    function pick(imageId: string) {
+        workspace.pick(imageId, () => cantPick(imageId));
+    }
+
     function tileName(imageId: string, text: string): string {
         const slots = workspace.slotNumbers[imageId];
+        const why = cantPick(imageId);
         return [
             text,
             slots ? `, in viewport ${slots.join(", ")}` : "",
             failed(imageId) ? " (couldn't load)" : "",
+            why ? `, ${why}` : "",
         ].join("");
     }
 
@@ -95,7 +112,7 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
     async function onkeydown(e: KeyboardEvent, i: number) {
         if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
-            workspace.loadSelected(workspace.catalogue[i]);
+            pick(workspace.catalogue[i]);
             return;
         }
         const next = rovingIndex(e.key, i, workspace.catalogue.length, {
@@ -128,10 +145,12 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
         {#each workspace.catalogue as imageId, i (imageId)}
             {@const title = titleFor(imageId)}
             {@const text = title ? titleText(title) : imageId}
+            {@const why = cantPick(imageId)}
             <!-- A click anywhere on the tile focuses its button; a double-click loads, as its button's Enter does. -->
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
             <li
                 class="tile"
+                class:dimmed={why}
                 class:highlighted={workspace.highlightedImages.includes(
                     imageId,
                 )}
@@ -139,9 +158,13 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
                     e.currentTarget
                         .querySelector<HTMLElement>("[data-tile-index]")
                         ?.focus()}
-                ondblclick={() => workspace.loadSelected(imageId)}
+                ondblclick={() => pick(imageId)}
             >
                 {@render tile(imageId)}
+                {#if why}
+                    <!-- The picture draws on the canvas behind, so a scrim dims it. -->
+                    <div class="scrim" aria-hidden="true"></div>
+                {/if}
                 <Tooltip.Root>
                     <Tooltip.Trigger>
                         {#snippet child({ props })}
@@ -151,8 +174,7 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
                                     onfocus: () => (focusId = imageId),
                                     onclick: (e: MouseEvent) => {
                                         // A click with no pointer (screen reader, voice control) loads, like Enter.
-                                        if (e.detail === 0)
-                                            workspace.loadSelected(imageId);
+                                        if (e.detail === 0) pick(imageId);
                                     },
                                     onkeydown: (e: KeyboardEvent) =>
                                         onkeydown(e, i),
@@ -172,7 +194,8 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
                         {/snippet}
                     </Tooltip.Trigger>
                     <Tooltip.Content size="icon" side="bottom"
-                        >{text}<span class="block pb-1 text-helper-text-01"
+                        >{text}{#if why}<span class="block">{why}</span
+                            >{/if}<span class="block pb-1 text-helper-text-01"
                             >{workspace.showGesture}</span
                         ></Tooltip.Content
                     >
@@ -241,6 +264,16 @@ A click only focuses a tile; a double-click or Enter loads into the selected vie
         position: absolute;
         inset: 0;
         cursor: default;
+    }
+    .tile.dimmed .tile-button {
+        cursor: not-allowed;
+    }
+    .scrim {
+        position: absolute;
+        inset: 0;
+        background: var(--color-background);
+        opacity: 0.6;
+        pointer-events: none;
     }
     .badges {
         position: absolute;

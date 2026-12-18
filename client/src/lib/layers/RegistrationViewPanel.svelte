@@ -1,15 +1,13 @@
 <!--
 @component
-Display while the registration view is open: ‹ back, Fixed and Moving as radio rows (the checked one takes the next strip pick), the blend mode with Flicker's Pause / Play and Swap, and each image's blend look as in the Blend section. Each viewport keeps its own W/L bar.
+Display while the registration view is open: ‹ back, the blend mode with Flicker's Pause / Play and Swap, and each image's blend look as in the Blend section. Each viewport keeps its own W/L bar.
 -->
 <script lang="ts">
     import { Button } from "$lib/components/ui/button/index.js";
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
     import { InlineNotification } from "$lib/components/ui/inline-notification/index.js";
-    import { RadioButton } from "$lib/components/ui/radio-button/index.js";
     import { Tag } from "$lib/components/ui/tag/index.js";
     import { ToggleGroup } from "$lib/components/ui/toggle-group/index.js";
-    import { getThumbUrl } from "$lib/data-loading/utils";
     import type { ViewerWindowContext } from "$lib/viewer-window/viewerWindowContext.svelte";
     import { imageName, octPart } from "$lib/workspace/imageMeta";
     import {
@@ -23,7 +21,6 @@ Display while the registration view is open: ‹ back, Fixed and Moving as radio
     import { eyeKey } from "./pointsets";
 
     let { titleId }: { titleId: string } = $props();
-    const uid = $props.id();
     const workspace = getContext<Workspace>("workspace");
     const win = getContext<ViewerWindowContext>("viewerWindowContext");
     // LayersPanel mounts this only while the view is open.
@@ -36,25 +33,18 @@ Display while the registration view is open: ‹ back, Fixed and Moving as radio
         fixedImage !== undefined &&
             win.pointsets.currentId(eyeKey(fixedImage.instance)) === view.id,
     );
-    const rows = $derived(
-        (["fixed", "moving"] as const).map((role) => {
-            const id = view[role];
-            const image = id ? win.images.get(id) : undefined;
-            return {
-                role,
-                label: role === "fixed" ? "Fixed" : "Moving",
-                image,
-                name: image
-                    ? imageName(
-                          image.instance,
-                          win.twins.get(image.image_id) ?? "",
-                          octPart(image.image_id, (x) => win.images.has(x)),
-                      ).name
-                    : "Pick an image in the strip",
-            };
-        }),
+    const moving = $derived(
+        view.moving ? win.images.get(view.moving) : undefined,
     );
-    const moving = $derived(rows[1].image);
+    const movingName = $derived(
+        moving
+            ? imageName(
+                  moving.instance,
+                  win.twins.get(moving.image_id) ?? "",
+                  octPart(moving.image_id, (x) => win.images.has(x)),
+              ).name
+            : "",
+    );
     // Flicker shows each image whole, so only Overlay and Checker tint.
     const tinted = $derived(view.mode !== "flicker");
     const MODES = [
@@ -101,37 +91,6 @@ Display while the registration view is open: ‹ back, Fixed and Moving as radio
     {#if inUse}<Tag>In use</Tag>{/if}
 </div>
 <div class="flex flex-col gap-3 px-4 py-2">
-    <fieldset class="flex min-w-0 flex-col">
-        <legend class="mb-2 text-label-01 text-text-secondary"
-            >Strip picks load into</legend
-        >
-        {#each rows as row (row.role)}
-            <RadioButton
-                name="{uid}-target"
-                value={row.role}
-                checked={view.target === row.role}
-                onchange={() => workspace.setViewTarget(row.role)}
-                labelledBy="{uid}-{row.role}"
-                class="flex py-1"
-            >
-                <span id="{uid}-{row.role}" class="flex items-start gap-2">
-                    {#if row.image}
-                        <img
-                            src={getThumbUrl(row.image.instance)}
-                            alt=""
-                            class="size-6 shrink-0 object-cover"
-                        />
-                    {/if}
-                    <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                        <span class="block">{row.label}</span>
-                        <span class="block text-label-01 text-text-secondary"
-                            >{row.name}</span
-                        >
-                    </span>
-                </span>
-            </RadioButton>
-        {/each}
-    </fieldset>
     <ToggleGroup
         label="Blend"
         value={view.mode}
@@ -175,7 +134,7 @@ Display while the registration view is open: ‹ back, Fixed and Moving as radio
             image={moving}
             role="other"
             styles={win.blendStyles}
-            label={rows[1].name}
+            label={movingName}
             fields={tinted ? ["tint", "colour", "opacity", "reset"] : ["reset"]}
         />
     {/if}

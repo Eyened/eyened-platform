@@ -842,7 +842,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         {/each}
     </div>
     <div class="tool-options" inert={overlayOpen}>
-        <ToolOptionsBar onoptions={openPane} />
+        <ToolOptionsBar onoptions={openPane} {titleFor} />
     </div>
     <main
         class="canvas"
@@ -886,7 +886,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
                 {/if}
             </div>
             {#if workspace.strip}
-                <ThumbnailStrip {tile} {titleFor} {failed} />
+                <ThumbnailStrip {tile} {titleFor} {failed} {instanceFor} />
             {/if}
             <ViewportGrid {viewer} {titleFor} onchooseimage={chooseImage} />
             <MagnifierPanel
