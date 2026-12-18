@@ -153,7 +153,7 @@ When configuring authentication options, this option enables OIDC authentication
 - Required: no
 - Default value: `true`
 
-When configuring authentication options, this option controls password authentication. When enabled, the username + password dialog is shown in the login screen. When `false`, the dialog is hidden and the server refuses password logins and sign-ups.
+When configuring authentication options, this option controls password authentication. When enabled, the username + password dialog is shown in the login screen. When `false`, the dialog is hidden and the server refuses password logins and password changes.
 
 After enabling OIDC authentication, you probably want to disable the default password authentication, which you can do by setting this option to `false`. Link every existing Account first; see [Switching to SSO](/eyened-platform/guides/switching_to_sso). In the rare case that you want to keep multiple authentication options available at the same time, just set both options to `true`.
 
@@ -201,7 +201,7 @@ To make everyone log in again, run [`eorm end-all-sessions`](/eyened-platform/or
 
 ## Access is separate from authentication
 
-Signing in successfully grants nothing on its own. What a user can see comes from their project memberships, so an account created here — by `eorm create-user`, by self-registration, or by OIDC auto-provisioning — sees an **empty platform** until it is granted a role.
+Signing in successfully grants nothing on its own. What a user can see comes from their project memberships, so an account created here — on the admin page, by `eorm create-user`, or by OIDC auto-provisioning — sees an **empty platform** until it is granted a role.
 
 See **[Access control](/eyened-platform/guides/access_control)** for the model, and **[CLI reference — Users and access](/eyened-platform/orm/cli#users-and-access)** for the commands.
 
@@ -209,4 +209,4 @@ See **[Access control](/eyened-platform/guides/access_control)** for the model, 
 
 A new password must be at least 15 characters (maximum 128) and must not contain your username or the word `eyened`, in any capitalisation. There are no composition rules — no required digits, cases or symbols.
 
-The policy applies wherever a password is set — `eorm create-user`, `eorm set-password`, `eorm init-admin`, `POST /api/auth/register`, `POST /api/auth/change-password` — and never at login, so existing passwords keep working until they are changed.
+The policy applies wherever a password is set — `eorm create-user`, `eorm set-password`, `eorm init-admin`, the admin page, `POST /api/auth/change-password` — and never at login, so existing passwords keep working until they are changed.

@@ -152,8 +152,13 @@ password or SSO, and with the same time limits.
 **Upgrading**
 
 - **Run the migration.** Until it has run, nobody can log in, and password resets and deactivating
-  an account fail. It only adds a table. See
+  an account fail. It adds a table and drops the column `Creator.Password`. See
   [Upgrading and rolling back](/eyened-platform/deployment/operations#upgrading-and-rolling-back).
+- **Some accounts need a new password.** Passwords are kept only in the Argon2 form. An account
+  whose password was not set or used to log in since the move to Argon2 has no password after
+  the upgrade: the admin page shows it as *No password*. An administrator sets a new one there.
+- **Sign-up is removed.** The login page no longer offers to create an account. Administrators
+  create accounts on the admin page or with `eorm create-user`.
 - **Everyone has to log in again once** after the upgrade. Tell your users.
 - **Two settings have a new name.** An old name is ignored without a warning, so if you changed
   a limit, rename the setting in `deploy/.env`.
@@ -194,6 +199,9 @@ password or SSO, and with the same time limits.
 - **Breaking:** `POST /api/auth/refresh` is gone, and so is the `api_client` option of
   `POST /api/auth/login`. Scripts use `POST /api/auth/token`.
 - `GET /api/auth/oidc/authorize` returns only `url`.
+- **Breaking:** `POST /api/auth/register` is gone.
+- `POST /api/auth/change-password` returns **403** when `EYENED_API_AUTH_PASSWORD_ENABLED` is
+  `false`, like a password login.
 - The Python API client logs in again on 401 only. A 403 is returned to the caller.
 
 ### Changed behaviour
@@ -213,14 +221,11 @@ password or SSO, and with the same time limits.
   (maximum 128), and it must not contain the username or the word `eyened`, in any
   capitalisation. There are no composition rules. Enforced by `eorm create-user`,
   `eorm set-password`, `eorm init-admin`, `eorm bootstrap` (the `init` service's first
-  administrator, from `EYENED_API_ADMIN_PASSWORD`), `POST /api/auth/register` and
-  `POST /api/auth/change-password` — the two routes reject with **400** and a
+  administrator, from `EYENED_API_ADMIN_PASSWORD`), the admin page and
+  `POST /api/auth/change-password` — the HTTP routes reject with **400** and a
   `weak_password` code. **It is not applied at login**, so existing passwords keep
   working until they are changed. See
   [Password policy](/eyened-platform/guides/authentication#password-policy).
-- **`init-admin` clears the legacy `Creator.Password` column when it resets a
-  password.** An account that was authenticating through that column falls back to
-  it no longer; the bcrypt hash becomes the only credential.
 
 **API**
 

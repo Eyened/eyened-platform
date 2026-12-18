@@ -131,9 +131,9 @@ test_user loop above for RBAC work.
   records it names no actor -- `ActorID` is NULL by design on this path, the
   same as every other command here.
 - **`grant-all` grants every project to self-registered accounts.**
-  `POST /auth/register` needs no authentication, and grant-all's population
+  Earlier versions let anyone create an account, and grant-all's population
   filter is `IsHuman AND NOT Inactive AND PasswordHash IS NOT NULL` -- which a
-  self-registered row matches exactly. Anyone who registers before the upgrade
+  self-registered row matches exactly. Any account registered before the upgrade
   receives `grader` in all 44 projects. Accepted by decision on 2026-08-13; no
   code change. The confirmation prompt discloses nothing to decide on: it is a
   bare yes/no question that names no creator and does not so much as count
