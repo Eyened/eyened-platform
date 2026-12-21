@@ -19,6 +19,8 @@
         tag?: Snippet;
         /** Who holds the set, with Claim / Give back, right after ◀ ▶. */
         holder?: Snippet;
+        /** The Comment button, just before the set's move, also when there is no move; in the header or the narrow footer. */
+        comment?: Snippet;
         /** The set's move and its Set status menu, in the header or the narrow footer; unset when there is nothing to show. */
         status?: Snippet<["header" | "stacked"]>;
         /** After "Mark ready" on the last set; shown at the top of the canvas. */
@@ -207,8 +209,9 @@
     {/if}
     <div class="min-w-0 flex-1"></div>
     <!-- Below md, the set's move and status wait for the narrow footer. -->
-    {#if !narrow && task?.status}
-        {@render task.status("header")}
+    {#if !narrow && (task?.comment || task?.status)}
+        {@render task.comment?.()}
+        {@render task.status?.("header")}
         <!-- The set's move on one side, the window's controls on the other. -->
         {@render divider()}
     {/if}

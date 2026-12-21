@@ -30,8 +30,8 @@ export type RevealTarget =
           scan?: number;
       }
     | { to: "focus"; focus: () => void }
-    /** In the Grading panel, which the frame shows first; with `footer`, only below md, where the footer holds it. */
-    | { to: "grading"; focus: () => void; footer?: boolean };
+    /** In the header; below md in Grading's footer, so the frame shows Grading first. */
+    | { to: "set control"; focus: () => void };
 
 export interface Saver {
     readonly kind: SaveKind;
