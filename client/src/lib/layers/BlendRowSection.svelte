@@ -17,6 +17,7 @@ Overlays › Blend for a viewport that has one: a single row with the other imag
     import LayerRow from "./LayerRow.svelte";
     import LayerSection from "./LayerSection.svelte";
     import { removeBlend } from "./removeBlend";
+    import { MODE_NAMES } from "./viewportBlend.svelte";
 
     let {
         layers,
@@ -27,14 +28,6 @@ Overlays › Blend for a viewport that has one: a single row with the other imag
     const workspace = getContext<Workspace>("workspace");
     const { blend, selection, viewerContext } = $derived(layers);
     const selected = $derived(selection.value?.kind === "blend");
-
-    const MODE_NAMES = {
-        off: "",
-        overlay: "Overlay",
-        checker: "Checker",
-        flicker: "Flicker",
-        series: "Series",
-    };
 
     function remove() {
         removeBlend(blend, selection, workspace);

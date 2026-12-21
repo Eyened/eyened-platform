@@ -849,9 +849,6 @@
             },
             reset: () => viewerContext.initTransform(),
             layers,
-            get titleSuffix() {
-                return blend.titleSuffix;
-            },
         });
     });
 
