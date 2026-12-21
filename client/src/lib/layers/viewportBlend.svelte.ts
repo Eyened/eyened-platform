@@ -152,6 +152,13 @@ export class ViewportBlend {
         }),
     );
 
+    /** A two-image mode has an image to draw: the picked one, else one a registration lines up. */
+    canPair = $derived.by(
+        () =>
+            this.withId !== undefined ||
+            this.candidates.some((image) => this.usable(image)),
+    );
+
     /** "With": the picked image, never another in its place. */
     other = $derived.by(() =>
         this.withId ? (this.win.images.get(this.withId) ?? null) : null,

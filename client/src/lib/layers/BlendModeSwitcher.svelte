@@ -14,11 +14,17 @@ How a blend draws its images, as icons: Overlay, Checker or Flicker, and Series 
         mode,
         onchange,
         series = false,
+        label = "Blend",
+        pairsOff,
     }: {
         mode: BlendMode;
         onchange: (mode: BlendMode) => void;
         /** Offers Series too. */
         series?: boolean;
+        /** The group's accessible name. */
+        label?: string;
+        /** Why the two-image modes can't be picked now. */
+        pairsOff?: string;
     } = $props();
 
     const MODES = [
@@ -26,6 +32,9 @@ How a blend draws its images, as icons: Overlay, Checker or Flicker, and Series 
         { value: "checker", label: "Checker", icon: HeatMap_03 },
         { value: "flicker", label: "Flicker", icon: Flash },
     ];
+    const pairModes = $derived(
+        MODES.map((item) => ({ ...item, off: pairsOff })),
+    );
     const SERIES = {
         value: "series",
         label: "Series",
@@ -34,8 +43,8 @@ How a blend draws its images, as icons: Overlay, Checker or Flicker, and Series 
 </script>
 
 <ToggleGroup
-    label="Blend"
+    {label}
     value={mode}
     onchange={(mode) => onchange(mode as BlendMode)}
-    items={series ? [...MODES, SERIES] : MODES}
+    items={series ? [...pairModes, SERIES] : pairModes}
 />

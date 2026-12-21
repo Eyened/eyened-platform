@@ -1,7 +1,7 @@
 <!--
 @component
 A viewport's bottom bar: render mode, W/L and, on B-scans, stretch, in the largest state that fits; then the states,
-which never fold: on volumes the slice field and Lock, then Hide overlays, in the same corner on every image.
+which never fold: on volumes the slice field and Lock, while a blend flickers Swap and Pause, then Hide overlays, in the same corner on every image.
 Out of use, the bar shows only the slice field and the states that are on.
 -->
 <script lang="ts" module>
@@ -20,8 +20,12 @@ Out of use, the bar shows only the slice field and the states that are on.
     import { Separator } from "$lib/components/ui/separator/index.js";
     import { Slider } from "$lib/components/ui/slider/index.js";
     import { ToggleGroup } from "$lib/components/ui/toggle-group/index.js";
+    import type { ViewportBlend } from "$lib/layers/viewportBlend.svelte";
+    import ArrowsHorizontal from "carbon-icons-svelte/lib/ArrowsHorizontal.svelte";
     import BrightnessContrast from "carbon-icons-svelte/lib/BrightnessContrast.svelte";
     import ChevronDown from "carbon-icons-svelte/lib/ChevronDown.svelte";
+    import Pause from "carbon-icons-svelte/lib/Pause.svelte";
+    import Play from "carbon-icons-svelte/lib/Play.svelte";
     import View from "carbon-icons-svelte/lib/View.svelte";
     import ViewOff from "carbon-icons-svelte/lib/ViewOff.svelte";
     import { getContext, type Snippet } from "svelte";
@@ -40,6 +44,13 @@ Out of use, the bar shows only the slice field and the states that are on.
     } from "./viewControlsFit";
     import { getAvailableRenderModes, type RenderMode } from "./viewer-utils";
     import type { ViewerContext } from "./viewerContext.svelte";
+
+    let {
+        blend,
+    }: {
+        /** The viewport's blend; none in the registration view's Blend, whose controls are on the view's bar. */
+        blend?: ViewportBlend;
+    } = $props();
 
     const viewerContext = getContext<ViewerContext>("viewerContext");
     /** The viewport is selected or under the pointer. */
@@ -79,6 +90,11 @@ Out of use, the bar shows only the slice field and the states that are on.
     // An open popover keeps its button in sight, so focus can go back to it.
     const quiet = $derived(!viewportInUse() && popoverContent === null);
     const visibility = $derived(quiet ? "hidden" : undefined);
+
+    // A blend's controls show only while it draws.
+    const blendDraws = $derived(
+        blend !== undefined && blend.active && !blend.hidden && !blend.cause,
+    );
 
     const shown = $derived(widths && barState(widths, available));
     const low = $derived(Math.round(viewerContext.windowLevel.min * levels));
@@ -335,6 +351,38 @@ Out of use, the bar shows only the slice field and the states that are on.
     >
         {#if viewerContext.hasSlices}
             <SliceControls {quiet} narrowest={barWidth > 0 && barWidth < 160} />
+        {/if}
+        {#if blend && blendDraws && blend.mode === "flicker"}
+            <IconButton
+                size="icon-xs"
+                label="Swap"
+                description={blend.playing
+                    ? "Pause the flicker to swap"
+                    : undefined}
+                aria-disabled={blend.playing || undefined}
+                style={visibility && `visibility: ${visibility}`}
+                onkeydown={(e) => {
+                    // A held Enter clicks again and again, which would flash the image.
+                    if (e.key === "Enter" && e.repeat) e.preventDefault();
+                }}
+                onclick={() => {
+                    blend.swap();
+                    viewerContext.returnFocus();
+                }}><ArrowsHorizontal /></IconButton
+            >
+            <IconButton
+                size="icon-xs"
+                label={blend.playing ? "Pause flicker" : "Play flicker"}
+                style={visibility && !blend.playing
+                    ? `visibility: ${visibility}`
+                    : undefined}
+                onclick={() => {
+                    if (blend.playing) blend.pause();
+                    else blend.play();
+                    viewerContext.returnFocus();
+                }}
+                >{#if blend.playing}<Pause />{:else}<Play />{/if}</IconButton
+            >
         {/if}
         <IconButton
             size="icon-xs"
