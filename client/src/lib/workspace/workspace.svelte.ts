@@ -213,6 +213,10 @@ export interface PointPlaces {
 
 const LIST = new Intl.ListFormat("en-GB");
 
+/** Says which image a form question's points go on, and to open it when no viewport shows it. */
+export const pointsGoOn = ({ where, shown }: PointPlaces) =>
+    `These points go on ${where}${shown ? "" : ". Open it first."}`;
+
 /** The options bar's controls that keys press. */
 export interface BarKeys {
     remove: (() => void) | null;
@@ -791,7 +795,7 @@ export class Workspace {
         if (places) {
             const { image } = layers.viewerContext;
             if (!places.imageIds.includes(image.image_id))
-                return `These points go on ${places.where}${places.shown ? "" : ". Open it first."}`;
+                return pointsGoOn(places);
             const gate = canPlaceOnViewer(
                 pointArming.session!.analysis.coordinateSpace,
                 image,

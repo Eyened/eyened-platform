@@ -1,6 +1,6 @@
 <!--
 @component
-The tool options bar: the armed tool's icon, then two rows. Row 1 holds every control: the tool's name, its target (the viewport number, then what it writes into), its options, More, then Undo and Redo for the selected viewport's image (in the registration view, for the view) and Keys, which lists the keys without a button. Row 2 is one line of text that wraps: why the tool can't act, what it waits for, or a tip. When row 1 is short, options move into More one at a time, last first, then the target cuts with … to 120 px, then the row wraps. Controls of one kind sit together: pick, switch, settings, step, act, open more; a thin line sits between kinds. What acts or opens more is an icon. With Segment the target cuts first, then Class to 96 px, then only Dilate / Erode, Pressure, Hardness and Size fold. The viewport number, Scale, the ETDRS grid's two steps, Undo, Redo and Keys always show. Row 1 is a toolbar with one Tab stop. A form's armed point field takes the bar instead of the armed tool. R's and Blend's lists sit in the target's place.
+The tool options bar: the armed tool's icon, then two rows. Row 1 holds every control: the tool's name, its target (the viewport number, then what it writes into), its options, More, then Undo and Redo for the selected viewport's image (in the registration view, for the view) and Keys, which lists the keys without a button. Row 2 is one line of text that wraps: why the tool can't act, what it waits for, or a tip. When row 1 is short, options move into More one at a time, last first, then the target cuts with … to 120 px, then the row wraps. Controls of one kind sit together: pick, switch, settings, step, act, open more; a thin line sits between kinds. What acts or opens more is an icon. With Segment the target cuts first, then Class to 96 px, then only Dilate / Erode, Pressure, Hardness and Size fold. The viewport number, Scale, the ETDRS grid's two steps, Undo, Redo and Keys always show. Row 1 is a toolbar with one Tab stop. A form's armed point field takes the bar instead of the armed tool: its question and form cut, and its stepper and Delete never fold. R's and Blend's lists sit in the target's place.
 -->
 <script lang="ts">
     import { getContext, tick, untrack } from "svelte";
@@ -22,7 +22,11 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     import RegistrationList from "./RegistrationList.svelte";
     import { eyeRegistrations } from "$lib/layers/pointsets";
     import { eyeLabel } from "../imageMeta";
-    import { NO_BAR_KEYS, type Workspace } from "../workspace.svelte";
+    import {
+        NO_BAR_KEYS,
+        pointsGoOn,
+        type Workspace,
+    } from "../workspace.svelte";
     import { SIZE_STEP, sizeKey } from "../paint";
     import {
         ANY_TOOL_KEYS,
@@ -70,6 +74,14 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     // An armed form point field takes the bar: its field and form.
     // ASSUMPTION: the form session wins over a palette tool armed at the same time.
     const formSession = $derived(pointArming.session);
+    /** The viewport the options act on: the selected one, but a form's stepper and Delete go to the first that takes the click when the selected one doesn't. */
+    const optionsViewport = $derived.by(() => {
+        if (!formSession) return viewport;
+        const takers = (workspace.armedPlaces?.positions ?? []).map(
+            (position) => workspace.handleAt(position),
+        );
+        return takers.includes(viewport) ? viewport : (takers[0] ?? null);
+    });
     const ShownIcon = $derived(formSession ? Location : tool.icon);
     const shownName = $derived(formSession ? "Form points" : tool.name);
     // R edits the registration view's registration.
@@ -177,6 +189,14 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     const cursorOn = $derived(layers?.viewerContext.keyboardCursor.on ?? false);
     // The one action the next press has to be, when there is one.
     const instruction = $derived.by(() => {
+        const places = workspace.armedPlaces;
+        if (places) {
+            // The keyboard cursor's own text shows as the tip.
+            if (cursorOn) return null;
+            return places.positions.length > 0
+                ? `Click on ${places.where} · Esc stops placing`
+                : pointsGoOn(places);
+        }
         const view = workspace.registrationView;
         if (view) {
             // What an action just did, until the next one; then the open list, as row 2 describes it.
@@ -201,7 +221,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
             return workspace.paintInto.choosing
                 ? "Enter or a click picks the highlighted entry"
                 : "Pick what to paint into, or type a feature to start one";
-        if (!formSession && tool.id === "distance" && layers.distance.drawing)
+        if (tool.id === "distance" && layers.distance.drawing)
             return "Click where the line ends · Esc cancels";
         if (gridStep === 1)
             return cursorOn
@@ -217,7 +237,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         if (workspace.notice) return workspace.notice;
         // R in the view: what finishes the half pair, or how far to 3 pairs.
         const pairs = layers.pairs;
-        if (view && pairs && !formSession && point?.canEdit) {
+        if (view && pairs && point?.canEdit) {
             const { half, complete, missing } = pairs;
             const count = `${complete < 3 ? `${complete} of 3` : complete} pairs`;
             const other = half?.role === "fixed" ? "Moving" : "Fixed";
@@ -251,9 +271,9 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         }
         return null;
     });
-    // In the registration view what it waits for comes before a standing reason, such as read only or why not under the pointer.
+    // In the registration view what it waits for comes before a standing reason, such as read only or why not under the pointer. A form's points give their reason first.
     const warning = $derived(
-        workspace.registrationView && instruction
+        workspace.registrationView && instruction && !formSession
             ? workspace.urgent
             : (workspace.warning ?? cantBlend),
     );
@@ -271,7 +291,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     const tip = $derived.by(() => {
         if (cursorOn) return "Arrows move · Space clicks · Esc leaves";
         // R can't place on this registration, so its tip would be wrong.
-        if (!formSession && point && !point.canEdit) return null;
+        if (point && !point.canEdit) return null;
         // A drag inside a grid the grader can change moves it, where the Cursor's tip says it pans.
         if (
             layers &&
@@ -279,8 +299,6 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
             canEditSelected(object, layers, globalContext)
         )
             return "Drag the grid to move it, or its fovea or disc edge to reshape it · drag beside it to pan";
-        if (formSession)
-            return "Click to place a point · drag a point to move it";
         // R in the view from 3 pairs, when row 2 no longer counts toward them.
         const pairs = layers?.pairs;
         if (workspace.registrationView && pairs && point?.canEdit)
@@ -369,14 +387,12 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                 return [];
         }
     }
-    // A reason replaces the options, but the circle keeps its scale, the ETDRS grid its fraction and Segment its class and method, so they can be set here, and R its stepper, so a read-only registration can be walked. Size shows nothing without an image, so it is left out.
+    // A reason replaces the options, but the circle keeps its scale, the ETDRS grid its fraction and Segment its class and method, so they can be set here, and R its stepper, so a read-only registration can be walked. A form's stepper and Delete stay as well. Size shows nothing without an image, so it is left out.
     const options = $derived<OptionId[]>(
         formSession
-            ? reason
-                ? []
-                : formSession.canEdit
-                  ? ["pointStep", "delete"]
-                  : ["pointStep"]
+            ? formSession.canEdit
+                ? ["pointStep", "delete"]
+                : ["pointStep"]
             : reason
               ? tool.id === "circle"
                   ? ["scale"]
@@ -394,7 +410,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
 
     // Del and [ ] press the bar's Delete or Remove and ‹ › (or size), also while folded into More.
     $effect(() => {
-        const at = layers;
+        const at = optionsViewport?.layers;
         const points = formSession ? at?.formPointTool : at?.pointTool;
         const image = at?.viewerContext.image;
         const has = (id: OptionId) => options.includes(id);
@@ -466,7 +482,8 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     // With every other tool the options fold, last first, then the target cuts. The scale, R's pair and Delete pair have to stay in sight, so they never fold.
     const optionIds = $derived(options.join());
     const steps = $derived.by((): FitStep[] => {
-        if (tool.id === "segment" && !formSession)
+        if (formSession) return ["cutTarget"];
+        if (tool.id === "segment")
             return SEGMENT_STEPS.filter(
                 (step) =>
                     step === "cutTarget" ||
@@ -712,7 +729,11 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         data-option={id}
         data-stop={id}
         class={["flex items-center", !wraps && "shrink-0"]}
-        ><ToolOption {id} {viewport} object={objectActions} /></span
+        ><ToolOption
+            {id}
+            viewport={optionsViewport}
+            object={objectActions}
+        /></span
     >
 {/snippet}
 
