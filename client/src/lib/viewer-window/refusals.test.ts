@@ -2037,6 +2037,20 @@ describe("a blend that can't draw", () => {
         expect(failureIn(viewport(2))).toHaveTextContent(missing("2 pairs"));
     });
 
+    it("a closed note stays closed, and isn't said again, when the blend is hidden and shown", async () => {
+        const { blend, announced, close } = await blended();
+        register(2);
+        await tick();
+        await close();
+        blend.hidden = true;
+        await tick();
+        blend.hidden = false;
+        await tick();
+        await tick();
+        expect(failureIn(viewport(2))).toBeNull();
+        expect(announced).toEqual([`Viewport 2: ${missing("2 pairs")}`]);
+    });
+
     it("with no image picked, as no registration has 3 pairs, says no registration lines the images up", async () => {
         const { workspace } = await blended();
         register(2);

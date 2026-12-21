@@ -195,29 +195,32 @@
         await tick();
         workspace.announcement = text;
     }
-    // Why the blend can't draw; nothing while its eye is closed. The view's Blend only says that it failed; its line asks for the missing pairs.
+    // Why the blend can't draw. The view's Blend only says that it failed; its line asks for the missing pairs.
     const blendNote = $derived(
         viewRole !== "blend"
-            ? blend.hidden
-                ? null
-                : (blend.cause?.text ?? null)
+            ? (blend.cause?.text ?? null)
             : blend.cause?.kind === "shader"
               ? "Couldn't blend these images"
               : null,
     );
     let blendNoteClosed = $state(false);
-    // Another text, a cause that starts again or another failed try shows a closed note again.
+    let blendNoteUnsaid = $state(false);
+    // Another text, a cause that starts again or another failed try shows a closed note again, and is announced.
     $effect(() => {
         void blend.failures;
-        const text = blendNote;
+        blendNoteUnsaid = blendNote !== null && viewRole !== "blend";
         blendNoteClosed = false;
-        if (text && viewRole !== "blend")
-            untrack(
-                () =>
-                    void announce(
-                        `Viewport ${(position?.() ?? 0) + 1}: ${text}`,
-                    ),
-            );
+    });
+    // Nothing is said while the blend's eye is closed.
+    $effect(() => {
+        if (!blendNoteUnsaid || blend.hidden) return;
+        blendNoteUnsaid = false;
+        untrack(
+            () =>
+                void announce(
+                    `Viewport ${(position?.() ?? 0) + 1}: ${blendNote}`,
+                ),
+        );
     });
     /** Whether the grader is typing in a field that stays when the Cursor comes back; those on the options bar go with G. */
     function typing() {
@@ -944,7 +947,7 @@
                     () => void workspace.viewSaver?.flush(),
                 )}
             {/if}
-            {#if blendNote && !blendNoteClosed}
+            {#if blendNote && !blendNoteClosed && !blend.hidden}
                 {@render failureNote(blendNote, () => (blendNoteClosed = true))}
             {/if}
             {#if gridDraft.failed}
