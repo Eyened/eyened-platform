@@ -60,7 +60,7 @@ A kind passes only what it has. A read-only item says so and loses its save stat
     >
         {#if swatch}
             <span
-                class="size-3 shrink-0 rounded-full border border-border-inverse"
+                class="size-3 shrink-0 border border-border-inverse"
                 style:background-color={swatch}
                 aria-hidden="true"
             ></span>

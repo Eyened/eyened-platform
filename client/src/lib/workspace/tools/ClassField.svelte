@@ -52,7 +52,7 @@ Segment's Class field: the class a stroke writes into a MultiClass segmentation,
     <span
         data-slot="class-chip"
         aria-hidden="true"
-        class="me-2 inline-block size-3 rounded-full border border-border-inverse align-middle"
+        class="me-2 inline-block size-3 border border-border-inverse align-middle"
         style:background-color="rgb({colors[index - 1]})"
     ></span>
 {/snippet}
