@@ -1515,6 +1515,21 @@ describe("Fixed and Moving in the registration view", () => {
         expect(ws.registrationView).toBeNull();
     });
 
+    it("a mouse click on a button gives the keys back to an empty Moving", async () => {
+        mockWidth({ md: true, xlg: true });
+        const ws = workspaceWith(2);
+        renderFrame(ws);
+        ws.openRegistrationView(20, "img01", null);
+        ws.setViewTarget("moving");
+        const moving = await screen.findByRole("group", {
+            name: "Moving, empty",
+        });
+        const reset = screen.getByRole("button", { name: "Reset view" });
+        reset.focus();
+        await fireEvent.click(reset, { detail: 1 });
+        await waitFor(() => expect(moving).toHaveFocus());
+    });
+
     it("row 2 asks for Moving while it is empty", async () => {
         mockWidth({ md: true, xlg: true });
         const ws = workspaceWith(2);

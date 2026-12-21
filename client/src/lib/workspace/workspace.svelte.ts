@@ -1001,7 +1001,7 @@ export class Workspace {
         const change = this.registrationView?.changeFailed;
         // ASSUMPTION: the wording follows the pair note's pattern.
         return change
-            ? `Couldn't save ${CHANGE_NAMES[change]} · it saves with the next change, or Retry from the toast`
+            ? `Couldn't save ${CHANGE_NAMES[change]} · it saves with the next change`
             : null;
     }
 

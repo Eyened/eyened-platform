@@ -506,15 +506,17 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         )
             return;
         if (document.querySelector(OPEN_FLOATING)) return;
-        if (workspace.registrationView) return;
         const frame = e.currentTarget as HTMLElement;
         requestAnimationFrame(() => {
             // Safari and Firefox on macOS don't focus a clicked button, so focus is on <body>.
             const active = document.activeElement;
             if (active !== button && active !== document.body) return;
+            // In the registration view an empty or loading cell takes the keys itself.
             frame
                 .querySelector<HTMLElement>(
-                    '[aria-current="true"] :is(.viewer, [data-image-placeholder], [data-empty-viewport])',
+                    workspace.registrationView
+                        ? '[data-view-cell][aria-current="true"][tabindex], [data-view-cell][aria-current="true"] .viewer'
+                        : '[aria-current="true"] :is(.viewer, [data-image-placeholder], [data-empty-viewport])',
                 )
                 ?.focus();
         });

@@ -1096,16 +1096,17 @@ describe("a pair that doesn't save", () => {
         );
         const undoKey = (key: "z" | "y") =>
             fireEvent.keyDown(imageIn("Fixed"), { key, ctrlKey: true });
-        const TAIL =
-            " · it saves with the next change, or Retry from the toast";
+        // To the end, as the toast has no Retry to point to.
+        const warning = (change: string) =>
+            new RegExp(
+                `Couldn't save ${change} · it saves with the next change$`,
+            );
         offline();
         await fireEvent.click(
             screen.getByRole("button", { name: "Delete pair" }),
         );
         await waitFor(() =>
-            expect(row2()).toHaveTextContent(
-                `Couldn't save the deleted pair${TAIL}`,
-            ),
+            expect(row2()).toHaveTextContent(warning("the deleted pair")),
         );
         expect(noteIn("Fixed")).toBeNull();
         expect(noteIn("Moving")).toBeNull();
@@ -1119,18 +1120,47 @@ describe("a pair that doesn't save", () => {
         offline();
         await undoKey("z");
         await waitFor(() =>
-            expect(row2()).toHaveTextContent(`Couldn't save the undo${TAIL}`),
+            expect(row2()).toHaveTextContent(warning("the undo")),
         );
         offline();
         await undoKey("y");
         await waitFor(() =>
-            expect(row2()).toHaveTextContent(`Couldn't save the redo${TAIL}`),
+            expect(row2()).toHaveTextContent(warning("the redo")),
         );
         await undoKey("z");
         await waitFor(() =>
             expect(row2()).not.toHaveTextContent("Couldn't save"),
         );
         expect(noteIn("Fixed")).toBeNull();
+    });
+
+    it("a mouse click on a button gives the keys back to the selected cell's image, so Ctrl+Z works; a key press keeps focus on it", async () => {
+        const { workspace } = await inView(
+            { CF: [at(100), at(200)], IR: [at(110), at(210)] },
+            { frame: true },
+        );
+        workspace.setViewTarget("moving");
+        await fireEvent.click(
+            screen.getByRole("button", { name: "Delete pair" }),
+        );
+        for (const button of [
+            screen.getByRole("button", { name: "Reset view" }),
+            screen.getByRole("radio", { name: "Checker" }),
+        ]) {
+            button.focus();
+            await fireEvent.click(button, { detail: 0 });
+            await new Promise((r) => requestAnimationFrame(r));
+            expect(button).toHaveFocus();
+            await fireEvent.click(button, { detail: 1 });
+            await waitFor(() => expect(imageIn("Moving")).toHaveFocus());
+        }
+        await fireEvent.keyDown(document.activeElement!, {
+            key: "z",
+            ctrlKey: true,
+        });
+        await waitFor(() =>
+            expect(stepper()).toHaveTextContent(/^Pair 1 of 2$/),
+        );
     });
 
     it("Retry sends the whole registration again and ends the note; Close ends the note and row 2's warning while the save still hasn't worked", async () => {
