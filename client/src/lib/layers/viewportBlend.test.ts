@@ -1,3 +1,4 @@
+import { SvelteSet } from "svelte/reactivity";
 import { twinNumbers } from "$lib/workspace/imageMeta";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { formAnnotations } from "$lib/data/stores.svelte";
@@ -10,12 +11,14 @@ import { formSchemasByName } from "$lib/data/stores.svelte";
 const fakes = vi.hoisted(() => ({
     linked: new Set<string>(),
     failCompile: false,
+    compiles: 0,
 }));
 
 vi.mock("$lib/webgl/blendRenderer", () => ({
     BlendRenderer: class {
         layers: unknown[] = [];
         setLayers(layers: unknown[]) {
+            fakes.compiles++;
             if (fakes.failCompile) throw new Error("compile failed");
             this.layers = layers;
         }
@@ -79,13 +82,14 @@ function setup(images = [A, B, C], { cap = 16 } = {}) {
             (id) => images.find((i) => i.image_id === id)?.instance as never,
         ),
     };
+    const strip = new SvelteSet(images.map((i) => i.image_id));
     const blend = new ViewportBlend(
         images[0]!,
         win as never,
-        () => images.map((i) => i.image_id),
+        () => [...strip],
         cap,
     );
-    return { win, blend };
+    return { win, strip, blend };
 }
 
 /** A viewport with its own W/L and the renderer it starts with. */
@@ -103,6 +107,7 @@ afterEach(() => {
     formSchemasByName.delete(SCHEMA_NAME);
     fakes.linked.clear();
     fakes.failCompile = false;
+    fakes.compiles = 0;
     vi.useRealTimers();
     vi.unstubAllGlobals();
 });
@@ -156,17 +161,92 @@ describe("ViewportBlend", () => {
         expect((vc as { imageRenderer: unknown }).imageRenderer).toBe("base");
     });
 
-    it("turns Off and flags the error when the blend shader fails to compile", () => {
+    it("after a shader failure keeps its mode and tries once more only when the mode or the ticks change", () => {
         registration(12, { a: tri, b: tri });
+        fakes.linked.add("b");
+        fakes.linked.add("c");
         const { blend } = setup();
         fakes.failCompile = true;
         const vc = viewer();
-        blend.setMode("overlay");
+        blend.setMode("checker");
         blend.apply(vc);
-        expect(blend.mode).toBe("off");
-        expect(blend.error).toBe(true);
+        blend.apply(vc);
+        expect(fakes.compiles).toBe(1);
+        expect(blend.mode).toBe("checker");
+        expect(blend.cause?.text).toBe(
+            "Blend off: couldn't blend these images",
+        );
         expect((vc as { imageRenderer: unknown }).imageRenderer).toBe("base");
+        blend.setMode("series");
+        blend.apply(vc);
+        blend.apply(vc);
+        expect(fakes.compiles).toBe(2);
+        expect(blend.cause?.kind).toBe("shader");
+        fakes.failCompile = false;
+        blend.toggleTick("b");
+        blend.apply(vc);
+        expect(blend.cause).toBeNull();
+        expect(drawn(vc)).toHaveLength(3);
     });
+
+    it("gives the first cause that holds, draws only this image while one does, and blends again once they clear", () => {
+        registration(12, { a: tri, b: tri });
+        const { strip, blend } = setup();
+        const vc = viewer();
+        fakes.failCompile = true;
+        blend.setMode("checker");
+        blend.apply(vc);
+        const text = () => {
+            expect(blend.layers(viewer())).toBeNull();
+            return blend.cause?.text;
+        };
+        strip.delete("b");
+        expect(text()).toBe(
+            "Blend off: FAF · 2024-03-12 isn't in the strip. Add it with Add images.",
+        );
+        registration(12, { a: tri, b: [tri[0], tri[1], null] });
+        expect(text()).toBe(
+            "Blend off: Registration [12] has 2 pairs, it needs 3. Add one in Registration (R).",
+        );
+        registration(12, { a: tri, b: [tri[0]] });
+        expect(text()).toBe(
+            "Blend off: Registration [12] has 1 pair, it needs 3. Add one in Registration (R).",
+        );
+        formAnnotations.delete(12);
+        expect(text()).toBe(
+            "Blend off: Registration [12] was deleted. Pick another registration or image.",
+        );
+        registration(12, { a: tri, b: tri });
+        strip.add("b");
+        expect(text()).toBe("Blend off: couldn't blend these images");
+        fakes.failCompile = false;
+        blend.setMode("overlay");
+        expect(blend.cause).toBeNull();
+        expect(blend.layers(viewer())).toHaveLength(2);
+    });
+
+    it.each([
+        ["this image", { a: Array(3).fill(tri[0]), b: tri }],
+        ["the other image", { a: tri, b: Array(3).fill(tri[0]) }],
+    ])(
+        "says its points can't line the images up when three pairs share one spot on %s",
+        (_, data) => {
+            registration(12, data);
+            // Seen from the other image, so its alignment is the stored one's inverse.
+            const { win } = setup();
+            const blend = new ViewportBlend(
+                B,
+                win as never,
+                () => ["a", "b"],
+                16,
+            );
+            blend.setMode("overlay");
+            expect(blend.layers(viewer())).toBeNull();
+            expect(blend.cause?.text).toBe(
+                "Blend off: Registration [12]'s points can't line up these images. Change them in Registration (R).",
+            );
+        },
+    );
 
     it("lines a picked image up by the newest registration with 3 or more pairs, also when a newer one has fewer", () => {
         registration(12, { a: tri, b: tri });
@@ -217,12 +297,12 @@ describe("ViewportBlend", () => {
 
     it("never falls back to another image when the picked one goes", () => {
         registration(12, { a: tri, b: tri, c: tri });
-        const { win, blend } = setup();
+        const { strip, blend } = setup();
         blend.setWith("c");
         blend.setMode("overlay");
-        win.images.delete("c");
+        strip.delete("c");
         blend.setMode("checker");
-        expect(blend.other).toBeNull();
+        expect(blend.other).toBe(C);
         expect(blend.layers(viewer())).toBeNull();
     });
 
@@ -237,13 +317,13 @@ describe("ViewportBlend", () => {
         expect(blend.other).toBe(C);
     });
 
-    it("under 3 pairs draws no other image and asks for the missing pairs, never borrowing another registration's path", () => {
+    it("under 3 pairs draws only this image, untinted, and asks for the missing pairs, never borrowing another registration's path", () => {
         fakes.linked.add("b");
         registration(12, { a: tri, b: [tri[0], tri[1], null] });
         const { blend } = setup();
         blend.setWith("b", 12);
         blend.setMode("overlay");
-        expect(blend.layers(viewer())![1]!.mapping).toEqual({ affine: null });
+        expect(blend.layers(viewer())).toBeNull();
         expect(blend.viewportLine).toBe(
             "Place 1 more pair to line up the images",
         );
@@ -309,5 +389,34 @@ describe("ViewportBlend", () => {
             rest: " · series · showing CF · 2020-06-03",
             twin: "",
         });
+    });
+
+    it("a series goes on without its registration, and an image that leaves the strip leaves it; alone, it asks for another tick", () => {
+        registration(12, { a: tri, b: tri });
+        for (const id of ["b", "c", "d"]) fakes.linked.add(id);
+        const { strip, blend } = setup([A, B, C, D]);
+        const ids = () =>
+            blend.layers(viewer())?.map((l) => [l.image.image_id, l.weight]);
+        blend.setMode("overlay");
+        formAnnotations.delete(12);
+        blend.setMode("series");
+        expect(blend.cause).toBeNull();
+        blend.step(1); // from this image, 2022, to D, 2023: the last
+        expect(ids()).toEqual([
+            ["a", 0],
+            ["c", 0],
+            ["d", 1],
+        ]);
+        strip.delete("d");
+        expect(blend.ticked).toEqual(["a", "c"]);
+        expect(ids()).toEqual([
+            ["a", 1],
+            ["c", 0],
+        ]);
+        blend.toggleTick("c");
+        expect(ids()).toBeUndefined();
+        expect(blend.cause?.text).toBe("Tick another image to walk the series");
+        blend.toggleTick("b");
+        expect(blend.cause).toBeNull();
     });
 });

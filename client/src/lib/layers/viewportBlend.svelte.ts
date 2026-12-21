@@ -34,6 +34,12 @@ export const MIN_PAIRS = 3;
 const FLICKER_MS = 1000;
 const IDENTITY = composeGlslPath([]);
 
+/** Why a blend can't draw; `text` is what the viewport's note says. */
+export type BlendCause = {
+    kind: "deleted" | "alignment" | "strip" | "shader" | "ticks";
+    text: string;
+};
+
 export type SeriesItem = { image: AbstractImage; mapping: string };
 
 /** What a viewport's blend reads from its window. */
@@ -59,8 +65,10 @@ export class ViewportBlend {
     playing = $state(false);
     /** Flicker is showing the other image. */
     showOther = $state(false);
-    /** The blend shader failed to compile; the next mode change clears it. */
-    error = $state(false);
+    /** The blend shader failed to compile. Only another mode or other ticks clear it, which tries once more. */
+    private shaderFailed = $state(false);
+    /** Failed tries so far, so a try that fails again can be told from the last one. */
+    failures = $state(0);
     /** The other image: undefined until one is picked, null for none. */
     private withId: string | null | undefined = $state(undefined);
     private registrationId: number | null = $state(null);
@@ -140,13 +148,80 @@ export class ViewportBlend {
     /** The blend's registration has the pairs an alignment needs. */
     aligned = $derived(this.ownPairs >= MIN_PAIRS);
 
-    /** Loaded 2D images of this eye with a registration path from this one, oldest first; this image included. */
+    /** The other image's alignment. Only the blend's registration's own points align the pair; another registration's path is never borrowed. */
+    private alignment = $derived.by(() => {
+        if (!this.registration || !this.other) return null;
+        try {
+            return affineFromFormData(
+                this.registration.form_data,
+                this.image.image_id,
+                this.other.image_id,
+            );
+        } catch {
+            // Points all in one spot give an alignment that has no inverse.
+            return null;
+        }
+    });
+
+    /** Why the blend can't draw, the first that holds; null while it draws, is off or has no image picked. */
+    cause = $derived.by((): BlendCause | null => {
+        if (this.mode === "off") return null;
+        const pair = this.mode === "series" ? null : this.pairCause();
+        if (pair) return pair;
+        if (this.shaderFailed)
+            return {
+                kind: "shader",
+                text: "Blend off: couldn't blend these images",
+            };
+        if (this.mode === "series" && this.shown.length < 2)
+            return {
+                kind: "ticks",
+                text: "Tick another image to walk the series",
+            };
+        return null;
+    });
+
+    /** The causes of the two-image modes; they never stop a series. */
+    private pairCause(): BlendCause | null {
+        const { registration, other } = this;
+        if (this.registrationId === null || !other) return null;
+        const name = `Registration [${this.registrationId}]`;
+        if (!registration)
+            return {
+                kind: "deleted",
+                text: `Blend off: ${name} was deleted. Pick another registration or image.`,
+            };
+        if (!this.alignment) {
+            const n = this.ownPairs;
+            return {
+                kind: "alignment",
+                text:
+                    n < MIN_PAIRS
+                        ? `Blend off: ${name} has ${n} pair${n === 1 ? "" : "s"}, it needs ${MIN_PAIRS}. Add one in Registration (R).`
+                        : `Blend off: ${name}'s points can't line up these images. Change them in Registration (R).`,
+            };
+        }
+        if (!this.catalogue().includes(other.image_id))
+            return {
+                kind: "strip",
+                text: `Blend off: ${this.nameOf(other).name} isn't in the strip. Add it with Add images.`,
+            };
+        return null;
+    }
+
+    /** Loaded 2D images of this eye in the strip with a registration path from this one, oldest first; this image included. */
     seriesItems = $derived.by((): SeriesItem[] => {
         void this.win.registration.revision;
+        const strip = this.catalogue();
         const eye = eyeKey(this.image.instance);
         const items: SeriesItem[] = [];
         for (const image of this.win.images.values()) {
-            if (!image.is2D || eyeKey(image.instance) !== eye) continue;
+            if (
+                !image.is2D ||
+                !strip.includes(image.image_id) ||
+                eyeKey(image.instance) !== eye
+            )
+                continue;
             const mapping = glslPathBetween(
                 this.win.registration,
                 this.image.image_id,
@@ -160,10 +235,14 @@ export class ViewportBlend {
         );
     });
 
-    /** Ticked image ids: the grader's picks, else this image's modality nearest by date. */
+    /** Ticked image ids: the grader's picks still in the series, else this image's modality nearest by date. */
     ticked = $derived.by(
         () =>
-            this.ticks ??
+            this.ticks?.filter(
+                (id) =>
+                    id === this.image.image_id ||
+                    this.seriesItems.some(({ image }) => image.image_id === id),
+            ) ??
             defaultTicks(
                 this.seriesItems.map(({ image }) => ({
                     id: image.image_id,
@@ -182,16 +261,16 @@ export class ViewportBlend {
         ),
     );
 
-    /** The slider, as an index into `shown`; it starts on this image. */
-    seriesPosition = $derived.by(
-        () =>
-            this.position ??
-            Math.max(
-                0,
-                this.shown.findIndex(
-                    ({ image }) => image.image_id === this.image.image_id,
-                ),
-            ),
+    /** The slider, as an index into `shown`; it starts on this image, and stays on the last one when the series gets shorter. */
+    seriesPosition = $derived.by(() =>
+        Math.max(
+            0,
+            this.position === null
+                ? this.shown.findIndex(
+                      ({ image }) => image.image_id === this.image.image_id,
+                  )
+                : Math.min(this.position, this.shown.length - 1),
+        ),
     );
 
     /** The image the slider is nearest to. */
@@ -213,7 +292,7 @@ export class ViewportBlend {
         );
     });
 
-    /** One line over the viewport when a pair mode cannot draw the other image. */
+    /** One line for a pair mode that waits for a registration or for pairs: the registration view's Blend, and a blend with no image picked. */
     viewportLine = $derived.by((): string | null => {
         if (this.mode === "off" || this.mode === "series") return null;
         if (!this.registration) return "No registration lines these images up";
@@ -277,7 +356,7 @@ export class ViewportBlend {
     setMode(mode: BlendMode): void {
         this.stopTimer();
         this.playing = false;
-        this.error = false;
+        this.shaderFailed = false;
         this.mode = mode;
         if (mode === "off" || mode === "series") return;
         if (this.withId === undefined) {
@@ -321,10 +400,12 @@ export class ViewportBlend {
     toggleTick(imageId: string): void {
         if (imageId === this.image.image_id) return;
         const ticked = this.ticked;
+        this.position = null;
         if (ticked.includes(imageId))
             this.ticks = ticked.filter((id) => id !== imageId);
         else if (ticked.length < this.cap) this.ticks = [...ticked, imageId];
-        this.position = null;
+        else return;
+        this.shaderFailed = false;
     }
 
     /** Null returns the slider to this image. */
@@ -352,10 +433,9 @@ export class ViewportBlend {
             renderMode: viewerContext.renderMode,
             windowLevel: viewerContext.windowLevel,
         });
-        if (this.mode === "off") return null;
+        if (this.mode === "off" || this.cause) return null;
         if (this.mode === "series") {
             const shown = this.shown;
-            if (shown.length < 2) return null;
             const weights = seriesLayerWeights(
                 shown.map(({ image }) => image.image_id),
                 id,
@@ -377,21 +457,15 @@ export class ViewportBlend {
                 })),
             ];
         }
-        const other = this.other;
-        if (!this.registration || !other) return null;
-        // Only this registration's own points align the pair; another registration's path is never borrowed.
-        const affine = affineFromFormData(
-            this.registration.form_data,
-            id,
-            other.image_id,
-        );
+        const { other, alignment: affine } = this;
+        if (!affine || !other) return null;
         let first = own("this");
         let second = styles.get(other.image_id, "other");
         let weights = [1, 1];
         if (this.mode === "flicker") {
             first = { ...first, tint: 0, opacity: 1 };
             second = { ...second, tint: 0, opacity: 1 };
-            weights = affine && this.showOther ? [0, 1] : [1, 0];
+            weights = this.showOther ? [0, 1] : [1, 0];
         }
         return [
             {
@@ -430,9 +504,9 @@ export class ViewportBlend {
         } catch (error) {
             console.error("Blend shader failed", error);
             this.restore(viewerContext);
-            // Runs inside the apply effect: the effect re-runs once, finds no layers and stops.
-            this.setMode("off");
-            this.error = true;
+            // Runs inside the apply effect: the effect re-runs once, finds a cause and stops.
+            this.shaderFailed = true;
+            this.failures++;
         }
     }
 

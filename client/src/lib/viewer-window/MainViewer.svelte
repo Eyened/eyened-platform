@@ -195,6 +195,28 @@
         await tick();
         workspace.announcement = text;
     }
+    // Why the blend can't draw. The view's Blend only says that it failed; its line asks for the missing pairs.
+    const blendNote = $derived(
+        viewRole !== "blend"
+            ? (blend.cause?.text ?? null)
+            : blend.cause?.kind === "shader"
+              ? "Couldn't blend these images"
+              : null,
+    );
+    let blendNoteClosed = $state(false);
+    // Another text, a cause that starts again or another failed try shows a closed note again.
+    $effect(() => {
+        void blend.failures;
+        const text = blendNote;
+        blendNoteClosed = false;
+        if (text && viewRole !== "blend")
+            untrack(
+                () =>
+                    void announce(
+                        `Viewport ${(position?.() ?? 0) + 1}: ${text}`,
+                    ),
+            );
+    });
     /** Whether the grader is typing in a field that stays when the Cursor comes back; those on the options bar go with G. */
     function typing() {
         const at = document.activeElement;
@@ -902,7 +924,7 @@
     <section class="viewer-section">
         <Viewer />
         <div class="notices">
-            {#if blend.viewportLine}
+            {#if blend.viewportLine && (viewRole === "blend" || !blend.cause)}
                 <p class="viewport-line text-helper-text-01">
                     {blend.viewportLine}
                 </p>
@@ -920,11 +942,8 @@
                     () => void workspace.viewSaver?.flush(),
                 )}
             {/if}
-            {#if viewRole === "blend" && blend.error}
-                {@render failureNote(
-                    "Couldn't blend these images",
-                    () => (blend.error = false),
-                )}
+            {#if blendNote && !blendNoteClosed}
+                {@render failureNote(blendNote, () => (blendNoteClosed = true))}
             {/if}
             {#if gridDraft.failed}
                 {@render failureNote(
@@ -975,7 +994,7 @@
         gap: 0.5rem;
         pointer-events: none;
     }
-    /* Says why the blend shows only this image. */
+    /* Says what the blend waits for. */
     .viewport-line {
         padding: 0.25rem 0.5rem;
         background: var(--color-background);

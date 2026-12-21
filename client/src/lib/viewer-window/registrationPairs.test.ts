@@ -56,6 +56,18 @@ vi.mock("$lib/webgl/imageRenderer", () => ({
     },
     getBaseUniforms: () => ({}),
 }));
+const blendShader = vi.hoisted(() => ({ fails: false, tries: 0 }));
+vi.mock("$lib/webgl/blendRenderer", () => ({
+    BlendRenderer: class {
+        setLayers() {
+            blendShader.tries++;
+            if (blendShader.fails) throw new Error("compile failed");
+        }
+        setComposite() {}
+        renderImage() {}
+        dispose() {}
+    },
+}));
 vi.mock("$lib/data/helpers", async (original) => ({
     ...(await original<typeof import("$lib/data/helpers")>()),
     putFormAnnotationValue: vi.fn(async () => {}),
@@ -313,6 +325,7 @@ afterEach(() => {
     formAnnotations.clear();
     formAnnotationSavers.clear();
     formSchemasByName.clear();
+    Object.assign(blendShader, { fails: false, tries: 0 });
 });
 
 describe("pairs in the registration view", () => {
@@ -532,20 +545,43 @@ describe("pairs in the registration view", () => {
         expect(blend().other).toBeNull();
     });
 
-    it("a blend that fails says so in a note on the Blend cell, which Close ends", async () => {
-        const { workspace } = await inView({ CF: [at(100)], IR: [at(110)] });
-        workspace.handleAt(VIEW_POSITIONS.blend)!.layers!.blend.error = true;
-        await tick();
+    it("the Blend cell keeps its own words when it can't draw: the pairs to place, over Fixed untinted, and a failed blend's note, whose Close doesn't try again", async () => {
+        const points = [at(100), { x: 200, y: 100 }, at(300)];
+        // Stored under the viewers' own IDs too, which the alignment reads.
+        const data = (n: number) => {
+            const list = points.slice(0, n);
+            return { CF: list, IR: list, cf: list, ir: list };
+        };
+        const { workspace } = await inView(data(2));
+        const { blend, viewerContext } = workspace.handleAt(
+            VIEW_POSITIONS.blend,
+        )!.layers!;
         const cell = screen.getByRole("group", { name: /^Blend · / });
-        const note = cell.querySelector<HTMLElement>(
-            "[data-slot=failure-note]",
+        const note = () =>
+            cell.querySelector<HTMLElement>("[data-slot=failure-note]");
+        expect(cell).toHaveTextContent(
+            "Place 1 more pair to line up the images",
         );
-        expect(note).toHaveTextContent("Couldn't blend these images");
-        await expectNoAxeViolations(note!);
+        expect(cell).not.toHaveTextContent("Blend off");
+        expect(blend.layers(viewerContext)).toBeNull();
+
+        blendShader.fails = true;
+        formAnnotations.set(20, {
+            ...formAnnotations.get(20)!,
+            form_data: data(3),
+        } as never);
+        await tick();
+        expect(note()).toHaveTextContent(/^Couldn't blend these images$/);
+        await expectNoAxeViolations(note()!);
         await fireEvent.click(
-            within(note!).getByRole("button", { name: "Close" }),
+            within(note()!).getByRole("button", { name: "Close" }),
         );
-        expect(cell.querySelector("[data-slot=failure-note]")).toBeNull();
+        expect(note()).toBeNull();
+        expect(blendShader.tries).toBe(1);
+        workspace.setViewMode("checker");
+        await tick();
+        expect(blendShader.tries).toBe(2);
+        expect(note()).toHaveTextContent("Couldn't blend these images");
     });
 
     it("ring the stepper's pair on both images, and the half point with a dashed ring until its partner lands", async () => {

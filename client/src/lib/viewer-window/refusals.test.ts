@@ -46,6 +46,18 @@ vi.mock("$lib/webgl/imageRenderer", () => ({
     },
     getBaseUniforms: () => ({}),
 }));
+const blendShader = vi.hoisted(() => ({ fails: false, tries: 0 }));
+vi.mock("$lib/webgl/blendRenderer", () => ({
+    BlendRenderer: class {
+        setLayers() {
+            blendShader.tries++;
+            if (blendShader.fails) throw new Error("compile failed");
+        }
+        setComposite() {}
+        renderImage() {}
+        dispose() {}
+    },
+}));
 vi.mock("$lib/data/helpers", async (original) => ({
     ...(await original<typeof import("$lib/data/helpers")>()),
     getSegmentationData: vi.fn(async () => null),
@@ -291,6 +303,7 @@ afterEach(() => {
     formAnnotations.clear();
     formSchemasByName.clear();
     segmentations.clear();
+    Object.assign(blendShader, { fails: false, tries: 0 });
     vi.unstubAllGlobals();
     vi.useRealTimers();
     localStorage.clear();
@@ -1875,4 +1888,128 @@ describe("one key rule: Del and [ ] press the options bar's Delete and ‹ ›",
             expect(workspace.warning).not.toBeNull();
         },
     );
+});
+
+describe("a blend that can't draw", () => {
+    const spots = [
+        { x: 0, y: 0 },
+        { x: 50, y: 0 },
+        { x: 0, y: 50 },
+    ];
+    /** Registration 12 with this many pairs between the images. */
+    function register(pairs: number) {
+        const points = spots.slice(0, pairs);
+        formAnnotations.set(12, {
+            id: 12,
+            form_schema_id: 4,
+            form_data: { a: points, b: points },
+        } as never);
+    }
+    const missing = (pairs: string) =>
+        `Blend off: Registration [12] has ${pairs}, it needs 3. Add one in Registration (R).`;
+    const SHADER = "Blend off: couldn't blend these images";
+
+    /** Viewport 2 shows image a, in Overlay with b through registration 12. */
+    async function blended() {
+        formSchemasByName.set(
+            BUILTIN_VIEWER_FORM_SCHEMA_NAMES.POINTSET_REGISTRATION,
+            { id: 4 } as never,
+        );
+        register(3);
+        const { workspace, context } = stage({ a: "colour", b: "colour" }, [
+            "b",
+            "a",
+        ]);
+        const { images } = context.get("viewerWindowContext") as {
+            images: Map<string, AbstractImage>;
+        };
+        // A stored registration names an image by its ID, as its viewer does.
+        for (const [id, image] of images) Object.assign(image.instance, { id });
+        const { blend } = workspace.handleAt(1)!.layers!;
+        const announced = announcements(
+            document.querySelector<HTMLElement>("[aria-live=polite].sr-only")!,
+        );
+        blend.setMode("overlay");
+        await tick();
+        const close = () =>
+            fireEvent.click(
+                within(failureIn(viewport(2))!).getByRole("button", {
+                    name: "Close",
+                }),
+            );
+        return { workspace, blend, announced, close };
+    }
+    const settle = () => vi.advanceTimersByTimeAsync(0);
+
+    it("says why in a note that stays until the cause is fixed, announced once with its viewport", async () => {
+        vi.useFakeTimers();
+        const { blend, announced } = await blended();
+        expect(failureIn(viewport(2))).toBeNull();
+        register(2);
+        await vi.advanceTimersByTimeAsync(10_000);
+        const note = failureIn(viewport(2))!;
+        expect(note).toHaveTextContent(missing("2 pairs"));
+        expect(
+            note.closest("[aria-live], [role=status], [role=alert]"),
+        ).toBeNull();
+        expect(viewport(2)).not.toHaveTextContent("Place 1 more pair");
+        expect(failureIn(viewport(1))).toBeNull();
+        expect(announced).toEqual([`Viewport 2: ${missing("2 pairs")}`]);
+        register(3);
+        await settle();
+        expect(failureIn(viewport(2))).toBeNull();
+        expect(blend.mode).toBe("overlay");
+    });
+
+    it("Close hides the note until its text changes, or the cause clears and starts again", async () => {
+        const { close } = await blended();
+        register(2);
+        await tick();
+        await close();
+        expect(failureIn(viewport(2))).toBeNull();
+        expect(imageIn(viewport(2))).toHaveFocus();
+        register(1);
+        await tick();
+        expect(failureIn(viewport(2))).toHaveTextContent(missing("1 pair"));
+        await close();
+        register(3);
+        await tick();
+        register(1);
+        await tick();
+        expect(failureIn(viewport(2))).toHaveTextContent(missing("1 pair"));
+    });
+
+    it("a shader failure keeps the mode and isn't tried again by itself or by Close; another mode tries once, and its failure shows again", async () => {
+        blendShader.fails = true;
+        const { blend, announced, close } = await blended();
+        expect(failureIn(viewport(2))).toHaveTextContent(SHADER);
+        expect(blend.mode).toBe("overlay");
+        await close();
+        register(3);
+        await tick();
+        expect(failureIn(viewport(2))).toBeNull();
+        expect(blendShader.tries).toBe(1);
+        blend.setMode("checker");
+        await tick();
+        expect(blendShader.tries).toBe(2);
+        expect(failureIn(viewport(2))).toHaveTextContent(SHADER);
+        await waitFor(() =>
+            expect(announced).toEqual([
+                `Viewport 2: ${SHADER}`,
+                `Viewport 2: ${SHADER}`,
+            ]),
+        );
+    });
+
+    it("with no image picked, as no registration has 3 pairs, says no registration lines the images up", async () => {
+        const { workspace } = await blended();
+        register(2);
+        const { blend } = workspace.handleAt(0)!.layers!;
+        blend.setMode("overlay");
+        await tick();
+        expect(viewport(1)).toHaveTextContent(
+            "No registration lines these images up",
+        );
+        expect(failureIn(viewport(1))).toBeNull();
+    });
 });

@@ -5,7 +5,6 @@ Display › Blend for the selected viewport: how this viewport draws its image w
 <script lang="ts">
     import { Button } from "$lib/components/ui/button/index.js";
     import { RadioButton } from "$lib/components/ui/radio-button/index.js";
-    import { InlineNotification } from "$lib/components/ui/inline-notification/index.js";
     import { Slider } from "$lib/components/ui/slider/index.js";
     import { ToggleGroup } from "$lib/components/ui/toggle-group/index.js";
     import { getThumbUrl } from "$lib/data-loading/utils";
@@ -76,12 +75,6 @@ Display › Blend for the selected viewport: how this viewport draws its image w
             items={MODES}
             class="max-w-full self-start"
         />
-        {#if blend.error}
-            <InlineNotification
-                title="Couldn't blend these images"
-                role="status"
-            />
-        {/if}
         {#if blend.mode === "series"}
             <SeriesBody {blend} {styles} thisId={image.image_id} />
         {/if}

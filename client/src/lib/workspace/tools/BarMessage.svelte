@@ -1,6 +1,6 @@
 <!--
 @component
-One line in Carbon's low-contrast notification look that wraps: the options bar's second row, and a viewport's notes. Only the note of a failed stroke, grid save or pair save has a Close button, and only a pair's has Retry.
+One line in Carbon's low-contrast notification look that wraps: the options bar's second row, and a viewport's notes. Only a note that stays has a Close button (a failed stroke, grid save or pair save, or a blend that can't draw), and only a pair's has Retry.
 -->
 <script lang="ts">
     import { Button } from "$lib/components/ui/button/index.js";
