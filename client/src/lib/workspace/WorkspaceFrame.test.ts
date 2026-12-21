@@ -319,6 +319,27 @@ describe("WorkspaceFrame", () => {
         await waitFor(() => expect(menu).toHaveFocus());
     });
 
+    it("below md, in the registration view Layout… does nothing and says why", async () => {
+        mockWidth({ md: false, xlg: false });
+        const ws = workspaceWith(3);
+        ws.openRegistrationView(20, "img01", "img02");
+        renderFrame(ws);
+        await fireEvent.click(
+            screen.getByRole("button", { name: "Show menu" }),
+        );
+        const layout = await screen.findByRole("button", { name: "Layout…" });
+        expect(layout).toHaveAttribute("aria-disabled", "true");
+        expect(layout).toHaveAccessibleDescription(
+            "Not available in the registration view",
+        );
+        await fireEvent.click(layout);
+        // The menu stays, with focus where it was.
+        expect(layout).toBeInTheDocument();
+        expect(
+            screen.queryByRole("button", { name: "One viewport" }),
+        ).toBeNull();
+    });
+
     it("below md loading an image into an empty viewport returns focus to the selected viewport", async () => {
         mockWidth({ md: false, xlg: false });
         const ws = workspaceWith(3, { layout: "2x1" });

@@ -206,6 +206,8 @@ export interface Refusal {
     readonly reason: () => string | null;
 }
 
+const OFF_IN_VIEW = "Not available in the registration view";
+
 const emptyText = (position: number) =>
     `Viewport ${position + 1} is empty. Choose an image.`;
 
@@ -664,10 +666,15 @@ export class Workspace {
         void this.leaveRegistrationView();
     }
 
+    /** Why the pages and the layout can't change now: the registration view covers the grid. Null in the grid. */
+    get cantChangeGridReason(): string | null {
+        return this.registrationView ? OFF_IN_VIEW : null;
+    }
+
     /** Why a tool can't be armed now, whether or not it is armed; null when it can. */
     cantArmReason(id: ToolId): string | null {
         if (this.registrationView && toolById(id).offInRegistrationView)
-            return "Not available in the registration view";
+            return OFF_IN_VIEW;
         return id === "blend" ? this.cantBlendReason : null;
     }
 

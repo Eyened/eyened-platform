@@ -5,6 +5,7 @@ import {
     waitFor,
     within,
 } from "@testing-library/svelte";
+import { tick } from "svelte";
 import { describe, expect, it } from "vitest";
 import LayoutPopover from "./LayoutPopover.svelte";
 import {
@@ -36,6 +37,32 @@ describe("LayoutPopover", () => {
         expect(ws.preset.id).toBe("2x1");
         expect(screen.getByText("20 open: 2 pages")).toBeInTheDocument();
         await expectNoAxeViolations(container);
+    });
+
+    it("doesn't open in the registration view, and says why", async () => {
+        const ws = workspaceWith(3);
+        ws.openRegistrationView(20, "img01", "img02");
+        render(LayoutPopover, { context: workspaceContext(ws) });
+        const button = screen.getByRole("button", { name: "Layout" });
+        expect(button).toHaveAttribute("aria-disabled", "true");
+        expect(button).toHaveAccessibleDescription(
+            "Not available in the registration view",
+        );
+        button.focus();
+        expect(button).toHaveFocus();
+        await fireEvent.click(button);
+        expect(button).toHaveAttribute("aria-expanded", "false");
+        expect(
+            screen.queryByRole("button", { name: "One viewport" }),
+        ).toBeNull();
+
+        ws.closeRegistrationView();
+        await tick();
+        expect(button).not.toHaveAttribute("aria-disabled");
+        await fireEvent.click(button);
+        expect(
+            await screen.findByRole("button", { name: "One viewport" }),
+        ).toBeInTheDocument();
     });
 
     it("names the row that fits the open images for screen readers", async () => {

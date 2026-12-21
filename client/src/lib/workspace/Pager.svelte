@@ -17,6 +17,7 @@
             rangeText={workspace.pagerText}
             backwardHint="Shift + Page Up"
             forwardHint="Shift + Page Down"
+            off={workspace.cantChangeGridReason}
             onchange={({ page }) => workspace.turnPage(page)}
         />
     </div>

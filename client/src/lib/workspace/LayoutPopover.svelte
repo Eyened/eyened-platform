@@ -30,6 +30,7 @@ Arrow keys move focus only; Enter, Space or a click applies.
 
     const workspace = getContext<Workspace>("workspace");
     const uid = $props.id();
+    const off = $derived(workspace.cantChangeGridReason);
     const ARRANGE_LABELS: Record<ArrangeOrder, string> = {
         opened: "Opened order",
         visit: "By visit",
@@ -128,14 +129,18 @@ Arrow keys move focus only; Enter, Space or a click applies.
     }
 </script>
 
-<Popover.Root bind:open>
+<Popover.Root bind:open={() => open && !off, (v) => (open = v && !off)}>
     {#if !anchor}
         <span bind:this={triggerWrap} class="contents">
             <Popover.Trigger>
                 {#snippet child({ props })}
                     <!-- Grid and chevron fit the 40 px icon button side by side. -->
-                    <IconButton {...props} label="Layout" class="gap-0.5"
-                        ><Grid /><ChevronDown /></IconButton
+                    <IconButton
+                        {...props}
+                        label="Layout"
+                        description={off ?? undefined}
+                        aria-disabled={off ? true : undefined}
+                        class="gap-0.5"><Grid /><ChevronDown /></IconButton
                     >
                 {/snippet}
             </Popover.Trigger>

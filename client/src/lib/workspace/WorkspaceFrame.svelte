@@ -776,12 +776,22 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
                         <Launch aria-hidden="true" />
                     </Button>
                 {/if}
-                <Button
-                    variant="ghost"
-                    size="sm"
-                    class="justify-start"
-                    onclick={openLayout}>Layout…</Button
-                >
+                {#if workspace.cantChangeGridReason}
+                    <IconButton
+                        label="Layout…"
+                        description={workspace.cantChangeGridReason}
+                        aria-disabled="true"
+                        class="h-8 w-full max-w-80 justify-start px-3.75"
+                        >Layout…</IconButton
+                    >
+                {:else}
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        class="justify-start"
+                        onclick={openLayout}>Layout…</Button
+                    >
+                {/if}
             </nav>
             {@render tools("horizontal")}
             <!-- ASSUMPTION: tabs switch the sections below without Tabs.Content, so both widths share one markup. -->

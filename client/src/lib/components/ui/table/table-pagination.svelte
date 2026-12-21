@@ -1,6 +1,7 @@
 <script lang="ts">
     import { cn } from "$lib/utils.js";
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
+    import * as Tooltip from "$lib/components/ui/tooltip/index.js";
     import * as NativeSelect from "$lib/components/ui/native-select/index.js";
     import CaretLeft from "carbon-icons-svelte/lib/CaretLeft.svelte";
     import CaretRight from "carbon-icons-svelte/lib/CaretRight.svelte";
@@ -21,6 +22,7 @@
         rangeText,
         backwardHint,
         forwardHint,
+        off = null,
     }: {
         page: number;
         pageSize: number;
@@ -35,6 +37,8 @@
         /** Added to an enabled button's label and tooltip, e.g. its shortcut. */
         backwardHint?: string;
         forwardHint?: string;
+        /** Why no page can be turned now: the buttons and the page list stay focusable and say it. */
+        off?: string | null;
     } = $props();
 
     let root = $state<HTMLElement | null>(null);
@@ -51,7 +55,7 @@
     // The end buttons stay focusable (aria-disabled); as in Carbon React, reaching an end
     // moves focus to the other button.
     async function step(delta: -1 | 1) {
-        if (delta < 0 ? atStart : atEnd) return;
+        if (off || (delta < 0 ? atStart : atEnd)) return;
         const next = page + delta;
         onchange({ page: next, pageSize });
         const target =
@@ -64,13 +68,14 @@
         }
     }
 
-    const label = (base: string, hint: string | undefined, off: boolean) =>
-        hint && !off ? `${base} (${hint})` : base;
+    const label = (base: string, hint: string | undefined, atLimit: boolean) =>
+        hint && !off && !atLimit ? `${base} (${hint})` : base;
     const height = $derived(size === "sm" ? "h-8" : "h-12");
     const select = $derived(
         cn(
             height,
             "border-0 bg-transparent pe-9 hover:bg-layer-hover-01 in-dialog:hover:bg-layer-hover-02",
+            "aria-disabled:cursor-not-allowed aria-disabled:text-text-disabled aria-disabled:hover:bg-transparent",
         ),
     );
     const button = $derived(
@@ -132,19 +137,38 @@
     >
         <label for="{uid}-page" class="sr-only">Page of {pagesText}</label>
         <div class="h-full @max-[42rem]:hidden">
-            <NativeSelect.Root
-                id="{uid}-page"
-                class={select}
-                value={String(page)}
-                onchange={(e) =>
-                    onchange({ page: Number(e.currentTarget.value), pageSize })}
-            >
-                {#each { length: totalPages }, i (i)}
-                    <NativeSelect.Option value={String(i + 1)}>
-                        {i + 1}
-                    </NativeSelect.Option>
-                {/each}
-            </NativeSelect.Root>
+            <Tooltip.Provider delayDuration={100}>
+                <Tooltip.Root disabled={!off}>
+                    <Tooltip.Trigger id="{uid}-page">
+                        {#snippet child({ props })}
+                            <!-- Off, a press doesn't open it, and it holds only the page it is on, so no key changes it. -->
+                            <NativeSelect.Root
+                                {...props}
+                                class={select}
+                                aria-disabled={off ? true : undefined}
+                                onmousedown={(e) => off && e.preventDefault()}
+                                aria-describedby={off
+                                    ? `${uid}-off`
+                                    : undefined}
+                                value={String(page)}
+                                onchange={(e) =>
+                                    onchange({
+                                        page: Number(e.currentTarget.value),
+                                        pageSize,
+                                    })}
+                            >
+                                {#each off ? [page] : Array.from({ length: totalPages }, (_, i) => i + 1) as n (n)}
+                                    <NativeSelect.Option value={String(n)}>
+                                        {n}
+                                    </NativeSelect.Option>
+                                {/each}
+                            </NativeSelect.Root>
+                        {/snippet}
+                    </Tooltip.Trigger>
+                    <Tooltip.Content>{off}</Tooltip.Content>
+                </Tooltip.Root>
+            </Tooltip.Provider>
+            {#if off}<span id="{uid}-off" hidden>{off}</span>{/if}
         </div>
         <span
             class="me-4 whitespace-nowrap text-text-primary @max-[42rem]:hidden"
@@ -155,7 +179,8 @@
             label={label("Previous page", backwardHint, atStart)}
             data-pagination="backward"
             class={button}
-            aria-disabled={atStart || undefined}
+            description={off ?? undefined}
+            aria-disabled={off || atStart ? true : undefined}
             onclick={() => step(-1)}
         >
             <CaretLeft />
@@ -164,7 +189,8 @@
             label={label("Next page", forwardHint, atEnd)}
             data-pagination="forward"
             class={button}
-            aria-disabled={atEnd || undefined}
+            description={off ?? undefined}
+            aria-disabled={off || atEnd ? true : undefined}
             onclick={() => step(1)}
         >
             <CaretRight />
