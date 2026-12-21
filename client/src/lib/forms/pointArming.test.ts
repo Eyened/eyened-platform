@@ -18,6 +18,7 @@ function makeSession(
 ) {
     return new FormPointSession({
         key,
+        formId: 1,
         canEdit: true,
         pointStyle: "circle",
         radius: 8,

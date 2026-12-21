@@ -20,8 +20,15 @@ import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas
 import { formAnnotations } from "$lib/data";
 import { createFormAnnotation } from "$lib/data/api";
 import { getSegmentationData } from "$lib/data/helpers";
-import { formSchemasByName, segmentations } from "$lib/data/stores.svelte";
-import { pointArming } from "$lib/forms/pointArming.svelte";
+import {
+    formSchemas,
+    formSchemasByName,
+    instances,
+    segmentations,
+} from "$lib/data/stores.svelte";
+import { FormPointSession, pointArming } from "$lib/forms/pointArming.svelte";
+import { formWindow } from "$lib/forms/formWindow.svelte";
+import { imageAbout, storeForm } from "$lib/forms/testForms";
 import { BlendStyles } from "$lib/layers/blendStyles";
 import { Line } from "$lib/layers/distanceLines.svelte";
 import { graderSegmentation, ME } from "$lib/layers/testContexts";
@@ -39,6 +46,7 @@ import ViewportGrid from "$lib/workspace/ViewportGrid.svelte";
 import { Workspace } from "$lib/workspace/workspace.svelte";
 import MainViewer from "./MainViewer.svelte";
 import StripViewer from "./StripViewer.svelte";
+import { instanceIdFromImageId } from "./viewerViewState";
 
 vi.mock("$lib/webgl/imageRenderer", () => ({
     BaseImageRenderer: class {
@@ -98,16 +106,18 @@ const fake2d = new Proxy(
 
 /**
  * The options bar over a row of real viewers on synthetic images.
- * `images` gives each open image's kind; `shown` the image each viewport shows; `over` changes every image.
+ * `images` gives each open image's kind; `shown` the image each viewport shows; `over` changes every image, `about` what one image is about.
  */
 function stage(
     images: Record<string, ImageKind>,
     shown: string[],
     over: object = {},
+    about: Record<string, object> = {},
 ) {
     const workspace = new Workspace();
     const loaded = new SvelteMap<string, AbstractImage>();
-    for (const [id, kind] of Object.entries(images)) {
+    /** Loads an image, as the viewer window does. */
+    const loadImage = (id: string, kind: ImageKind) => {
         const { image } = viewerOf(kind, { workspace, imageId: id });
         Object.assign(image, {
             webgl: {
@@ -118,15 +128,16 @@ function stage(
             getRenderBounds: () => ({}),
             ...over,
         });
-        Object.assign(image.instance, {
-            id: `inst-${id}`,
-            patient: { id: 1 },
-            study: { id: 2, date: "2024-03-12" },
-            laterality: "R",
-            modality: "ColorFundus",
-        });
+        // An OCT's projection shares its volume's instance.
+        const instanceId = instanceIdFromImageId(id);
+        Object.assign(
+            image.instance,
+            imageAbout(instanceId, about[instanceId]),
+        );
+        instances.set(instanceId, image.instance as never);
         loaded.set(id, image);
-    }
+    };
+    for (const [id, kind] of Object.entries(images)) loadImage(id, kind);
     vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(
         fake2d as never,
     );
@@ -174,7 +185,7 @@ function stage(
         props: { viewer, titleFor: () => null, onchooseimage: () => {} },
         context,
     });
-    return { workspace, context };
+    return { workspace, context, loadImage };
 }
 
 const cell = (name: RegExp) => screen.getByRole("group", { name });
@@ -278,8 +289,10 @@ async function armSegment(workspace: Workspace) {
 
 /** Arms a form's point field that goes on this kind of image. */
 function armFormPoints(coordinateSpace: "volume" | "enface2d") {
+    storeForm();
     pointArming.session = {
-        key: "form:1:lesions",
+        key: "form:9101:lesions",
+        formId: 9101,
         canEdit: true,
         analysis: { cardinality: "list", coordinateSpace },
         getPoints: () => [],
@@ -306,7 +319,9 @@ beforeEach(() => {
 afterEach(() => {
     pointArming.session = null;
     formAnnotations.clear();
+    formSchemas.clear();
     formSchemasByName.clear();
+    instances.clear();
     segmentations.clear();
     Object.assign(blendShader, { fails: false, tries: 0 });
     linked.all = false;
@@ -1233,6 +1248,269 @@ describe("a press in another viewport while the Paint into list is open", () => 
         expect(draw).not.toHaveBeenCalled();
         await drag(imageIn(viewport(2)));
         expect(draw).toHaveBeenCalledOnce();
+    });
+});
+
+describe("a form question's points on the form's images only", () => {
+    /** Places the form's question, with a point on image a already, and returns a spy on its saves. */
+    function armLesions({
+        coordinateSpace = "enface2d",
+        addressing = "byImage",
+    }: { coordinateSpace?: string; addressing?: string } = {}) {
+        const save = vi.fn();
+        const point = { x: 5, y: 5 };
+        pointArming.arm(
+            new FormPointSession({
+                key: "form:9101:lesions",
+                formId: 9101,
+                canEdit: true,
+                pointStyle: "circle",
+                radius: 12,
+                color: "red",
+                form: "Lesions #9101",
+                analysis: {
+                    cardinality: "list",
+                    coordinateSpace,
+                    addressing,
+                    sparse: false,
+                    enumExtras: [],
+                } as never,
+                initialValue: addressing === "bare" ? [point] : { a: [point] },
+                setFieldValue: save,
+            }),
+        );
+        return save;
+    }
+
+    /** The texts a viewport's next repaint draws on its image: a list's points are numbered. */
+    function drawn(workspace: Workspace, position: number) {
+        flushSync();
+        const texts: string[] = [];
+        const viewer = viewerAt(workspace, position);
+        viewer.context2D = new Proxy(
+            {},
+            {
+                get: (_, name) =>
+                    name === "fillText"
+                        ? (text: string) => texts.push(text)
+                        : () => ({ a: 1, width: 0 }),
+                set: () => true,
+            },
+        ) as never;
+        viewer.measure = null;
+        viewer.repaint();
+        return texts;
+    }
+
+    const noteText = (n: number) =>
+        noteIn(viewport(n))?.textContent?.trim() ?? null;
+    /** Clicks in a viewport and returns the reason its note gives, or null when the click was taken. */
+    async function refusalIn(n: number) {
+        await drag(imageIn(viewport(n)));
+        return noteText(n);
+    }
+
+    const ON_A = "These points go on OD · CF · 2024-03-12 (viewport 1)";
+
+    it.each([
+        ["stores its points per image", "byImage"],
+        ["stores no image", "bare"],
+    ])(
+        "a question that %s refuses the other eye's image in the three places, says so once, and draws and saves nothing there",
+        async (_, addressing) => {
+            const { workspace } = stage(
+                { a: "colour", b: "colour" },
+                ["a", "b"],
+                {},
+                { b: { laterality: "L" } },
+            );
+            storeForm("ImageInstance", { image_id: "a" });
+            const save = armLesions({ addressing });
+            await tick();
+            expect(drawn(workspace, 0)).toEqual(["1"]);
+            expect(drawn(workspace, 1)).toEqual([]);
+            const announced = announcements();
+            expect(await refusalIn(2)).toBe(ON_A);
+            await tick();
+            expect(row2()).toHaveTextContent(ON_A);
+            expect(pointer(workspace, 1)).toBe("not-allowed");
+            expect(announced).toEqual([ON_A]);
+            expect(save).not.toHaveBeenCalled();
+
+            expect(await refusalIn(1)).toBeNull();
+            expect(save).toHaveBeenCalledOnce();
+            expect(drawn(workspace, 0)).toEqual(["1", "2"]);
+        },
+    );
+
+    it("refuses Space with the keyboard cursor there", async () => {
+        stage(
+            { a: "colour", b: "colour" },
+            ["a", "b"],
+            {},
+            { b: { laterality: "L" } },
+        );
+        storeForm("ImageInstance", { image_id: "a" });
+        const save = armLesions();
+        const el = imageIn(viewport(2));
+        el.focus();
+        await fireEvent.keyDown(el, { key: "Enter" });
+        await fireEvent.keyDown(el, { key: " ", code: "Space" });
+        await fireEvent.keyUp(el, { key: " ", code: "Space" });
+        expect(noteText(2)).toBe(ON_A);
+        expect(save).not.toHaveBeenCalled();
+    });
+
+    it("names the patient first when two are open", async () => {
+        stage(
+            { a: "colour", b: "colour" },
+            ["a", "b"],
+            {},
+            { b: { patient: { id: 2, identifier: "P-0002" } } },
+        );
+        storeForm("ImageInstance", { image_id: "a" });
+        armLesions();
+        expect(await refusalIn(2)).toBe(
+            "These points go on P-0001 · OD · CF · 2024-03-12 (viewport 1)",
+        );
+    });
+
+    it("names the eye and visit, and every viewport that takes the click, for a form about several images; one added later counts too", async () => {
+        const { workspace, loadImage } = stage(
+            { a: "colour", b: "colour", os: "colour" },
+            ["a", "os", "b", "os"],
+            {},
+            { os: { laterality: "L" } },
+        );
+        storeForm("StudyEye");
+        const save = armLesions();
+        expect(await refusalIn(2)).toBe(
+            "These points go on OD · 2024-03-12 (viewports 1 and 3)",
+        );
+        loadImage("added", "colour");
+        workspace.addImages([entry("added")]);
+        workspace.load(3, "added");
+        await tick();
+        expect(await refusalIn(2)).toBe(
+            "These points go on OD · 2024-03-12 (viewports 1, 3 and 4)",
+        );
+        expect(save).not.toHaveBeenCalled();
+        expect(await refusalIn(4)).toBeNull();
+        expect(save).toHaveBeenCalledOnce();
+    });
+
+    it("says to open the image first while no viewport shows it, also once it has left the set", async () => {
+        const { workspace } = stage(
+            { a: "colour", b: "colour" },
+            ["b"],
+            {},
+            { b: { laterality: "L" } },
+        );
+        storeForm("ImageInstance", { image_id: "a" });
+        armLesions();
+        const text = "These points go on OD · CF · 2024-03-12. Open it first.";
+        expect(await refusalIn(1)).toBe(text);
+        workspace.prune(["b"]);
+        await tick();
+        expect(await refusalIn(1)).toBe(text);
+    });
+
+    it("counts an OCT's projection as its image, names a wrong image before a wrong kind, and names only a viewport where both are right", async () => {
+        const { workspace } = stage(
+            { oct: "bscan", oct_proj: "colour", os: "colour" },
+            ["oct_proj", "oct", "os"],
+            {},
+            { oct: { modality: "OCT" }, os: { laterality: "L" } },
+        );
+        storeForm("ImageInstance", { image_id: "oct" });
+        const save = armLesions({ coordinateSpace: "volume" });
+        expect(await refusalIn(3)).toBe(
+            "These points go on OD · OCT · 2024-03-12 (viewport 2)",
+        );
+        expect(await refusalIn(1)).toBe(
+            "These points go on an OCT volume. Select one.",
+        );
+        expect(save).not.toHaveBeenCalled();
+        expect(await refusalIn(2)).toBeNull();
+        expect(save).toHaveBeenCalledOnce();
+
+        pointArming.disarm();
+        armLesions();
+        expect(await refusalIn(3)).toBe(
+            "These points go on OD · OCT · 2024-03-12 (viewport 1)",
+        );
+        expect(await refusalIn(2)).toBe(
+            "These points go on a fundus or en-face image. Select one.",
+        );
+        // Its B-scans are open, but take no such points: no viewport is named, and there is nothing to open first.
+        workspace.close(0);
+        await tick();
+        expect(await refusalIn(3)).toBe(
+            "These points go on OD · OCT · 2024-03-12",
+        );
+    });
+
+    it("gives another viewport's own reason while the pointer is over it", async () => {
+        stage(
+            { a: "colour", b: "colour" },
+            ["a", "b"],
+            {},
+            { b: { laterality: "L" } },
+        );
+        storeForm("ImageInstance", { image_id: "a" });
+        armLesions();
+        await hover(imageIn(viewport(2)));
+        expect(row2()).toHaveTextContent(ON_A);
+        await leave(imageIn(viewport(2)));
+        expect(row2()).not.toHaveTextContent(ON_A);
+    });
+
+    it("says Fixed and Moving in the registration view, whose Blend takes no points", async () => {
+        const { workspace } = stage(
+            { a: "colour", b: "colour", c: "colour" },
+            ["a"],
+            {},
+            { b: { study: { id: 3, date: "2025-01-20" } } },
+        );
+        workspace.openRegistrationView(null, "a", "b");
+        await tick();
+        storeForm("ImageInstance", { image_id: "a" });
+        const save = armLesions();
+        await tick();
+        const moving = cell(/^Moving/);
+        await drag(imageIn(moving));
+        expect(noteIn(moving)).toHaveTextContent(
+            /^These points go on OD · CF · 2024-03-12 \(Fixed\)$/,
+        );
+        await drag(imageIn(cell(/^Blend · /)));
+        expect(save).not.toHaveBeenCalled();
+        await drag(imageIn(cell(/^Fixed/)));
+        expect(save).toHaveBeenCalledOnce();
+    });
+
+    it("the form window's icon is on every viewport showing one of the form's images, one added later too", async () => {
+        const { workspace, loadImage } = stage(
+            { a: "colour", os: "colour" },
+            ["a", "os", "os"],
+            {},
+            { os: { laterality: "L" } },
+        );
+        storeForm("StudyEye");
+        formWindow.formId = 9101;
+        formWindow.label = "Lesions #9101";
+        loadImage("added", "colour");
+        workspace.addImages([entry("added")]);
+        workspace.load(2, "added");
+        await tick();
+        expect(
+            [1, 2, 3].filter((n) =>
+                within(viewport(n)).queryByRole("button", {
+                    name: "Show form window: Lesions #9101",
+                }),
+            ),
+        ).toEqual([1, 3]);
+        formWindow.formId = null;
+        formWindow.label = "";
     });
 });
 

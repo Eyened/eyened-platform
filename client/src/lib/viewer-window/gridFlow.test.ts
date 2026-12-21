@@ -570,6 +570,7 @@ describe("leaving G half way", () => {
     const formPoint = () =>
         new FormPointSession({
             key: "lesions",
+            formId: 9101,
             canEdit: true,
             pointStyle: "circle",
             radius: 4,

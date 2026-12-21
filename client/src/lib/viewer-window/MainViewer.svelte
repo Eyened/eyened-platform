@@ -540,7 +540,9 @@
     // The Cursor or the armed view tool acts in every viewport; strip tiles never take it.
     // A waiting region box and a form's point field take the drags here, so nothing pans or zooms under them.
     $effect(() => {
-        if (segmentationContext.regionToolActive || formPointTool) return;
+        // The view's Blend takes no form points, so its Cursor goes on panning.
+        const placing = pointArming.session && viewRole !== "blend";
+        if (segmentationContext.regionToolActive || placing) return;
         const tool = createViewTool(
             armedTool,
             // The view's Blend shows a result; its Cursor only pans.
@@ -852,13 +854,21 @@
     });
 
     let formPointTool = $state.raw<PointTool>();
+    // A viewport that takes the armed question's click; any other draws none of its points.
+    const takesFormPoints = $derived(
+        position !== undefined &&
+            !!workspace.armedPlaces?.positions.includes(position()),
+    );
+    $effect(() => {
+        if (!pointArming.session || viewRole === "blend") return;
+        segmentationContext.regionToolActive = false;
+        segmentationContext.createFailed = null;
+    });
     // Form PointField: mount PointTool while a session is armed. Live SoT is
     // session.fieldValue — do not remount when it changes (only on session key).
     $effect(() => {
         const session = pointArming.session;
-        if (!session || viewRole === "blend") return;
-        segmentationContext.regionToolActive = false;
-        segmentationContext.createFailed = null;
+        if (!session || !takesFormPoints) return;
         const sessionKey = session.key;
         const { analysis } = session;
         void sessionKey;

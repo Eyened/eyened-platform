@@ -4,7 +4,11 @@ import { formAnnotations } from "$lib/data/stores.svelte";
 import { formAnnotationSavers } from "$lib/saving/formAnnotationSavers";
 import type { Saver } from "$lib/saving/saveTracker.svelte";
 import { pointArming } from "$lib/forms/pointArming.svelte";
-import { canPlaceOnViewer } from "$lib/forms/pointSchema";
+import { openFormTarget } from "$lib/forms/openFormTarget";
+import {
+    canPlaceOnViewer,
+    type PointCoordinateSpace,
+} from "$lib/forms/pointSchema";
 import { ENHANCE_ONLY, type DrawTarget } from "$lib/layers/drawBinding";
 import type { GridLayers } from "$lib/layers/gridLayers.svelte";
 import type { LayerSelection } from "$lib/layers/layerSelection.svelte";
@@ -188,6 +192,26 @@ export interface PairFailure {
     role: "fixed" | "moving";
     closed: boolean;
 }
+
+/** A form question that places points: its form, and the kind of image its points go on. */
+export interface PointQuestion {
+    formId: number | undefined;
+    coordinateSpace: PointCoordinateSpace;
+}
+
+/** Where a form question's points go now. */
+export interface PointPlaces {
+    /** The form's open images. */
+    readonly imageIds: readonly string[];
+    /** Whether a viewport shows one of them, of the right kind or not. */
+    readonly shown: boolean;
+    /** The positions that take the click, the first viewport first: the form's image and the right kind of image. In the registration view these are Fixed's and Moving's. */
+    readonly positions: readonly number[];
+    /** The form's target and where to click: "OD · CF · 2024-03-12 (viewport 1)", or the target alone when no viewport takes the click. */
+    readonly where: string;
+}
+
+const LIST = new Intl.ListFormat("en-GB");
 
 /** The options bar's controls that keys press. */
 export interface BarKeys {
@@ -691,7 +715,68 @@ export class Workspace {
             : `Viewport ${this.selected + 1}'s image isn't loaded.`;
     }
 
-    /** Why the armed tool can't act in a viewport, the selected one by default; null when it can. The registration view's Blend takes only the Cursor, and says why for R. An armed form point field takes the tool's place. */
+    /** Which viewports take a form question's click, and how the texts name them. Worked out from the images open now, so an image added later counts. */
+    pointPlaces({ formId, coordinateSpace }: PointQuestion): PointPlaces {
+        // A form whose images the client never loaded can't be named.
+        const { imageIds, name } = openFormTarget(formId, this.catalogue) ?? {
+            imageIds: [],
+            name: "an image that isn't open",
+        };
+        const view = this.registrationView;
+        const shown = view
+            ? [
+                  {
+                      position: VIEW_POSITIONS.fixed,
+                      imageId: view.fixed,
+                      label: "Fixed",
+                  },
+                  {
+                      position: VIEW_POSITIONS.moving,
+                      imageId: view.moving,
+                      label: "Moving",
+                  },
+              ]
+            : this.slots.map(({ imageId }, position) => ({
+                  position,
+                  imageId,
+                  label: `${position + 1}`,
+              }));
+        const theirs = shown.filter(
+            ({ imageId }) => imageId !== null && imageIds.includes(imageId),
+        );
+        const takers = theirs.filter(({ position, imageId }) => {
+            // Not until the viewport's viewer shows the image.
+            const image = this.handleAt(position)?.layers?.viewerContext.image;
+            return (
+                image?.image_id === imageId &&
+                canPlaceOnViewer(coordinateSpace, image).ok
+            );
+        });
+        const labels = LIST.format(takers.map(({ label }) => label));
+        const noun = takers.length === 1 ? "viewport" : "viewports";
+        return {
+            imageIds,
+            shown: theirs.length > 0,
+            positions: takers.map(({ position }) => position),
+            where: !takers.length
+                ? name
+                : `${name} (${view ? labels : `${noun} ${labels}`})`,
+        };
+    }
+
+    /** Where the armed form question's points go; null when none is armed. Kept, as every repaint asks for it. */
+    readonly armedPlaces = $derived.by((): PointPlaces | null => {
+        const session = pointArming.session;
+        return (
+            session &&
+            this.pointPlaces({
+                formId: session.formId,
+                coordinateSpace: session.analysis.coordinateSpace,
+            })
+        );
+    });
+
+    /** Why the armed tool can't act in a viewport, the selected one by default; null when it can. The registration view's Blend takes only the Cursor, and says why for R. An armed form point field takes the tool's place, and names a wrong image before a wrong kind of image. */
     cantActReason(
         viewport: ViewportHandle | null = this.selectedViewport,
     ): string | null {
@@ -702,11 +787,14 @@ export class Workspace {
         // A waiting region box takes the drag, whatever tool is armed.
         if (layers.mainViewerContext.segmentationContext.regionToolActive)
             return null;
-        const session = pointArming.session;
-        if (session) {
+        const places = this.armedPlaces;
+        if (places) {
+            const { image } = layers.viewerContext;
+            if (!places.imageIds.includes(image.image_id))
+                return `These points go on ${places.where}${places.shown ? "" : ". Open it first."}`;
             const gate = canPlaceOnViewer(
-                session.analysis.coordinateSpace,
-                layers.viewerContext.image,
+                pointArming.session!.analysis.coordinateSpace,
+                image,
             );
             return gate.ok ? null : gate.message;
         }
@@ -796,10 +884,11 @@ export class Workspace {
             if (viewport === selected || !viewer?.active) continue;
             const reason = this.cantActReason(viewport);
             if (reason === null) continue;
-            // The registration view's Fixed and Moving have no number, so they give their own reason. So does any viewport with G, which may go on another image.
+            // The registration view's Fixed and Moving have no number, so they give their own reason. So does any viewport with G, which may go on another image, and with a form's points, whose reason says which image they go on.
             const here = selected?.layers?.viewerContext.image.image_id;
             return position >= 0 &&
                 !this.isArmed("etdrs") &&
+                !pointArming.session &&
                 here &&
                 here !== viewer.image.image_id
                 ? `Viewport ${position + 1} shows another image`

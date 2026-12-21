@@ -67,7 +67,6 @@ const form = (id: number) =>
 const opts = {
     source: "panel",
     canEdit: true,
-    imageIds: ["img-a"],
     from: "viewer" as const,
     contexts: new Map(),
 };
@@ -289,14 +288,13 @@ describe("formWindow", () => {
         expect(adopt).not.toHaveBeenCalled();
     });
 
-    it("the grader closing the window clears the open form and its viewports", () => {
+    it("the grader closing the window clears the open form", () => {
         current = fakeWindow();
         vi.spyOn(window, "open").mockReturnValue(current as never);
         formWindow.open(form(3), opts);
-        expect(formWindow.imageIds).toEqual(["img-a"]);
+        expect(formWindow.formId).toBe(3);
         current.fire("pagehide");
         current = null;
         expect(formWindow.formId).toBeNull();
-        expect(formWindow.imageIds).toEqual([]);
     });
 });

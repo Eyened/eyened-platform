@@ -13,6 +13,8 @@ import {
  */
 export class FormPointSession {
     readonly key: string;
+    /** The form, whose images are the only ones that take its points. */
+    readonly formId: number | undefined;
     readonly canEdit: boolean;
     readonly pointStyle: PointMarkerStyle;
     readonly radius: number;
@@ -28,6 +30,7 @@ export class FormPointSession {
 
     constructor(args: {
         key: string;
+        formId: number | undefined;
         canEdit: boolean;
         pointStyle: PointMarkerStyle;
         radius: number;
@@ -39,6 +42,7 @@ export class FormPointSession {
         setFieldValue: (next: unknown) => void;
     }) {
         this.key = args.key;
+        this.formId = args.formId;
         this.canEdit = args.canEdit;
         this.pointStyle = args.pointStyle;
         this.radius = args.radius;
