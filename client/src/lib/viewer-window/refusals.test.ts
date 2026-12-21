@@ -1640,6 +1640,46 @@ describe("a view bar out of use", () => {
     });
 });
 
+describe("a flickering blend's Pause on the view bar", () => {
+    it("is on its viewport's bar, not on the bar of the registration view's Blend", async () => {
+        formSchemasByName.set(
+            BUILTIN_VIEWER_FORM_SCHEMA_NAMES.POINTSET_REGISTRATION,
+            { id: 4 } as never,
+        );
+        const points = [
+            { x: 0, y: 0 },
+            { x: 50, y: 0 },
+            { x: 0, y: 50 },
+        ];
+        formAnnotations.set(12, {
+            id: 12,
+            form_schema_id: 4,
+            form_data: { a: points, b: points },
+        } as never);
+        const { workspace, context } = stage({ a: "colour", b: "colour" }, [
+            "a",
+        ]);
+        const { images } = context.get("viewerWindowContext") as {
+            images: Map<string, AbstractImage>;
+        };
+        // A stored registration names an image by its ID, as its viewer does.
+        for (const [id, image] of images) Object.assign(image.instance, { id });
+        const pauseIn = (frame: HTMLElement) =>
+            within(frame).queryByRole("button", { name: "Pause flicker" });
+        workspace.handleAt(0)!.layers!.blend.setMode("flicker");
+        await tick();
+        expect(pauseIn(viewport(1))).toBeVisible();
+
+        workspace.openRegistrationView(12, "a", "b");
+        workspace.setViewMode("flicker");
+        await tick();
+        const { blend } = workspace.handleAt(-3)!.layers!;
+        expect(blend.playing).toBe(true);
+        expect(blend.cause).toBeNull();
+        expect(pauseIn(cell(/^Blend · /))).toBeNull();
+    });
+});
+
 describe("a viewport's Hide overlays toggle", () => {
     const toggle = (n: number) =>
         within(viewport(n)).getByRole("button", { name: "Hide overlays" });

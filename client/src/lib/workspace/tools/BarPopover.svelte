@@ -1,6 +1,6 @@
 <!--
 @component
-A non-modal popover that opens from a button in the options bar: More, Keys and Scale. It sits beside its button in the page, so Tab goes from the button through its controls and on. Esc closes it and returns focus to the button; focus moving on closes it too.
+A non-modal popover that opens from a button in the options bar (More, Keys, Scale) or a pane (Appearance). It sits beside its button in the page, so Tab goes from the button through its controls and on. Esc closes it and returns focus to the button; focus moving on closes it too.
 -->
 <script lang="ts">
     import * as Popover from "$lib/components/ui/popover/index.js";
@@ -11,6 +11,7 @@ A non-modal popover that opens from a button in the options bar: More, Keys and 
         label,
         open = $bindable(false),
         align = "start",
+        side = "bottom",
         moveFocus = false,
         class: className,
         trigger,
@@ -20,6 +21,7 @@ A non-modal popover that opens from a button in the options bar: More, Keys and 
         label: string;
         open?: boolean;
         align?: "start" | "end";
+        side?: "bottom" | "left";
         /** Opening moves focus to the first control; otherwise it stays on the button. */
         moveFocus?: boolean;
         class?: string;
@@ -58,6 +60,7 @@ A non-modal popover that opens from a button in the options bar: More, Keys and 
             role="dialog"
             aria-label={label}
             {align}
+            {side}
             trapFocus={false}
             portalProps={{ disabled: true }}
             class={cn("whitespace-normal", className)}

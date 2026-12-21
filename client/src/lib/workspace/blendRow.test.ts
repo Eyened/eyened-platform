@@ -195,20 +195,19 @@ describe("the blend's row in Overlays", () => {
         await expectNoAxeViolations(overlays());
     });
 
-    it("Options by keyboard lands in the pane, never on Remove", async () => {
-        await selected();
+    it("Options by keyboard lands on the mode in the pane, never on Remove", async () => {
+        const { blend } = await selected();
+        blend.setMode("checker");
+        await tick();
         const options = within(bar()).getByRole("button", { name: "Options" });
         options.focus();
         await fireEvent.keyDown(options, { key: "Enter" });
         await fireEvent.click(options);
         await waitFor(() =>
-            expect(pane()).toContainElement(
-                document.activeElement as HTMLElement,
-            ),
+            expect(
+                within(pane()).getByRole("radio", { name: "Checker" }),
+            ).toHaveFocus(),
         );
-        expect(
-            within(pane()).getByRole("button", { name: "Remove" }),
-        ).not.toHaveFocus();
     });
 
     it("says it can't draw on the row, and why in the pane, also while hidden", async () => {
@@ -241,6 +240,124 @@ describe("the blend's row in Overlays", () => {
         expect(
             within(row()).getByRole("button", { name: "Hide blend" }),
         ).toBeVisible();
+    });
+});
+
+describe("a blend's settings in its pane", () => {
+    const mode = (name: string) => within(pane()).getByRole("radio", { name });
+    const appearance = () =>
+        within(pane()).getByRole("button", { name: "Appearance" });
+    const dialog = () =>
+        within(pane()).queryByRole("dialog", { name: "Appearance" });
+
+    it("the mode switcher changes the viewport and the row's tag", async () => {
+        const { blend } = await selected();
+        expect(
+            within(pane())
+                .getAllByRole("radio")
+                .map((r) => r.getAttribute("aria-label")),
+        ).toEqual(["Overlay", "Checker", "Flicker", "Series"]);
+        expect(mode("Overlay")).toBeChecked();
+        await fireEvent.click(mode("Checker"));
+        expect(blend.mode).toBe("checker");
+        expect(mode("Checker")).toBeChecked();
+        expect(within(row()).getByText("Checker")).toBeVisible();
+    });
+
+    it("Tile size is there only in Checker: 64 at first, and a typed one draws, up to 512", async () => {
+        const { blend } = await selected();
+        const field = () =>
+            within(pane()).queryByRole("spinbutton", { name: "Tile size" });
+        expect(field()).toBeNull();
+        await fireEvent.click(mode("Checker"));
+        expect(field()).toHaveValue(64);
+        expect(
+            within(pane()).getByRole("slider", { name: "Tile size" }),
+        ).toHaveAttribute("aria-valuetext", "64 px");
+        await fireEvent.input(field()!, { target: { value: "128" } });
+        await fireEvent.change(field()!);
+        expect(blend.tile).toBe(128);
+        await fireEvent.input(field()!, { target: { value: "900" } });
+        await fireEvent.change(field()!);
+        expect(blend.tile).toBe(512);
+        await fireEvent.click(mode("Flicker"));
+        expect(field()).toBeNull();
+    });
+
+    it("Appearance opens a dialog with a section per image and takes focus; Esc closes it and gives focus back; passes axe", async () => {
+        const { ctx } = await selected();
+        appearance().focus();
+        await fireEvent.click(appearance());
+        await waitFor(() =>
+            expect(dialog()).toContainElement(
+                document.activeElement as HTMLElement,
+            ),
+        );
+        const other = within(dialog()!).getByRole("group", {
+            name: "Other image FAF · 2024-03-12 · in every blend with this image",
+        });
+        const own = within(dialog()!).getByRole("group", {
+            name: "This image CF · 2022-05-10 · in every blend with this image",
+        });
+        expect(within(own).queryByText("Render mode")).toBeNull();
+        expect(within(other).getByText("Render mode")).toBeVisible();
+        await fireEvent.click(
+            within(other).getByRole("checkbox", { name: "Invert" }),
+        );
+        expect(ctx.win.blendStyles.get("img02", "other").invert).toBe(true);
+        expect(ctx.win.blendStyles.get("img01", "this").invert).toBe(false);
+        await expectNoAxeViolations(overlays());
+        await fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+        await waitFor(() => expect(dialog()).toBeNull());
+        expect(appearance()).toHaveFocus();
+    });
+
+    it("the other image's Render mode list keeps the dialog open", async () => {
+        const { ctx } = await selected();
+        await fireEvent.click(appearance());
+        const list = within(dialog()!).getByRole("button", {
+            name: /^Render mode/,
+        });
+        list.focus();
+        await fireEvent.keyDown(list, { key: "Enter" });
+        const option = await screen.findByRole("option", { name: "CLAHE" });
+        await fireEvent.pointerUp(option);
+        await waitFor(() =>
+            expect(ctx.win.blendStyles.get("img02", "other").renderMode).toBe(
+                "CLAHE",
+            ),
+        );
+        expect(dialog()).not.toBeNull();
+    });
+
+    it("in Series only the mode is there", async () => {
+        const { blend } = await selected();
+        await fireEvent.click(mode("Series"));
+        expect(blend.mode).toBe("series");
+        expect(mode("Series")).toBeChecked();
+        expect(
+            within(pane()).queryByRole("button", { name: "Appearance" }),
+        ).toBeNull();
+    });
+
+    it("a series that no image can leave for a two-image mode says why on those modes", async () => {
+        const { blend } = await stage();
+        register(2);
+        blend.setMode("series");
+        await tick();
+        await fireEvent.click(nameIn(row("Blend, Series · 2 images")));
+        const why =
+            "It needs an image with 3 pairs. Add them in Registration (R).";
+        for (const name of ["Overlay", "Checker", "Flicker"]) {
+            expect(mode(name)).toHaveAttribute("aria-disabled", "true");
+            expect(mode(name)).toHaveAccessibleDescription(why);
+        }
+        await fireEvent.click(mode("Overlay"));
+        expect(blend.mode).toBe("series");
+        register(3);
+        await tick();
+        await fireEvent.click(mode("Overlay"));
+        expect(row()).toBeVisible();
     });
 });
 

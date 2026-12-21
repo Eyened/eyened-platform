@@ -961,7 +961,8 @@
         {#if viewerContext.hasSlices}
             <SliceScrollbar />
         {/if}
-        <ViewControls />
+        <!-- The registration view's own bar has its Blend's controls. -->
+        <ViewControls blend={viewRole === "blend" ? undefined : blend} />
     </section>
 </div>
 {#if segmentationContext.createDialog}

@@ -1,6 +1,6 @@
 <!--
 @component
-One image's blend look, in the Blend section or a Series Style popover. Each field writes the window's style for this image and role, kept for the page session.
+How a blend draws one image, in the Blend section, an Appearance popover or a Series Style popover. Each field writes the window's style for this image and role, kept for the page session.
 -->
 <script lang="ts">
     import { Button } from "$lib/components/ui/button/index.js";
@@ -92,6 +92,7 @@ One image's blend look, in the Blend section or a Series Style popover. Each fie
         <Dropdown
             size="md"
             labelText="Render mode"
+            portal={false}
             items={modes}
             selectedId={style.renderMode}
             onselect={(mode) => set({ renderMode: mode as RenderMode })}
