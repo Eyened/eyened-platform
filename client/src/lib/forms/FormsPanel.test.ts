@@ -12,8 +12,9 @@ import {
     formSchemas,
     formSchemasByName,
 } from "$lib/data/stores.svelte";
-import { entry, NO_URL } from "$lib/workspace/testUtils";
+import { entry, expectNoAxeViolations, NO_URL } from "$lib/workspace/testUtils";
 import { Workspace } from "$lib/workspace/workspace.svelte";
+import { createFormAnnotation } from "$lib/data";
 import type { FormAnnotationGET } from "../../types/openapi_types";
 import FormsPanel from "./FormsPanel.svelte";
 import { formWindow } from "./formWindow.svelte";
@@ -78,12 +79,15 @@ function renderGrading(
     patients: [number, number] = [1, 1],
 ) {
     const ws = new Workspace();
-    ws.hydrate([entry("img-a"), entry("img-b", { eyeRank: 1 })], NO_URL);
+    ws.hydrate([entry("img-a"), entry("img-b", { eyeRank: 1 })], {
+        ...NO_URL,
+        layout: "1x2",
+    });
     const images = new SvelteMap([
         ["img-a", image("img-a", "R", patients[0])],
         ["img-b", image("img-b", "L", patients[1])],
     ]);
-    return render(FormsPanel, {
+    render(FormsPanel, {
         context: new Map<string, unknown>([
             ["workspace", ws],
             ["viewerWindowContext", { images }],
@@ -104,6 +108,33 @@ function renderGrading(
             ],
         ]),
     });
+    return ws;
+}
+
+const COLLEAGUE = {
+    id: 8,
+    name: "J. de Vries",
+} as FormAnnotationGET["creator"];
+const otherForms = () => screen.getByRole("button", { name: /^Other forms/ });
+const notes = () =>
+    screen.queryAllByRole("button", { name: /^Lesion notes, / });
+
+/** The server makes each new form mine, in this set. */
+function createStores(id: number) {
+    vi.mocked(createFormAnnotation).mockImplementation(async (payload) => {
+        const created = form(id, { ...payload, form_data: {} });
+        formAnnotations.set(id, created);
+        return created;
+    });
+}
+
+/** Picks the form in Add form's Dropdown and presses Add form. */
+async function addForm(name: string) {
+    await fireEvent.keyDown(screen.getByRole("button", { name: /^Form/ }), {
+        key: "ArrowDown",
+    });
+    await fireEvent.pointerUp(await screen.findByRole("option", { name }));
+    await fireEvent.click(screen.getByRole("button", { name: "Add form" }));
 }
 
 function renderView() {
@@ -165,18 +196,16 @@ describe("FormsPanel in a task (Grading)", () => {
         expect(screen.queryByText(/of 2 complete/)).toBeNull();
     });
 
-    it("someone else's form can be copied, not deleted", () => {
+    it("someone else's form can be copied, not deleted", async () => {
         formAnnotations.set(
             9101,
             form(9101, {
                 form_schema_id: 2,
-                creator: {
-                    id: 8,
-                    name: "J. de Vries",
-                } as FormAnnotationGET["creator"],
+                creator: COLLEAGUE,
             }),
         );
         renderGrading();
+        await fireEvent.click(otherForms());
         const row = screen
             .getByRole("button", { name: /^Lesion notes, / })
             .closest<HTMLElement>("[data-layer-row]")!;
@@ -211,13 +240,128 @@ describe("FormsPanel in a task (Grading)", () => {
             screen.getByRole("button", { name: "Delete form" }),
         );
         await fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-        await waitFor(
-            () =>
-                expect(document.activeElement).toBe(
-                    screen.getByRole("button", { name: /^Other forms/ }),
-                ),
-            { timeout: 3000 },
+        await waitFor(() => expect(document.activeElement).toBe(otherForms()), {
+            timeout: 3000,
+        });
+    });
+});
+
+describe("Grading's order", () => {
+    it("starts with the task form, a heading that can't be folded over the form's whole name, then Other forms; passes axe", async () => {
+        formAnnotations.set(9101, form(9101));
+        formAnnotations.set(9102, form(9102, { form_schema_id: 2 }));
+        renderGrading();
+        const headings = screen.getAllByRole("heading", { level: 3 });
+        expect(
+            headings.map((h) => h.textContent?.replace(/\s+/g, " ").trim()),
+        ).toEqual(["Task form 1 of 2 complete", "Other forms 1"]);
+        expect(within(headings[0]).queryByRole("button")).toBeNull();
+        const block = document.querySelector<HTMLElement>(
+            "[data-layer-section=task-form]",
+        )!;
+        expect(within(block).getByText("Image quality grading")).toBeVisible();
+        await expectNoAxeViolations(
+            document.querySelector("[data-forms-panel]")!,
         );
+    });
+});
+
+describe("Other forms' fold", () => {
+    const theirs = form(9101, { form_schema_id: 2, creator: COLLEAGUE });
+    const mine = form(9102, { form_schema_id: 2 });
+    const mineElsewhere = form(9103, { form_schema_id: 2, sub_task_id: 78 });
+
+    it.each([
+        ["a colleague's form it starts folded", undefined, [theirs], "false"],
+        [
+            "my form from another set it starts folded",
+            undefined,
+            [mineElsewhere],
+            "false",
+        ],
+        [
+            "a form I made in this set it starts open",
+            undefined,
+            [theirs, mine],
+            "true",
+        ],
+        [
+            "a colleague's form, in a task that names no form, it starts folded",
+            {},
+            [theirs],
+            "false",
+        ],
+        [
+            "a form I made, in a task that names no form, it starts open",
+            {},
+            [mine],
+            "true",
+        ],
+    ])("with %s", (_, config, forms, open) => {
+        for (const f of forms) formAnnotations.set(f.id, f);
+        renderGrading(config);
+        expect(otherForms()).toHaveAttribute("aria-expanded", open);
+    });
+
+    it("opens once a form of mine has loaded, and after I fold it stays folded", async () => {
+        formAnnotations.set(theirs.id, theirs);
+        renderGrading();
+        expect(notes()).toHaveLength(0);
+        formAnnotations.set(mine.id, mine);
+        await waitFor(() => expect(notes()).toHaveLength(2));
+        await fireEvent.click(otherForms());
+        formAnnotations.set(9104, form(9104, { form_schema_id: 2 }));
+        await waitFor(() => expect(otherForms()).toHaveTextContent("3"));
+        expect(notes()).toHaveLength(0);
+    });
+
+    it("Grade opens nothing in it; Add form opens it, the patient and the group", async () => {
+        formAnnotations.set(theirs.id, theirs);
+        formAnnotations.set(mine.id, mine);
+        renderGrading(undefined, [1, 2]);
+        const other = document.querySelector<HTMLElement>(
+            "[data-layer-section=other-forms]",
+        )!;
+        const inOther = (name: RegExp) =>
+            within(other).getByRole("button", { name });
+        await fireEvent.click(inOther(/^OD · OCT · 2024-05-02/));
+        await fireEvent.click(inOther(/^P-0001/));
+        await fireEvent.click(otherForms());
+
+        createStores(9201);
+        await fireEvent.click(
+            screen.getByRole("button", {
+                name: "OD · OCT · 2024-05-02, not graded, grade",
+            }),
+        );
+        await screen.findByRole("button", {
+            name: "OD · OCT · 2024-05-02, not complete",
+        });
+        await waitFor(() =>
+            expect(screen.getByRole("status")).toHaveTextContent(/^Added/),
+        );
+        expect(otherForms()).toHaveAttribute("aria-expanded", "false");
+        await fireEvent.click(otherForms());
+        expect(inOther(/^P-0001/)).toHaveAttribute("aria-expanded", "false");
+        await fireEvent.click(otherForms());
+
+        createStores(9202);
+        await addForm("Lesion notes");
+        await waitFor(() => expect(notes()).toHaveLength(3));
+    });
+});
+
+describe("Add form's line", () => {
+    it("names the selected viewport, and in the registration view the one picked there", async () => {
+        const ws = renderGrading();
+        ws.select(1);
+        expect(
+            await screen.findByText("For OS · OCT · 2024-05-02 (viewport 2)"),
+        ).toBeInTheDocument();
+        ws.openRegistrationView(null, "img-a", "img-b");
+        expect(
+            await screen.findByText("For OD · OCT · 2024-05-02 (Fixed)"),
+        ).toBeInTheDocument();
     });
 });
 
@@ -240,13 +384,14 @@ describe("FormsPanel in a task with two patients", () => {
                 patient_id: 2,
                 image_id: "img-b",
                 laterality: "L",
-                creator: { id: 8, name: "J. de Vries" },
-            } as never),
+                creator: COLLEAGUE,
+            }),
         );
         renderGrading(undefined, [1, 2]);
     }
-    it("puts the task rows and the Other forms groups under a heading per patient, with its own count", () => {
+    it("puts the task rows and the Other forms groups under a heading per patient, with its own count", async () => {
         setup();
+        await fireEvent.click(otherForms());
         const task = document.querySelector("[data-layer-section=task-form]")!;
         const taskHeadings = within(task as HTMLElement)
             .getAllByRole("heading", { level: 4 })
@@ -255,7 +400,7 @@ describe("FormsPanel in a task with two patients", () => {
             "P-0001 1 of 1 complete",
             "P-0002 0 of 1 complete",
         ]);
-        // The section's own count stays set-wide.
+        // The block's own count stays set-wide.
         expect(screen.getByText("1 of 2 complete")).toBeInTheDocument();
         const other = document.querySelector(
             "[data-layer-section=other-forms]",
@@ -292,8 +437,26 @@ describe("FormsPanel in a task with two patients", () => {
         ).toBeInTheDocument();
     });
 
+    it("after deleting a patient's only task form, focus is on that patient's heading", async () => {
+        setup();
+        const task = document.querySelector("[data-layer-section=task-form]")!;
+        const deletes = within(task as HTMLElement).getAllByRole("button", {
+            name: "Delete form",
+        });
+        await fireEvent.click(deletes[1]);
+        await fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+        await waitFor(
+            () =>
+                expect(document.activeElement).toBe(
+                    within(task as HTMLElement).getByRole("button", {
+                        name: /^P-0002/,
+                    }),
+                ),
+            { timeout: 3000 },
+        );
+    });
+
     it("Grade announces the patient with the target", async () => {
-        const { createFormAnnotation } = await import("$lib/data");
         vi.mocked(createFormAnnotation).mockResolvedValue(form(9200));
         renderGrading(undefined, [1, 2]);
         await fireEvent.click(
@@ -308,7 +471,7 @@ describe("FormsPanel in a task with two patients", () => {
         );
     });
 
-    it("with one patient the rows sit directly under the section", () => {
+    it("with one patient the task rows sit directly in the block", () => {
         formAnnotations.set(9101, form(9101));
         renderGrading();
         const task = document.querySelector("[data-layer-section=task-form]")!;

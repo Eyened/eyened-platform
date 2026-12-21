@@ -23,11 +23,14 @@ Add form: a "Form" Dropdown, starting on the task form in a task, else the last 
 
     let {
         selectedImage,
+        viewport,
         taskSchemaId,
         onadd,
     }: {
         /** The selected viewport's image; null while it is empty. */
         selectedImage: OpenImage | null;
+        /** Its name in a sentence, such as "viewport 2". */
+        viewport: string;
         taskSchemaId?: number;
         onadd: (schema: FormSchemaGET, target: FormTarget) => void;
     } = $props();
@@ -85,7 +88,7 @@ Add form: a "Form" Dropdown, starting on the task form in a task, else the last 
         >
         <p class="text-helper-text-01 text-text-helper">
             {target
-                ? `For ${target.name} (selected)`
+                ? `For ${target.name} (${viewport})`
                 : "Select a viewport with an image first."}
         </p>
     </div>
