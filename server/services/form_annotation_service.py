@@ -375,10 +375,10 @@ class FormAnnotationService:
         """Overwrite an annotation's FormData payload (high-frequency op).
 
         Raises:
-            NotFoundError: If the annotation does not exist.
+            NotFoundError: If the annotation does not exist or was deleted.
         """
         annotation = self.repository.get_by_id(annotation_id)
-        if annotation is None:
+        if annotation is None or annotation.Inactive:
             raise NotFoundError("FormAnnotation not found")
         projects = self.repository.project_ids(annotation_id)
         self.scope.require(

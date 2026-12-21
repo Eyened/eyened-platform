@@ -65,7 +65,7 @@ export function worstState(savers: readonly Saver[]): SaveState {
 /** Every background save on the page; each set is a page load, so one per page. */
 export class SaveTracker {
     savers: Saver[] = $state.raw([]);
-    /** False until the first edit on the page; the header shows nothing before it. */
+    /** False until the first edit on the page, and again when that edit was lost with a deleted registration; the header shows nothing then. */
     edited = $state(false);
     /** A move that leaves on purpose, so the browser doesn't ask "Leave site?". */
     leaving = false;

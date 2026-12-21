@@ -8,10 +8,12 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
 import { formAnnotations, formSchemasByName } from "$lib/data/stores.svelte";
+import { saveTracker } from "$lib/saving/saveTracker.svelte";
 import { PointTool } from "$lib/viewer/tools/PointTool.svelte";
 import { expectNoAxeViolations } from "$lib/workspace/testUtils";
 import type { FormAnnotationGET } from "../../types/openapi_types";
 import type { Scale } from "./imageScale";
+import { gridSaver } from "./savedGrid";
 import { layersContexts, ME } from "./testContexts";
 
 vi.mock("$lib/data/api", async (original) => ({
@@ -21,7 +23,14 @@ vi.mock("$lib/data/api", async (original) => ({
     }),
 }));
 
+vi.mock("$lib/data/helpers", async (original) => ({
+    ...(await original<typeof import("$lib/data/helpers")>()),
+    putFormAnnotationValue: vi.fn(async () => {}),
+}));
+
 const { deleteFormAnnotation } = await import("$lib/data/api");
+const { putFormAnnotationValue } = await import("$lib/data/helpers");
+const put = vi.mocked(putFormAnnotationValue);
 const { default: EtdrsSection } = await import("./EtdrsSection.svelte");
 
 const SCHEMA_NAME = BUILTIN_VIEWER_FORM_SCHEMA_NAMES.ETDRS_GRID;
@@ -237,6 +246,23 @@ describe("EtdrsSection", () => {
         await vi.waitFor(() => expect(grids.currentId).toBeUndefined());
         expect(deleteFormAnnotation).toHaveBeenCalledWith(11);
         expect(grids.isShown(11)).toBe(false);
+    });
+
+    it("Delete drops the grid's failed save, as Retry can't reach a deleted grid", async () => {
+        formAnnotations.set(11, grid(11, ME));
+        renderSection();
+        put.mockRejectedValueOnce(new Error("offline"));
+        const saver = gridSaver(11, "inst-1");
+        saver.edit(KEYPOINTS);
+        await vi.waitFor(() => expect(saver.failed).toBe(true));
+        await fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+        const dialog = await screen.findByRole("dialog");
+        await fireEvent.click(
+            within(dialog).getByRole("button", { name: "Delete" }),
+        );
+        await within(dialog).findByText("Deleted");
+        expect(saveTracker.firstUnsaved()).toBeUndefined();
+        expect(put).toHaveBeenCalledOnce();
     });
 
     it("the delete dialog numbers one of your several grids, also once it is deleted", async () => {

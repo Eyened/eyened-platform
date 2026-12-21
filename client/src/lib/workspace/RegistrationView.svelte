@@ -5,6 +5,11 @@ The registration view, in place of the hidden grid: its bar, then Fixed and Movi
 <script lang="ts">
     import { getContext, untrack, type Snippet } from "svelte";
     import { formAnnotations } from "$lib/data/stores.svelte";
+    import {
+        dropFormAnnotationSaver,
+        formAnnotationSavers,
+    } from "$lib/saving/formAnnotationSavers";
+    import { saveTracker } from "$lib/saving/saveTracker.svelte";
     import { titleText, type ViewportTitle } from "./imageMeta";
     import RegistrationViewBar from "./RegistrationViewBar.svelte";
     import ViewCell from "./ViewCell.svelte";
@@ -36,6 +41,17 @@ The registration view, in place of the hidden grid: its bar, then Fixed and Movi
         if (id !== null && formAnnotations.has(id)) stored = id;
         else if (id !== null && id === stored)
             untrack(() => workspace.closeRegistrationView());
+    });
+    // Deleted in another window: this window finds out when a save is answered 404. Taking it out here closes the view, above.
+    $effect(() => {
+        const id = workspace.registrationView?.id ?? null;
+        if (id === null || !formAnnotationSavers.get(id)?.gone) return;
+        untrack(() => {
+            dropFormAnnotationSaver(id);
+            formAnnotations.delete(id);
+            // The change is lost, so the header doesn't go back to "Saved".
+            if (!saveTracker.firstUnsaved()) saveTracker.edited = false;
+        });
     });
     // A pair's note, or a failed change's warning, goes once a save of the registration works: Retry, the next pair or a move.
     $effect(() => {

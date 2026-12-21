@@ -2,6 +2,7 @@
     import { Modal } from "$lib/components/ui/modal/index.js";
     import { deleteFormAnnotation, formAnnotations } from "$lib/data";
     import type { GlobalContext } from "$lib/data/globalContext.svelte";
+    import { dropFormAnnotationSaver } from "$lib/saving/formAnnotationSavers";
     import { getContext } from "svelte";
     import type { FormAnnotationGET } from "../../types/openapi_types";
     import { gridRowName, type GridLayers } from "./gridLayers.svelte";
@@ -30,6 +31,7 @@
 
     async function remove(target: FormAnnotationGET) {
         await deleteFormAnnotation(target.id);
+        dropFormAnnotationSaver(target.id);
         grids.forget(target.id);
     }
 

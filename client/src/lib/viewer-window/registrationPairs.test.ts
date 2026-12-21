@@ -17,6 +17,7 @@ import {
     vi,
 } from "vitest";
 import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
+import { ApiError } from "$lib/api/client";
 import { createFormAnnotation } from "$lib/data/api";
 import { putFormAnnotationValue } from "$lib/data/helpers";
 import { formAnnotations, formSchemasByName } from "$lib/data/stores.svelte";
@@ -1175,6 +1176,32 @@ describe("a pair that doesn't save", () => {
         );
         await waitFor(() => expect(noteIn("Moving")).toBeNull());
         expect(row2()).not.toHaveTextContent("Couldn't save");
+    });
+
+    it("a registration deleted in another window, which the save finds out, closes the view with nothing selected and row 2 says why; nothing says Saved or offers Retry", async () => {
+        const { workspace } = await inView(
+            { CF: [at(100)], IR: [at(110)] },
+            { frame: true },
+        );
+        const saveState = document.querySelector<HTMLElement>(
+            "[data-header-slot=save-state]",
+        )!;
+        vi.mocked(putFormAnnotationValue).mockRejectedValueOnce(
+            new ApiError(404, "FormAnnotation not found"),
+        );
+        await click(imageIn("Fixed"), 200, 200);
+        await click(imageIn("Moving"), 210, 210);
+        await waitFor(() => expect(workspace.registrationView).toBeNull());
+        expect(row2()).toHaveTextContent(
+            "Registration [20] was deleted, so the registration view closed",
+        );
+        expect(workspace.armedTool).toBe("cursor");
+        expect(gridLayers(workspace).selection.value).toBeNull();
+        expect(formAnnotations.has(20)).toBe(false);
+        expect(saveState).not.toHaveTextContent(/\w/);
+        for (const name of ["Show", "Retry"])
+            expect(screen.queryByRole("button", { name })).toBeNull();
+        expect(saveTracker.firstUnsaved()).toBeUndefined();
     });
 
     it("a Delete pair, Undo or Redo that doesn't save warns on row 2 in its own words, with no note on a cell, and the toast names the cell; the next save that works ends it", async () => {
