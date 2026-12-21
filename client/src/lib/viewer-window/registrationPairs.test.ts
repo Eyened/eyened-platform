@@ -1711,6 +1711,42 @@ describe("row 2 in the registration view", () => {
         return texts;
     }
 
+    it.each([
+        {
+            misses: "Moving",
+            data: { CF: [at(100), at(200), at(300)] },
+            text: "0 of 3 pairs · click the same spot in Moving to finish pair 1",
+        },
+        {
+            misses: "Fixed",
+            data: { CF: [null, at(200)], IR: [at(110), at(210)] },
+            text: "1 of 3 pairs · click the same spot in Fixed to finish pair 1",
+        },
+        {
+            misses: "Moving, with 3 complete pairs",
+            data: {
+                CF: [at(100), at(200), at(300), at(400)],
+                IR: [at(110), at(210), at(310)],
+            },
+            text: "3 pairs · click the same spot in Moving to finish pair 4",
+        },
+    ])(
+        "on a pair that misses its point in $misses, asks for that point only",
+        async ({ data, text }) => {
+            await inView(data);
+            expect(row2().textContent?.trim()).toBe(text);
+        },
+    );
+
+    it("with the keyboard cursor on, names the cell that misses the point, not the one it is in", async () => {
+        await inView({ CF: [at(100)] });
+        imageIn("Fixed").focus();
+        await press("Enter");
+        expect(row2()).toHaveTextContent(
+            /^0 of 3 pairs · Arrows move, Space in Moving finishes pair 1$/,
+        );
+    });
+
     it("a colleague's registration is read only: row 2 warns, the stepper walks its pairs and each step is announced once by row 2, and a click is refused", async () => {
         await inView(
             { CF: [at(100), at(200)], IR: [at(110), null] },

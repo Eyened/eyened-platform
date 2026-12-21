@@ -135,6 +135,14 @@ export class PairDraft implements Overlay {
         return this.view?.half ?? null;
     }
 
+    /** The cell whose point the stepper's saved pair misses; null when it has both, while a half pair waits, and without pairs. */
+    get missing(): "Fixed" | "Moving" | null {
+        const ids = this.host.ids();
+        const current = this.current;
+        if (!ids || current === null || this.half) return null;
+        return pairNotes(this.host.formData(), ids, current).missing;
+    }
+
     /** "Pair 3 of 4", with "· Moving missing" or "· also IR" when they apply; null without pairs. */
     get text(): string | null {
         const ids = this.host.ids();
@@ -145,12 +153,8 @@ export class PairDraft implements Overlay {
             `Pair ${indices.indexOf(current) + 1} of ${indices.length}`,
         ];
         if (!this.half) {
-            const { missing, shared } = pairNotes(
-                this.host.formData(),
-                ids,
-                current,
-            );
-            if (missing) parts.push(`${missing} missing`);
+            const { shared } = pairNotes(this.host.formData(), ids, current);
+            if (this.missing) parts.push(`${this.missing} missing`);
             if (shared.length)
                 parts.push(`also ${shared.map(this.host.nameOf).join(", ")}`);
         }
