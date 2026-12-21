@@ -90,7 +90,7 @@ shadcn's colour names do not exist.
 | `tag-background-gray` / `tag-color-gray` / `tag-hover-gray`              | `#525252` / `#f4f4f4` / `#636363`                         | `#e0e0e0` / `#161616` / `#d1d1d1`                         | Tags; tag close button hover                      |
 | `tag-background-teal` / `tag-color-teal` | `#005d5d` / `#9ef0f0` | `#9ef0f0` / `#005d5d` | The blend tag in a viewport's title |
 
-A field inside a dialog uses `field-02`, `field-hover-02`, `border-strong-02` automatically (`in-dialog:` variant in `app.css`, Carbon's Layer). A tag popover's, a filter popover's and the viewer options bar's fields use the 02 set too (`[data-slot="tag-popover"]`, `[data-slot="filter-popover"]`, `[data-slot="tool-options"]`). The Selected pane and its Appearance popover are `layer-02`, so their fields use `field-03`, `field-hover-03`, `border-strong-03` (`in-layer-02:`, `[data-slot="selected-pane"]`), and a tile on a study block is one layer up (`in-study:`, Carbon's Layer).
+A field inside a dialog uses `field-02`, `field-hover-02`, `border-strong-02` automatically (`in-dialog:` variant in `app.css`, Carbon's Layer). A tag popover's, a filter popover's, the viewer options bar's, the viewer's left and right panels' and the comment box's fields use the 02 set too (`[data-slot="tag-popover"]`, `[data-slot="filter-popover"]`, `[data-slot="tool-options"]`, `[data-slot="workspace-panel"]` for both panels). The Selected pane and its Appearance popover are `layer-02`, so their fields use `field-03`, `field-hover-03`, `border-strong-03` (`in-layer-02:`, `[data-slot="selected-pane"]`), and a tile on a study block is one layer up (`in-study:`, Carbon's Layer).
 
 ## Typography
 
