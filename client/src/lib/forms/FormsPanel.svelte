@@ -1,6 +1,6 @@
 <!--
 @component
-Grading (a task) or Forms (/view): the open images' forms by target. In a task, the task form's rows, then Other forms; on /view the groups. With more than one patient open, each part sits under a heading per patient.
+Grading (a task) or Forms (/view): the open images' forms by target. In a task, the task form's block, Other forms, then Add form; on /view Add form, then the groups. With more than one patient open, each part sits under a heading per patient.
 Rows open their form in the window; "Grade" and Copy make one and open it.
 -->
 <script lang="ts">
@@ -32,7 +32,6 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
     import {
         completeText,
         completion,
-        foldKeys,
         matchForms,
         openImages,
         schemaName,
@@ -95,17 +94,29 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
             byPatient.get(group.target.patientId)?.groups.push(group);
         return [...byPatient.entries()];
     });
-    const selectedImageId = $derived(
-        workspace.slots[workspace.selected]?.imageId ?? null,
-    );
+    // In the registration view, the image of the viewer picked there.
+    const selectedImageId = $derived(workspace.showTarget.imageId);
     const selectedImage = $derived(
         images.find((image) => image.imageId === selectedImageId) ?? null,
     );
 
     const contexts = getAllContexts();
     const creator = new FormCreator(contexts);
-    // Every header starts open; folds last for this page only.
+    // Every header but Other forms starts open; folds last for this page only.
     const folded = new SvelteSet<string>();
+    /** Whether I unfolded or folded Other forms; null until I do. */
+    let otherChoice: boolean | null = $state(null);
+    // Others' forms start folded away; a form I made in this set is never hidden at the start.
+    const otherOpen = $derived(
+        otherChoice ??
+            matched.other.some((group) =>
+                group.forms.some(
+                    (form) =>
+                        form.creator.id === userId &&
+                        form.sub_task_id === subTaskId,
+                ),
+            ),
+    );
     let failure: HTMLElement | null = $state(null);
     // In a task Add form sits at the end of a long panel, so the notice at the top scrolls into view.
     $effect(() => {
@@ -117,9 +128,18 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
         else folded.add(key);
     }
 
-    /** A new form opens in the window; any fold that would hide its row opens too. */
+    /** Opens the folds that would hide a new form's row, in the part it landed in. */
     function unfold(created: FormAnnotationGET | null, target: FormTarget) {
-        if (created) for (const key of foldKeys(target)) folded.delete(key);
+        if (!created) return;
+        const id = target.patientId;
+        if (matched.taskRows?.some((row) => row.form?.id === created.id)) {
+            folded.delete(`task:patient:${id}`);
+            return;
+        }
+        otherChoice = true;
+        folded.delete(`other:patient:${id}`);
+        folded.delete(`patient:${id}`);
+        folded.delete(target.key);
     }
 
     function open(form: FormAnnotationGET) {
@@ -227,7 +247,12 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
 {/snippet}
 
 {#snippet addForm()}
-    <AddForm {selectedImage} taskSchemaId={taskSchema?.id} onadd={add} />
+    <AddForm
+        {selectedImage}
+        viewport={workspace.showTarget.place}
+        taskSchemaId={taskSchema?.id}
+        onadd={add}
+    />
 {/snippet}
 
 <div class="flex flex-col pb-4" data-forms-panel>
@@ -269,15 +294,26 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
             {@const schema = matched.taskSchema}
             {@const rows = matched.taskRows}
             <div data-layer-section="task-form">
-                <LayerSection
-                    title={schemaName(schema)}
-                    count={completeText(rows, schema)}
-                    open={!folded.has("task")}
-                    ontoggle={() => toggle("task")}
-                >
-                    {#if matched.multiPatient}
-                        {#each patients as [patientId, patient] (patientId)}
-                            {#if patient.rows.length > 0}
+                <div class="px-4 pt-2 pb-1">
+                    <h3
+                        class="flex items-center justify-between gap-2 text-heading-compact-01"
+                    >
+                        Task form
+                        <span class="text-text-secondary"
+                            >{completeText(rows, schema)}</span
+                        >
+                    </h3>
+                    <p
+                        class="pt-0.5 text-label-01 break-words text-text-secondary"
+                    >
+                        {schemaName(schema)}
+                    </p>
+                </div>
+                {#if matched.multiPatient}
+                    {#each patients as [patientId, patient] (patientId)}
+                        {#if patient.rows.length > 0}
+                            <!-- Its own section, so focus after a delete stays with this patient. -->
+                            <div data-layer-section="task-patient">
                                 <LayerSection
                                     title={patient.name}
                                     count={completeText(patient.rows, schema)}
@@ -294,20 +330,20 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
                                         2,
                                     )}
                                 </LayerSection>
-                            {/if}
-                        {/each}
-                    {:else}
-                        {@render taskRowList(rows, schema, 1)}
-                    {/if}
-                </LayerSection>
+                            </div>
+                        {/if}
+                    {/each}
+                {:else}
+                    {@render taskRowList(rows, schema, 1)}
+                {/if}
             </div>
         {/if}
         <div data-layer-section="other-forms">
             <LayerSection
                 title="Other forms"
                 count={otherCount}
-                open={!folded.has("other")}
-                ontoggle={() => toggle("other")}
+                open={otherOpen}
+                ontoggle={() => (otherChoice = !otherOpen)}
                 empty="No forms for these images yet."
             >
                 {#if matched.multiPatient}

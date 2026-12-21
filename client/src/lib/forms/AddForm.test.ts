@@ -53,20 +53,37 @@ describe("AddForm", () => {
     it("starts on the task form in a task, whatever was used last", () => {
         writeLastFormSchema(1);
         render(AddForm, {
-            props: { selectedImage: image, taskSchemaId: 2, onadd: vi.fn() },
+            props: {
+                selectedImage: image,
+                viewport: "viewport 2",
+                taskSchemaId: 2,
+                onadd: vi.fn(),
+            },
         });
         expectFormChosen("DR severity");
     });
 
     it("on /view starts on the last form used", () => {
         writeLastFormSchema(1);
-        render(AddForm, { props: { selectedImage: image, onadd: vi.fn() } });
+        render(AddForm, {
+            props: {
+                selectedImage: image,
+                viewport: "viewport 2",
+                onadd: vi.fn(),
+            },
+        });
         expectFormChosen("Image quality grading");
     });
 
     it("never starts on a registration schema, even when it was used last", () => {
         writeLastFormSchema(3);
-        render(AddForm, { props: { selectedImage: image, onadd: vi.fn() } });
+        render(AddForm, {
+            props: {
+                selectedImage: image,
+                viewport: "viewport 2",
+                onadd: vi.fn(),
+            },
+        });
         expectFormChosen("DR severity");
     });
 
@@ -74,17 +91,28 @@ describe("AddForm", () => {
         vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
             throw new Error("blocked");
         });
-        render(AddForm, { props: { selectedImage: image, onadd: vi.fn() } });
+        render(AddForm, {
+            props: {
+                selectedImage: image,
+                viewport: "viewport 2",
+                onadd: vi.fn(),
+            },
+        });
         expectFormChosen("DR severity");
     });
 
     it("adds for the selected image's target and remembers the form", async () => {
         const onadd = vi.fn();
         render(AddForm, {
-            props: { selectedImage: image, taskSchemaId: 1, onadd },
+            props: {
+                selectedImage: image,
+                viewport: "viewport 2",
+                taskSchemaId: 1,
+                onadd,
+            },
         });
         expect(
-            screen.getByText("For OD · OCT · 2024-05-02 (selected)"),
+            screen.getByText("For OD · OCT · 2024-05-02 (viewport 2)"),
         ).toBeInTheDocument();
         await fireEvent.click(screen.getByRole("button", { name: "Add form" }));
         expect(onadd).toHaveBeenCalledWith(

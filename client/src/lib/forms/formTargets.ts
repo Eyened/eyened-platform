@@ -58,19 +58,6 @@ export function schemaName(schema: FormSchemaGET): string {
     return schema.name ?? `Form ${schema.id}`;
 }
 
-/** The folds that would hide a new form of this target; a create clears them. */
-export function foldKeys(target: FormTarget): string[] {
-    const id = target.patientId;
-    return [
-        "task",
-        "other",
-        target.key,
-        `patient:${id}`,
-        `task:patient:${id}`,
-        `other:patient:${id}`,
-    ];
-}
-
 /** The target as the status messages and "isn't complete" lines name it: with the patient when several are open. */
 export function targetText(target: FormTarget, multiPatient: boolean): string {
     return multiPatient ? `${target.patient} · ${target.name}` : target.name;
@@ -283,7 +270,7 @@ export function completion(
     return errors.length === 0 ? "complete" : "incomplete";
 }
 
-/** The task section's "n of m complete"; rows whose form wasn't checked count in neither. */
+/** The task form block's "n of m complete"; rows whose form wasn't checked count in neither. */
 export function completeText(
     rows: readonly TaskRow[],
     schema: FormSchemaGET,
