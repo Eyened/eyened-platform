@@ -425,8 +425,6 @@ export class PointTool implements Overlay {
 
     pointerup(pointerEvent: ViewerEvent<PointerEvent>) {
         const { event, viewerContext, cursor } = pointerEvent;
-        if (event.shiftKey) return;
-
         if (!this.canEdit) {
             this.endDrag(viewerContext, cursor);
             return;
@@ -446,6 +444,11 @@ export class PointTool implements Overlay {
 
         this.pressedExisting = false;
         this.endDrag(viewerContext, cursor);
+    }
+
+    /** An interrupted press, such as a pen leaving the screen, is taken back as Esc does. */
+    pointercancel(e: ViewerEvent<PointerEvent>) {
+        this.cancel(e.viewerContext);
     }
 
     pointermove(e: ViewerEvent<PointerEvent>) {

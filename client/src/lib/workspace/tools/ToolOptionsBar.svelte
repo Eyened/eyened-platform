@@ -24,7 +24,6 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     import { eyeLabel } from "../imageMeta";
     import {
         NO_BAR_KEYS,
-        pointsGoOn,
         type Workspace,
     } from "../workspace.svelte";
     import { SIZE_STEP, sizeKey } from "../paint";
@@ -191,11 +190,9 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     const instruction = $derived.by(() => {
         const places = workspace.armedPlaces;
         if (places) {
-            // The keyboard cursor's own text shows as the tip.
-            if (cursorOn) return null;
-            return places.positions.length > 0
-                ? `Click on ${places.where} · Esc stops placing`
-                : pointsGoOn(places);
+            // The keyboard cursor's own text shows as the tip. With no viewport to click in, the warning says which image to open.
+            if (cursorOn || places.positions.length === 0) return null;
+            return `Click on ${places.where} · Esc stops placing`;
         }
         const view = workspace.registrationView;
         if (view) {

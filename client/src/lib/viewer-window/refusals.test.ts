@@ -1743,6 +1743,7 @@ describe("Place in the form window", () => {
         await press("Place");
         expect(workspace.selected).toBe(1);
         expect(row2()).toHaveTextContent(`${ON_A}. Open it first.`);
+        expect(workspace.warning).toBe(`${ON_A}. Open it first.`);
         await fireEvent.pointerDown(
             viewport(2).querySelector("[data-empty-viewport]")!,
             { button: 0 },
@@ -1857,6 +1858,7 @@ describe("Place in the form window", () => {
         await press("Place");
         expect(workspace.registrationView!.target).toBe("moving");
         expect(row2()).toHaveTextContent(`${ON_A}. Open it first.`);
+        expect(workspace.warning).toBe(`${ON_A}. Open it first.`);
     });
 });
 
@@ -1922,6 +1924,37 @@ describe("a one-point question once its point is placed", () => {
         expect(noteIn(viewport(2))).toBeNull();
         expect(answered).toHaveBeenCalledOnce();
         expect(drawn(workspace, 0)).toEqual(["Fovea"]);
+    });
+
+    it("ends on release with Shift held too, saved once where it was released", async () => {
+        const { context } = twoEyes();
+        const answered = question(context);
+        const el = imageIn(viewport(1));
+        await press("Place");
+        await fireEvent.pointerMove(el, at(20));
+        await fireEvent.pointerDown(el, at(20));
+        await fireEvent.pointerMove(el, at(50));
+        await fireEvent.pointerUp(el, { ...at(50), shiftKey: true });
+        await fireEvent.pointerMove(el, at(150));
+        await click(el, 200);
+        expect(answered.mock.calls).toEqual([[{ x: 50, y: 20 }]]);
+        expect(button("Move")).not.toBeNull();
+    });
+
+    it("an interrupted press puts the point back, saves nothing and goes on placing", async () => {
+        const { workspace, context } = twoEyes();
+        const answered = question(context, { value: { x: 20, y: 20 } });
+        const el = imageIn(viewport(1));
+        await press("Move");
+        const [before] = labels(workspace, 0);
+        await fireEvent.pointerMove(el, at(20));
+        await fireEvent.pointerDown(el, at(20));
+        await fireEvent.pointerMove(el, at(60));
+        await fireEvent.pointerCancel(el, at(60));
+        await fireEvent.pointerMove(el, at(150));
+        expect(labels(workspace, 0)).toEqual([before]);
+        expect(answered).not.toHaveBeenCalled();
+        expect(button("Stop placing")).not.toBeNull();
     });
 
     it("ends when the keyboard cursor places it, saved once", async () => {
@@ -2048,6 +2081,23 @@ describe("a one-point question once its point is placed", () => {
         await tick();
         expect(drawn(staged.workspace, 0)).toEqual(left);
         expect(answered).toHaveBeenCalledOnce();
+    });
+
+    it.each<[string, (answered: ReturnType<typeof question>) => unknown]>([
+        ["the answer is cleared", () => press("Clear answer: Fovea")],
+        [
+            "the form goes from the window",
+            (answered) => answered.unmount(),
+        ],
+    ])("row 2 no longer says it is placed once %s", async (_, act) => {
+        const { context } = twoEyes();
+        const answered = question(context);
+        await press("Place");
+        await click(imageIn(viewport(1)), 20);
+        expect(row2()).toHaveTextContent(PLACED);
+        await act(answered);
+        await tick();
+        expect(shownInRow2()).not.toContain("Point placed");
     });
 
     it("the point goes when another question is placed, and when the form goes from the window", async () => {

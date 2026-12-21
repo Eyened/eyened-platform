@@ -375,7 +375,14 @@ export class Workspace {
     /** The last refusal, until the grader's next action. */
     private refusal: Refusal | null = $state.raw(null);
     /** What an action just did, for row 2, until the grader's next action. */
-    notice: string | null = $state(null);
+    get notice(): string | null {
+        return this.done?.stands() ? this.done.text : null;
+    }
+    set notice(text: string | null) {
+        this.done = text === null ? null : { text, stands: () => true };
+    }
+    private done: { text: string; stands: () => boolean } | null =
+        $state.raw(null);
     /** Each viewport's last refusal, until its note has faded. */
     private readonly notes = new SvelteMap<NotePlace, Refusal>();
 
@@ -820,10 +827,17 @@ export class Workspace {
         pointArming.arm(session);
     }
 
-    /** A one-point question has its point: placing ends, so a later click can't change the answer. */
-    pointPlaced(): void {
+    /** A one-point question has its point on this image: placing ends, so a later click can't change the answer. Row 2 says so while the point is there. */
+    pointPlaced(publicId: string): void {
         pointArming.finish();
-        this.notice = "Point placed · Move in the form window changes it";
+        const session = pointArming.placed;
+        this.done = {
+            text: "Point placed · Move in the form window changes it",
+            stands: () =>
+                session !== null &&
+                pointArming.placed === session &&
+                session.getPoints(publicId).some((point) => point !== null),
+        };
     }
 
     /** Why the armed tool can't act in a viewport, the selected one by default; null when it can. The registration view's Blend takes only the Cursor, and says why for R. An armed form point field takes the tool's place, and names a wrong image before a wrong kind of image. */
@@ -831,8 +845,11 @@ export class Workspace {
         viewport: ViewportHandle | null = this.selectedViewport,
     ): string | null {
         const places = this.armedPlaces;
-        // While a form question places, row 2's instruction says where its points go.
-        if (!viewport) return places ? null : this.emptyReason(this.selected);
+        if (!viewport) {
+            if (!places) return this.emptyReason(this.selected);
+            // While another viewport takes the click, row 2's instruction names it.
+            return places.positions.length > 0 ? null : pointsGoOn(places);
+        }
         const { layers } = viewport;
         const blend = viewport === this.handleAt(VIEW_POSITIONS.blend);
         if (!layers || (blend && !this.isArmed("registration"))) return null;
