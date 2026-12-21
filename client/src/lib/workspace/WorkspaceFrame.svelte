@@ -399,7 +399,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         // Never Delete or Remove: a second Enter would take the object away.
         (
             document.querySelector<HTMLElement>(
-                '[data-slot=selected-pane] :is(button, input):enabled:not([aria-label="Delete"], [aria-label="Remove"])',
+                '[data-slot=selected-pane] :is(button, input):enabled:not([aria-label="Delete"], [aria-label="Remove"], [tabindex="-1"])',
             ) ??
             document.querySelector<HTMLElement>(
                 "[data-slot=selected-pane] h3",
