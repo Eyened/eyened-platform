@@ -163,7 +163,9 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
     const overlayOpen = $derived(narrow && overlay !== null);
     const formsName = $derived(task ? "Grading" : "Forms");
     const footer = $derived(
-        narrow && task !== null && !!(task.tag || task.holder || task.status),
+        narrow &&
+            task !== null &&
+            !!(task.tag || task.holder || task.comment || task.status),
     );
     // Closing the holder notice lasts for this set; the next set is a page load.
     let holderNoticeClosed = $state(false);
@@ -397,13 +399,12 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
         if (!from.isConnected) rightTitle(id)?.focus();
     }
 
-    /** Comments, and the status in the narrow footer, live in Grading: show it first. */
+    /** Below md the comments and the status live in Grading's footer: show it first. */
     async function reveal(target: Exclude<RevealTarget, { to: "focus" }>) {
         if (target.to === "layers") return revealItem(target);
-        if (!target.footer || narrow) {
+        if (narrow) {
             panel = "forms";
-            if (narrow) overlay = "right";
-            else setRight(true);
+            overlay = "right";
             await tick();
         }
         target.focus();
@@ -495,6 +496,8 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
     function onkeydown(e: KeyboardEvent) {
         if (e.key !== "Escape") return;
         if (overlayOpen) {
+            // A popover open in the overlay closes itself on this press.
+            if (document.querySelector(OPEN_FLOATING)) return;
             e.preventDefault();
             void dismiss();
             return;
@@ -962,7 +965,7 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
                     >
                         <!-- At 320 px a tag and "1 form couldn't save" don't fit on one line, so it wraps. -->
                         <div class="flex min-h-6 flex-wrap items-center gap-2">
-                            {@render task.tag?.()}{@render task.holder?.()}
+                            {@render task.tag?.()}{@render task.holder?.()}{@render task.comment?.()}
                             <div class="ms-auto">
                                 <SaveStateSlot
                                     iconOnly={false}
