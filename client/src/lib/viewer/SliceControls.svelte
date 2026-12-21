@@ -4,11 +4,10 @@ A volume's slice on the view bar: "B-scan [26 ▾] / 49" and Lock. The field tak
 segmentation; without any it is a plain number field. Numbers are shown 1-based; the stored index stays 0-based.
 -->
 <script lang="ts">
-    import { Button } from "$lib/components/ui/button/index.js";
+    import { IconButton } from "$lib/components/ui/icon-button/index.js";
     import * as Select from "$lib/components/ui/select/index.js";
-    import * as Tooltip from "$lib/components/ui/tooltip/index.js";
     import { cn } from "$lib/utils.js";
-    import { Combobox, mergeProps } from "bits-ui";
+    import { Combobox } from "bits-ui";
     import ChevronDown from "carbon-icons-svelte/lib/ChevronDown.svelte";
     import Locked from "carbon-icons-svelte/lib/Locked.svelte";
     import Unlocked from "carbon-icons-svelte/lib/Unlocked.svelte";
@@ -149,7 +148,7 @@ segmentation; without any it is a plain number field. Numbers are shown 1-based;
 
 <!-- The field is as wide as the largest number. -->
 <div
-    class="flex flex-none items-center gap-1 pe-2 text-label-01 whitespace-nowrap text-text-secondary tabular-nums @max-[280px]:gap-0.5 @max-[280px]:pe-0"
+    class="flex flex-none items-center gap-1 text-label-01 whitespace-nowrap text-text-secondary tabular-nums @max-[280px]:gap-0.5"
     style:--digits="{String(depth).length}ch"
 >
     <span class="@max-[460px]:hidden">{word}</span>
@@ -246,39 +245,19 @@ segmentation; without any it is a plain number field. Numbers are shown 1-based;
         )}
     {/if}
     {#if !narrowest}/ {depth}{/if}
-    <Tooltip.Provider delayDuration={100}>
-        <Tooltip.Root>
-            <Tooltip.Trigger>
-                {#snippet child({ props })}
-                    <Button
-                        {...mergeProps(props, {
-                            onclick: () =>
-                                viewerContext.viewerWindowContext.viewState?.setLocked(
-                                    viewerContext.image.image_id,
-                                    !locked,
-                                ),
-                        })}
-                        variant="ghost"
-                        size="xs"
-                        aria-label="Lock"
-                        aria-pressed={locked}
-                        style={quiet && !locked
-                            ? "visibility: hidden"
-                            : undefined}
-                        aria-describedby="{uid}-lock"
-                        class="ms-1 px-2 aria-pressed:bg-layer-selected-01 aria-pressed:hover:bg-layer-selected-hover-01 @max-[280px]:ms-0 @max-[280px]:px-0.5"
-                    >
-                        {#if locked}<Locked />{:else}<Unlocked />{/if}
-                        <span class="@max-[460px]:hidden">Lock</span>
-                    </Button>
-                {/snippet}
-            </Tooltip.Trigger>
-            <Tooltip.Content>{@render lockReach()}</Tooltip.Content>
-        </Tooltip.Root>
-    </Tooltip.Provider>
-    <!-- The description on focus, before the tooltip opens; hidden elements still describe. -->
-    <span id="{uid}-lock" hidden>{@render lockReach()}</span>
+    <IconButton
+        size="icon-xs"
+        label="Lock"
+        description="Lock this {word} in every viewport showing this image (the wheel, ↑ ↓ and the crosshair stop moving it)"
+        aria-pressed={locked}
+        style={quiet && !locked ? "visibility: hidden" : undefined}
+        class="aria-pressed:bg-layer-selected-01 aria-pressed:hover:bg-layer-selected-hover-01"
+        onclick={() =>
+            viewerContext.viewerWindowContext.viewState?.setLocked(
+                viewerContext.image.image_id,
+                !locked,
+            )}
+    >
+        {#if locked}<Locked />{:else}<Unlocked />{/if}
+    </IconButton>
 </div>
-
-{#snippet lockReach()}Lock this {word} in every viewport showing this image (the
-    wheel, ↑ ↓ and the crosshair stop moving it){/snippet}

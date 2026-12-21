@@ -9,7 +9,7 @@
     import type { ResolvedPathname } from "$app/types";
     import type { HTMLButtonAttributes } from "svelte/elements";
 
-    // Carbon IconButton: ghost, secondary, tertiary (`outline`) or primary, 40 px (`icon-xs` 24 px); `label` is both the tooltip and the accessible name, `shortcut` follows it in the tooltip.
+    // Carbon IconButton: ghost, secondary, tertiary (`outline`), primary or danger ghost (`danger`), 40 px (`icon-xs` 24 px); `label` is both the tooltip and the accessible name, `shortcut` follows it in the tooltip.
     // Its own Provider (Carbon's 100 ms enter delay) so it works outside Main.
     // closeOnClick=false keeps the tooltip open after a click, for Carbon's "Copied!" feedback.
     let {
@@ -26,7 +26,7 @@
     }: Omit<HTMLButtonAttributes, "aria-label" | "children"> & {
         label: string;
         size?: "icon" | "icon-xs";
-        variant?: "ghost" | "secondary" | "outline" | "primary";
+        variant?: "ghost" | "secondary" | "outline" | "primary" | "danger";
         children: Snippet;
         closeOnClick?: boolean;
         shortcut?: string;
@@ -42,6 +42,14 @@
         rel?: string;
     } = $props();
     const uid = $props.id();
+    // `danger` takes text-error's lighter red: button-danger-secondary is only 2.3:1 on the Selected pane's header.
+    const BUTTON_VARIANTS = {
+        ghost: "ghost",
+        secondary: "secondary",
+        outline: "outline",
+        primary: "default",
+        danger: "danger-ghost",
+    } as const;
 </script>
 
 <Tooltip.Provider delayDuration={100}>
@@ -50,10 +58,12 @@
             {#snippet child({ props })}
                 <!-- Set after the spread: the trigger's tabindex 0 would otherwise replace a passed tabindex. -->
                 <Button
-                    {...mergeProps(restProps, props) as ButtonProps}
+                    {...mergeProps(restProps, props, {
+                        class: variant === "danger" && "text-text-error",
+                    }) as ButtonProps}
                     tabindex={restProps.tabindex ??
                         (props.tabindex as number | undefined)}
-                    variant={variant === "primary" ? "default" : variant}
+                    variant={BUTTON_VARIANTS[variant]}
                     {size}
                     aria-label={label}
                     data-keep-focus={closeOnClick ? undefined : ""}

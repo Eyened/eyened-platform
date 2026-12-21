@@ -7,6 +7,7 @@ import {
     within,
 } from "@testing-library/svelte";
 import { tick } from "svelte";
+import { SvelteMap } from "svelte/reactivity";
 import {
     afterEach,
     beforeEach,
@@ -139,6 +140,20 @@ function heard(el: Element): string {
     return copy.textContent!.replace(/\s+/g, " ").trim();
 }
 
+/** An icon button: no words on it, and `tip` in its tooltip. */
+async function expectIcon(button: HTMLElement, tip: string) {
+    expect(button).toHaveTextContent(/^$/);
+    button.focus();
+    await vi.waitFor(() =>
+        expect(
+            document
+                .querySelector('[data-slot="tooltip-content"]')
+                ?.textContent?.trim(),
+        ).toBe(tip),
+    );
+    button.blur();
+}
+
 /** Arms a tool with one selected viewport whose layers handle carries `layers`. */
 /** `inView`: in the registration view's Fixed, as R places only there. */
 function armWith(tool: ToolId, layers: object, inView = false) {
@@ -148,26 +163,29 @@ function armWith(tool: ToolId, layers: object, inView = false) {
         zoomPercent: 100,
         zoomBy: vi.fn(),
         reset: vi.fn(),
-        layers: {
-            viewerContext: {
-                image: {
-                    image_id: "inst-1",
-                    width: 100,
-                    history: new ImageHistory(),
+        // A getter in `layers` stays one, so a test can change what it reads.
+        layers: Object.defineProperties(
+            {
+                viewerContext: {
+                    image: {
+                        image_id: "inst-1",
+                        width: 100,
+                        history: new ImageHistory(),
+                    },
+                    index: 0,
+                    viewerSize: { width: 100 },
+                    setIndex: vi.fn(),
+                    focusPoint: vi.fn(),
+                    returnFocus: vi.fn(),
+                    keyboardCursor: { on: false },
                 },
-                index: 0,
-                viewerSize: { width: 100 },
-                setIndex: vi.fn(),
-                focusPoint: vi.fn(),
-                returnFocus: vi.fn(),
-                keyboardCursor: { on: false },
+                mainViewerContext: NO_BOX,
+                gridDraft: { step: 1 },
+                selection: new LayerSelection(),
+                distance: new DistanceLines(),
             },
-            mainViewerContext: NO_BOX,
-            gridDraft: { step: 1 },
-            selection: new LayerSelection(),
-            distance: new DistanceLines(),
-            ...layers,
-        } as never,
+            Object.getOwnPropertyDescriptors(layers),
+        ) as never,
     });
     ws.arm(tool);
     const context = workspaceContext(ws);
@@ -1186,7 +1204,7 @@ describe("ToolOptionsBar when short", () => {
     }
 
     // jsdom has no layout: the bar is `px` wide, each option in its row takes 100 px, and the target and Class `target` px each or, once cut, their least width. A wrapped row fits.
-    function barWidth(px: number, target = 0, words = 0) {
+    function barWidth(px: number, target = 0) {
         const isBar = (el: Element) => el.matches("[data-slot=tool-options]");
         vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(
             function (this: Element) {
@@ -1200,13 +1218,11 @@ describe("ToolOptionsBar when short", () => {
                 if (row?.style.flexWrap === "wrap") return px;
                 const wide = (el: HTMLElement | null) =>
                     parseInt(el?.style.minWidth || String(target));
-                // Keys as a word takes 20 px more than its icon.
-                const extra = screen.queryByText("Keys") ? words : 0;
                 return rowOptions(this).reduce(
                     (sum, el) =>
                         sum +
                         (el === classIn(this) ? wide(classIn(this)) : 100),
-                    wide(targetIn(this)) + extra,
+                    wide(targetIn(this)),
                 );
             },
         );
@@ -1456,27 +1472,14 @@ describe("ToolOptionsBar when short", () => {
         expect(targetIn(shorter)).not.toHaveClass("shrink-0");
     });
 
-    it("shows More and Keys as icons before it wraps", async () => {
-        const ws = workspaceWith(1);
-        drawViewport(ws, EDITABLE);
-        ws.arm("segment");
-        // The method, Paint / Erase and Questionable never fold.
-        barWidth(310, 0, 20);
-        render(ToolOptionsBar, { context: workspaceContext(ws) });
-        const row = screen.getByRole("toolbar");
-        await vi.waitFor(() =>
-            expect(screen.queryByText("Keys")).not.toBeInTheDocument(),
+    it("More and Keys are icons with their names in tooltips, however wide the bar", async () => {
+        const { container } = renderShortCircle();
+        await expectIcon(
+            await screen.findByRole("button", { name: "More" }),
+            "More",
         );
-        expect(screen.queryByText("More")).not.toBeInTheDocument();
-        expect(screen.getByRole("button", { name: "Keys" })).toBeVisible();
-        expect(screen.getByRole("button", { name: "More" })).toBeVisible();
-        expect(row).not.toHaveStyle({ flexWrap: "wrap" });
-        cleanup();
-
-        barWidth(330, 0, 20);
-        render(ToolOptionsBar, { context: workspaceContext(ws) });
-        await screen.findByText("More");
-        expect(screen.getByText("Keys")).toBeVisible();
+        await expectIcon(screen.getByRole("button", { name: "Keys" }), "Keys");
+        await expectNoAxeViolations(container);
     });
 
     it("wraps when it is too narrow with every setting in More, and is one line again once wide enough", async () => {
@@ -1730,6 +1733,24 @@ describe("ToolOptionsBar's toolbar", () => {
         expect(tabStops()).toEqual([zoomOut]);
     });
 
+    it("Scale stays open when the image gets a scale, which brings the circle's Size back beside it", async () => {
+        const image = new SvelteMap<"scale", Scale>();
+        armWith("circle", {
+            ...CIRCLE_LAYERS,
+            get scale() {
+                return image.get("scale") ?? null;
+            },
+        });
+        expect(screen.queryByLabelText("Size")).toBeNull();
+        await fireEvent.click(screen.getByRole("button", { name: /No scale/ }));
+        const dialog = await screen.findByRole("dialog", {
+            name: "Scale for this image",
+        });
+        image.set("scale", STORED);
+        expect(await screen.findByLabelText("Size")).toBeInTheDocument();
+        expect(dialog).toBeInTheDocument();
+    });
+
     it("Scale is a non-modal dialog: focus moves in, Esc returns it to the trigger, and moving on closes it", async () => {
         armWith("circle", CIRCLE_LAYERS);
         const trigger = screen.getByRole("button", { name: /^Scale: 11\.20/ });
@@ -1808,6 +1829,7 @@ describe("ToolOptionsBar with a form's point field armed", () => {
             label: "Lesion points",
             form: "AMD lesion points #9101",
             analysis: { coordinateSpace: "volume" },
+            canEdit: true,
         } as never;
         return render(ToolOptionsBar, { context: workspaceContext(ws) });
     }
@@ -1862,6 +1884,18 @@ describe("ToolOptionsBar with a form's point field armed", () => {
                 within(stepper).getByRole("button", { name: "Next point" }),
             );
         expect(stepper).toHaveTextContent("Point 2 of 2");
+    });
+
+    it("Delete says why it can't be used while no point is selected", async () => {
+        renderFormPoints(true);
+        const button = screen.getByRole("button", { name: "Delete" });
+        expect(button).toHaveAttribute("aria-disabled", "true");
+        expect(button).toHaveAccessibleDescription("No point is selected");
+        await fireEvent.click(
+            screen.getByRole("button", { name: "Next point" }),
+        );
+        expect(button).not.toHaveAttribute("aria-disabled");
+        expect(button).not.toHaveAccessibleDescription("No point is selected");
     });
 
     it("with Segment armed too, shows the form's target alone, not the segmentation's", () => {
@@ -2030,6 +2064,15 @@ describe("the Cursor's bar with an object selected", () => {
             expect(eyeOpen()).toBeTruthy();
         },
     );
+
+    it.each([
+        ["Hide", "Hide"],
+        ["Delete", "DeleteDel"],
+        ["Options", "Options"],
+    ])("%s is an icon whose tooltip reads %s", async (name, tip) => {
+        await scene.select(scene.objects.line);
+        await expectIcon(button(name)!, tip);
+    });
 
     it("Delete removes a line at once and asks first for a grid; focus goes to the image", async () => {
         const { select, objects, distance, line, viewerContext } = scene;

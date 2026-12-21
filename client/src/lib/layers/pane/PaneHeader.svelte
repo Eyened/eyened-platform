@@ -79,8 +79,11 @@ A kind passes only what it has. A read-only item says so and loses its save stat
             {@render own?.()}
             {#if ondelete}
                 <div class="ms-auto">
-                    <IconButton size="icon-xs" label="Delete" onclick={ondelete}
-                        ><TrashCan /></IconButton
+                    <IconButton
+                        variant="danger"
+                        size="icon-xs"
+                        label="Delete"
+                        onclick={ondelete}><TrashCan /></IconButton
                     >
                 </div>
             {/if}

@@ -1,7 +1,7 @@
 <!--
 @component
 A viewport's bottom bar: render mode, W/L and, on B-scans, stretch, in the largest state that fits; then the states,
-which never fold: Hide overlays and, on volumes, the slice field and Lock.
+which never fold: on volumes the slice field and Lock, then Hide overlays, in the same corner on every image.
 Out of use, the bar shows only the slice field and the states that are on.
 -->
 <script lang="ts" module>
@@ -20,8 +20,8 @@ Out of use, the bar shows only the slice field and the states that are on.
     import { Separator } from "$lib/components/ui/separator/index.js";
     import { Slider } from "$lib/components/ui/slider/index.js";
     import { ToggleGroup } from "$lib/components/ui/toggle-group/index.js";
+    import BrightnessContrast from "carbon-icons-svelte/lib/BrightnessContrast.svelte";
     import ChevronDown from "carbon-icons-svelte/lib/ChevronDown.svelte";
-    import SettingsAdjust from "carbon-icons-svelte/lib/SettingsAdjust.svelte";
     import View from "carbon-icons-svelte/lib/View.svelte";
     import ViewOff from "carbon-icons-svelte/lib/ViewOff.svelte";
     import { getContext, type Snippet } from "svelte";
@@ -215,19 +215,19 @@ Out of use, the bar shows only the slice field and the states that are on.
     text: string,
     content: Snippet,
     folded = false,
-    iconOnly = false,
+    description?: string,
 )}
     <Popover.Root>
         <Popover.Trigger>
             {#snippet child({ props })}
-                {#if iconOnly}
+                {#if folded}
                     <IconButton
                         {...props}
                         size="icon-xs"
                         label={text}
-                        description={foldedLabel || undefined}
+                        {description}
                     >
-                        <SettingsAdjust />
+                        <BrightnessContrast />
                     </IconButton>
                 {:else}
                     <!-- Stretch has a fixed minimum, so its measured width holds for every value. -->
@@ -235,8 +235,7 @@ Out of use, the bar shows only the slice field and the states that are on.
                         {...props}
                         variant="ghost"
                         size="sm"
-                        class={folded ? undefined : "min-w-33"}
-                        >{text} <ChevronDown /></Button
+                        class="min-w-33">{text} <ChevronDown /></Button
                     >
                 {/if}
             {/snippet}
@@ -294,6 +293,8 @@ Out of use, the bar shows only the slice field and the states that are on.
                     </div>
                     <div class="row" data-row="folded" bind:this={foldedRow}>
                         {@render popover("View", everyControl, true)}
+                        <!-- Room for the start of the settings' names. -->
+                        <span class="w-14"></span>
                     </div>
                 </div>
             {:else if shown === "full"}
@@ -313,7 +314,12 @@ Out of use, the bar shows only the slice field and the states that are on.
                 </div>
             {:else}
                 <div class="row icon">
-                    {@render popover("View", everyControl, true, true)}
+                    {@render popover(
+                        "View",
+                        everyControl,
+                        true,
+                        foldedLabel || undefined,
+                    )}
                 </div>
             {/if}
         </div>
@@ -324,31 +330,29 @@ Out of use, the bar shows only the slice field and the states that are on.
             class="mx-1 bg-border-subtle-01 data-[orientation=vertical]:h-4 @max-[280px]:mx-0.5"
         />
     {/if}
-    <IconButton
-        size="icon-xs"
-        label="Hide overlays"
-        shortcut="Hold H"
-        aria-pressed={viewerContext.hideToggle.on}
-        style={visibility && !viewerContext.hideToggle.on
-            ? `visibility: ${visibility}`
-            : undefined}
-        class="ms-auto me-2 w-auto min-w-6 gap-2 px-1 aria-pressed:bg-layer-selected-01 aria-pressed:hover:bg-layer-selected-hover-01 @max-[280px]:me-0.5 @max-[280px]:px-0"
-        onclick={() => {
-            viewerContext.hideToggle.on = !viewerContext.hideToggle.on;
-            viewerContext.returnFocus();
-        }}
+    <span
+        class="ms-auto flex flex-none items-center gap-1 pe-2 @max-[280px]:gap-0 @max-[280px]:pe-0"
     >
-        {#if viewerContext.hideToggle.on}<ViewOff />{:else}<View />{/if}
-        <!-- The narrowest bars drop the states' words, sooner beside a slice field. -->
-        <span
-            class={viewerContext.hasSlices
-                ? "@max-[460px]:hidden"
-                : "@max-[300px]:hidden"}>Hide overlays</span
+        {#if viewerContext.hasSlices}
+            <SliceControls {quiet} narrowest={barWidth > 0 && barWidth < 160} />
+        {/if}
+        <IconButton
+            size="icon-xs"
+            label="Hide overlays"
+            shortcut="Hold H"
+            aria-pressed={viewerContext.hideToggle.on}
+            style={visibility && !viewerContext.hideToggle.on
+                ? `visibility: ${visibility}`
+                : undefined}
+            class="aria-pressed:bg-layer-selected-01 aria-pressed:hover:bg-layer-selected-hover-01"
+            onclick={() => {
+                viewerContext.hideToggle.on = !viewerContext.hideToggle.on;
+                viewerContext.returnFocus();
+            }}
         >
-    </IconButton>
-    {#if viewerContext.hasSlices}
-        <SliceControls {quiet} narrowest={barWidth > 0 && barWidth < 160} />
-    {/if}
+            {#if viewerContext.hideToggle.on}<ViewOff />{:else}<View />{/if}
+        </IconButton>
+    </span>
 </div>
 
 <style>

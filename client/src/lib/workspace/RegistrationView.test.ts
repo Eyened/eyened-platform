@@ -17,7 +17,7 @@ import {
     workspaceContext,
     workspaceWith,
 } from "./testUtils";
-import type { Workspace } from "./workspace.svelte";
+import { VIEW_POSITIONS, type Workspace } from "./workspace.svelte";
 
 const viewer = createRawSnippet((imageId: () => string) => ({
     render: () => `<div data-testid="viewer-${imageId()}"></div>`,
@@ -66,7 +66,7 @@ describe("the registration view's bar", () => {
         renderView(openView());
         const bar = theBar();
         expect(bar).toHaveTextContent(
-            /^Registration view\s*P-000417 · OD\s*Fixed\s*CF F2 · 2024-03-12\s*Moving\s*IR · 2024-03-12\s*Blend\s*Appearance\s*Back to grid$/,
+            /^Registration view\s*P-000417 · OD\s*Fixed\s*CF F2 · 2024-03-12\s*Moving\s*IR · 2024-03-12\s*Blend\s*Back to grid$/,
         );
         const blend = within(bar).getByRole("group", { name: "Blend" });
         expect(
@@ -108,6 +108,58 @@ describe("the registration view's bar", () => {
         );
         expect(within(bar).queryByRole("button", { name: "Swap" })).toBeNull();
     });
+
+    /** Opens the view in Flicker with a stand-in for the Blend cell's flicker. */
+    async function inFlicker(moving: string | null, blend: object) {
+        const ws = workspaceWith(2);
+        ws.openRegistrationView(20, "img01", moving);
+        ws.setViewMode("flicker");
+        renderView(ws);
+        ws.attachViewport(VIEW_POSITIONS.blend, {
+            layers: { blend },
+        } as never);
+        await tick();
+        const button = (name: string) =>
+            within(theBar()).getByRole("button", { name });
+        return button;
+    }
+
+    it("Play, Pause and Swap are icons; Swap says why it waits while the flicker plays", async () => {
+        const blend = { aligned: true, playing: true, swap: vi.fn() };
+        const button = await inFlicker("img02", blend);
+        expect(button("Pause flicker")).toHaveTextContent(/^$/);
+        expect(button("Pause flicker")).not.toHaveAttribute("aria-disabled");
+        expect(button("Swap")).toHaveTextContent(/^$/);
+        expect(button("Swap")).toHaveAttribute("aria-disabled", "true");
+        expect(button("Swap")).toHaveAccessibleDescription(
+            "Pause the flicker to swap",
+        );
+        await fireEvent.click(button("Swap"));
+        expect(blend.swap).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["img02", "Flicker needs 3 pairs"],
+        [null, "Flicker needs a Moving image"],
+    ])(
+        "with %s as Moving and nothing to flicker, Play and Swap say why: %s",
+        async (moving, why) => {
+            const blend = {
+                aligned: false,
+                playing: false,
+                play: vi.fn(),
+                swap: vi.fn(),
+            };
+            const button = await inFlicker(moving, blend);
+            for (const name of ["Play flicker", "Swap"]) {
+                expect(button(name)).toHaveAttribute("aria-disabled", "true");
+                expect(button(name)).toHaveAccessibleDescription(why);
+                await fireEvent.click(button(name));
+            }
+            expect(blend.play).not.toHaveBeenCalled();
+            expect(blend.swap).not.toHaveBeenCalled();
+        },
+    );
 
     it("Back to grid closes the view", async () => {
         const ws = openView();

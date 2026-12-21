@@ -1,18 +1,18 @@
 <!--
 @component
-The tool options bar: the armed tool's icon, then two rows. Row 1 holds every control: the tool's name, its target (the viewport number, then what it writes into), its options, More, then Undo and Redo for the selected viewport's image (in the registration view, for the view) and Keys, which lists the keys without a button. Row 2 is one line of text that wraps: why the tool can't act, what it waits for, or a tip. When row 1 is short, options move into More one at a time, last first, then the target cuts with … to 120 px, then More and Keys drop their words, then the row wraps. With Segment the target cuts first, then Class to 96 px, then only Dilate / Erode, Pressure, Hardness and Size fold. The viewport number, Scale, the ETDRS grid's two steps, Undo, Redo and Keys always show. Row 1 is a toolbar with one Tab stop. A form's armed point field takes the bar instead of the armed tool. R's list sits in the target's place.
+The tool options bar: the armed tool's icon, then two rows. Row 1 holds every control: the tool's name, its target (the viewport number, then what it writes into), its options, More, then Undo and Redo for the selected viewport's image (in the registration view, for the view) and Keys, which lists the keys without a button. Row 2 is one line of text that wraps: why the tool can't act, what it waits for, or a tip. When row 1 is short, options move into More one at a time, last first, then the target cuts with … to 120 px, then the row wraps. Controls of one kind sit together: pick, switch, settings, step, act, open more; a thin line sits between kinds. What acts or opens more is an icon. With Segment the target cuts first, then Class to 96 px, then only Dilate / Erode, Pressure, Hardness and Size fold. The viewport number, Scale, the ETDRS grid's two steps, Undo, Redo and Keys always show. Row 1 is a toolbar with one Tab stop. A form's armed point field takes the bar instead of the armed tool. R's list sits in the target's place.
 -->
 <script lang="ts">
     import { getContext, tick, untrack } from "svelte";
     import { MediaQuery } from "svelte/reactivity";
     import { pointArming } from "$lib/forms/pointArming.svelte";
-    import { Button } from "$lib/components/ui/button/index.js";
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
     import OverflowMenuHorizontal from "carbon-icons-svelte/lib/OverflowMenuHorizontal.svelte";
     import Redo from "carbon-icons-svelte/lib/Redo.svelte";
     import Undo from "carbon-icons-svelte/lib/Undo.svelte";
     import Location from "carbon-icons-svelte/lib/Location.svelte";
     import { rovingIndex } from "../rovingIndex";
+    import BarGroup, { markLineStarts } from "./BarGroup.svelte";
     import BarMessage from "./BarMessage.svelte";
     import BarPopover from "./BarPopover.svelte";
     import GridSteps from "./GridSteps.svelte";
@@ -404,6 +404,13 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         return null;
     });
 
+    const hasTarget = $derived(
+        draw !== null ||
+            (regHere !== null && regWin !== null) ||
+            gridStep !== null ||
+            targetText !== null,
+    );
+
     let bar: HTMLElement | undefined = $state();
     let row: HTMLElement | undefined = $state();
     let targetEl: HTMLElement | undefined = $state();
@@ -439,8 +446,6 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     let targetMin: number | null = $state(null);
     /** The same for the Class field. */
     let classMin: number | null = $state(null);
-    /** Whether More and Keys show only their icons, as every step wasn't enough. */
-    let iconOnly = $state(false);
     /** Whether row 1 wraps because it is still too wide. */
     let tooWide = $state(false);
     const wraps = $derived(!md.current || tooWide);
@@ -449,6 +454,43 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         options.filter((id) => steps.slice(0, taken).includes(id)),
     );
     const shown = $derived(options.filter((id) => !folded.includes(id)));
+
+    /** Each kind's space between its controls. */
+    const GAPS = {
+        pick: "gap-3",
+        switch: "gap-2",
+        setting: "",
+        step: "gap-1",
+        act: "gap-1",
+        more: "gap-1",
+    };
+    /** What kind of control each option is; the others are settings. */
+    const KINDS: Partial<Record<OptionId, keyof typeof GAPS>> = {
+        circleSize: "pick",
+        scale: "pick",
+        method: "switch",
+        paintErase: "switch",
+        increaseDecrease: "switch",
+        hide: "act",
+        delete: "act",
+        deletePair: "act",
+        zoom: "step",
+        pointStep: "step",
+        pairStep: "step",
+        options: "more",
+    };
+    /** The row's options, those of one kind together. Each setting is a group of its own, so it can wrap by itself. Class sits with the target. */
+    const groups = $derived.by(() => {
+        const out: { kind: keyof typeof GAPS; ids: OptionId[] }[] = [];
+        for (const id of shown) {
+            if (id === "class") continue;
+            const kind = KINDS[id] ?? "setting";
+            const last = out.at(-1);
+            if (kind !== "setting" && last?.kind === kind) last.ids.push(id);
+            else out.push({ kind, ids: [id] });
+        }
+        return out;
+    });
 
     /** Row 1's controls in order, without those inside its popovers and listboxes; an open Paint into list's Feature box is included. */
     function controls(): HTMLElement[] {
@@ -560,7 +602,6 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
             taken = 0;
             targetMin = null;
             classMin = null;
-            iconOnly = false;
             tooWide = false;
             await tick();
         }
@@ -579,12 +620,13 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                         Math.ceil(classEl.getBoundingClientRect().width),
                     );
                 taken += 1;
-            } else if (!iconOnly) iconOnly = true;
-            else if (!tooWide) tooWide = true;
+            } else if (!tooWide) tooWide = true;
             else break;
             await tick();
         }
-        if (run === fitting) restoreFocus();
+        if (run !== fitting) return;
+        if (row) markLineStarts(row);
+        restoreFocus();
     }
 
     // Other options: More closes, and the focused control is noted before it goes.
@@ -627,11 +669,13 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         !!bar?.contains(e.target.closest("button"));
 </script>
 
-{#snippet divider()}
+{#snippet option(id: OptionId)}
     <span
-        aria-hidden="true"
-        class="my-2.5 w-px shrink-0 self-stretch bg-border-subtle-01"
-    ></span>
+        data-option={id}
+        data-stop={id}
+        class={["flex items-center", !wraps && "shrink-0"]}
+        ><ToolOption {id} {viewport} object={objectActions} /></span
+    >
 {/snippet}
 
 <!-- Before anything else sees them, so a press or key that is refused itself sets the new refusal after this. A bar button's press ends it at its click, so row 2 doesn't speak the old text in between. -->
@@ -666,7 +710,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
             bind:this={row}
             role="toolbar"
             aria-label="Tool options"
-            class="flex min-h-8 items-center gap-3 ps-4 pe-2 whitespace-nowrap"
+            class="flex min-h-8 items-center gap-x-4.25 gap-y-2 ps-4 pe-2 whitespace-nowrap"
             style:flex-wrap={wraps ? "wrap" : undefined}
             {onfocusin}
             {onkeydowncapture}
@@ -678,21 +722,24 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                 >{shownName}</span
             >
             {#if place !== null}
-                {@render divider()}
                 <!-- Where the row wraps the target stays together; elsewhere its parts shrink with the row. -->
                 <span
                     class={wraps
                         ? "flex min-w-0 items-center gap-2"
                         : "contents"}
                 >
-                    <span
-                        class="shrink-0 text-body-compact-01 text-text-primary"
+                    <!-- What belongs together is 8 px apart, not the row's 17. -->
+                    <BarGroup
+                        class={[
+                            "shrink-0 text-body-compact-01 text-text-primary",
+                            hasTarget && !wraps && "-me-2.25",
+                        ]}
                     >
                         {#if typeof place === "number"}
                             <span aria-hidden="true">{place}</span>
                             <span class="sr-only">Viewport {place}</span>
                         {:else}{place}{/if}
-                    </span>
+                    </BarGroup>
                     {#if draw && layers}
                         <span data-stop="target" class="contents">
                             <PaintInto
@@ -736,30 +783,43 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                     {/if}
                 </span>
             {/if}
-            <!-- Class belongs to the target, so the divider comes after it. -->
-            {#if (shown.length > 0 || folded.length > 0) && shown[0] !== "class"}
-                {@render divider()}
-            {/if}
-            {#each shown as id (id)}
-                <!-- When the row wraps, an option too wide for one line can wrap as well. -->
+            {#if shown.includes("class")}
                 <span
-                    data-option={id}
-                    data-stop={id}
+                    data-option="class"
+                    data-stop="class"
                     class={[
                         "flex items-center",
-                        id === "class" && (wraps || classMin !== null)
-                            ? "min-w-0"
-                            : !wraps && "shrink-0",
+                        wraps || classMin !== null ? "min-w-0" : "shrink-0",
+                        !wraps && "-ms-2.25",
                     ]}
-                    style:min-width={id === "class" && classMin !== null
-                        ? `${classMin}px`
-                        : undefined}
-                    ><ToolOption {id} {viewport} object={objectActions} /></span
+                    style:min-width={classMin === null
+                        ? undefined
+                        : `${classMin}px`}
+                    ><ToolOption
+                        id="class"
+                        {viewport}
+                        object={objectActions}
+                    /></span
                 >
-                {#if id === "class"}{@render divider()}{/if}
+            {/if}
+            <!-- Not keyed by a group's first option: that changes when Size folds or comes back, and would close Scale's popover. -->
+            {#each groups as { kind, ids }, i (kind === "setting" ? ids[0] : kind)}
+                <!-- When the row wraps, an option too wide for one line can wrap as well. -->
+                {@const follows =
+                    kind === "setting" && groups[i - 1]?.kind === "setting"}
+                <BarGroup
+                    line={!follows}
+                    class={[
+                        GAPS[kind],
+                        wraps ? "flex-wrap" : "shrink-0",
+                        follows && !wraps && "-ms-1.25",
+                    ]}
+                >
+                    {#each ids as id (id)}{@render option(id)}{/each}
+                </BarGroup>
             {/each}
             {#if folded.length}
-                <span data-stop="more" class="flex shrink-0">
+                <BarGroup data-stop="more" class="shrink-0">
                     <BarPopover
                         label="More"
                         align="end"
@@ -767,19 +827,9 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                         class="flex w-auto flex-col items-start gap-2 whitespace-nowrap"
                     >
                         {#snippet trigger(props)}
-                            {#if iconOnly}
-                                <IconButton
-                                    {...props}
-                                    variant="outline"
-                                    size="icon-xs"
-                                    label="More"
-                                    ><OverflowMenuHorizontal /></IconButton
-                                >
-                            {:else}
-                                <Button {...props} variant="outline" size="xs"
-                                    >More<OverflowMenuHorizontal /></Button
-                                >
-                            {/if}
+                            <IconButton {...props} size="icon-xs" label="More"
+                                ><OverflowMenuHorizontal /></IconButton
+                            >
                         {/snippet}
                         {#each folded as id (id)}
                             <div data-option={id} class="flex items-center">
@@ -791,10 +841,10 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                             </div>
                         {/each}
                     </BarPopover>
-                </span>
+                </BarGroup>
             {/if}
             <!-- One item, so they stay together at the right when the row wraps. -->
-            <div class="ms-auto flex shrink-0 items-center gap-3">
+            <div class="ms-auto flex shrink-0 items-center gap-4.25">
                 <!-- aria-disabled, not disabled, so focus stays on the button when the history runs out. -->
                 <div data-stop="history" class="flex">
                     <IconButton
@@ -814,12 +864,9 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                         onclick={() => step("redo")}><Redo /></IconButton
                     >
                 </div>
-                <div data-stop="keys" class="flex">
-                    <KeysPopover
-                        lists={keyLists}
-                        iconOnly={iconOnly || !md.current}
-                    />
-                </div>
+                <BarGroup data-stop="keys"
+                    ><KeysPopover lists={keyLists} /></BarGroup
+                >
             </div>
         </div>
         <!-- Always mounted, so screen readers announce a new warning or instruction. A tip stays outside: arming a tool doesn't read it out. -->

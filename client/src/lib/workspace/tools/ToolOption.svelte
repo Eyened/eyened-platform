@@ -34,7 +34,6 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
 </script>
 
 <script lang="ts">
-    import { Button } from "$lib/components/ui/button/index.js";
     import { Checkbox } from "$lib/components/ui/checkbox/index.js";
     import CommitNumberInput from "$lib/layers/CommitNumberInput.svelte";
     import ScalePopover from "$lib/layers/ScalePopover.svelte";
@@ -45,13 +44,13 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
     import Add from "carbon-icons-svelte/lib/Add.svelte";
     import ChevronLeft from "carbon-icons-svelte/lib/ChevronLeft.svelte";
     import ChevronRight from "carbon-icons-svelte/lib/ChevronRight.svelte";
+    import Edit from "carbon-icons-svelte/lib/Edit.svelte";
     import Erase from "carbon-icons-svelte/lib/Erase.svelte";
     import { Dropdown } from "$lib/components/ui/dropdown/index.js";
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
     import { Slider } from "$lib/components/ui/slider/index.js";
     import { ToggleGroup } from "$lib/components/ui/toggle-group/index.js";
     import { Tag } from "$lib/components/ui/tag/index.js";
-    import * as Tooltip from "$lib/components/ui/tooltip/index.js";
     import Subtract from "carbon-icons-svelte/lib/Subtract.svelte";
     import SettingsAdjust from "carbon-icons-svelte/lib/SettingsAdjust.svelte";
     import TrashCan from "carbon-icons-svelte/lib/TrashCan.svelte";
@@ -129,10 +128,29 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
     >
 {/snippet}
 
+<!-- aria-disabled with its reason, not disabled, so focus stays on the button once nothing is left to delete. -->
+{#snippet deleteButton(
+    name: string,
+    reason: string | null,
+    onclick: () => void,
+)}
+    <IconButton
+        variant="danger"
+        size="icon-xs"
+        label={name}
+        shortcut="Del"
+        aria-keyshortcuts="Delete"
+        description={reason ?? undefined}
+        aria-disabled={reason !== null || undefined}
+        onclick={() => {
+            if (reason === null) onclick();
+        }}><TrashCan /></IconButton
+    >
+{/snippet}
+
 {#if id === "zoom"}
     <div role="group" aria-label="Zoom" class="flex items-center">
         <IconButton
-            variant="outline"
             size="icon-xs"
             label="Zoom out"
             disabled={!viewport}
@@ -144,7 +162,6 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
             >{viewport ? `${viewport.zoomPercent} %` : "–"}</span
         >
         <IconButton
-            variant="outline"
             size="icon-xs"
             label="Zoom in"
             disabled={!viewport}
@@ -195,10 +212,10 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
         >
     </div>
 {:else if id === "paintErase" || id === "increaseDecrease"}
-    {@const [add, cut, cutIcon] =
+    {@const [add, addIcon, cut, cutIcon] =
         id === "paintErase"
-            ? ["Paint", "Erase", Erase]
-            : ["Increase", "Decrease", Subtract]}
+            ? ["Paint", Edit, "Erase", Erase]
+            : ["Increase", Add, "Decrease", Subtract]}
     <ToggleGroup
         equalWidth
         label="{add} or {cut.toLowerCase()}"
@@ -208,7 +225,7 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
             done();
         }}
         items={[
-            { value: "add", label: add, icon: Add, shortcut: "X" },
+            { value: "add", label: add, icon: addIcon, shortcut: "X" },
             { value: "remove", label: cut, icon: cutIcon, shortcut: "X" },
         ]}
     />
@@ -299,42 +316,35 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
         <Tag class="shrink-0">every grid</Tag>
     </div>
 {:else if id === "hide" && object}
-    <Button
-        variant="outline"
-        size="xs"
+    <IconButton
+        size="icon-xs"
+        label={object.shown ? "Hide" : "Show"}
         onclick={() => {
             object.toggleShown();
             done();
         }}
-        >{object.shown ? "Hide" : "Show"}{#if object.shown}<ViewOff
-            />{:else}<View />{/if}</Button
+        >{#if object.shown}<ViewOff />{:else}<View />{/if}</IconButton
     >
 {:else if id === "options" && object}
-    <Button variant="outline" size="xs" onclick={object.options}
-        >Options<SettingsAdjust /></Button
+    <IconButton size="icon-xs" label="Options" onclick={object.options}
+        ><SettingsAdjust /></IconButton
     >
 {:else if id === "delete" && object}
-    <Button variant="danger-outline" size="xs" onclick={object.remove}
-        >Delete<TrashCan /></Button
-    >
+    {@render deleteButton("Delete", null, object.remove)}
 {:else if id === "delete"}
-    <!-- aria-disabled, not disabled, so focus stays on the button once nothing is left to delete. -->
-    <Button
-        variant="danger-outline"
-        size="xs"
-        aria-disabled={!remove}
-        onclick={() => {
-            if (!remove) return;
-            remove();
+    {@render deleteButton(
+        "Delete",
+        remove ? null : "No point is selected",
+        () => {
+            remove?.();
             done();
-        }}>Delete<TrashCan /></Button
-    >
+        },
+    )}
 {:else if id === "pairStep" && layers?.pairs}
     {@const pairs = layers.pairs}
     <!-- The text has no live role; row 2 speaks. -->
     <div role="group" aria-label="Pairs" class="flex items-center gap-1">
         <IconButton
-            variant="outline"
             size="icon-xs"
             label="Previous pair"
             shortcut="["
@@ -355,7 +365,6 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
             >{pairs.text}</span
         >
         <IconButton
-            variant="outline"
             size="icon-xs"
             label="Next pair"
             shortcut="]"
@@ -371,44 +380,15 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
     </div>
 {:else if id === "deletePair" && layers?.pairs}
     {@const pairs = layers.pairs}
-    {@const reason = pairs.cantDelete}
-    <!-- aria-disabled with its reason, so focus stays and Del's refusal reads the same. -->
-    <Tooltip.Provider delayDuration={100}>
-        <Tooltip.Root>
-            <Tooltip.Trigger>
-                {#snippet child({ props })}
-                    <Button
-                        {...props}
-                        variant="danger-outline"
-                        size="xs"
-                        aria-keyshortcuts="Delete"
-                        aria-disabled={reason !== null || undefined}
-                        aria-describedby={reason
-                            ? `${uid}-delete-pair`
-                            : undefined}
-                        onclick={() => {
-                            if (reason !== null) return;
-                            pairs.remove();
-                            done();
-                        }}>Delete pair<TrashCan /></Button
-                    >
-                {/snippet}
-            </Tooltip.Trigger>
-            <Tooltip.Content
-                >Delete pair<kbd class="ms-4 font-sans">Del</kbd
-                >{#if reason}<span class="block pb-1 text-helper-text-01"
-                        >{reason}</span
-                    >{/if}</Tooltip.Content
-            >
-        </Tooltip.Root>
-        {#if reason}<span id="{uid}-delete-pair" hidden>{reason}</span>{/if}
-    </Tooltip.Provider>
+    {@render deleteButton("Delete pair", pairs.cantDelete, () => {
+        pairs.remove();
+        done();
+    })}
 {:else if id === "pointStep" && stepper && layers}
     {@const points = stepper}
     {@const viewer = layers.viewerContext}
     <div role="group" aria-label="Points" class="flex items-center gap-1">
         <IconButton
-            variant="outline"
             size="icon-xs"
             label="Previous point"
             shortcut="["
@@ -424,7 +404,6 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
                 .points.length}</span
         >
         <IconButton
-            variant="outline"
             size="icon-xs"
             label="Next point"
             shortcut="]"

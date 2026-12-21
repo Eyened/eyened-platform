@@ -3,7 +3,6 @@
 Keys at the end of the options bar: a popover with a table of keys and what they do for each list. Opening leaves focus on Keys; Esc closes it.
 -->
 <script lang="ts">
-    import { Button } from "$lib/components/ui/button/index.js";
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
     import Keyboard from "carbon-icons-svelte/lib/Keyboard.svelte";
     import BarPopover from "./BarPopover.svelte";
@@ -11,12 +10,9 @@ Keys at the end of the options bar: a popover with a table of keys and what they
 
     let {
         lists,
-        iconOnly = false,
     }: {
         /** Each list's heading and rows, in order. */
         lists: { title: string; rows: readonly KeyRow[] }[];
-        /** The keyboard icon alone, with a "Keys" tooltip. */
-        iconOnly?: boolean;
     } = $props();
 
     const uid = $props.id();
@@ -28,15 +24,9 @@ Keys at the end of the options bar: a popover with a table of keys and what they
     class="flex w-auto max-w-96 flex-col gap-4"
 >
     {#snippet trigger(props)}
-        {#if iconOnly}
-            <IconButton {...props} variant="outline" size="icon-xs" label="Keys"
-                ><Keyboard /></IconButton
-            >
-        {:else}
-            <Button {...props} variant="outline" size="xs"
-                >Keys<Keyboard /></Button
-            >
-        {/if}
+        <IconButton {...props} size="icon-xs" label="Keys"
+            ><Keyboard /></IconButton
+        >
     {/snippet}
     {#each lists as list, i (list.title)}
         <div>

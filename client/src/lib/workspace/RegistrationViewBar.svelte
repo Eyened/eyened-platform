@@ -1,6 +1,6 @@
 <!--
 @component
-The registration view's bar, across the top of the view: its name, the pair, the blend modes (with Play and Swap while Flicker is on), Appearance, and Back to grid at the end.
+The registration view's bar, across the top of the view: its name, the pair, the blend modes (with Play and Swap while Flicker is on), Appearance, and Back to grid at the end. What acts or opens more is an icon; a thin line sits between kinds.
 When the bar is full, the pair text folds first, then the name's word, then the bar wraps; Back to grid never folds. Its controls are Tab stops in reading order.
 -->
 <script lang="ts">
@@ -10,14 +10,19 @@ When the bar is full, the pair text folds first, then the name's word, then the 
     import BlendStyleFields from "$lib/layers/BlendStyleFields.svelte";
     import type { BlendRole } from "$lib/layers/blendStyles";
     import type { ViewerWindowContext } from "$lib/viewer-window/viewerWindowContext.svelte";
-    import ChevronDown from "carbon-icons-svelte/lib/ChevronDown.svelte";
+    import { IconButton } from "$lib/components/ui/icon-button/index.js";
+    import ArrowsHorizontal from "carbon-icons-svelte/lib/ArrowsHorizontal.svelte";
+    import ColorSwitch from "carbon-icons-svelte/lib/ColorSwitch.svelte";
     import Flash from "carbon-icons-svelte/lib/Flash.svelte";
-    import Grid from "carbon-icons-svelte/lib/Grid.svelte";
-    import Opacity from "carbon-icons-svelte/lib/Opacity.svelte";
+    import HeatMap_03 from "carbon-icons-svelte/lib/HeatMap_03.svelte";
+    import JoinInner from "carbon-icons-svelte/lib/JoinInner.svelte";
+    import Pause from "carbon-icons-svelte/lib/Pause.svelte";
+    import Play from "carbon-icons-svelte/lib/Play.svelte";
     import Return from "carbon-icons-svelte/lib/Return.svelte";
     import ShapeJoin from "carbon-icons-svelte/lib/ShapeJoin.svelte";
     import { getContext, tick, untrack } from "svelte";
     import type { ViewportTitle } from "./imageMeta";
+    import BarGroup, { markLineStarts } from "./tools/BarGroup.svelte";
     import BarPopover from "./tools/BarPopover.svelte";
     import {
         VIEW_POSITIONS,
@@ -61,8 +66,8 @@ When the bar is full, the pair text folds first, then the name's word, then the 
     ]);
 
     const MODES = [
-        { value: "overlay", label: "Overlay", icon: Opacity },
-        { value: "checker", label: "Checker", icon: Grid },
+        { value: "overlay", label: "Overlay", icon: JoinInner },
+        { value: "checker", label: "Checker", icon: HeatMap_03 },
         { value: "flicker", label: "Flicker", icon: Flash },
     ];
 
@@ -89,6 +94,18 @@ When the bar is full, the pair text folds first, then the name's word, then the 
         }),
     );
 
+    /** Why the flicker can't play or swap; null when it can. */
+    const cantFlicker = $derived(
+        blend?.aligned
+            ? null
+            : view.moving
+              ? "Flicker needs 3 pairs"
+              : "Flicker needs a Moving image",
+    );
+    const cantSwap = $derived(
+        cantFlicker ?? (blend?.playing ? "Pause the flicker to swap" : null),
+    );
+
     const back = () => void workspace.leaveRegistrationView();
 
     let bar: HTMLElement | undefined = $state();
@@ -111,6 +128,7 @@ When the bar is full, the pair text folds first, then the name's word, then the 
             folds += 1;
             await tick();
         }
+        if (run === fitting) markLineStarts(el);
     }
     // Fits again when the bar's width or what it shows changes.
     $effect(() => {
@@ -130,13 +148,6 @@ When the bar is full, the pair text folds first, then the name's word, then the 
     });
 </script>
 
-{#snippet divider()}
-    <span
-        aria-hidden="true"
-        class="my-2 w-px shrink-0 self-stretch bg-border-subtle-01"
-    ></span>
-{/snippet}
-
 <div
     bind:this={bar}
     data-slot="view-bar"
@@ -145,7 +156,7 @@ When the bar is full, the pair text folds first, then the name's word, then the 
     style:flex-wrap={wraps ? "wrap" : undefined}
     class="flex {wraps
         ? 'min-h-10 py-2'
-        : 'h-10'} shrink-0 items-center gap-3 overflow-hidden border-b border-border-subtle-01 bg-layer-01 px-3 whitespace-nowrap"
+        : 'h-10'} shrink-0 items-center gap-x-4.25 gap-y-2 overflow-hidden border-b border-border-subtle-01 bg-layer-01 px-3 whitespace-nowrap"
 >
     <span
         data-slot="view-name"
@@ -155,49 +166,44 @@ When the bar is full, the pair text folds first, then the name's word, then the 
         {#if folds < 2}<span data-slot="view-name-word">Registration view</span
             >{/if}
     </span>
-    {@render divider()}
     {#if folds < 1}
-        <!-- Each name cuts with …; the tooltip shows the pair whole. The text itself is whole, so it is read whole. -->
-        <Tooltip.Provider delayDuration={100}>
-            <Tooltip.Root>
-                <Tooltip.Trigger>
-                    {#snippet child({ props })}
-                        <span
-                            {...props}
-                            tabindex="-1"
-                            class="flex shrink-0 items-center gap-3 text-label-01 text-text-primary"
-                        >
-                            <b class="font-semibold">{lead}</b>
+        <BarGroup class="shrink-0">
+            <!-- Each name cuts with …; the tooltip shows the pair whole. The text itself is whole, so it is read whole. -->
+            <Tooltip.Provider delayDuration={100}>
+                <Tooltip.Root>
+                    <Tooltip.Trigger>
+                        {#snippet child({ props })}
                             <span
-                                class="grid grid-cols-[auto_auto] gap-x-2 text-text-secondary"
+                                {...props}
+                                tabindex="-1"
+                                class="flex shrink-0 items-center gap-3 text-label-01 text-text-primary"
                             >
-                                {#each names as { role, name } (role)}
-                                    <span>{role}</span>
-                                    <span
-                                        class="max-w-60 truncate text-text-primary"
-                                        >{name}</span
-                                    >
-                                {/each}
+                                <b class="font-semibold">{lead}</b>
+                                <span
+                                    class="grid grid-cols-[auto_auto] gap-x-2 text-text-secondary"
+                                >
+                                    {#each names as { role, name } (role)}
+                                        <span>{role}</span>
+                                        <span
+                                            class="max-w-60 truncate text-text-primary"
+                                            >{name}</span
+                                        >
+                                    {/each}
+                                </span>
                             </span>
-                        </span>
-                    {/snippet}
-                </Tooltip.Trigger>
-                <Tooltip.Content>
-                    {lead}
-                    {#each names as { role, name } (role)}
-                        <span class="block">{role} · {name}</span>
-                    {/each}
-                </Tooltip.Content>
-            </Tooltip.Root>
-        </Tooltip.Provider>
-        {@render divider()}
+                        {/snippet}
+                    </Tooltip.Trigger>
+                    <Tooltip.Content>
+                        {lead}
+                        {#each names as { role, name } (role)}
+                            <span class="block">{role} · {name}</span>
+                        {/each}
+                    </Tooltip.Content>
+                </Tooltip.Root>
+            </Tooltip.Provider>
+        </BarGroup>
     {/if}
-    <!-- When the bar wraps, Play and Swap can wrap too, as with them it can be wider than the bar. -->
-    <span
-        class="flex items-center gap-2 {wraps
-            ? 'min-w-0 flex-wrap gap-y-2'
-            : 'shrink-0'}"
-    >
+    <BarGroup class="shrink-0 gap-2">
         <span aria-hidden="true" class="text-label-01 text-text-secondary"
             >Blend</span
         >
@@ -208,34 +214,42 @@ When the bar is full, the pair text folds first, then the name's word, then the 
                 workspace.setViewMode(mode as RegistrationView["mode"])}
             items={MODES}
         />
-        {#if view.mode === "flicker"}
-            <Button
-                variant="outline"
-                size="xs"
-                class="pr-3.75"
-                disabled={!blend?.aligned}
-                onclick={() => (blend?.playing ? blend.pause() : blend?.play())}
-                >{blend?.playing ? "Pause flicker" : "Play flicker"}</Button
+    </BarGroup>
+    {#if view.mode === "flicker"}
+        <!-- aria-disabled with its reason, so an icon that can't be used still says its name and why. -->
+        <BarGroup class="shrink-0 gap-1">
+            <IconButton
+                size="icon-xs"
+                label={blend?.playing ? "Pause flicker" : "Play flicker"}
+                description={cantFlicker ?? undefined}
+                aria-disabled={cantFlicker !== null || undefined}
+                onclick={() => {
+                    if (cantFlicker !== null) return;
+                    if (blend?.playing) blend.pause();
+                    else blend?.play();
+                }}
+                >{#if blend?.playing}<Pause />{:else}<Play />{/if}</IconButton
             >
-            <Button
-                variant="outline"
-                size="xs"
-                class="pr-3.75"
-                disabled={!blend?.aligned || blend.playing}
-                onclick={() => blend?.swap()}>Swap</Button
+            <IconButton
+                size="icon-xs"
+                label="Swap"
+                description={cantSwap ?? undefined}
+                aria-disabled={cantSwap !== null || undefined}
+                onclick={() => {
+                    if (cantSwap === null) blend?.swap();
+                }}><ArrowsHorizontal /></IconButton
             >
-        {/if}
-    </span>
-    {@render divider()}
-    <span class="flex shrink-0">
+        </BarGroup>
+    {/if}
+    <BarGroup class="shrink-0">
         <BarPopover
             label="Appearance"
             moveFocus
             class="flex w-72 flex-col gap-4"
         >
             {#snippet trigger(props)}
-                <Button {...props} variant="outline" size="xs"
-                    >Appearance<ChevronDown /></Button
+                <IconButton {...props} size="icon-xs" label="Appearance"
+                    ><ColorSwitch /></IconButton
                 >
             {/snippet}
             {#each sections as section, i (section.label)}
@@ -253,7 +267,7 @@ When the bar is full, the pair text folds first, then the name's word, then the 
                 />
             {/each}
         </BarPopover>
-    </span>
+    </BarGroup>
     <span class="ms-auto flex shrink-0">
         <Button
             variant="outline"

@@ -61,9 +61,9 @@ describe("ViewControls", () => {
             controls.getByRole("group", { name: "Window / level" }),
             controls.getByRole("group", { name: "Stretch" }),
             bar().querySelector("[data-slot=separator]")!,
-            controls.getByRole("button", { name: "Hide overlays" }),
             controls.getByRole("textbox", { name: /B-scan/ }),
             controls.getByRole("button", { name: "Lock" }),
+            controls.getByRole("button", { name: "Hide overlays" }),
         ];
         for (const [i, next] of order.slice(1).entries())
             expect(
@@ -141,15 +141,22 @@ describe("ViewControls", () => {
         expect(viewerContext.stretch).toBe(viewerContext.defaultStretch);
     });
 
-    it("folds to View with a label of non-defaults only", async () => {
+    it("Hide overlays, Lock and the folded View are icons without words", async () => {
+        const { container } = await renderBar("bscan", COMPACT - 1);
+        for (const name of ["Hide overlays", "Lock", "View"])
+            expect(
+                within(bar()).getByRole("button", { name }),
+            ).toHaveTextContent(/^$/);
+        await expectNoAxeViolations(container);
+    });
+
+    it("folds to View, naming nothing when every setting is the default", async () => {
         await renderBar("bscan", COMPACT - 1);
         expect(
             within(bar()).getByRole("button", { name: "View" }),
         ).toBeInTheDocument();
         expect(within(bar()).queryByRole("slider")).toBeNull();
-        expect(bar().querySelector(".folded")?.textContent?.trim()).toBe(
-            "View",
-        );
+        expect(bar().querySelector(".folded")).toHaveTextContent(/^$/);
     });
 
     it("names the non-default settings on the folded bar", async () => {
@@ -160,7 +167,7 @@ describe("ViewControls", () => {
         expect(bar()).toHaveTextContent("CLAHE · 2×");
     });
 
-    it("shrinks View to an icon when its word doesn't fit, with the same controls behind it", async () => {
+    it("keeps only View's icon when the settings' names don't fit, with the same controls behind it", async () => {
         const { container } = await renderBar("bscan", FOLDED - 1, (v) => {
             v.renderMode = "CLAHE";
         });
