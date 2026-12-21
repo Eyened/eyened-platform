@@ -261,7 +261,8 @@ database.
   else cancels what is half done (a line's first point, an outline, a region box, a drag, which
   puts things back and saves nothing), else leaves the keyboard cursor, goes back to the Cursor,
   deselects, or leaves the registration view (where it never deselects). So what you selected before picking up a tool is still
-  selected when you put it down. After the last step it does nothing. Esc works from
+  selected when you put it down. While a form question places points in the registration view, Esc
+  stops placing first and keeps a point that waits for its partner. After the last step it does nothing. Esc works from
   anywhere in the viewer, also after a click beside the image; a field you type in keeps its own.
   Reset view has no key any more: its button resets the selected viewport's zoom and pan, and keeps the distance lines.
 - **Picking another tool leaves nothing half done**: a distance line without its end goes, and a

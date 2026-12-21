@@ -1,3 +1,4 @@
+import { pointArming } from "$lib/forms/pointArming.svelte";
 import type { ImagePoint } from "$lib/forms/pointSchema";
 import { recordRegistration } from "$lib/layers/objectHistory";
 import { pairCount } from "$lib/layers/pointsets";
@@ -315,10 +316,10 @@ export class PairDraft implements Overlay {
         other.keyboardCursor.enter(at);
     }
 
-    /** Esc drops the half point. */
+    /** Esc drops the half point. While a form question places, Esc ends that first. */
     cancel(): boolean {
         const view = this.view;
-        if (!view?.half) return false;
+        if (!view?.half || pointArming.session) return false;
         this.host.workspace.setPair(view.pair, null);
         return true;
     }

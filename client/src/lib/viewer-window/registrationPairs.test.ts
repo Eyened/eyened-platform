@@ -21,6 +21,9 @@ import { ApiError } from "$lib/api/client";
 import { createFormAnnotation } from "$lib/data/api";
 import { putFormAnnotationValue } from "$lib/data/helpers";
 import { formAnnotations, formSchemasByName } from "$lib/data/stores.svelte";
+import { FormPointSession, pointArming } from "$lib/forms/pointArming.svelte";
+import { analyzePointSchema } from "$lib/forms/pointSchema";
+import type { JSONSchema } from "$lib/forms/schemaType";
 import { BlendStyles } from "$lib/layers/blendStyles";
 import { Line } from "$lib/layers/distanceLines.svelte";
 import { ME } from "$lib/layers/testContexts";
@@ -102,6 +105,17 @@ const REGISTRATION_SCHEMA = {
                 { type: "null" },
             ],
         },
+    },
+};
+
+/** A form question that takes a list of points. */
+const LESIONS: JSONSchema = {
+    "x-eyened-widget": "keypoint",
+    type: "array",
+    items: {
+        type: "object",
+        properties: { x: { type: "number" }, y: { type: "number" } },
+        required: ["x", "y"],
     },
 };
 
@@ -1079,6 +1093,38 @@ describe("leaving the registration view", () => {
             id: 20,
         });
         await waitFor(() => expect(gridViewer()).toHaveFocus());
+        expect(sent()).toEqual([]);
+    });
+
+    it("Esc while a form question places ends placing and leaves the half point, which the next Esc drops", async () => {
+        const { workspace } = await inView({ CF: [at(50)], IR: [at(50)] });
+        await click(imageIn("Fixed"), 100, 100);
+        const half = workspace.registrationView!.half;
+        expect(half).not.toBeNull();
+        workspace.place(
+            new FormPointSession({
+                key: "form:9:lesions",
+                formId: 9,
+                canEdit: true,
+                pointStyle: "cross",
+                radius: 12,
+                color: "red",
+                form: "Lesions #9",
+                analysis: analyzePointSchema(LESIONS)!,
+                initialValue: [],
+                setFieldValue: () => {},
+            }),
+        );
+        await tick();
+        imageIn("Fixed").focus();
+
+        await press("Escape");
+        expect(pointArming.session).toBeNull();
+        expect(workspace.armedTool).toBe("cursor");
+        expect(workspace.registrationView!.half).toEqual(half);
+
+        await press("Escape");
+        expect(workspace.registrationView!.half).toBeNull();
         expect(sent()).toEqual([]);
     });
 
