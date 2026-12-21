@@ -6,13 +6,18 @@ import {
     within,
 } from "@testing-library/svelte";
 import { tick } from "svelte";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { expectNoAxeViolations } from "$lib/workspace/testUtils";
+import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
+import { formAnnotations, formSchemasByName } from "$lib/data/stores.svelte";
+import type { AbstractImage } from "$lib/webgl/abstractImage";
+import { ViewportBlend } from "$lib/layers/viewportBlend.svelte";
 import { viewerOf, type ImageKind } from "./testViewer";
 import ViewControls from "./ViewControls.svelte";
 import type { ViewerContext } from "./viewerContext.svelte";
 
 vi.mock("$lib/webgl/imageRenderer", () => ({ BaseImageRenderer: class {} }));
+vi.mock("$lib/webgl/blendRenderer", () => ({ BlendRenderer: class {} }));
 
 const FULL = 620;
 const COMPACT = 380;
@@ -23,6 +28,10 @@ async function renderBar(
     kind: ImageKind,
     width: number,
     change?: (v: ViewerContext) => void,
+    {
+        blend,
+        inUse = () => true,
+    }: { blend?: ViewportBlend; inUse?: () => boolean } = {},
 ) {
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(
         width,
@@ -36,8 +45,10 @@ async function renderBar(
     const viewerContext = viewerOf(kind);
     change?.(viewerContext);
     const result = render(ViewControls, {
+        props: { blend },
         context: new Map<string, unknown>([
             ["viewerContext", viewerContext],
+            ["viewportInUse", inUse],
             [
                 "mainViewerContext",
                 { segmentationContext: { scan_indices: [] } },
@@ -400,6 +411,131 @@ describe("ViewControls", () => {
             const { image, trigger } = await pick("CLAHE", false);
             expect(document.activeElement).toBe(trigger);
             image.remove();
+        });
+    });
+
+    describe("while a blend flickers", () => {
+        const SCHEMA = BUILTIN_VIEWER_FORM_SCHEMA_NAMES.POINTSET_REGISTRATION;
+        const tri = [
+            { x: 0, y: 0 },
+            { x: 10, y: 0 },
+            { x: 0, y: 10 },
+        ];
+        function register(points: unknown[]) {
+            formAnnotations.set(12, {
+                id: 12,
+                form_schema_id: 4,
+                form_data: { a: tri, b: points },
+            } as never);
+        }
+        afterEach(() => {
+            formAnnotations.clear();
+            formSchemasByName.delete(SCHEMA);
+        });
+
+        /** Image a, flickering with b. */
+        function flicker() {
+            formSchemasByName.set(SCHEMA, { id: 4, name: SCHEMA } as never);
+            register(tri);
+            const [a, b] = ["a", "b"].map(
+                (id) =>
+                    ({
+                        image_id: id,
+                        is2D: true,
+                        instance: { id, study: {}, patient: { id: 1 } },
+                    }) as unknown as AbstractImage,
+            );
+            const blend = new ViewportBlend(
+                a,
+                { images: new Map([["b", b]]), twins: new Map() } as never,
+                () => ["a", "b"],
+                16,
+            );
+            blend.setMode("flicker");
+            blend.play();
+            onTestFinished(() => blend.pause());
+            return blend;
+        }
+        const button = (name: string) =>
+            within(bar()).queryByRole("button", { name });
+
+        it("has Swap and Pause before Hide overlays, never folded, and only in Flicker", async () => {
+            const blend = flicker();
+            const { container } = await renderBar(
+                "grey",
+                FOLDED - 1,
+                undefined,
+                { blend },
+            );
+            expect(
+                within(bar())
+                    .getAllByRole("button")
+                    .map((b) => b.getAttribute("aria-label")),
+            ).toEqual(["View", "Swap", "Pause flicker", "Hide overlays"]);
+            await expectNoAxeViolations(container);
+            blend.setMode("overlay");
+            await tick();
+            expect(button("Swap")).toBeNull();
+            expect(button("Pause flicker")).toBeNull();
+        });
+
+        it("shows them only while the blend draws", async () => {
+            const blend = flicker();
+            await renderBar("grey", 1000, undefined, { blend });
+            blend.hidden = true;
+            await tick();
+            expect(button("Pause flicker")).toBeNull();
+            blend.hidden = false;
+            await tick();
+            expect(button("Pause flicker")).toBeVisible();
+            register(tri.slice(0, 2));
+            await tick();
+            expect(button("Pause flicker")).toBeNull();
+            expect(button("Swap")).toBeNull();
+        });
+
+        it("Pause stops it and Play starts it again; Swap works only while paused, and says so", async () => {
+            const blend = flicker();
+            await renderBar("grey", 1000, undefined, { blend });
+            const swap = button("Swap")!;
+            expect(swap).toHaveAttribute("aria-disabled", "true");
+            expect(swap).toHaveAccessibleDescription(
+                "Pause the flicker to swap",
+            );
+            await fireEvent.click(button("Pause flicker")!);
+            expect(blend.playing).toBe(false);
+            expect(swap).not.toHaveAttribute("aria-disabled");
+            expect(swap).toHaveAccessibleDescription("");
+            await fireEvent.click(swap);
+            expect(blend.showOther).toBe(true);
+            await fireEvent.click(button("Play flicker")!);
+            expect(blend.playing).toBe(true);
+            await fireEvent.click(swap);
+            expect(blend.showOther).toBe(true);
+        });
+
+        it("Swap ignores a held Enter", async () => {
+            const blend = flicker();
+            blend.pause();
+            await renderBar("grey", 1000, undefined, { blend });
+            // A browser clicks a button on every Enter keydown that isn't cancelled; jsdom doesn't.
+            const clicks = (repeat: boolean) =>
+                fireEvent.keyDown(button("Swap")!, { key: "Enter", repeat });
+            expect(await clicks(false)).toBe(true);
+            expect(await clicks(true)).toBe(false);
+        });
+
+        it("out of use keeps Pause while it flickers, and nothing once paused", async () => {
+            const blend = flicker();
+            await renderBar("grey", 1000, undefined, {
+                blend,
+                inUse: () => false,
+            });
+            expect(button("Pause flicker")).toBeVisible();
+            expect(button("Swap")).toBeNull();
+            blend.pause();
+            await tick();
+            expect(button("Play flicker")).toBeNull();
         });
     });
 });
