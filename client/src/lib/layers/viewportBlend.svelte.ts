@@ -152,7 +152,7 @@ export class ViewportBlend {
     );
 
     /** Loaded 2D images a registration links to this one, in strip order. */
-    candidates = $derived.by((): AbstractImage[] =>
+    private candidates = $derived.by((): AbstractImage[] =>
         this.catalogue().flatMap((id) => {
             const image = this.win.images.get(id);
             return image?.is2D &&
@@ -260,7 +260,9 @@ export class ViewportBlend {
         if (this.mode === "series" && this.shown.length < 2)
             return {
                 kind: "ticks",
-                text: "Tick another image to walk the series",
+                text: this.canWalk
+                    ? "Tick another image to walk the series"
+                    : "No other image of this eye is lined up with this one",
             };
         return null;
     });
@@ -386,7 +388,7 @@ export class ViewportBlend {
         };
     });
 
-    /** One line for a pair mode that waits for a registration or for pairs: the registration view's Blend, and a blend with no image picked. */
+    /** One line for a pair mode that waits for a registration or for pairs: the registration view's Blend. */
     viewportLine = $derived.by((): string | null => {
         if (this.mode === "off" || this.mode === "series") return null;
         if (!this.registration) return "No registration lines these images up";

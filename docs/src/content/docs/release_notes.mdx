@@ -328,18 +328,20 @@ database.
   Delete. Each eye shows that registration's points on its own viewport, closed at first, so
   several registrations can show at once and the Cursor picks among their points.
   Use for OD / OS, the In use tag and the + on the header are gone.
-- **Blend is a tool on the left rail.** It opens a list of this eye's images, each with the
-  registration that lines it up; one with fewer than 3 pairs can't be picked and says so. A pick
-  draws the image into the selected viewport, in the two-image mode you used last, and the Cursor
-  comes back. The viewport's title says what is blended in.
+- **Blend is a tool on the left rail.** It opens a list of the images registered with
+  this one, each with the registration that lines it up; one with fewer than 3 pairs can't be
+  picked and says so. A pick draws the image into the selected viewport, in the two-image mode you
+  used last, and the Cursor comes back. The viewport's title says what is blended in.
 - **A blend is a row in Overlays**, with an eye and Remove. Select it to change its mode (Overlay,
   Checker, Flicker or Series), the image, the registration that lines it up and how each image
   looks. It keeps the registration you picked: a newer one doesn't change it. When it can't be
   drawn, the viewport shows only its own image, with a note that says why. In Flicker, the bar
-  under the image has Pause and Swap.
-- **Series, the last entry in Blend's list, walks the eye's images from oldest to newest.** The bar
-  under the image has a slider that fades from one image to the next, ‹ › and the date shown; Page
-  Up and Page Down do the same as ‹ ›. In the Selected pane, tick the images to include.
+  under the image has Pause and Swap. Hide overlays (H) leaves a blend on; its eye hides it. Del
+  removes the selected blend.
+- **Series, the last entry in Blend's list, walks the images lined up with this one, from oldest to
+  newest.** The bar under the image has a slider that fades from one image to the next, ‹ › and the
+  date shown. Page Up and Page Down do the same as ‹ ›, and don't change the viewport's image while
+  a series is on. In the Selected pane, tick the images to include.
 - **Registration (R) replaces Point (P) on the rail.** Arming R opens its list in the options
   bar, headed by the eye: each of this eye's registrations names the images it links, with
   their pairs with this image. A pick opens the registration view on this image and the one
@@ -416,11 +418,13 @@ database.
   the image; a drag can now start anywhere on the picture. Shift with the wheel or a drag no longer
   zooms or moves the picture in a thumbnail.
 - **In the registration view, a pick goes into the selected cell**, Fixed or Moving. Click or Tab
-  to a cell to select it, also while it is empty or loading. The Images panel
-  says which image is Fixed or Moving and how many pairs each other image has with Fixed. Images that can't go into the cell (the other eye, another patient, the other
-  cell's image, an OCT volume) have a dimmed picture and say why, and a pick on them is refused.
-- **The registration view has its own bar** across its top: the view's name, the patient, eye, Fixed and Moving, the blend modes as icons (Play and Swap
-  while Flicker is on), Appearance, and Back to grid. Appearance holds Tint, Tint colour, Opacity,
+  to a cell to select it, also while it is empty or loading. The Images panel says which
+  image is Fixed or Moving and how many pairs each other image has with Fixed. Images that can't go
+  into the cell (the other eye, another patient, the other cell's image, an OCT volume) have a
+  dimmed picture and say why, and a pick on them is refused.
+- **The registration view has its own bar** across its top: the view's name, the patient, eye, Fixed
+  and Moving, the blend modes as icons (Play and Swap while Flicker is on), Appearance, and Back to
+  grid. Appearance holds Tint, Tint colour, Opacity,
   Invert and Reset for Fixed and for Moving, each kept for every blend with that image. On a
   narrow bar the patient and images go first, then the view's name keeps only its icon; Back to
   grid always shows.

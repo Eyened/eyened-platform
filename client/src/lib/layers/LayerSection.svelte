@@ -1,6 +1,6 @@
 <!--
 @component
-A Layers section (level 3), a group inside one (level 4) or a group inside that (level 5): a 24 px disclosure button with a count or a short text (left out for settings sections), an optional action on the trailing edge, and the body while open.
+A Layers section (level 3), a group inside one (level 4) or a group inside that (level 5): a 24 px disclosure button with a count or a short text (left out for a patient's group of forms), an optional action on the trailing edge, and the body while open.
 A layer type or group (one with a count) draws a guide line down its open body under its chevron. With a count of 0 it shows `empty` as a hint there. A closed body is not rendered, so its controls leave the Tab order.
 -->
 <script lang="ts">

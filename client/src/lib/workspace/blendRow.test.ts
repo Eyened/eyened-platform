@@ -122,7 +122,7 @@ async function stage(cap = 16) {
 
 const overlays = () => screen.getByRole("region", { name: "Overlays" });
 const section = () =>
-    within(overlays()).queryByRole("button", { name: /^Blend 1$/ });
+    within(overlays()).queryByRole("button", { name: /^Blend · OD 1$/ });
 const row = (name = "Blend, With FAF · 2024-03-12") =>
     within(overlays()).getByRole("group", { name });
 const pane = () =>

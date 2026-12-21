@@ -441,6 +441,10 @@ describe("ViewportBlend", () => {
         strip.delete("b");
         expect(blend.ticked).toEqual(["a"]);
         expect(blend.cause?.text).toBe("Tick another image to walk the series");
+        strip.delete("c");
+        expect(blend.cause?.text).toBe(
+            "No other image of this eye is lined up with this one",
+        );
     });
 
     it("after Off, a blend that starts as a series takes the first usable image, not the one picked before", () => {

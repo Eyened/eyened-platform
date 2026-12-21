@@ -8,13 +8,11 @@ export function removeBlend(
     selection: LayerSelection,
     workspace: Pick<Workspace, "notice">,
 ): void {
-    if (blend.active) {
-        const what =
-            blend.mode === "series"
-                ? "Series"
-                : `Blend with ${blend.shortNameOf(blend.other!)}`;
-        workspace.notice = `${what} removed · Blend on the rail starts it again`;
-    }
+    const what =
+        blend.mode === "series"
+            ? "Series"
+            : `Blend with ${blend.shortNameOf(blend.other!)}`;
+    workspace.notice = `${what} removed · Blend on the rail starts it again`;
     // Dropped here, or the next blend would start selected.
     if (selection.value?.kind === "blend") selection.select(null);
     blend.setMode("off");

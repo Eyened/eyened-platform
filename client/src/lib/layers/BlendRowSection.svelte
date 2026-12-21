@@ -16,6 +16,7 @@ Overlays › Blend for a viewport that has one: a single row with the other imag
     import CantDrawIcon from "./CantDrawIcon.svelte";
     import LayerRow from "./LayerRow.svelte";
     import LayerSection from "./LayerSection.svelte";
+    import { eyeSuffix } from "./pointsets";
     import { removeBlend } from "./removeBlend";
     import { MODE_NAMES } from "./viewportBlend.svelte";
 
@@ -35,7 +36,12 @@ Overlays › Blend for a viewport that has one: a single row with the other imag
     }
 </script>
 
-<LayerSection title="Blend" count={1} {open} {ontoggle}>
+<LayerSection
+    title="Blend{eyeSuffix(viewerContext.image.instance.laterality)}"
+    count={1}
+    {open}
+    {ontoggle}
+>
     <LayerRow
         label="Blend, {blend.name}"
         name={blend.name}

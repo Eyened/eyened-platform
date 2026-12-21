@@ -22,7 +22,7 @@ export function registeredImageSize(
 export type BlendRole = "this" | "other" | "series";
 
 /** #273's starting looks: this image red, the other cyan, series images untinted. */
-export function defaultBlendStyle(role: BlendRole): BlendLayerStyle {
+function defaultBlendStyle(role: BlendRole): BlendLayerStyle {
     return {
         renderMode: "Original",
         windowLevel: { min: 0, max: 1 },
