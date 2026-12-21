@@ -118,6 +118,15 @@ class FormWindow {
             win.addEventListener("pagehide", () => this.gone(win), {
                 signal: listening.signal,
             });
+            // Esc stops placing, unless something open in the window took it: that has marked it as handled, or stopped it.
+            win.addEventListener(
+                "keydown",
+                (e) => {
+                    if (e.key === "Escape" && !e.defaultPrevented && !e.repeat)
+                        pointArming.disarm();
+                },
+                { signal: listening.signal },
+            );
             window.addEventListener("pagehide", () => listening.abort(), {
                 once: true,
             });

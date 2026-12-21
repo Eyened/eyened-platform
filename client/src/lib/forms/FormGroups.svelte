@@ -34,7 +34,7 @@ A group's wrapper outlines its target's viewports while the pointer or focus is 
         folded: SvelteSet<string>;
         userId: number;
         selectedImageId: string | null;
-        onopen: (form: FormAnnotationGET, target: FormTarget) => void;
+        onopen: (form: FormAnnotationGET) => void;
         oncopy: (form: FormAnnotationGET, target: FormTarget) => void;
         ondelete: (form: FormAnnotationGET, control: HTMLElement) => void;
     } = $props();
@@ -84,7 +84,7 @@ A group's wrapper outlines its target's viewports while the pointer or focus is 
                                 dated
                                 canDelete={form.creator.id === userId}
                                 outline={false}
-                                onopen={() => onopen(form, target)}
+                                onopen={() => onopen(form)}
                                 oncopy={() => oncopy(form, target)}
                                 ondelete={(control) => ondelete(form, control)}
                             />

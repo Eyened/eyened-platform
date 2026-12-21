@@ -820,14 +820,8 @@ export class Workspace {
         viewport: ViewportHandle | null = this.selectedViewport,
     ): string | null {
         const places = this.armedPlaces;
-        if (!viewport) {
-            if (!places) return this.emptyReason(this.selected);
-            // Empty, loading or couldn't load; the form's own image is waited for.
-            const { imageId } = this.showTarget;
-            return imageId !== null && places.imageIds.includes(imageId)
-                ? null
-                : pointsGoOn(places);
-        }
+        // While a form question places, row 2's instruction says where its points go.
+        if (!viewport) return places ? null : this.emptyReason(this.selected);
         const { layers } = viewport;
         const blend = viewport === this.handleAt(VIEW_POSITIONS.blend);
         if (!layers || (blend && !this.isArmed("registration"))) return null;

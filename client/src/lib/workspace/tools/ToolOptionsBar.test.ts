@@ -1194,10 +1194,70 @@ describe("ToolOptionsBar's two rows", () => {
     });
 });
 
+/** The bar with a form's question on OCT volumes armed, over a viewport with two of its points. */
+function renderFormPoints(
+    is3D: boolean,
+    { armBrush = false, canEdit = true } = {},
+) {
+    const ws = workspaceWith(1);
+    storeFormOf("img01");
+    const tool = new PointTool({ coordinateSpace: "volume" });
+    tool.points = [
+        { x: 1, y: 2, index: 4 },
+        { x: 5, y: 6, index: 7 },
+    ];
+    ws.attachViewport(0, {
+        zoomPercent: 100,
+        zoomBy: vi.fn(),
+        reset: vi.fn(),
+        layers: {
+            selection: new LayerSelection(),
+            distance: new DistanceLines(),
+            mainViewerContext: NO_BOX,
+            gridDraft: { step: 1 },
+            viewerContext: {
+                image: {
+                    image_id: "img01",
+                    is3D,
+                    width: 100,
+                    history: new ImageHistory(),
+                },
+                viewerSize: { width: 100 },
+                setIndex: vi.fn(),
+                focusPoint: vi.fn(),
+                keyboardCursor: { on: false },
+                returnFocus: vi.fn(),
+            },
+            formPointTool: tool,
+            drawTarget: EDITABLE,
+        } as never,
+    });
+    if (armBrush) ws.arm("segment");
+    pointArming.session = {
+        key: "form:9101:lesions",
+        formId: 9101,
+        label: "Lesion points",
+        form: "AMD lesion points #9101",
+        analysis: { coordinateSpace: "volume" },
+        canEdit,
+    } as never;
+    return render(ToolOptionsBar, { context: workspaceContext(ws) });
+}
+
+function endFormPoints() {
+    pointArming.session = null;
+    formAnnotations.clear();
+    formSchemas.clear();
+    instances.clear();
+}
+
 describe("ToolOptionsBar when short", () => {
     // Wide, as in the app: below 42rem the bar wraps instead of folding.
     beforeEach(() => mockWidth({ md: true, xlg: false }));
-    afterEach(() => vi.restoreAllMocks());
+    afterEach(() => {
+        vi.restoreAllMocks();
+        endFormPoints();
+    });
 
     /** The options in the bar's row, not those in More. */
     function rowOptions(bar: Element) {
@@ -1473,6 +1533,29 @@ describe("ToolOptionsBar when short", () => {
         );
         expect(inRow(shorter)).toEqual([]);
         expect(targetIn(shorter)).not.toHaveClass("shrink-0");
+    });
+
+    it("placing a form's points, the question and form cut to 120 px, with the whole text in the tooltip, and the stepper and Delete never fold", async () => {
+        barWidth(320, 300);
+        const { container } = renderFormPoints(true);
+        await vi.waitFor(() =>
+            expect(targetIn(container)).toHaveStyle({ minWidth: "120px" }),
+        );
+        expect(targetIn(container)).toHaveAttribute(
+            "title",
+            "Lesion points · AMD lesion points #9101",
+        );
+        expect(inRow(container)).toEqual(["pointStep", "delete"]);
+        cleanup();
+        // Too narrow even then: the row wraps.
+        barWidth(100, 300);
+        const { container: narrow } = renderFormPoints(true);
+        await vi.waitFor(() =>
+            expect(within(narrow).getByRole("toolbar")).toHaveStyle({
+                flexWrap: "wrap",
+            }),
+        );
+        expect(inRow(narrow)).toEqual(["pointStep", "delete"]);
     });
 
     it("More and Keys are icons with their names in tooltips, however wide the bar", async () => {
@@ -1794,61 +1877,10 @@ describe("ToolOptionsBar's toolbar", () => {
 });
 
 describe("ToolOptionsBar with a form's point field armed", () => {
-    afterEach(() => {
-        pointArming.session = null;
-        formAnnotations.clear();
-        formSchemas.clear();
-        instances.clear();
-    });
+    afterEach(endFormPoints);
 
-    function renderFormPoints(is3D: boolean, armBrush = false) {
-        const ws = workspaceWith(1);
-        storeFormOf("img01");
-        const tool = new PointTool({ coordinateSpace: "volume" });
-        tool.points = [
-            { x: 1, y: 2, index: 4 },
-            { x: 5, y: 6, index: 7 },
-        ];
-        ws.attachViewport(0, {
-            zoomPercent: 100,
-            zoomBy: vi.fn(),
-            reset: vi.fn(),
-            layers: {
-                selection: new LayerSelection(),
-                distance: new DistanceLines(),
-                mainViewerContext: NO_BOX,
-                gridDraft: { step: 1 },
-                viewerContext: {
-                    image: {
-                        image_id: "img01",
-                        is3D,
-                        width: 100,
-                        history: new ImageHistory(),
-                    },
-                    viewerSize: { width: 100 },
-                    setIndex: vi.fn(),
-                    focusPoint: vi.fn(),
-                    keyboardCursor: { on: false },
-                    returnFocus: vi.fn(),
-                },
-                formPointTool: tool,
-                drawTarget: EDITABLE,
-            } as never,
-        });
-        if (armBrush) ws.arm("segment");
-        pointArming.session = {
-            key: "form:9101:lesions",
-            formId: 9101,
-            label: "Lesion points",
-            form: "AMD lesion points #9101",
-            analysis: { coordinateSpace: "volume" },
-            canEdit: true,
-        } as never;
-        return render(ToolOptionsBar, { context: workspaceContext(ws) });
-    }
-
-    it("on the wrong kind of image names the field and says why, with no stepper", () => {
-        renderFormPoints(false);
+    it("on the wrong kind of image names the field and says why; the stepper stays, with Delete only on a form the grader may edit", () => {
+        const { unmount } = renderFormPoints(false);
         expect(screen.getByText("Form points")).toBeInTheDocument();
         expect(
             screen.getByText("Lesion points · AMD lesion points #9101"),
@@ -1857,8 +1889,17 @@ describe("ToolOptionsBar with a form's point field armed", () => {
             "These points go on an OCT volume. Select one.",
         );
         expect(
-            screen.queryByRole("group", { name: "Points" }),
-        ).not.toBeInTheDocument();
+            screen.getByRole("group", { name: "Points" }),
+        ).toBeInTheDocument();
+        expect(
+            screen.getByRole("button", { name: "Delete" }),
+        ).toBeInTheDocument();
+        unmount();
+        renderFormPoints(false, { canEdit: false });
+        expect(
+            screen.getByRole("group", { name: "Points" }),
+        ).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
     });
 
     it("lists today's form point keys under Form points, and Del and [ / ] once under With any tool", async () => {
@@ -1912,7 +1953,7 @@ describe("ToolOptionsBar with a form's point field armed", () => {
     });
 
     it("with Segment armed too, shows the form's target alone, not the segmentation's", () => {
-        renderFormPoints(true, true);
+        renderFormPoints(true, { armBrush: true });
         const target = screen.getByText(
             "Lesion points · AMD lesion points #9101",
         );

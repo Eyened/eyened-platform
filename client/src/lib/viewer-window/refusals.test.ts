@@ -1489,6 +1489,151 @@ describe("a form question's points on the form's images only", () => {
         expect(save).toHaveBeenCalledOnce();
     });
 
+    const CLICK_ON_A =
+        "Click on OD · CF · 2024-03-12 (viewport 1) · Esc stops placing";
+
+    it("row 2 asks for the click, once, after a reason and the keyboard cursor's own text", async () => {
+        stage(
+            { a: "colour", b: "colour" },
+            ["a", "b"],
+            {},
+            { b: { laterality: "L" } },
+        );
+        storeForm("ImageInstance", { image_id: "a" });
+        const announced = announcements();
+        armLesions();
+        await tick();
+        expect(shownInRow2()).toContain(CLICK_ON_A);
+        await tick();
+        expect(announced).toEqual([CLICK_ON_A]);
+
+        await hover(imageIn(viewport(2)));
+        expect(row2()).toHaveTextContent(ON_A);
+        expect(shownInRow2()).not.toContain("Click on");
+        await leave(imageIn(viewport(2)));
+        const cursorText = "Arrows move · Space clicks · Esc leaves";
+        const first = imageIn(viewport(1));
+        first.focus();
+        await fireEvent.keyDown(first, { key: "Enter" });
+        expect(shownInRow2()).toContain(cursorText);
+        expect(shownInRow2()).not.toContain("Click on");
+        await fireEvent.keyDown(first, { key: "Escape" });
+        expect(row2()).toHaveTextContent(CLICK_ON_A);
+
+        const second = imageIn(viewport(2));
+        second.focus();
+        await fireEvent.keyDown(second, { key: "Enter" });
+        expect(row2()).toHaveTextContent(ON_A);
+        expect(shownInRow2()).not.toContain(cursorText);
+    });
+
+    it("the instruction names the patient when two are open, and every viewport that takes the click", async () => {
+        stage(
+            { a: "colour", b: "colour", c: "colour" },
+            ["a", "c", "b"],
+            {},
+            { c: { patient: { id: 2, identifier: "P-0002" } } },
+        );
+        storeForm("StudyEye");
+        armLesions();
+        await tick();
+        expect(row2()).toHaveTextContent(
+            "Click on P-0001 · OD · 2024-03-12 (viewports 1 and 3) · Esc stops placing",
+        );
+    });
+
+    it("in the registration view the instruction names Fixed and Moving, after a reason, also before a Moving is picked", async () => {
+        const { workspace } = stage(
+            { a: "colour", b: "colour", os: "colour" },
+            ["a"],
+            {},
+            { os: { laterality: "L" } },
+        );
+        workspace.openRegistrationView(null, "a", "b");
+        await tick();
+        storeForm("StudyEye");
+        armLesions();
+        await tick();
+        expect(row2()).toHaveTextContent(
+            "Click on OD · 2024-03-12 (Fixed and Moving) · Esc stops placing",
+        );
+        pointArming.disarm();
+        workspace.openRegistrationView(null, "a", null);
+        await tick();
+        armLesions();
+        await tick();
+        expect(row2()).toHaveTextContent(
+            "Click on OD · 2024-03-12 (Fixed) · Esc stops placing",
+        );
+        pointArming.disarm();
+        workspace.openRegistrationView(null, "os", null);
+        await tick();
+        armLesions();
+        await tick();
+        expect(row2()).toHaveTextContent(
+            "These points go on OD · 2024-03-12. Open it first.",
+        );
+    });
+
+    const stepper = () => screen.getByRole("group", { name: "Points" });
+
+    it("with another viewport selected, Del, [ ] and the bar's buttons act on the first viewport that takes the click", async () => {
+        const { workspace } = stage(
+            { os: "colour", a: "colour", b: "colour" },
+            ["os", "a", "b"],
+            {},
+            { os: { laterality: "L" } },
+        );
+        storeForm("StudyEye");
+        const save = armLesions();
+        await tick();
+        // Image a holds one point, in viewport 2; b, in viewport 3, holds none.
+        expect(stepper()).toHaveTextContent("Point – of 1");
+        const el = imageIn(viewport(1));
+        await fireEvent.keyDown(el, { key: "]" });
+        expect(row2()).toHaveTextContent("These points go on");
+        expect(stepper()).toHaveTextContent("Point 1 of 1");
+        // A click leaves the selected viewport the keys.
+        const next = within(stepper()).getByRole("button", {
+            name: "Next point",
+        });
+        await fireEvent.pointerDown(next);
+        await fireEvent.click(next);
+        expect(el).toHaveFocus();
+        expect(workspace.selected).toBe(0);
+        await fireEvent.keyDown(el, { key: "Delete" });
+        expect(save).toHaveBeenCalledExactlyOnceWith({});
+
+        // A selected viewport that takes the click keeps the stepper to itself.
+        await drag(imageIn(viewport(3)));
+        await fireEvent.click(
+            within(stepper()).getByRole("button", { name: "Previous point" }),
+        );
+        expect(workspace.selected).toBe(2);
+        expect(stepper()).toHaveTextContent("Point 1 of 1");
+    });
+
+    it("with no viewport that takes the click, the stepper and Delete stay but look off and do nothing", async () => {
+        stage(
+            { a: "colour", os: "colour" },
+            ["os"],
+            {},
+            { os: { laterality: "L" } },
+        );
+        storeForm("ImageInstance", { image_id: "a" });
+        const save = armLesions();
+        await tick();
+        const el = imageIn(viewport(1));
+        for (const name of ["Previous point", "Next point", "Delete"]) {
+            const button = screen.getByRole("button", { name });
+            expect(button).toHaveAttribute("aria-disabled", "true");
+            await fireEvent.click(button);
+        }
+        for (const key of ["]", "[", "Delete"])
+            await fireEvent.keyDown(el, { key });
+        expect(save).not.toHaveBeenCalled();
+    });
+
     it("the form window's icon is on every viewport showing one of the form's images, one added later too", async () => {
         const { workspace, loadImage } = stage(
             { a: "colour", os: "colour" },
@@ -1694,7 +1839,7 @@ describe("Place in the form window", () => {
         await tick();
         await press("Place");
         expect(workspace.registrationView!.target).toBe("moving");
-        expect(workspace.warning).toBe(`${ON_A}. Open it first.`);
+        expect(row2()).toHaveTextContent(`${ON_A}. Open it first.`);
     });
 });
 
@@ -2402,7 +2547,7 @@ describe("one key rule: Del and [ ] press the options bar's Delete and ‹ ›",
             },
         ],
     ])(
-        "[ and ] do nothing with %s, as the bar shows no ‹ › or size",
+        "[ and ] do nothing with %s, as the bar has no ‹ › or size that works there",
         async (_, arm) => {
             // An image with no scale, so the circle can't act.
             const { workspace } = stage({ a: "colour" }, ["a"], {

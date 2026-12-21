@@ -70,6 +70,7 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
         object = null,
     }: {
         id: OptionId;
+        /** The viewport the option acts on; null when none takes a form's points. */
         viewport: ViewportHandle | null;
         /** The Cursor's selected object; null with another tool. */
         object?: ObjectActions | null;
@@ -101,9 +102,9 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
         return points?.hasCurrent ? () => points.deleteCurrent() : null;
     });
 
-    // After a mouse click the keys go back to the image; keyboard users stay on the control.
+    // After a mouse click the keys go back to the selected image; keyboard users stay on the control.
     function done() {
-        layers?.viewerContext.returnFocus();
+        workspace.selectedViewport?.layers?.viewerContext.returnFocus();
     }
 
     /** A pick by mouse leaves focus in the list, which is going: it returns to the field, then as after any click. */
@@ -389,33 +390,34 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
         pairs.remove();
         done();
     })}
-{:else if id === "pointStep" && stepper && layers}
-    {@const points = stepper}
-    {@const viewer = layers.viewerContext}
+{:else if id === "pointStep"}
+    {@const off = stepper ? undefined : "No viewport shows these points"}
+    {@const step = (delta: 1 | -1) => {
+        if (layers) stepper?.step(delta, layers.viewerContext);
+        done();
+    }}
     <div role="group" aria-label="Points" class="flex items-center gap-1">
         <IconButton
             size="icon-xs"
             label="Previous point"
             shortcut="["
-            onclick={() => {
-                points.step(-1, viewer);
-                done();
-            }}
+            description={off}
+            aria-disabled={!stepper || undefined}
+            onclick={() => step(-1)}
         >
             <ChevronLeft />
         </IconButton>
         <span class="text-body-compact-01 text-text-primary tabular-nums"
-            >Point {points.current === undefined ? "–" : points.current + 1} of {points
-                .points.length}</span
+            >Point {stepper?.current === undefined ? "–" : stepper.current + 1} of
+            {stepper?.points.length ?? "–"}</span
         >
         <IconButton
             size="icon-xs"
             label="Next point"
             shortcut="]"
-            onclick={() => {
-                points.step(1, viewer);
-                done();
-            }}
+            description={off}
+            aria-disabled={!stepper || undefined}
+            onclick={() => step(1)}
         >
             <ChevronRight />
         </IconButton>
