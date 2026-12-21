@@ -6,7 +6,6 @@ The Selected pane for a viewport's blend: what it blends with, Remove, why it ca
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
     import { SliderField } from "$lib/components/ui/slider/index.js";
     import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
-    import type { AbstractImage } from "$lib/webgl/abstractImage";
     import BarPopover from "$lib/workspace/tools/BarPopover.svelte";
     import ColorSwitch from "carbon-icons-svelte/lib/ColorSwitch.svelte";
     import WarningAltFilled from "carbon-icons-svelte/lib/WarningAltFilled.svelte";
@@ -26,13 +25,6 @@ The Selected pane for a viewport's blend: what it blends with, Remove, why it ca
 
     const { image, viewerWindowContext } =
         getContext<ViewerContext>("viewerContext");
-
-    /** The image's name, with its device when only that tells the two apart. */
-    function nameOf(which: AbstractImage): string {
-        const { name, device } = blend.nameOf(which);
-        const alike = blend.other !== null && blend.sameName(blend.other);
-        return alike && device ? `${name} · ${device}` : name;
-    }
 </script>
 
 <PaneHeader {id} name={blend.name} kind="Blend" takeOff={remove} />
@@ -96,18 +88,18 @@ The Selected pane for a viewport's blend: what it blends with, Remove, why it ca
                     images={[
                         {
                             label: "This image",
-                            name: nameOf(image),
+                            name: blend.fullNameOf(image),
                             image,
                             role: "this",
                         },
                         {
                             label: "Other image",
-                            name: nameOf(blend.other),
+                            name: blend.fullNameOf(blend.other),
                             image: blend.other,
                             role: "other",
                         },
                     ]}
-                    otherLevels
+                    inPane
                 />
             </BarPopover>
         </div>

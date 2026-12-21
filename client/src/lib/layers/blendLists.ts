@@ -13,7 +13,6 @@ export interface ListImage {
     /** Its public ID, which registrations name it by. */
     instanceId: string;
     name: string;
-    device: string;
 }
 
 /** An image to blend with. */
@@ -76,16 +75,10 @@ export function withList(input: {
         const { r, pairs } =
             usable ?? linking.reduce((a, b) => (b.pairs > a.pairs ? b : a));
         const by = `Registration [${r.id}] · ${authorName(r, me)}`;
-        const twin = [here, ...others].some(
-            (o) => o !== image && o.name === image.name,
-        );
         return [
             {
                 imageId: image.imageId,
-                name:
-                    twin && image.device
-                        ? `${image.name} · ${image.device}`
-                        : image.name,
+                name: image.name,
                 line: usable
                     ? `${by} · ${pairsText(pairs)}`
                     : `${pairsText(pairs)} · ${by}`,

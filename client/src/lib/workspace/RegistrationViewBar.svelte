@@ -221,6 +221,10 @@ When the bar is full, the pair text folds first, then the name's word, then the 
                 label="Swap"
                 description={cantSwap ?? undefined}
                 aria-disabled={cantSwap !== null || undefined}
+                onkeydown={(e) => {
+                    // A held Enter clicks again and again, which would flash the image.
+                    if (e.key === "Enter" && e.repeat) e.preventDefault();
+                }}
                 onclick={() => {
                     if (cantSwap === null) blend?.swap();
                 }}><ArrowsHorizontal /></IconButton

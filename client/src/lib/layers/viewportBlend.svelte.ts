@@ -157,20 +157,22 @@ export class ViewportBlend {
         }),
     );
 
+    /** This eye's loaded 2D images, in strip order. */
+    private eyeImages = $derived.by((): AbstractImage[] => {
+        const eye = eyeKey(this.image.instance);
+        return this.catalogue().flatMap((id) => {
+            const image = this.win.images.get(id);
+            return image?.is2D && eyeKey(image.instance) === eye ? [image] : [];
+        });
+    });
+
     /** What this viewport's image can blend with; `selected` is the registration selected in the viewport, `me` the grader's user ID. */
     withList(selected: number | null, me: number) {
-        const eye = eyeKey(this.image.instance);
-        const others = this.catalogue().flatMap((id) => {
-            const image = this.win.images.get(id);
-            return image?.is2D &&
-                image.image_id !== this.image.image_id &&
-                eyeKey(image.instance) === eye
-                ? [this.listed(image)]
-                : [];
-        });
         return withList({
             here: this.listed(this.image),
-            others,
+            others: this.eyeImages
+                .filter((image) => image.image_id !== this.image.image_id)
+                .map((image) => this.listed(image)),
             registrations: this.registrations,
             selected,
             me,
@@ -193,7 +195,7 @@ export class ViewportBlend {
         return {
             imageId: image.image_id,
             instanceId: image.instance.id,
-            ...this.nameOf(image),
+            name: this.fullNameOf(image),
         };
     }
 
@@ -435,10 +437,15 @@ export class ViewportBlend {
         );
     }
 
-    /** Its name line, with its device when this image's name line reads the same. */
-    private fullNameOf(image: AbstractImage): string {
+    /** Its name line, with its device when another image of the eye has the same one. */
+    fullNameOf(image: AbstractImage): string {
         const { name, device } = this.nameOf(image);
-        return this.sameName(image) && device ? `${name} · ${device}` : name;
+        const shared = this.eyeImages.some(
+            (other) =>
+                other.image_id !== image.image_id &&
+                this.nameOf(other).name === name,
+        );
+        return shared && device ? `${name} · ${device}` : name;
     }
 
     setMode(mode: BlendMode): void {

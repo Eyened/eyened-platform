@@ -67,7 +67,12 @@ const tri = [
 ];
 
 function registration(id: number, form_data: Record<string, unknown>) {
-    formAnnotations.set(id, { id, form_schema_id: 4, form_data } as never);
+    formAnnotations.set(id, {
+        id,
+        form_schema_id: 4,
+        creator: { id: 5, name: "Grader 5" },
+        form_data,
+    } as never);
 }
 
 function setup(images = [A, B, C], { cap = 16 } = {}) {
@@ -113,7 +118,7 @@ afterEach(() => {
 });
 
 describe("ViewportBlend", () => {
-    it("names the other image for the title's tooltip with its #2 for a retake, and its device only when its name line matches this image's", () => {
+    it("names the other image for the title's tooltip with its #2 for a retake, and its device when its name line matches this image's", () => {
         const topcon = { manufacturer: "Topcon", model: "TRC-NW8" };
         const sameDay = img("a2", "ColorFundus", "2022-05-10", topcon);
         const faf = img("b", "Autofluorescence", "2024-03-12", topcon);
@@ -126,6 +131,25 @@ describe("ViewportBlend", () => {
         );
         blend.setWith("b2");
         expect(blend.titleTag?.text).toBe("Overlay with FAF · 2024-03-12 #2");
+    });
+
+    it("adds the device to every name that another open image of the eye shares, in the title and in With", () => {
+        const on = (id: string, modality: string, model: string) =>
+            img(id, modality, "2024-03-12", { manufacturer: "Maker", model });
+        const one = on("ir1", "InfraredReflectance", "One");
+        const two = on("ir2", "InfraredReflectance", "Two");
+        const faf = on("b", "Autofluorescence", "One");
+        registration(12, { a: tri, ir1: tri, ir2: tri, b: tri });
+        const { blend } = setup([A, one, two, faf]);
+        blend.setMode("overlay");
+        expect(blend.titleTag?.text).toBe(
+            "Overlay with IR · 2024-03-12 · Maker One",
+        );
+        expect(blend.withList(null, 5).entries.map((e) => e.name)).toEqual([
+            "IR · 2024-03-12 · Maker One",
+            "IR · 2024-03-12 · Maker Two",
+            "FAF · 2024-03-12",
+        ]);
     });
 
     it("swaps in a BlendRenderer with the viewport's W/L on this image, and Off puts the viewer's renderer back", () => {

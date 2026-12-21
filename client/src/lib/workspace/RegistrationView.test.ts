@@ -138,6 +138,18 @@ describe("the registration view's bar", () => {
         expect(blend.swap).not.toHaveBeenCalled();
     });
 
+    it("Swap ignores a held Enter", async () => {
+        const button = await inFlicker("img02", {
+            aligned: true,
+            playing: false,
+        });
+        // A browser clicks a button on every Enter keydown that isn't cancelled; jsdom doesn't.
+        const clicks = (repeat: boolean) =>
+            fireEvent.keyDown(button("Swap"), { key: "Enter", repeat });
+        expect(await clicks(false)).toBe(true);
+        expect(await clicks(true)).toBe(false);
+    });
+
     it.each([
         ["img02", "Flicker needs 3 pairs"],
         [null, "Flicker needs a Moving image"],

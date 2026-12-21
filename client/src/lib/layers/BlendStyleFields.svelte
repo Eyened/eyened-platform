@@ -6,7 +6,7 @@ How a blend draws one image, in the Blend section, an Appearance popover or a Se
     import { Button } from "$lib/components/ui/button/index.js";
     import { Checkbox } from "$lib/components/ui/checkbox/index.js";
     import { Dropdown } from "$lib/components/ui/dropdown/index.js";
-    import { Slider } from "$lib/components/ui/slider/index.js";
+    import { Slider, SliderField } from "$lib/components/ui/slider/index.js";
     import {
         getAvailableRenderModes,
         type RenderMode,
@@ -15,7 +15,15 @@ How a blend draws one image, in the Blend section, an Appearance popover or a Se
     import type { BlendLayerStyle } from "$lib/webgl/blendRenderer";
     import type { BlendRole, BlendStyles } from "./blendStyles";
 
-    type Field = "mode" | "wl" | "tint" | "colour" | "opacity" | "reset";
+    type Field =
+        | "mode"
+        | "wl"
+        | "tint"
+        | "colour"
+        | "opacity"
+        // Opacity with a number field.
+        | "opacityField"
+        | "reset";
 
     let {
         image,
@@ -184,6 +192,18 @@ How a blend draws one image, in the Blend section, an Appearance popover or a Se
                 onchange={([opacity]) => set({ opacity: opacity / 100 })}
             />
         </div>
+    {/if}
+    {#if fields.includes("opacityField")}
+        <SliderField
+            labelText="Opacity"
+            value={Math.round(style.opacity * 100)}
+            onchange={(opacity) => set({ opacity: opacity / 100 })}
+            min={0}
+            max={100}
+            step={1}
+            decimals={0}
+            unit="%"
+        />
     {/if}
     <div class="flex items-center gap-2">
         <Checkbox

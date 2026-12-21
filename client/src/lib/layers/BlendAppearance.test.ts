@@ -12,7 +12,7 @@ import { fakeImage } from "./testContexts";
 
 afterEach(cleanup);
 
-it("gives only the other image Render mode and W/L where asked, and keeps them in Flicker, which has no tint or opacity", async () => {
+it("in the pane gives the other image Render mode and W/L, kept in Flicker, which has no tint or opacity, and both images a number field for Opacity", async () => {
     const styles = new BlendStyles();
     const { rerender } = render(BlendAppearance, {
         styles,
@@ -33,7 +33,8 @@ it("gives only the other image Render mode and W/L where asked, and keeps them i
         ],
     });
     expect(screen.queryByRole("slider", { name: "Window low" })).toBeNull();
-    await rerender({ otherLevels: true });
+    expect(screen.queryByRole("spinbutton")).toBeNull();
+    await rerender({ inPane: true });
     const own = within(screen.getByRole("group", { name: /^This image CF/ }));
     const other = within(
         screen.getByRole("group", {
@@ -44,6 +45,11 @@ it("gives only the other image Render mode and W/L where asked, and keeps them i
     expect(own.queryByText("Render mode")).toBeNull();
     expect(other.getByText("Render mode")).toBeInTheDocument();
     expect(other.getByRole("slider", { name: "Opacity" })).toBeInTheDocument();
+    const typed = other.getByRole("spinbutton", { name: "Opacity" });
+    await fireEvent.input(typed, { target: { value: "35" } });
+    await fireEvent.change(typed);
+    expect(styles.get("inst-2", "other").opacity).toBe(0.35);
+    expect(own.getByRole("spinbutton", { name: "Opacity" })).toHaveValue(100);
     await rerender({ mode: "flicker" });
     expect(screen.queryByRole("slider", { name: "Opacity" })).toBeNull();
     expect(screen.queryByRole("slider", { name: "Tint" })).toBeNull();

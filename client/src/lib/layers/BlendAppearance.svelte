@@ -12,7 +12,7 @@ What an Appearance popover holds: a section per blended image, with a line betwe
         styles,
         mode,
         images,
-        otherLevels = false,
+        inPane = false,
     }: {
         styles: BlendStyles;
         mode: BlendMode;
@@ -24,15 +24,20 @@ What an Appearance popover holds: a section per blended image, with a line betwe
             image: AbstractImage;
             role: BlendRole;
         }[];
-        /** Gives the other image Render mode and W/L; the viewport already has this image's. */
-        otherLevels?: boolean;
+        /** In the Selected pane the other image also has Render mode and W/L, as the viewport has this image's, and Opacity has a number field. */
+        inPane?: boolean;
     } = $props();
 
     // Flicker shows each image whole, so it has no tint or opacity.
     const looks = $derived(
         mode === "flicker"
             ? (["reset"] as const)
-            : (["tint", "colour", "opacity", "reset"] as const),
+            : ([
+                  "tint",
+                  "colour",
+                  inPane ? "opacityField" : "opacity",
+                  "reset",
+              ] as const),
     );
 </script>
 
@@ -45,8 +50,6 @@ What an Appearance popover holds: a section per blended image, with a line betwe
         {label}
         device="{name} · in every blend with this image"
         resetName="Reset {label}"
-        fields={otherLevels && role === "other"
-            ? ["mode", "wl", ...looks]
-            : looks}
+        fields={inPane && role === "other" ? ["mode", "wl", ...looks] : looks}
     />
 {/each}

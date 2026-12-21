@@ -20,11 +20,11 @@ const reg = (
             ]),
         ),
     }) as unknown as FormAnnotationGET;
-const image = (
-    id: string,
-    name: string,
-    device = "Topcon TRC-NW8",
-): ListImage => ({ imageId: id, instanceId: id, name, device });
+const image = (id: string, name: string): ListImage => ({
+    imageId: id,
+    instanceId: id,
+    name,
+});
 
 const cf = image("cf", "CF · 2022-05-10");
 const ir = image("ir", "IR · 2024-03-12");
@@ -108,21 +108,6 @@ describe("withList", () => {
             ["faf", 12],
             ["ir", 13],
             ["old", 13],
-        ]);
-    });
-
-    it("adds the device where two names read the same, this image's included", () => {
-        const second = image("ir2", "IR · 2024-03-12", "Heidelberg Spectralis");
-        const same = image("cf2", "CF · 2022-05-10", "Optos");
-        const { entries } = list(
-            [reg(12, ME, { cf: 3, ir: 3, ir2: 3, cf2: 3, faf: 3 })],
-            { others: [ir, second, same, faf] },
-        );
-        expect(entries.map((e) => e.name)).toEqual([
-            "IR · 2024-03-12 · Topcon TRC-NW8",
-            "IR · 2024-03-12 · Heidelberg Spectralis",
-            "CF · 2022-05-10 · Optos",
-            "FAF · 2024-03-12",
         ]);
     });
 });
