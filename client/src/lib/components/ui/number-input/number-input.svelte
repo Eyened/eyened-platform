@@ -23,6 +23,7 @@
 <script lang="ts">
     import * as Field from "$lib/components/ui/field/index.js";
     import { Input } from "$lib/components/ui/input/index.js";
+    import { LabelText } from "$lib/components/ui/label/index.js";
     import WarningFilled from "carbon-icons-svelte/lib/WarningFilled.svelte";
 
     // Carbon NumberInput with hideSteppers and allowEmpty, over ui/input; values from @carbon/styles 1.117.0
@@ -47,7 +48,7 @@
 
 <Field.Field class={className}>
     <Field.Label for={id} class={hideLabel ? "sr-only" : undefined}
-        >{labelText}</Field.Label
+        ><LabelText text={labelText} /></Field.Label
     >
     <div class="relative">
         <!-- Not bind:value: Svelte binds a number input as a number, and clearing it would give null. -->

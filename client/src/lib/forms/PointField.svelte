@@ -1,6 +1,7 @@
 <script lang="ts">
     import { Button } from "$lib/components/ui/button/index.js";
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
+    import { LabelText } from "$lib/components/ui/label/index.js";
     import { Modal } from "$lib/components/ui/modal/index.js";
     import Close from "carbon-icons-svelte/lib/Close.svelte";
     import Location from "carbon-icons-svelte/lib/Location.svelte";
@@ -450,7 +451,9 @@
     <div class="flex items-start gap-2">
         <div class="min-w-0 flex-1">
             <p id="{uid}-legend" class="text-label-01 text-text-secondary">
-                {required ? `${question} (required)` : question}
+                <LabelText
+                    text={required ? `${question} (required)` : question}
+                />
             </p>
             {#if note}
                 <p

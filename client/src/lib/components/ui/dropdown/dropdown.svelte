@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { Label } from "$lib/components/ui/label/index.js";
+    import { Label, LabelText } from "$lib/components/ui/label/index.js";
     import * as Select from "$lib/components/ui/select/index.js";
     import { cn } from "$lib/utils.js";
     import WarningFilled from "carbon-icons-svelte/lib/WarningFilled.svelte";
@@ -73,7 +73,7 @@
               ? "text-body-compact-01"
               : undefined}
     >
-        {labelText}
+        <LabelText text={labelText} />
     </Label>
     <Select.Root
         type="single"

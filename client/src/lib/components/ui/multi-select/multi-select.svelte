@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { Label } from "$lib/components/ui/label/index.js";
+    import { Label, LabelText } from "$lib/components/ui/label/index.js";
     import * as Select from "$lib/components/ui/select/index.js";
     import { DismissibleTag } from "$lib/components/ui/tag/index.js";
     import { cn } from "$lib/utils.js";
@@ -74,7 +74,7 @@
 </script>
 
 <div class="flex flex-col gap-2">
-    <Label for={id}>{titleText}</Label>
+    <Label for={id}><LabelText text={titleText} /></Label>
     <Combobox.Root
         type="multiple"
         bind:open

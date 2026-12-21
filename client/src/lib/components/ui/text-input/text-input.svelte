@@ -20,6 +20,7 @@
 <script lang="ts">
     import * as Field from "$lib/components/ui/field/index.js";
     import { Input } from "$lib/components/ui/input/index.js";
+    import { LabelText } from "$lib/components/ui/label/index.js";
     import WarningFilled from "carbon-icons-svelte/lib/WarningFilled.svelte";
 
     // Carbon TextInput API over ui/input + ui/field.
@@ -49,7 +50,7 @@
 
 <Field.Field class={className}>
     <Field.Label for={id} class={hideLabel ? "sr-only" : undefined}
-        >{labelText}</Field.Label
+        ><LabelText text={labelText} /></Field.Label
     >
     <div class="relative">
         <Input
