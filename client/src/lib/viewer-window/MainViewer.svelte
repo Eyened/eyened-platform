@@ -19,7 +19,7 @@
     import { EtdrsCircleOverlay } from "$lib/viewer/overlays/EtdrsCircleOverlay";
     import { EnfaceProjectionOverlay } from "$lib/viewer/overlays/EnfaceProjectionOverlay";
     import { instanceIdFromImageId } from "./viewerViewState";
-    import { getContext, onDestroy, setContext, tick, untrack } from "svelte";
+    import { getContext, onDestroy, setContext, untrack } from "svelte";
     import { toast } from "svelte-sonner";
     import { ViewerWindowContext } from "./viewerWindowContext.svelte";
 

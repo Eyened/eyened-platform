@@ -425,4 +425,21 @@ describe("ViewportBlend", () => {
         blend.toggleTick("b");
         expect(blend.cause).toBeNull();
     });
+
+    it("keeps the image shown when an older one leaves the strip or joins it, and settles a fade on the image nearest the slider", () => {
+        for (const id of ["b", "c", "d"]) fakes.linked.add(id);
+        const { strip, blend } = setup([A, B, C, D]);
+        const showing = () => [blend.showing?.image_id, blend.seriesPosition];
+        blend.setMode("series");
+        blend.toggleTick("b"); // c 2020, a 2022, d 2023, b 2024
+        blend.setPosition(2);
+        strip.delete("c");
+        expect(showing()).toEqual(["d", 1]);
+        strip.add("c");
+        expect(showing()).toEqual(["d", 2]);
+        blend.setPosition(1.8);
+        expect(showing()).toEqual(["d", 1.8]);
+        strip.delete("c");
+        expect(showing()).toEqual(["d", 1]);
+    });
 });

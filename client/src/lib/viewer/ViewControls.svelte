@@ -1,8 +1,8 @@
 <!--
 @component
-A viewport's bottom bar: render mode, W/L and, on B-scans, stretch, in the largest state that fits; then the states,
+A viewport's bottom bar: render mode, W/L and, on B-scans, stretch, in the largest state that fits; in a series its slider; then the states,
 which never fold: on volumes the slice field and Lock, while a blend flickers Swap and Pause, then Hide overlays, in the same corner on every image.
-Out of use, the bar shows only the slice field and the states that are on.
+Out of use, the bar shows only the slice field, a series' date and the states that are on.
 -->
 <script lang="ts" module>
     import type { BarWidths } from "./viewControlsFit";
@@ -31,10 +31,12 @@ Out of use, the bar shows only the slice field and the states that are on.
     import { getContext, type Snippet } from "svelte";
     import { RENDER_MODE_DIGITS } from "$lib/workspace/tools/keymap";
     import LevelField from "./LevelField.svelte";
+    import SeriesControls from "./SeriesControls.svelte";
     import SliceControls from "./SliceControls.svelte";
     import {
         barState,
         nonDefaultLabel,
+        seriesBarState,
         notchToStretch,
         shortStretch,
         STRETCH_NOTCHES,
@@ -96,7 +98,15 @@ Out of use, the bar shows only the slice field and the states that are on.
         blend !== undefined && blend.active && !blend.hidden && !blend.cause,
     );
 
-    const shown = $derived(widths && barState(widths, available));
+    const inSeries = $derived(blendDraws && blend?.mode === "series");
+    let dateWidth = $state(0);
+
+    const shown = $derived(
+        widths &&
+            (inSeries
+                ? seriesBarState(widths, barWidth, dateWidth)
+                : barState(widths, available)),
+    );
     const low = $derived(Math.round(viewerContext.windowLevel.min * levels));
     const high = $derived(Math.round(viewerContext.windowLevel.max * levels));
     const stretchText = $derived(shortStretch(viewerContext.stretch));
@@ -294,7 +304,16 @@ Out of use, the bar shows only the slice field and the states that are on.
     bind:clientWidth={barWidth}
 >
     {#if viewerContext.renderControls}
-        <div class="fit" style:visibility bind:clientWidth={available}>
+        <div
+            class="fit"
+            style:flex={!inSeries
+                ? undefined
+                : shown === "icon"
+                  ? "none"
+                  : "1 0 auto"}
+            style:visibility
+            bind:clientWidth={available}
+        >
             {#if !widths}
                 <div class="measure" inert aria-hidden="true">
                     {#if hasStretch}
@@ -344,6 +363,15 @@ Out of use, the bar shows only the slice field and the states that are on.
             decorative
             style={visibility && `visibility: ${visibility}`}
             class="mx-1 bg-border-subtle-01 data-[orientation=vertical]:h-4 @max-[280px]:mx-0.5"
+        />
+    {/if}
+    {#if blend && inSeries}
+        <SeriesControls
+            {blend}
+            {quiet}
+            {barWidth}
+            grow={shown === "icon"}
+            bind:dateWidth
         />
     {/if}
     <span
@@ -411,7 +439,8 @@ Out of use, the bar shows only the slice field and the states that are on.
         display: flex;
         align-items: center;
         height: 2rem;
-        overflow: hidden;
+        /* Not vertically: the series slider's tooltip opens above the bar. */
+        overflow-x: clip;
         background: var(--color-background);
     }
     .fit {

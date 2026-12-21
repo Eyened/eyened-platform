@@ -58,6 +58,11 @@ vi.mock("$lib/webgl/blendRenderer", () => ({
         dispose() {}
     },
 }));
+/** Every image is registered to every other. */
+const linked = vi.hoisted(() => ({ all: false }));
+vi.mock("$lib/registration/glslPathBetween", () => ({
+    glslPathBetween: () => (linked.all ? "map" : null),
+}));
 vi.mock("$lib/data/helpers", async (original) => ({
     ...(await original<typeof import("$lib/data/helpers")>()),
     getSegmentationData: vi.fn(async () => null),
@@ -304,6 +309,7 @@ afterEach(() => {
     formSchemasByName.clear();
     segmentations.clear();
     Object.assign(blendShader, { fails: false, tries: 0 });
+    linked.all = false;
     vi.unstubAllGlobals();
     vi.useRealTimers();
     localStorage.clear();
@@ -2101,5 +2107,82 @@ describe("a blend that can't draw", () => {
             "No registration lines these images up",
         );
         expect(failureIn(viewport(1))).toBeNull();
+    });
+});
+
+describe("Page Up and Page Down", () => {
+    /** Viewport 1 shows image b, the second of three a year apart, in a series; viewport 2 shows c. */
+    async function series() {
+        linked.all = true;
+        const { workspace, context } = stage(
+            { a: "colour", b: "colour", c: "colour" },
+            ["b", "c"],
+        );
+        const { images } = context.get("viewerWindowContext") as {
+            images: Map<string, AbstractImage>;
+        };
+        for (const [i, image] of [...images.values()].entries())
+            Object.assign(image.instance, {
+                study: { id: i, date: `202${i}-03-12` },
+            });
+        const { blend } = workspace.handleAt(0)!.layers!;
+        blend.setMode("series");
+        await tick();
+        const press = (key: "PageUp" | "PageDown", shiftKey = false) =>
+            fireEvent.keyDown(document.activeElement!, { key, shiftKey });
+        const inGrid = () => workspace.slots.map((slot) => slot.imageId);
+        return { workspace, blend, press, inGrid };
+    }
+
+    it("go to the next and previous image of a series after a press on the image, and stop at its ends", async () => {
+        const { blend, press, inGrid } = await series();
+        await drag(imageIn(viewport(1)));
+        imageIn(viewport(1)).focus();
+        await press("PageDown");
+        expect(blend.showing?.image_id).toBe("c");
+        await press("PageDown");
+        expect(blend.showing?.image_id).toBe("c");
+        await press("PageUp");
+        await press("PageUp");
+        expect(blend.showing?.image_id).toBe("a");
+        await press("PageUp");
+        expect(blend.showing?.image_id).toBe("a");
+        expect(inGrid()).toEqual(["b", "c"]);
+        expect(imageIn(viewport(1))).toHaveFocus();
+    });
+
+    it("walk the series from the view bar's own controls and from the title bar", async () => {
+        const { blend, press } = await series();
+        within(viewport(1)).getByRole("slider", { name: "Position" }).focus();
+        await press("PageUp");
+        expect(blend.showing?.image_id).toBe("a");
+        within(viewport(1)).getByRole("button", { name: "Maximise" }).focus();
+        await press("PageDown");
+        expect(blend.showing?.image_id).toBe("b");
+    });
+
+    it("do nothing while the series is hidden or can't draw", async () => {
+        const { blend, press, inGrid } = await series();
+        imageIn(viewport(1)).focus();
+        blend.hidden = true;
+        await press("PageDown");
+        expect(inGrid()).toEqual(["b", "c"]);
+        blend.hidden = false;
+        expect(blend.showing?.image_id).toBe("b");
+        blend.toggleTick("a");
+        blend.toggleTick("c");
+        await press("PageDown");
+        expect(inGrid()).toEqual(["b", "c"]);
+    });
+
+    it("page the grid without a series, and in another viewport", async () => {
+        const { blend, press, inGrid } = await series();
+        imageIn(viewport(2)).focus();
+        await press("PageUp");
+        expect(inGrid()).toEqual(["b", "b"]);
+        blend.setMode("off");
+        imageIn(viewport(1)).focus();
+        await press("PageUp");
+        expect(inGrid()).toEqual(["a", "b"]);
     });
 });

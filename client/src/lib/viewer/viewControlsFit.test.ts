@@ -3,6 +3,8 @@ import {
     barState,
     nonDefaultLabel,
     notchToStretch,
+    seriesBarState,
+    seriesDateFits,
     stretchToNotch,
 } from "./viewControlsFit";
 
@@ -22,6 +24,26 @@ describe("barState", () => {
         expect(barState({ full: null, compact: 300, folded: 100 }, 5000)).toBe(
             "compact",
         );
+    });
+});
+
+describe("seriesBarState", () => {
+    const colour = { full: null, compact: 460, folded: 100 };
+
+    it("takes the series' room and date off the whole bar, and folds straight to the icon", () => {
+        // 460 for the settings; the divider 9, ‹ › 48, the slider 176, Hide overlays 32 and 3 spare; 92 for the date.
+        expect(seriesBarState(colour, 820, 92)).toBe("compact");
+        expect(seriesBarState(colour, 819, 92)).toBe("icon");
+        expect(seriesBarState(colour, 460, 92)).toBe("icon");
+    });
+});
+
+describe("seriesDateFits", () => {
+    it("keeps the date in a 300 px bar and drops it in the narrowest one", () => {
+        expect(seriesDateFits(300, 84)).toBe(true);
+        expect(seriesDateFits(170, 84)).toBe(false);
+        // "CF F1 · 2024-03-12"
+        expect(seriesDateFits(300, 132)).toBe(false);
     });
 });
 
