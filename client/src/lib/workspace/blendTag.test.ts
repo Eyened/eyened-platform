@@ -111,7 +111,12 @@ describe("the title's blend tag", () => {
 
     it.each([
         ["hidden", 3, true, "Overlay with FAF · 2024-03-12, hidden"],
-        ["unable to draw", 2, false, "Overlay with FAF · 2024-03-12, can't draw"],
+        [
+            "unable to draw",
+            2,
+            false,
+            "Overlay with FAF · 2024-03-12, can't draw",
+        ],
         [
             "hidden and unable to draw",
             2,
