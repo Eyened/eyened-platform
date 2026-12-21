@@ -21,12 +21,15 @@ import {
 import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
 import {
     formAnnotations,
+    formSchemas,
     formSchemasByName,
+    instances,
     modelSegmentations,
     segmentations,
 } from "$lib/data/stores.svelte";
 import { getSegmentationData, putFormAnnotationValue } from "$lib/data/helpers";
 import { FormPointSession, pointArming } from "$lib/forms/pointArming.svelte";
+import { storeFormOf } from "$lib/forms/testForms";
 import { BlendStyles } from "$lib/layers/blendStyles";
 import { Line } from "$lib/layers/distanceLines.svelte";
 import {
@@ -45,6 +48,7 @@ import type { AbstractImage } from "$lib/webgl/abstractImage";
 import type { Mask } from "$lib/webgl/mask.svelte";
 import { SegmentationItem } from "$lib/webgl/segmentationItem.svelte";
 import { constructors } from "$lib/webgl/segmentationState.svelte";
+import { entry, NO_URL } from "$lib/workspace/testUtils";
 import ToolOptionsBar from "$lib/workspace/tools/ToolOptionsBar.svelte";
 import {
     VIEW_POSITIONS,
@@ -160,6 +164,12 @@ function renderViewport(
     };
 }
 
+/** Opens the viewport's image in its workspace and stores form 9101, which is about it. */
+function openWithForm(workspace: Workspace) {
+    storeFormOf("img-colour");
+    workspace.hydrate([entry("img-colour")], NO_URL);
+}
+
 /** Drags 40 px to the right and returns how far the image moved. */
 async function drag(viewer: ViewerContext, el: HTMLElement) {
     const left = () => viewer.imageToViewerCoordinates({ x: 0, y: 0 }).x;
@@ -185,6 +195,9 @@ describe("MainViewer", () => {
     });
     afterEach(() => {
         pointArming.session = null;
+        formAnnotations.clear();
+        formSchemas.clear();
+        instances.clear();
     });
 
     it("a drag with the Cursor pans, but not while a region box waits or a form's point field is armed", async () => {
@@ -197,7 +210,8 @@ describe("MainViewer", () => {
         segmentationContext.regionToolActive = false;
 
         pointArming.session = {
-            key: "form:1:lesions",
+            key: "form:9101:lesions",
+            formId: 9101,
             canEdit: true,
             analysis: { cardinality: "list", coordinateSpace: "image" },
             getPoints: () => [],
@@ -291,7 +305,8 @@ describe("MainViewer", () => {
         const { segmentationContext } = renderViewport();
         const session = () =>
             ({
-                key: "form:1:lesions",
+                key: "form:9101:lesions",
+                formId: 9101,
                 canEdit: true,
                 analysis: { cardinality: "list", coordinateSpace: "image" },
                 getPoints: () => [],
@@ -342,8 +357,10 @@ describe("MainViewer", () => {
         );
 
         // An armed form point field takes the armed tool's place.
+        openWithForm(workspace);
         pointArming.session = {
-            key: "form:1:lesions",
+            key: "form:9101:lesions",
+            formId: 9101,
             canEdit: true,
             analysis: { cardinality: "list", coordinateSpace: "volume" },
             getPoints: () => [],
@@ -1620,7 +1637,9 @@ describe("another tool armed in mid-drag", () => {
         pointArming.session = null;
         formAnnotations.clear();
         formAnnotationSavers.clear();
+        formSchemas.clear();
         formSchemasByName.clear();
+        instances.clear();
     });
 
     async function dragWithoutRelease(
@@ -1654,9 +1673,11 @@ describe("another tool armed in mid-drag", () => {
 
     it("saves a form's point where the field left it", async () => {
         const { workspace, el } = renderObjects();
+        openWithForm(workspace);
         const save = vi.fn();
         pointArming.session = new FormPointSession({
-            key: "form:1:lesions",
+            key: "form:9101:lesions",
+            formId: 9101,
             canEdit: true,
             pointStyle: "circle",
             radius: 12,
@@ -1739,7 +1760,9 @@ describe("Esc", () => {
         pointArming.session = null;
         formAnnotations.clear();
         formAnnotationSavers.clear();
+        formSchemas.clear();
         formSchemasByName.clear();
+        instances.clear();
     });
 
     const esc = (el: HTMLElement) => fireEvent.keyDown(el, { key: "Escape" });
@@ -1941,10 +1964,12 @@ describe("Esc", () => {
 
     it("takes back a form's point mid-drag; the next one stops placing", async () => {
         const { workspace, el } = renderObjects();
+        openWithForm(workspace);
         let points: unknown = [{ x: 100, y: 100 }];
         const persist = vi.fn();
         pointArming.session = {
-            key: "form:1:lesions",
+            key: "form:9101:lesions",
+            formId: 9101,
             canEdit: true,
             analysis: { cardinality: "list", coordinateSpace: "image" },
             getPoints: () => points,

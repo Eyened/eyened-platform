@@ -81,12 +81,12 @@ Each time it opens, only the armed tool's band is open, scrolled to just under t
 
 <div class="flex flex-col pb-4">
     <div class="sticky top-0 z-1 bg-layer-01 px-4 pb-2">
-        <!-- On the layer-01 panel the field takes the 02 tokens (Carbon's contextual field colours). -->
+        <!-- The field takes the panel's 02 colours by itself; its clear button doesn't. -->
         <Search
             size="md"
             labelText="Search keys"
             placeholder="Search keys"
-            class="[&_button:hover]:bg-field-hover-02 [&_input]:border-border-strong-02 [&_input]:bg-field-02 [&_input:hover]:bg-field-hover-02"
+            class="[&_button:hover]:bg-field-hover-02"
             bind:value={query}
         />
         {#if searching}

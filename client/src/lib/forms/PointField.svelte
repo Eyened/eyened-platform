@@ -287,6 +287,7 @@
         pointArming.arm(
             new FormPointSession({
                 key: armKey,
+                formId: formAnnotationId,
                 canEdit,
                 pointStyle: pointMarker.style,
                 radius: pointMarker.radius,

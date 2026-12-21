@@ -128,7 +128,6 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
             source: "panel",
             canEdit: globalContext.canEdit(form),
             viewerContext: viewerFor(workspace, target),
-            imageIds: target.imageIds,
             from: "viewer",
             contexts,
         });
@@ -139,7 +138,6 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
         const name = schemaName(taskSchema);
         const created = await creator.create({
             key: `grade:${target.key}`,
-            imageIds: target.imageIds,
             schemaName: name,
             message: `Added ${name} for ${targetText(target, matched.multiPatient)}`,
             payload: buildFormAnnotationCreatePayload({
@@ -158,7 +156,6 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
         const name = schemaName(schema);
         const created = await creator.create({
             key: "add",
-            imageIds: target.imageIds,
             schemaName: name,
             message: `Added ${name} for ${targetText(target, matched.multiPatient)}`,
             payload: buildFormAnnotationCreatePayload({
@@ -179,7 +176,6 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
             : `Form ${form.form_schema_id}`;
         const created = await creator.create({
             key: `copy:${form.id}`,
-            imageIds: target.imageIds,
             schemaName: name,
             message: `Copied ${name}`,
             payload: copyPayload(form, subTaskId),

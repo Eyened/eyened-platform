@@ -9,6 +9,7 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
     import { Tag } from "$lib/components/ui/tag/index.js";
     import * as Tooltip from "$lib/components/ui/tooltip/index.js";
     import { formWindow } from "$lib/forms/formWindow.svelte";
+    import { openFormTarget } from "$lib/forms/openFormTarget";
     import Close from "carbon-icons-svelte/lib/Close.svelte";
     import Document from "carbon-icons-svelte/lib/Document.svelte";
     import Maximize from "carbon-icons-svelte/lib/Maximize.svelte";
@@ -83,7 +84,11 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
     // The title bar may cut the start of a patient ID, never its last 4 characters.
     const idCut = $derived(Math.max(0, (shownTitle?.patient.length ?? 0) - 4));
     const inFormWindow = $derived(
-        slot.imageId !== null && formWindow.imageIds.includes(slot.imageId),
+        slot.imageId !== null &&
+            !!openFormTarget(
+                formWindow.formId,
+                workspace.catalogue,
+            )?.imageIds.includes(slot.imageId),
     );
     const emptyReason = $derived(workspace.emptyReason(position));
     const emptyTitle = $derived(workspace.loaded ? "Empty" : "Loading…");

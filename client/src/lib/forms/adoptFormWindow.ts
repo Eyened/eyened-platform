@@ -36,7 +36,6 @@ export function adoptFormWindow(
         formWindow.showForm(win, form, {
             canEdit: deps.canEdit(form),
             viewerContext: target ? viewerFor(workspace, target) : undefined,
-            imageIds: target?.imageIds ?? [],
             from: "viewer",
             contexts,
             // Arriving after a page load must not take the keyboard from the viewer.

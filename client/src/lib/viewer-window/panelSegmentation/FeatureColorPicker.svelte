@@ -25,7 +25,7 @@
     class="relative flex size-6 shrink-0 cursor-pointer items-center justify-center focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-focus"
 >
     <span
-        class="size-3 rounded-full border border-border-inverse"
+        class="size-3 border border-border-inverse"
         style:background-color={currentColor}
         aria-hidden="true"
     ></span>

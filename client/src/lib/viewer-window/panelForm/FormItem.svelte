@@ -71,7 +71,6 @@
             canEdit: canEditForm,
             viewerContext:
                 workspace && target ? viewerFor(workspace, target) : undefined,
-            imageIds: target?.imageIds ?? [],
             from: workspace ? "viewer" : "browse",
             contexts,
         });

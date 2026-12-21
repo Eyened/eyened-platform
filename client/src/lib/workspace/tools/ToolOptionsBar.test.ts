@@ -33,7 +33,9 @@ import {
 import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
 import {
     formAnnotations,
+    formSchemas,
     formSchemasByName,
+    instances,
     modelSegmentations,
     segmentations,
 } from "$lib/data/stores.svelte";
@@ -44,6 +46,7 @@ import {
     modelSegmentation,
     reg,
 } from "$lib/layers/testContexts";
+import { storeFormOf } from "$lib/forms/testForms";
 import type { Scale } from "$lib/layers/imageScale";
 import { PointTool } from "$lib/viewer/tools/PointTool.svelte";
 import type { SegmentMethod, ToolId } from "./registry";
@@ -1793,10 +1796,14 @@ describe("ToolOptionsBar's toolbar", () => {
 describe("ToolOptionsBar with a form's point field armed", () => {
     afterEach(() => {
         pointArming.session = null;
+        formAnnotations.clear();
+        formSchemas.clear();
+        instances.clear();
     });
 
     function renderFormPoints(is3D: boolean, armBrush = false) {
         const ws = workspaceWith(1);
+        storeFormOf("img01");
         const tool = new PointTool({ coordinateSpace: "volume" });
         tool.points = [
             { x: 1, y: 2, index: 4 },
@@ -1812,7 +1819,12 @@ describe("ToolOptionsBar with a form's point field armed", () => {
                 mainViewerContext: NO_BOX,
                 gridDraft: { step: 1 },
                 viewerContext: {
-                    image: { is3D, width: 100, history: new ImageHistory() },
+                    image: {
+                        image_id: "img01",
+                        is3D,
+                        width: 100,
+                        history: new ImageHistory(),
+                    },
                     viewerSize: { width: 100 },
                     setIndex: vi.fn(),
                     focusPoint: vi.fn(),
@@ -1826,6 +1838,7 @@ describe("ToolOptionsBar with a form's point field armed", () => {
         if (armBrush) ws.arm("segment");
         pointArming.session = {
             key: "form:9101:lesions",
+            formId: 9101,
             label: "Lesion points",
             form: "AMD lesion points #9101",
             analysis: { coordinateSpace: "volume" },

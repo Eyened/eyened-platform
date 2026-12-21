@@ -755,6 +755,7 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
     <div
         id="{uid}-left"
         class="left"
+        data-slot="workspace-panel"
         hidden={narrow ? overlay !== "menu" : left === null}
     >
         {#if narrow}
@@ -908,6 +909,7 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
         <div
             id="{uid}-right-panels"
             class="right-panels"
+            data-slot="workspace-panel"
             hidden={!rightShown}
             style:scroll-padding-bottom={footer
                 ? `${footerHeight}px`

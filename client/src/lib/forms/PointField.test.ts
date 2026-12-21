@@ -6,6 +6,7 @@ import {
     within,
     waitFor,
 } from "@testing-library/svelte";
+import { formAnnotations } from "$lib/data/stores.svelte";
 import PointField from "./PointField.svelte";
 import { pointArming } from "./pointArming.svelte";
 import type { JSONSchema } from "./schemaType";
@@ -114,6 +115,28 @@ describe("PointField", () => {
             screen.getByText("No viewer — tool unavailable"),
         ).toBeInTheDocument();
         expect(screen.getByText("Not placed")).toBeInTheDocument();
+    });
+
+    it("arms for the form it is in, whose images are the only ones that take its points", async () => {
+        formAnnotations.set(9101, { id: 9101, form_schema_id: 91 } as never);
+        renderField(
+            {
+                schema: {
+                    "x-eyened-widget": "keypoint",
+                    title: "Fovea",
+                    ...pointObject,
+                },
+                value: undefined,
+                onchange: vi.fn(),
+            },
+            new Map<string, unknown>([
+                ["viewerContext", viewerContext],
+                ["pointFormAnnotationId", 9101],
+            ]),
+        );
+        await fireEvent.click(screen.getByRole("button", { name: "Place" }));
+        expect(pointArming.session?.formId).toBe(9101);
+        formAnnotations.clear();
     });
 
     it("arms, edits, clears, and removes a single point", async () => {

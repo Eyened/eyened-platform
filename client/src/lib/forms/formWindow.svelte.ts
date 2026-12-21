@@ -43,8 +43,6 @@ export type WindowView =
 export interface ShowOptions {
     canEdit: boolean;
     viewerContext?: ViewerContext;
-    /** The strip images of the form's target; their viewports get the chip. */
-    imageIds: string[];
     /** Where it was opened, for the closed state's words after a page load. */
     from: "viewer" | "browse";
     /** The opening component's getAllContexts(), so the form sees the task, the workspace and the user. */
@@ -65,7 +63,6 @@ export interface WindowMemory {
 class FormWindow {
     /** The form the window shows; rows and viewport chips read it. */
     formId: number | null = $state(null);
-    imageIds: readonly string[] = $state.raw([]);
     /** "‹schema› #id", for the viewport chip. */
     label = $state("");
     /** The place whose open was blocked; its notice shows there. */
@@ -158,7 +155,6 @@ class FormWindow {
             opts.contexts,
         );
         this.formId = form.id;
-        this.imageIds = opts.imageIds;
         this.label = formLabel(form);
         if (opts.focus !== false) {
             win.focus();
@@ -255,7 +251,6 @@ class FormWindow {
 
     private clear(): void {
         this.formId = null;
-        this.imageIds = [];
         this.label = "";
     }
 }

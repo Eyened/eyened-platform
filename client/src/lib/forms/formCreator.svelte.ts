@@ -12,8 +12,6 @@ export interface CreateRequest {
     message: string;
     payload: Parameters<typeof createFormAnnotation>[0];
     viewerContext?: ViewerContext;
-    /** The strip images of the target, for the viewport chips. */
-    imageIds: string[];
 }
 
 /** Grade, Add form and Copy: open the window inside the click, create, then fill the window. */
@@ -56,7 +54,6 @@ export class FormCreator {
             formWindow.showForm(win, form, {
                 canEdit: true,
                 viewerContext: request.viewerContext,
-                imageIds: request.imageIds,
                 from: "viewer",
                 contexts: this.contexts,
             });
