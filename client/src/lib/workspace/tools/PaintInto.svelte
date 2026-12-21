@@ -100,7 +100,7 @@ Segment's target in row 1: a field with the colour and name of the segmentation 
                             {#if target.color}
                                 <span
                                     aria-hidden="true"
-                                    class="size-3 shrink-0 rounded-full border border-border-inverse"
+                                    class="size-3 shrink-0 border border-border-inverse"
                                     style:background-color={target.color}
                                 ></span>
                             {/if}

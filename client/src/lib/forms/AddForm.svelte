@@ -59,7 +59,10 @@ Add form: a "Form" Dropdown, starting on the task form in a task, else the last 
 </script>
 
 {#if schema}
-    <div class="flex flex-col gap-2 px-4 py-2">
+    <!-- While its list is open, the Form field under the pointer keeps the panel's field colour. -->
+    <div
+        class="flex flex-col gap-2 px-4 py-2 [&_button[aria-expanded=true]:hover]:bg-field-02"
+    >
         <Dropdown
             labelText="Form"
             size="md"

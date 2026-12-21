@@ -307,7 +307,7 @@ The open "Paint into" list under its field: the Feature box, then New and the gr
                                             class={[
                                                 "size-3 shrink-0",
                                                 color &&
-                                                    "rounded-full border border-border-inverse",
+                                                    "border border-border-inverse",
                                             ]}
                                             style:background-color={color}
                                         ></span>

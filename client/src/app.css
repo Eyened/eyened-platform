@@ -345,8 +345,8 @@
     --color-tag-color-teal: #005d5d;
 }
 
-/* Carbon Layer: inside a dialog, a ConditionBuilder popover, a tag popover, a filter popover or the viewer options bar, surfaces and fields use the 02 set. */
-@custom-variant in-dialog (&:where([data-slot="dialog-content"] *, [data-slot="condition-popover"] *, [data-slot="tag-popover"] *, [data-slot="filter-popover"] *, [data-slot="tool-options"] *));
+/* Carbon Layer: inside a dialog, a ConditionBuilder popover, a tag popover, a filter popover, the viewer options bar or a viewer side panel, surfaces and fields use the 02 set. */
+@custom-variant in-dialog (&:where([data-slot="dialog-content"] *, [data-slot="condition-popover"] *, [data-slot="tag-popover"] *, [data-slot="filter-popover"] *, [data-slot="tool-options"] *, [data-slot="workspace-panel"] *));
 /* Carbon Layer: on a layer-02 surface (the Layers Selected pane), fields use the 03 set. */
 @custom-variant in-layer-02 (&:where([data-slot="selected-pane"] *));
 /* Data table size: rows and cells follow the table's data-size. */
