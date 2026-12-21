@@ -57,7 +57,14 @@ It moves only when the grader drags its gripper or clicks it for the next corner
     const side = $derived(MAGNIFIER_SIZES[m.size]);
     const title = $derived.by(() => {
         if (!source) return "";
-        const t = titleFor(source.viewerContext.image.image_id);
+        const from = source.viewerContext;
+        const blend = workspace.viewportOf(from)?.layers?.blend;
+        // ASSUMPTION: a series is named by the image it shows; the other blends keep the viewport's own title.
+        const seriesImage =
+            blend?.mode === "series" && !blend.hidden && !blend.cause
+                ? blend.showing
+                : null;
+        const t = titleFor((seriesImage ?? from.image).image_id);
         return [
             source.position === null || source.position < 0
                 ? ""
