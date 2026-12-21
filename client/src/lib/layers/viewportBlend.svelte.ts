@@ -319,7 +319,10 @@ export class ViewportBlend {
         );
     });
 
-    /** Ticked image ids: the grader's picks still in the series, else this image's modality nearest by date. */
+    /** A series has another image to draw. */
+    canWalk = $derived(this.seriesItems.length > 1);
+
+    /** Ticked image ids: the grader's picks still in the series, else the starting ticks. */
     ticked = $derived.by(
         () =>
             this.ticks?.filter(
@@ -464,6 +467,9 @@ export class ViewportBlend {
         this.playing = false;
         this.shaderFailed = false;
         if (this.mode === "off") this.hidden = false;
+        // A series that starts always draws: with nothing else ticked it starts from the first ticks.
+        if (mode === "series" && this.mode !== mode && this.shown.length < 2)
+            this.ticks = null;
         this.mode = mode;
         if (mode === "off" || mode === "series") return;
         this.used(mode);

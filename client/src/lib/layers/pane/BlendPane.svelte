@@ -1,19 +1,19 @@
 <!--
 @component
-The Selected pane for a viewport's blend: what it blends with, Remove, why it can't draw when it can't, then its mode, the other image, the registration that lines it up and its settings. A series uses every registration, so it has neither of those two.
+The Selected pane for a viewport's blend: what it blends with, Remove, why it can't draw when it can't, then its mode, the other image, the registration that lines it up and its settings. A series uses every registration, so it has its images' ticks in place of those two.
 -->
 <script lang="ts">
-    import { IconButton } from "$lib/components/ui/icon-button/index.js";
     import { SliderField } from "$lib/components/ui/slider/index.js";
     import type { GlobalContext } from "$lib/data/globalContext.svelte";
     import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
-    import BarPopover from "$lib/workspace/tools/BarPopover.svelte";
-    import ColorSwitch from "carbon-icons-svelte/lib/ColorSwitch.svelte";
+    import type { Workspace } from "$lib/workspace/workspace.svelte";
     import WarningAltFilled from "carbon-icons-svelte/lib/WarningAltFilled.svelte";
     import { getContext } from "svelte";
     import BlendAppearance from "../BlendAppearance.svelte";
     import BlendModeSwitcher from "../BlendModeSwitcher.svelte";
-    import type { ViewportBlend } from "../viewportBlend.svelte";
+    import SeriesTicks from "../SeriesTicks.svelte";
+    import type { BlendMode, ViewportBlend } from "../viewportBlend.svelte";
+    import AppearancePopover from "./AppearancePopover.svelte";
     import BlendLinedUpBy from "./BlendLinedUpBy.svelte";
     import BlendWith from "./BlendWith.svelte";
     import PaneHeader from "./PaneHeader.svelte";
@@ -27,6 +27,17 @@ The Selected pane for a viewport's blend: what it blends with, Remove, why it ca
     const viewerContext = getContext<ViewerContext>("viewerContext");
     const { image, viewerWindowContext } = viewerContext;
     const globalContext = getContext<GlobalContext>("globalContext");
+    const workspace = getContext<Workspace>("workspace");
+
+    function changeMode(mode: BlendMode) {
+        const before = blend.other;
+        blend.setMode(mode);
+        // A blend that started as a series takes its first image here.
+        if (!before && blend.other)
+            void workspace.announce(
+                `Blended with ${blend.shortNameOf(blend.other)} and selected`,
+            );
+    }
 </script>
 
 <PaneHeader {id} name={blend.name} kind="Blend" takeOff={remove} />
@@ -46,7 +57,7 @@ The Selected pane for a viewport's blend: what it blends with, Remove, why it ca
         >
         <BlendModeSwitcher
             mode={blend.mode}
-            onchange={(mode) => blend.setMode(mode)}
+            onchange={changeMode}
             series
             label="Mode"
             pairsOff={blend.canPair
@@ -54,7 +65,13 @@ The Selected pane for a viewport's blend: what it blends with, Remove, why it ca
                 : "It needs an image with 3 pairs. Add them in Registration (R)."}
         />
     </div>
-    {#if blend.mode !== "series"}
+    {#if blend.mode === "series"}
+        <SeriesTicks
+            {blend}
+            styles={viewerWindowContext.blendStyles}
+            thisId={image.image_id}
+        />
+    {:else}
         <!-- The blend is what is selected here, so no registration is. -->
         <BlendWith
             {blend}
@@ -78,18 +95,7 @@ The Selected pane for a viewport's blend: what it blends with, Remove, why it ca
     {/if}
     {#if blend.mode !== "series" && blend.other}
         <div class="-ms-1">
-            <!-- Beside the pane, over the images, so the pane stays in sight; one layer with it, for its field colours. -->
-            <BarPopover
-                label="Appearance"
-                side="left"
-                moveFocus
-                class="flex max-h-(--bits-popover-content-available-height) w-72 flex-col gap-4 overflow-x-hidden overflow-y-auto bg-layer-02 shadow-popover"
-            >
-                {#snippet trigger(props)}
-                    <IconButton {...props} size="icon-xs" label="Appearance"
-                        ><ColorSwitch /></IconButton
-                    >
-                {/snippet}
+            <AppearancePopover label="Appearance">
                 <BlendAppearance
                     styles={viewerWindowContext.blendStyles}
                     mode={blend.mode}
@@ -109,7 +115,7 @@ The Selected pane for a viewport's blend: what it blends with, Remove, why it ca
                     ]}
                     inPane
                 />
-            </BarPopover>
+            </AppearancePopover>
         </div>
     {/if}
 </div>

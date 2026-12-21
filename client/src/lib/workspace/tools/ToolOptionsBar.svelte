@@ -107,7 +107,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     });
     const cantBlend = $derived(
         blendWith?.entries.every((e) => e.registrationId === null)
-            ? `No image${blendEye} in the strip is lined up with this one. Registration (R) makes one`
+            ? `No image${blendEye} in the strip is lined up with this one. Registration (R) makes one${layers!.blend.canWalk ? ". Series can still start" : ""}`
             : null,
     );
     // Segment names the selected viewport's current segmentation, unless

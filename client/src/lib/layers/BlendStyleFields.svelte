@@ -1,6 +1,6 @@
 <!--
 @component
-How a blend draws one image, in the Blend section, an Appearance popover or a Series Style popover. Each field writes the window's style for this image and role, kept for the page session.
+How a blend draws one image, in the Blend section or an Appearance popover. Each field writes the window's style for this image and role, kept for the page session.
 -->
 <script lang="ts">
     import { Button } from "$lib/components/ui/button/index.js";

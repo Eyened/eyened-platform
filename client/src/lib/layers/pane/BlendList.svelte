@@ -8,12 +8,22 @@ A labelled Carbon Dropdown whose options have a second line, for what a blend is
     import { Select as SelectPrimitive } from "bits-ui";
     import { onMount, tick } from "svelte";
 
+    interface Option {
+        value: string;
+        name: string;
+        /** The second line; an option that needs none has no line. */
+        line?: string;
+        off: boolean;
+        thumb?: string;
+    }
+
     let {
         label,
         text,
         placeholder = "",
         heading,
         options,
+        last,
         value,
         empty,
         describedBy,
@@ -27,13 +37,9 @@ A labelled Carbon Dropdown whose options have a second line, for what a blend is
         placeholder?: string;
         /** Over the options, such as "This eye · OD". */
         heading?: string;
-        options: {
-            value: string;
-            name: string;
-            line: string;
-            off: boolean;
-            thumb?: string;
-        }[];
+        options: Option[];
+        /** One more option after the others, outside their heading. */
+        last?: Option;
         /** The current option's; empty for none. */
         value: string;
         /** Said in the list when it has no options. */
@@ -73,46 +79,52 @@ A labelled Carbon Dropdown whose options have a second line, for what a blend is
     }
 </script>
 
-{#snippet rows()}
-    {#each options as option, i (option.value)}
-        <Select.Item
-            value={option.value}
-            label={option.name}
-            aria-label={option.name}
-            aria-describedby="{uid}-line-{i}"
-            aria-disabled={option.off ? "true" : undefined}
-            onpointerup={option.off ? refuse : undefined}
-            class={[
-                "h-auto min-h-12 py-2",
-                option.off &&
-                    "cursor-not-allowed text-text-disabled hover:text-text-disabled data-highlighted:text-text-disabled",
-            ]}
-        >
-            <span class="flex items-center gap-2">
-                {#if option.thumb}
-                    <img
-                        src={option.thumb}
-                        alt=""
-                        class={[
-                            "size-6 shrink-0 object-cover",
-                            option.off && "opacity-50",
-                        ]}
-                    />
-                {/if}
-                <!-- Cut with …; whole on hover, in the option's name and in its description. -->
-                <span class="min-w-0 flex-1">
-                    <span title={option.name} class="block truncate"
-                        >{option.name}</span
-                    >
+{#snippet row(option: Option, lineId: string)}
+    <Select.Item
+        value={option.value}
+        label={option.name}
+        aria-label={option.name}
+        aria-describedby={option.line ? lineId : undefined}
+        aria-disabled={option.off ? "true" : undefined}
+        onpointerup={option.off ? refuse : undefined}
+        class={[
+            option.line && "h-auto min-h-12 py-2",
+            option.off &&
+                "cursor-not-allowed text-text-disabled hover:text-text-disabled data-highlighted:text-text-disabled",
+        ]}
+    >
+        <span class="flex items-center gap-2">
+            {#if option.thumb}
+                <img
+                    src={option.thumb}
+                    alt=""
+                    class={[
+                        "size-6 shrink-0 object-cover",
+                        option.off && "opacity-50",
+                    ]}
+                />
+            {/if}
+            <!-- Cut with …; whole on hover, in the option's name and in its description. -->
+            <span class="min-w-0 flex-1">
+                <span title={option.name} class="block truncate"
+                    >{option.name}</span
+                >
+                {#if option.line}
                     <span
-                        id="{uid}-line-{i}"
+                        id={lineId}
                         title={option.line}
                         class="block truncate text-label-01 text-text-secondary tabular-nums"
                         >{option.line}</span
                     >
-                </span>
+                {/if}
             </span>
-        </Select.Item>
+        </span>
+    </Select.Item>
+{/snippet}
+
+{#snippet rows()}
+    {#each options as option, i (option.value)}
+        {@render row(option, `${uid}-line-${i}`)}
     {:else}
         <Select.Item value="none" disabled aria-disabled="true"
             >{empty}</Select.Item
@@ -166,6 +178,7 @@ A labelled Carbon Dropdown whose options have a second line, for what a blend is
             {:else}
                 {@render rows()}
             {/if}
+            {#if last}{@render row(last, `${uid}-line-last`)}{/if}
         </Select.Content>
     </Select.Root>
 </div>

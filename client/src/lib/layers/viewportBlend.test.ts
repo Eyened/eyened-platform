@@ -426,6 +426,25 @@ describe("ViewportBlend", () => {
         expect(blend.cause).toBeNull();
     });
 
+    it("a series that starts with nothing else ticked gets its first ticks again, and always draws", () => {
+        fakes.linked.add("b");
+        fakes.linked.add("c");
+        const { blend } = setup();
+        blend.setMode("series");
+        blend.toggleTick("c");
+        expect(blend.cause?.kind).toBe("ticks");
+        blend.setMode("off");
+        blend.setMode("series");
+        expect(blend.ticked).toEqual(["a", "c"]);
+        expect(blend.cause).toBeNull();
+        // The grader's own ticks stay.
+        blend.toggleTick("c");
+        blend.toggleTick("b");
+        blend.setMode("off");
+        blend.setMode("series");
+        expect(blend.ticked).toEqual(["a", "b"]);
+    });
+
     it("keeps the image shown when an older one leaves the strip or joins it, and settles a fade on the image nearest the slider", () => {
         for (const id of ["b", "c", "d"]) fakes.linked.add(id);
         const { strip, blend } = setup([A, B, C, D]);

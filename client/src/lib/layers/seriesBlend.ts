@@ -1,6 +1,6 @@
 import { seriesBlendWeights } from "$lib/viewer-window/panelRegistration/seriesBlendWeights";
 
-/** Starting ticks: this image and the same-modality images nearest it by date, up to `cap`; the earlier wins a tie. */
+/** Starting ticks: this image and the same-modality images nearest it by date, up to `cap`; the earlier wins a tie. With none of its modality, the nearest of any. */
 export function defaultTicks(
     items: readonly { id: string; date: string; modality: string }[],
     thisId: string,
@@ -10,8 +10,9 @@ export function defaultTicks(
     if (!self) return [thisId];
     const day = (date: string) => Date.parse(date) || 0;
     const away = (date: string) => Math.abs(day(date) - day(self.date));
-    const nearest = items
-        .filter((item) => item.id !== thisId && item.modality === self.modality)
+    const others = items.filter((item) => item.id !== thisId);
+    const alike = others.filter((item) => item.modality === self.modality);
+    const nearest = (alike.length > 0 ? alike : others)
         .sort(
             (a, b) => away(a.date) - away(b.date) || day(a.date) - day(b.date),
         )

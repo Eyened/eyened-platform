@@ -1,6 +1,6 @@
 <!--
 @component
-Blend's list in row 1, open as long as Blend is armed. A pick draws the image into the selected viewport: a new blend starts in the two-image mode used last, a running one keeps its mode. Then the Cursor is armed with the blend selected. Closing the list arms the Cursor and changes no blend.
+Blend's list in row 1, open as long as Blend is armed. A pick draws the image into the selected viewport: a new blend starts in the two-image mode used last, a running one keeps its mode. Series, the last entry, starts a series or switches to one. Then the Cursor is armed with the blend selected. Closing the list arms the Cursor and changes no blend.
 -->
 <script lang="ts">
     import type { WithEntry } from "$lib/layers/blendLists";
@@ -22,16 +22,27 @@ Blend's list in row 1, open as long as Blend is armed. A pick draws the image in
     const workspace = getContext<Workspace>("workspace");
 
     function pick(entry: WithEntry) {
-        const { blend, selection, viewerContext } = layers;
+        const { blend } = layers;
         const starts = !blend.active || blend.mode === "series";
         blend.setWith(entry.imageId, entry.registrationId);
         if (starts) blend.setMode(workspace.blendMode);
+        finish(`Blended with ${blend.shortNameOf(blend.other!)} and selected`);
+    }
+
+    function series() {
+        layers.blend.setMode("series");
+        layers.blend.hidden = false;
+        // ASSUMPTION: the wording.
+        finish("Blended as a series and selected");
+    }
+
+    /** Hands back to the Cursor with the blend selected, and says what was made. */
+    function finish(said: string) {
+        const { blend, selection, viewerContext } = layers;
         workspace.arm("cursor");
         selection.select({ kind: "blend", blend });
         viewerContext.focus();
-        void workspace.announce(
-            `Blended with ${blend.shortNameOf(blend.other!)} and selected`,
-        );
+        void workspace.announce(said);
     }
 
     function close() {
@@ -64,4 +75,5 @@ Blend's list in row 1, open as long as Blend is armed. A pick draws the image in
         }
     }
     onpick={pick}
+    onseries={series}
 />

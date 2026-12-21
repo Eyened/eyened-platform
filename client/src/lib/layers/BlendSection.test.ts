@@ -241,7 +241,7 @@ describe("BlendSection, Series", () => {
             screen.getByText("Series · 2 registered images"),
         ).toBeInTheDocument();
         expect(
-            screen.getByRole("button", { name: "Style, CF · 2022-05-10" }),
+            screen.getByRole("button", { name: "Appearance, CF · 2022-05-10" }),
         ).toBeEnabled();
         expect(screen.queryByText(/2023-01-01/)).toBeNull();
         await expectNoAxeViolations(container);
@@ -291,11 +291,12 @@ describe("BlendSection, Series", () => {
         ).toBeInTheDocument();
     });
 
-    it("a Style popover changes only its own image", async () => {
-        const { win } = series();
+    it("an Appearance popover changes only its own image", async () => {
+        const { win, blend } = series();
+        blend.toggleTick("inst-2");
         await fireEvent.click(
             await screen.findByRole("button", {
-                name: "Style, FAF · 2024-03-12",
+                name: "Appearance, FAF · 2024-03-12",
             }),
         );
         await fireEvent.click(

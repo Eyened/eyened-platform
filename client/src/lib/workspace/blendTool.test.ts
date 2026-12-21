@@ -27,9 +27,11 @@ vi.mock("cornerstone-wado-image-loader", () => ({
 }));
 vi.mock("cornerstone-core", () => ({}));
 vi.mock("dicom-parser", () => ({}));
-// Every image of the eye is registered to every other.
+/** Every image of the eye is registered to every other, as the scanner's own links do; off, a series has only its own image. */
+const scanner = vi.hoisted(() => ({ links: true }));
 vi.mock("$lib/registration/glslPathBetween", () => ({
-    glslPathBetween: (_r: unknown, _from: string, to: string) => `map-${to}`,
+    glslPathBetween: (_r: unknown, from: string, to: string) =>
+        scanner.links || from === to ? `map-${to}` : null,
 }));
 
 const { default: WorkspaceFrame } = await import("./WorkspaceFrame.svelte");
@@ -59,6 +61,7 @@ afterEach(() => {
     vi.restoreAllMocks();
     formAnnotations.clear();
     formSchemasByName.clear();
+    scanner.links = true;
 });
 
 /** Viewports 1 and 2 show img01, a CF, and img02, an IR of the same eye; img03, a FAF, and img04, a CF of 2020, are in the strip too. `three` makes viewport 1's image an OCT volume. */
@@ -180,7 +183,7 @@ describe("Blend's list", () => {
         expect(field()).toHaveAttribute("aria-expanded", "true");
         expect(bar()).toHaveTextContent(/Viewport 1\s*With\s*Choose an image/);
         expect(within(list()!).getByText("This eye · OD")).toBeVisible();
-        expect(options()).toHaveLength(2);
+        expect(options()).toHaveLength(3);
         expect(options()[0]).toHaveAccessibleName("IR · 2024-03-12");
         expect(options()[0]).toHaveAccessibleDescription(
             "Registration [12] · Yours · 3 pairs",
@@ -189,6 +192,10 @@ describe("Blend's list", () => {
         expect(options()[1]).toHaveAccessibleDescription(
             "2 pairs: it needs 3 · Registration [13] · Grader 7",
         );
+        // Apart from the eye's images, and with no number.
+        expect(options()[2]).toHaveAccessibleName("Series");
+        expect(options()[2]).not.toHaveAttribute("aria-disabled");
+        expect(options()[2]!.closest("[role=group]")).toBeNull();
         const advice =
             "Pick the image of OD to draw into viewport 1 · 1 other image isn't registered with this one";
         expect(row2()).toHaveTextContent(advice);
@@ -210,8 +217,9 @@ describe("Blend's list", () => {
         );
     });
 
-    it("with nothing to pick row 2 warns and names R, and the list says why", async () => {
-        const { ws } = stage();
+    it("with nothing to pick row 2 warns and names R, and the list says why, also for Series", async () => {
+        scanner.links = false;
+        const { ws, one } = stage();
         const warns = () =>
             expect(field()).toHaveAccessibleDescription(
                 "No image of OD in the strip is lined up with this one. Registration (R) makes one",
@@ -231,6 +239,23 @@ describe("Blend's list", () => {
         await pick("IR · 2024-03-12");
         expect(ws.armedTool).toBe("blend");
         expect(list()).not.toBeNull();
+        expect(options()[1]).toHaveAccessibleName("Series");
+        expect(options()[1]).toHaveAttribute("aria-disabled", "true");
+        expect(options()[1]).toHaveAccessibleDescription(
+            "It needs another image lined up with this one",
+        );
+        await pick("Series");
+        expect(ws.armedTool).toBe("blend");
+        expect(one.blend.mode).toBe("off");
+    });
+
+    it("with only Series to pick, row 2 says it can start", async () => {
+        stage();
+        await armBlend();
+        expect(field()).toHaveAccessibleDescription(
+            "No image of OD in the strip is lined up with this one. Registration (R) makes one. Series can still start",
+        );
+        expect(highlighted()).toHaveAccessibleName("Series");
     });
 
     it("after Back to grid the image just registered comes first, lined up by that registration", async () => {
@@ -246,6 +271,7 @@ describe("Blend's list", () => {
         expect(options().map((o) => o.getAttribute("aria-label"))).toEqual([
             "FAF · 2024-03-12",
             "IR · 2024-03-12",
+            "Series",
         ]);
         expect(options()[0]).toHaveAccessibleDescription(
             "Registration [11] · Yours · 3 pairs",
@@ -408,13 +434,46 @@ describe("a pick in Blend's list", () => {
         expect(ws.armedTool).toBe("cursor");
     });
 
-    it("on a series starts the two-image mode used last, with no image marked before", async () => {
+    it("of Series starts one that draws, arms the Cursor, selects it, focuses the viewport and says so", async () => {
+        const { ws, one, two } = stage();
+        ws.select(1);
+        // The IR is the only one of its kind, so every other image is ticked.
+        await armBlend();
+        await pick("Series");
+        expect(list()).toBeNull();
+        expect(two.blend.mode).toBe("series");
+        expect(two.blend.cause).toBeNull();
+        expect(one.blend.mode).toBe("off");
+        expect(ws.blendMode).toBe("overlay");
+        expect(ws.armedTool).toBe("cursor");
+        expect(bar().querySelector("[data-slot=target]")).toHaveTextContent(
+            "Blend · Series · 4 images",
+        );
+        expect(two.viewerContext.focus).toHaveBeenCalled();
+        expect(
+            await screen.findByText("Blended as a series and selected"),
+        ).toHaveAttribute("aria-live", "polite");
+    });
+
+    it("of Series on a hidden blend switches it to Series and shows it", async () => {
+        reg(12, ME, points({ img01: 3, img02: 3 }));
+        const { one } = stage();
+        one.blend.setMode("checker");
+        one.blend.hidden = true;
+        await armBlend();
+        await pick("Series");
+        expect(one.blend.mode).toBe("series");
+        expect(one.blend.hidden).toBe(false);
+    });
+
+    it("on a series, marked in the list, starts the two-image mode used last", async () => {
         reg(12, ME, points({ img01: 3, img02: 3 }));
         const { one } = stage();
         one.blend.setMode("checker");
         one.blend.setMode("series");
         await armBlend();
-        expect(field()).toHaveTextContent("Choose an image");
+        expect(field()).toHaveTextContent("Series");
+        expect(options()[1]).toHaveAttribute("aria-selected", "true");
         await pick("IR · 2024-03-12");
         expect(one.blend.mode).toBe("checker");
     });

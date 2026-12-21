@@ -67,7 +67,7 @@ function register(pairs: number) {
 }
 
 /** Overlays open on viewport 1, a CF with a FAF and a second CF of the same eye open; no blend yet. */
-async function stage() {
+async function stage(cap = 16) {
     mockWidth({ md: true, xlg: true });
     register(3);
     const ws = workspaceWith(3);
@@ -85,7 +85,7 @@ async function stage() {
         ctx.viewerContext.image as never,
         ctx.win as never,
         () => ws.catalogue,
-        16,
+        cap,
     );
     ws.attachViewport(0, {
         zoomPercent: 100,
@@ -330,14 +330,51 @@ describe("a blend's settings in its pane", () => {
         expect(dialog()).not.toBeNull();
     });
 
-    it("in Series only the mode is there", async () => {
-        const { blend } = await selected();
+    it("in Series has the ticks, each ticked image with its own Appearance, and the names follow the ticks; passes axe", async () => {
+        const { ctx, blend } = await selected();
         await fireEvent.click(mode("Series"));
-        expect(blend.mode).toBe("series");
         expect(mode("Series")).toBeChecked();
+        const look = (name: string) =>
+            within(pane()).queryByRole("button", { name });
+        expect(look("Appearance")).toBeNull();
+        const images = within(pane()).getByRole("group", { name: "Images" });
+        const faf = within(images).getByRole("checkbox", { name: /^FAF/ });
+        // This image and the CF of 2020 at first.
+        expect(row("Blend, Series · 2 images")).toBeVisible();
+        expect(look("Appearance, CF · 2020-06-03")).toBeVisible();
+        expect(look("Appearance, FAF · 2024-03-12")).toBeNull();
+        await fireEvent.click(faf);
+        expect(row("Blend, Series · 3 images")).toBeVisible();
         expect(
-            within(pane()).queryByRole("button", { name: "Appearance" }),
-        ).toBeNull();
+            within(pane()).getByRole("heading", { name: "Series · 3 images" }),
+        ).toBeVisible();
+        expect(bar()).toHaveTextContent("Blend · Series · 3 images");
+        await fireEvent.click(look("Appearance, FAF · 2024-03-12")!);
+        const popover = within(pane()).getByRole("dialog", {
+            name: "Appearance, FAF · 2024-03-12",
+        });
+        await fireEvent.click(
+            within(popover).getByRole("checkbox", { name: "Invert" }),
+        );
+        expect(ctx.win.blendStyles.get("img02", "series").invert).toBe(true);
+        expect(ctx.win.blendStyles.get("img03", "series").invert).toBe(false);
+        await expectNoAxeViolations(overlays());
+        expect(blend.mode).toBe("series");
+    });
+
+    it("at the device's cap the ticks say so, as their group's description", async () => {
+        const { blend } = await stage(2);
+        blend.setMode("series");
+        await tick();
+        await fireEvent.click(nameIn(row("Blend, Series · 2 images")));
+        const images = within(pane()).getByRole("group", { name: "Images" });
+        expect(images).toHaveAccessibleDescription(
+            "At most 2 images at once on this device",
+        );
+        await fireEvent.click(
+            within(images).getByRole("checkbox", { name: /2020-06-03/ }),
+        );
+        expect(images).toHaveAccessibleDescription("");
     });
 
     it("a series that no image can leave for a two-image mode says why on those modes", async () => {
@@ -358,6 +395,24 @@ describe("a blend's settings in its pane", () => {
         await tick();
         await fireEvent.click(mode("Overlay"));
         expect(row()).toBeVisible();
+        // It took the FAF, and says so as a pick does.
+        expect(
+            within(pane()).getByRole("combobox", { name: /^With/ }),
+        ).toHaveTextContent("FAF · 2024-03-12");
+        expect(
+            await screen.findByText("Blended with FAF and selected"),
+        ).toHaveAttribute("aria-live", "polite");
+    });
+
+    it("from Series back to two images keeps the image picked before, and announces nothing", async () => {
+        const { ws, blend } = await selected();
+        reg(13, ME, { img01: tri, img03: tri });
+        blend.setWith("img03");
+        await fireEvent.click(mode("Series"));
+        await fireEvent.click(mode("Checker"));
+        await tick();
+        expect(blend.other?.image_id).toBe("img03");
+        expect(ws.announcement).not.toContain("Blended");
     });
 });
 
