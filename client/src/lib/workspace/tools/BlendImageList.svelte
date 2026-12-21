@@ -52,6 +52,19 @@ Blend's list in row 1, open as long as Blend is armed. A pick draws the image in
         workspace.arm("cursor");
     }
 
+    /** The list closes on Tab with the focus in the viewport, from where Shift+Tab would go on to the viewport before it and select that one. */
+    function onkeydowncapture(e: KeyboardEvent) {
+        if (
+            e.key !== "Tab" ||
+            !e.shiftKey ||
+            !(e.target as Element).closest('[data-stop="target"]')
+        )
+            return;
+        // The list ignores a prevented key.
+        e.preventDefault();
+        close();
+    }
+
     // A press that closed the list can leave the focus nowhere or on Blend's button: the keys go to the selected viewport.
     onDestroy(() =>
         requestAnimationFrame(() => {
@@ -61,6 +74,8 @@ Blend's list in row 1, open as long as Blend is armed. A pick draws the image in
         }),
     );
 </script>
+
+<svelte:window {onkeydowncapture} />
 
 <BlendWith
     blend={layers.blend}

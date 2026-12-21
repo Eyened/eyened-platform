@@ -348,6 +348,17 @@ describe("closing Blend's list without a pick", () => {
         },
     );
 
+    it("Shift+Tab stays in the viewport, where Tab goes on to its view bar", async () => {
+        await open();
+        // fireEvent gives false when the browser's own move is prevented.
+        expect(
+            await fireEvent.keyDown(field(), { key: "Tab", shiftKey: true }),
+        ).toBe(false);
+        await waitFor(() => expect(list()).toBeNull());
+        await armBlend();
+        expect(await fireEvent.keyDown(field(), { key: "Tab" })).toBe(true);
+    });
+
     it("a press on another viewport selects it, arms the Cursor and makes no blend there", async () => {
         const { ws, one, two } = await open();
         await fireEvent.pointerDown(

@@ -1,6 +1,6 @@
 <!--
 @component
-A series on the view bar: ‹ slider › and the date of the image shown. Out of use only the date shows; in the narrowest bars the date goes first.
+A series on the view bar: ‹ slider › and the date of the image shown. Out of use only the date shows; in the narrowest bars the date goes first, then the slider.
 -->
 <script lang="ts">
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
@@ -69,9 +69,12 @@ A series on the view bar: ‹ slider › and the date of the image shown. Out of
             aria-disabled={first || undefined}
             onclick={() => step(-1)}><ChevronLeft /></IconButton
         >
+        <!-- Below 165 px the slider would push Next under Hide overlays. -->
         <SeriesSlider
             {blend}
-            class={grow ? "mx-2 min-w-12 flex-1" : "mx-2 w-80 min-w-40"}
+            class={grow
+                ? "mx-2 min-w-12 flex-1 @max-[165px]:hidden"
+                : "mx-2 w-80 min-w-40"}
             oncommit={() => viewerContext.returnFocus()}
         />
         <IconButton
