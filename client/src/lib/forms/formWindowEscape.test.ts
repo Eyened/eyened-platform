@@ -35,6 +35,10 @@ function openForm() {
                         properties: {
                             x: { type: "number" },
                             y: { type: "number" },
+                            size: {
+                                type: "string",
+                                enum: ["small", "large"],
+                            },
                         },
                         required: ["x", "y"],
                     },
@@ -107,6 +111,13 @@ it("Esc in the form window stops placing, but first closes a list, a dialog or a
     expect(pointArming.session).toBe(session);
 
     await fireEvent.click(form.getByRole("button", { name: /^Point\s*2/ }));
+    const size = form.getByRole("button", { name: /^size/ });
+    await fireEvent.keyDown(size, { key: "Enter" });
+    await form.findByRole("listbox");
+    await escape(size);
+    await waitFor(() => expect(form.queryByRole("listbox")).toBeNull());
+    expect(form.queryByRole("spinbutton", { name: "x" })).not.toBeNull();
+    expect(pointArming.session).toBe(session);
     await escape(form.getByRole("spinbutton", { name: "x" }));
     expect(form.queryByRole("spinbutton", { name: "x" })).toBeNull();
     expect(pointArming.session).toBe(session);
@@ -130,4 +141,17 @@ it("Esc in the form window leaves a placed point drawn", async () => {
     await escape(form.getByRole("textbox", { name: "Notes" }));
     expect(drawn).not.toBeNull();
     expect(pointArming.drawn).toBe(drawn);
+});
+
+it("Esc in Edit tags gives the focus back to its button in the form window", async () => {
+    const form = openForm();
+    const button = await form.findByRole("button", { name: "Edit tags" });
+    button.focus();
+    await fireEvent.click(button);
+    const dialog = await form.findByRole("dialog", { name: "Edit tags" });
+    // The pop-up's document has a focus of its own.
+    const focused = () => button.ownerDocument.activeElement!;
+    await waitFor(() => expect(dialog.contains(focused())).toBe(true));
+    await escape(focused());
+    await waitFor(() => expect(focused()).toBe(button));
 });

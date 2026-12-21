@@ -138,7 +138,10 @@ describe("ToolPalette", () => {
     it("while a form question places points no tool is pressed, and a click on the suspended tool arms it again", async () => {
         const ws = workspaceWith(1);
         ws.arm("segment");
-        pointArming.arm({ key: "form-point", persist: vi.fn() } as never);
+        pointArming.arm({
+            key: "form-point",
+            persistChanges: vi.fn(),
+        } as never);
         renderPalette(ws);
         expect(screen.queryAllByRole("button", { pressed: true })).toEqual([]);
         await fireEvent.click(button("Segment"));

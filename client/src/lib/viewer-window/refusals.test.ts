@@ -359,6 +359,7 @@ function armFormPoints(coordinateSpace: "volume" | "enface2d") {
         getPoints: () => [],
         setPoints: vi.fn(),
         persist: vi.fn(),
+        persistChanges: vi.fn(),
     } as never;
 }
 

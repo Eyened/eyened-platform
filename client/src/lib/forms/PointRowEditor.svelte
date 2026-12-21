@@ -92,7 +92,11 @@
     aria-label="Point {number}"
     class="flex flex-col gap-4 border-s-2 border-border-subtle-01 py-2 ps-4"
     onkeydown={(e) => {
-        if (e.key === "Escape") {
+        // An open list takes Esc first.
+        if (
+            e.key === "Escape" &&
+            !(e.target as Element).closest('[aria-expanded="true"]')
+        ) {
             e.stopPropagation();
             onCollapse();
         }
@@ -144,26 +148,32 @@
                         ? raw
                         : ""}
                 {#if canEdit}
-                    <!-- A required grade has no None, so an unset point stays visibly unset. -->
-                    <Dropdown
-                        size="sm"
-                        labelText={extra.key}
-                        placeholder="Choose an option"
-                        items={[
-                            ...(extra.required
-                                ? []
-                                : [{ id: "", text: "None" }]),
-                            ...extra.values.map((v) => ({ id: v, text: v })),
-                        ]}
-                        selectedId={grade || (extra.required ? undefined : "")}
-                        onselect={(id) =>
-                            onUpdateExtra(
-                                row.publicId,
-                                row.index,
-                                extra.key,
-                                id,
-                            )}
-                    />
+                    <!-- A required grade has no None, so an unset point stays visibly unset. Full width, as its list is as wide as the field. -->
+                    <div class="w-full">
+                        <Dropdown
+                            size="sm"
+                            labelText={extra.key}
+                            placeholder="Choose an option"
+                            items={[
+                                ...(extra.required
+                                    ? []
+                                    : [{ id: "", text: "None" }]),
+                                ...extra.values.map((v) => ({
+                                    id: v,
+                                    text: v,
+                                })),
+                            ]}
+                            selectedId={grade ||
+                                (extra.required ? undefined : "")}
+                            onselect={(id) =>
+                                onUpdateExtra(
+                                    row.publicId,
+                                    row.index,
+                                    extra.key,
+                                    id,
+                                )}
+                        />
+                    </div>
                 {:else}
                     <TextInput labelText={extra.key} readonly value={grade} />
                 {/if}

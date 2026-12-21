@@ -114,7 +114,7 @@ describe("formWindow", () => {
         formWindow.open(form(3), opts);
         const first = vi.mocked(mount).mock.results.at(-1)!.value;
         const persist = vi.fn();
-        pointArming.session = { key: "a", persist } as never;
+        pointArming.session = { key: "a", persistChanges: persist } as never;
         vi.mocked(unmount).mockClear();
         formWindow.open(form(4), opts);
         expect(open).toHaveBeenCalledTimes(2);

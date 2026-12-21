@@ -61,10 +61,12 @@ describe("pointArming", () => {
     it("persists the previous session when switching keys", () => {
         const persistA = vi.fn();
         const persistB = vi.fn();
-        pointArming.arm(makeSession("a", persistA));
+        const a = makeSession("a", persistA);
+        pointArming.arm(a);
+        a.setPoints("img", [{ x: 3, y: 4 }]);
         pointArming.arm(makeSession("b", persistB));
         expect(pointArming.isArmed("b")).toBe(true);
-        expect(persistA).toHaveBeenCalled();
+        expect(persistA).toHaveBeenCalledWith([{ x: 3, y: 4 }]);
     });
 
     it("disarm is a no-op for a different key", () => {
@@ -74,10 +76,28 @@ describe("pointArming", () => {
     });
 
     it("disarm clears the armed session", () => {
-        const persist = vi.fn();
-        pointArming.arm(makeSession("a", persist));
+        pointArming.arm(makeSession("a"));
         pointArming.disarm("a");
         expect(pointArming.session).toBeNull();
-        expect(persist).toHaveBeenCalled();
+    });
+
+    it("disarm saves only what isn't saved yet", () => {
+        const persist = vi.fn();
+        const session = makeSession("a", persist);
+        pointArming.arm(session);
+        pointArming.disarm();
+        expect(persist).not.toHaveBeenCalled();
+
+        pointArming.arm(session);
+        session.setPoints("img", [{ x: 3, y: 4 }]);
+        session.persist();
+        pointArming.disarm();
+        expect(persist).toHaveBeenCalledTimes(1);
+
+        pointArming.arm(session);
+        session.setPoints("img", [{ x: 5, y: 6 }]);
+        pointArming.disarm();
+        expect(persist).toHaveBeenCalledTimes(2);
+        expect(persist).toHaveBeenLastCalledWith([{ x: 5, y: 6 }]);
     });
 });

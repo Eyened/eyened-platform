@@ -217,6 +217,7 @@ describe("MainViewer", () => {
             getPoints: () => [],
             setPoints: vi.fn(),
             persist: vi.fn(),
+            persistChanges: vi.fn(),
         } as never;
         await tick();
         expect(await drag(viewer, el)).toBe(0);
@@ -312,6 +313,7 @@ describe("MainViewer", () => {
                 getPoints: () => [],
                 setPoints: vi.fn(),
                 persist: vi.fn(),
+                persistChanges: vi.fn(),
             }) as never;
         pointArming.session = session();
         await tick();
@@ -366,6 +368,7 @@ describe("MainViewer", () => {
             getPoints: () => [],
             setPoints: vi.fn(),
             persist: vi.fn(),
+            persistChanges: vi.fn(),
         } as never;
         expect(workspace.cantActReason()).toBe(
             "These points go on an OCT volume. Select one.",
@@ -1974,6 +1977,7 @@ describe("Esc", () => {
             getPoints: () => points,
             setPoints: (_: string, next: unknown) => (points = next),
             persist,
+            persistChanges: vi.fn(),
         } as never;
         await tick();
         await pressAndMove(el, 100, 100);

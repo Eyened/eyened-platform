@@ -29,6 +29,7 @@
     } = $props();
 
     let open = $state(false);
+    let editButton = $state<HTMLElement | null>(null);
     let creating = $state(false);
     let editing = $state<number | null>(null);
     let comment = $state("");
@@ -90,7 +91,12 @@
     >
         <Popover.Trigger>
             {#snippet child({ props })}
-                <Button {...props} variant="ghost" size="sm">
+                <Button
+                    {...props}
+                    bind:ref={editButton}
+                    variant="ghost"
+                    size="sm"
+                >
                     Edit tags
                     <Edit aria-hidden="true" />
                 </Button>
@@ -102,6 +108,11 @@
             align="start"
             aria-label="Edit tags"
             class={tagPopoverClass}
+            onCloseAutoFocus={(e) => {
+                // bits-ui looks in this page's document, so in the form window the focus would be lost.
+                e.preventDefault();
+                editButton?.focus();
+            }}
         >
             {#if !creating && itemTags.length > 0}
                 <ul class="mb-4 flex flex-col">

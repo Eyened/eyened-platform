@@ -9,7 +9,7 @@ import {
 /**
  * Form PointField arming — while armed, `fieldValue` is the live source of
  * truth shared by PointTool(s) and PointField. Form `value` / server are
- * updated via `persist()` (pointerup, PointField edits, disarm).
+ * updated via `persist()` (pointerup, PointField edits), and on disarm when changed.
  */
 export class FormPointSession {
     readonly key: string;
@@ -24,6 +24,8 @@ export class FormPointSession {
     readonly form: string;
     readonly analysis: PointSchemaAnalysis;
     private readonly setFieldValue: (next: unknown) => void;
+    /** The value last written into the form. */
+    private saved: unknown;
 
     /** Live field JSON while armed (bare list or by-image map). */
     fieldValue = $state<unknown>(undefined);
@@ -52,6 +54,7 @@ export class FormPointSession {
         this.analysis = args.analysis;
         this.setFieldValue = args.setFieldValue;
         this.fieldValue = args.initialValue;
+        this.saved = this.fieldValue;
     }
 
     getPoints(publicId: string): PointList {
@@ -69,7 +72,13 @@ export class FormPointSession {
 
     /** Write live value into the form (triggers debounced server save). */
     persist() {
+        this.saved = this.fieldValue;
         this.setFieldValue(this.fieldValue);
+    }
+
+    /** Saves only a change that isn't saved yet, such as a drag cut short. */
+    persistChanges() {
+        if (this.fieldValue !== this.saved) this.persist();
     }
 }
 
@@ -85,7 +94,7 @@ class PointArming {
     }
 
     arm(session: FormPointSession) {
-        this.session?.persist();
+        this.session?.persistChanges();
         this.session = session;
         this.placed = null;
     }
@@ -99,7 +108,7 @@ class PointArming {
     /** Ends placing, and takes a placed point off the images. */
     disarm(key?: string) {
         if (key && this.drawn?.key !== key) return;
-        this.session?.persist();
+        this.session?.persistChanges();
         this.session = null;
         this.placed = null;
     }

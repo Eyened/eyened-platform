@@ -166,7 +166,10 @@ describe("Workspace.arm", () => {
         const persist = vi.fn();
         const ws = workspaceWith(2);
         ws.openRegistrationView(12, "img01", "img02");
-        pointArming.arm({ key: "form-point", persist } as never);
+        pointArming.arm({
+            key: "form-point",
+            persistChanges: persist,
+        } as never);
         ws.toggleTool("distance");
         expect(pointArming.isArmed("form-point")).toBe(true);
         pointArming.disarm();
@@ -184,7 +187,10 @@ describe("Workspace.arm", () => {
         "arming %s saves and drops an armed form point field, so a click only ever does one thing",
         (tool) => {
             const persist = vi.fn();
-            pointArming.arm({ key: "form-point", persist } as never);
+            pointArming.arm({
+                key: "form-point",
+                persistChanges: persist,
+            } as never);
             workspaceWith(1).toggleTool(tool);
             expect(pointArming.session).toBeNull();
             expect(persist).toHaveBeenCalled();
