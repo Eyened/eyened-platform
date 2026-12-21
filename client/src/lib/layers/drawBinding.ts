@@ -3,7 +3,7 @@ import type { SegmentMethod } from "$lib/workspace/tools/registry";
 
 /** What the options bar names for a viewport, and why Segment can't write there; a null reason means it can. */
 export interface DrawTarget {
-    /** The feature, after the owner when it is read-only. Null when the viewport has no segmentation selected, or while one is being created. */
+    /** The feature, after the owner when it is read-only. Null when the viewport has none to paint into, or while one is being created. */
     name: string | null;
     /** True for another grader's segmentation or a model's. */
     readOnly: boolean;
@@ -22,7 +22,7 @@ const NO_CLASS = "No class is chosen. Choose one in Class to paint";
 
 const COPY = "Duplicate it in the Selected pane to paint on a copy";
 
-/** The viewport's selected segmentation and whether Segment can write into it with this method. */
+/** The segmentation Segment paints into in this viewport, and whether it can with this method. */
 export function drawBinding(input: {
     /** The viewport's number, from 1. */
     viewport: number;

@@ -73,9 +73,7 @@ One segmentation row in Layers: color, the name (selects it) and the type letter
         }
     }
 
-    const isActive = $derived(
-        segmentationContext.isActiveSegmentation(segmentation),
-    );
+    const isSelected = $derived(segmentationContext.isSelected(segmentation));
 
     function pointerEnter() {
         mainViewerContext.highlightedSegmentationItem = segmentationItem;
@@ -90,14 +88,14 @@ One segmentation row in Layers: color, the name (selects it) and the type letter
     depth={2}
     label="{feature.name} segmentation [{segmentation.id}]"
     name={feature.name}
-    selected={isActive}
+    selected={isSelected}
     {visible}
     onselect={toggleActive}
     class={segmentationItem.loading
         ? "opacity-50"
         : !isEditable && isEmptyForCurrentSlice
           ? "opacity-60"
-          : isEditable && isEmptyForCurrentSlice && !isActive
+          : isEditable && isEmptyForCurrentSlice && !isSelected
             ? "bg-layer-hover-01"
             : ""}
     onpointerenter={pointerEnter}

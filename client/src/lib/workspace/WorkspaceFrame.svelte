@@ -21,7 +21,6 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
     } from "$lib/layers/layerSections";
     import { viewportSections } from "$lib/layers/viewportSections";
     import type { TaskContext } from "$lib/tasks/TaskContext.svelte";
-    import { getSegmentationKey } from "$lib/viewer-window/panelSegmentation/segmentationContext.svelte";
     import Close from "carbon-icons-svelte/lib/Close.svelte";
     import Document from "carbon-icons-svelte/lib/Document.svelte";
     import Help from "carbon-icons-svelte/lib/Help.svelte";
@@ -361,15 +360,10 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
             if (item.kind === "segmentation") {
                 const { segmentation } = item;
                 const { segmentationContext } = layers.mainViewerContext;
-                // Shown too, so the next stroke is in sight. One already selected isn't activated again: that resets its class and the draw toggles.
-                if (segmentationContext.isActiveSegmentation(segmentation))
-                    segmentationContext.shownSegmentations.add(
-                        getSegmentationKey(segmentation),
-                    );
-                else
-                    segmentationContext.activateSegmentationItem(
-                        segmentationContext.getSegmentationItem(segmentation),
-                    );
+                // Shown too, so the next stroke is in sight.
+                segmentationContext.activateSegmentationItem(
+                    segmentationContext.getSegmentationItem(segmentation),
+                );
             } else if (item.kind !== "new registration")
                 // A New registration not created yet has no row to select.
                 layers.selection.select(item);

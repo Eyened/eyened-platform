@@ -65,9 +65,9 @@ export class SegmentationContext {
 
     /** Multi-class overlay opacity of the visible classes other than the selected one. */
     public multiClassInactiveAlpha = $state(0.2);
-    /** The selected segmentation: the one Segment and the pipette act on. Setting it selects it; clearing it ends only a segmentation selection. */
+    /** The segmentation Segment paints into, also while something else is selected. Setting it selects it; clearing it ends only a segmentation selection. */
     get segmentationItem(): SegmentationItem | undefined {
-        return this.selection.segmentationItem();
+        return this.selection.target;
     }
     set segmentationItem(item: SegmentationItem | undefined) {
         if (item) this.selection.select({ kind: "segmentation", item });
@@ -76,7 +76,7 @@ export class SegmentationContext {
     }
     /** The slices marked as having segmentation: the selected segmentation's, or every shown one's while none is selected. */
     public scan_indices: number[] = $derived.by(() => {
-        const selected = this.segmentationItem;
+        const selected = this.selection.segmentationItem();
         if (selected) return selected.savedScanIndices;
         const shown = [
             ...this.visibleGraderSegmentations,
@@ -196,23 +196,30 @@ export class SegmentationContext {
         this.viewerWindowContext.viewState?.segmentationPicked(this, rep);
     }
 
-    private activeSegmentationKey(): string | undefined {
-        return this.segmentationItem
-            ? getSegmentationKey(this.segmentationItem.segmentation)
-            : undefined;
-    }
-
+    /** Whether Segment paints into it. */
     isActiveSegmentation(segmentation: Segmentation): boolean {
+        const item = this.segmentationItem;
         return (
-            this.activeSegmentationKey() === getSegmentationKey(segmentation)
+            item !== undefined &&
+            getSegmentationKey(item.segmentation) ===
+                getSegmentationKey(segmentation)
         );
     }
 
-    /** Select a segmentation for editing (pipette / panel); does not toggle off if already active. */
+    isSelected(segmentation: Segmentation): boolean {
+        return (
+            this.selection.value?.kind === "segmentation" &&
+            this.isActiveSegmentation(segmentation)
+        );
+    }
+
+    /** Selects a segmentation, shows it and makes it the one to paint into; one that already is keeps its class and the draw toggles. */
     activateSegmentationItem(segmentationItem: SegmentationItem) {
         const key = getSegmentationKey(segmentationItem.segmentation);
+        const again = this.isActiveSegmentation(segmentationItem.segmentation);
         this.segmentationItem = segmentationItem;
         this.shownSegmentations.add(key);
+        if (again) return;
 
         const rep = segmentationItem.segmentation.data_representation;
         this.activeIndices = firstClass(rep);
@@ -220,8 +227,7 @@ export class SegmentationContext {
     }
 
     toggleActive(segmentationItem: SegmentationItem) {
-        const key = getSegmentationKey(segmentationItem.segmentation);
-        if (this.activeSegmentationKey() === key) {
+        if (this.isSelected(segmentationItem.segmentation)) {
             this.segmentationItem = undefined;
             this.activeIndices = [];
             this.viewerWindowContext.viewState?.resetDrawToggles();

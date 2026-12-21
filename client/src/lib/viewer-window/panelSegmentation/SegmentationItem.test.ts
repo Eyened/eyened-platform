@@ -5,6 +5,7 @@ import {
     screen,
     waitFor,
 } from "@testing-library/svelte";
+import { tick } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { segmentations } from "$lib/data/stores.svelte";
 import { expectNoAxeViolations } from "$lib/workspace/testUtils";
@@ -43,6 +44,20 @@ describe("SegmentationItem", () => {
         expect(name).toHaveAttribute("aria-pressed", "true");
         await fireEvent.click(name);
         expect(name).toHaveAttribute("aria-pressed", "false");
+    });
+
+    it("with something else selected, a click on the segmentation Segment paints into selects it and keeps its class", async () => {
+        const { segmentationContext, selection } = renderRow();
+        const name = screen.getByRole("button", { name: "Drusen v2" });
+        await fireEvent.click(name);
+        segmentationContext.activeIndices = 3;
+        selection.select({ kind: "aiGrid" });
+        await tick();
+        expect(name).toHaveAttribute("aria-pressed", "false");
+        await fireEvent.click(name);
+        expect(name).toHaveAttribute("aria-pressed", "true");
+        expect(segmentationContext.segmentationItem?.segmentation.id).toBe(1);
+        expect(segmentationContext.activeIndices).toBe(3);
     });
 
     it("right-click on the eye changes nothing; a click shows and hides", async () => {
