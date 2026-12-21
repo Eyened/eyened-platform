@@ -104,7 +104,7 @@
             )}
         >
             {#if selectedText}{selectedText}{:else if placeholder}<span
-                    class="text-text-placeholder">{placeholder}</span
+                    class="text-text-helper">{placeholder}</span
                 >{/if}
             {#if invalidText}
                 <!-- Carbon puts the warning icon just before the chevron. -->
