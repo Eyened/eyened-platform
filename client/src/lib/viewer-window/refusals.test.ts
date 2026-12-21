@@ -258,6 +258,66 @@ async function drag(el: HTMLElement, init: PointerEventInit = {}) {
     await fireEvent.pointerUp(el, at(60));
 }
 
+/** The texts a viewport's next repaint draws on its image, and where: a list's points are numbered, a single one has its question's title. */
+function labels(workspace: Workspace, position: number) {
+    flushSync();
+    const found: { text: string; x: number; y: number }[] = [];
+    const viewer = viewerAt(workspace, position);
+    viewer.context2D = new Proxy(
+        {},
+        {
+            get: (_, name) =>
+                name === "fillText"
+                    ? (text: string, x: number, y: number) =>
+                          found.push({ text, x, y })
+                    : () => ({ a: 1, width: 0 }),
+            set: () => true,
+        },
+    ) as never;
+    viewer.measure = null;
+    viewer.repaint();
+    return found;
+}
+const drawn = (workspace: Workspace, position: number) =>
+    labels(workspace, position).map(({ text }) => text);
+
+/** Shows a question of form 9101, which is about image a, as the form window does; an answer comes back as its value. Returns a spy on its answers, and what takes it away. */
+function question(
+    context: Map<string, unknown>,
+    {
+        title = "Fovea",
+        list = false,
+        value = undefined as unknown,
+        extras = {},
+    } = {},
+) {
+    storeForm("ImageInstance", { image_id: "a" });
+    const point = {
+        type: "object",
+        properties: {
+            x: { type: "number" },
+            y: { type: "number" },
+            ...extras,
+        },
+        required: ["x", "y"],
+    };
+    const answered = vi.fn((value: unknown) => void rerender({ value }));
+    const { rerender, unmount } = render(PointField, {
+        props: {
+            schema: {
+                "x-eyened-widget": "keypoint",
+                title,
+                ...(list ? { type: "array", items: point } : point),
+            } as never,
+            fieldPath: title,
+            value,
+            onchange: answered,
+        },
+        context: new Map([...context, ["pointFormAnnotationId", 9101]]),
+    });
+    return Object.assign(answered, { unmount });
+}
+
 /** Selects an editable segmentation in a viewport and returns a spy on its strokes. */
 function segmentationIn(
     workspace: Workspace,
@@ -1283,26 +1343,6 @@ describe("a form question's points on the form's images only", () => {
         return save;
     }
 
-    /** The texts a viewport's next repaint draws on its image: a list's points are numbered. */
-    function drawn(workspace: Workspace, position: number) {
-        flushSync();
-        const texts: string[] = [];
-        const viewer = viewerAt(workspace, position);
-        viewer.context2D = new Proxy(
-            {},
-            {
-                get: (_, name) =>
-                    name === "fillText"
-                        ? (text: string) => texts.push(text)
-                        : () => ({ a: 1, width: 0 }),
-                set: () => true,
-            },
-        ) as never;
-        viewer.measure = null;
-        viewer.repaint();
-        return texts;
-    }
-
     const noteText = (n: number) =>
         noteIn(viewport(n))?.textContent?.trim() ?? null;
     /** Clicks in a viewport and returns the reason its note gives, or null when the click was taken. */
@@ -1663,29 +1703,6 @@ describe("a form question's points on the form's images only", () => {
 describe("Place in the form window", () => {
     const ON_A = "These points go on OD · CF · 2024-03-12";
 
-    /** Shows the question of form 9101, which is about image a, as the form window does, and returns a spy on its answers. */
-    function question(context: Map<string, unknown>, about?: object) {
-        storeForm("ImageInstance", { image_id: "a", ...about });
-        const answered = vi.fn();
-        render(PointField, {
-            props: {
-                schema: {
-                    "x-eyened-widget": "keypoint",
-                    title: "Fovea",
-                    type: "object",
-                    properties: {
-                        x: { type: "number" },
-                        y: { type: "number" },
-                    },
-                    required: ["x", "y"],
-                } as never,
-                value: undefined,
-                onchange: answered,
-            },
-            context: new Map([...context, ["pointFormAnnotationId", 9101]]),
-        });
-        return answered;
-    }
     const press = (name: "Place" | "Stop placing") =>
         fireEvent.click(screen.getByRole("button", { name }));
     const OS = { b: { laterality: "L" } };
@@ -1840,6 +1857,227 @@ describe("Place in the form window", () => {
         await press("Place");
         expect(workspace.registrationView!.target).toBe("moving");
         expect(row2()).toHaveTextContent(`${ON_A}. Open it first.`);
+    });
+});
+
+describe("a one-point question once its point is placed", () => {
+    const PLACED = "Point placed · Move in the form window changes it";
+    const button = (name: string) => screen.queryByRole("button", { name });
+    const press = (name: string) => fireEvent.click(button(name)!);
+    const at = (clientX: number, clientY = 20) => ({
+        pointerId: 1,
+        button: 0,
+        clientX,
+        clientY,
+    });
+    async function click(el: HTMLElement, x: number, y = 20) {
+        await fireEvent.pointerMove(el, at(x, y));
+        await fireEvent.pointerDown(el, at(x, y));
+        await fireEvent.pointerUp(el, at(x, y));
+    }
+    /** Image a in viewport 1, where a pixel is a pixel, and the other eye in viewport 2. */
+    function twoEyes() {
+        const staged = stage(
+            { a: "colour", b: "colour" },
+            ["a", "b"],
+            {},
+            { b: { laterality: "L" } },
+        );
+        viewerAt(staged.workspace, 0).transform = Matrix.identity;
+        return staged;
+    }
+
+    it("ends on release with the point saved once and still drawn; the Cursor is back, and a click, a drag, Del and [ ] change nothing", async () => {
+        const { workspace, context } = twoEyes();
+        const answered = question(context);
+        const el = imageIn(viewport(1));
+        await press("Place");
+        const announced = announcements();
+        await fireEvent.pointerMove(el, at(20));
+        await fireEvent.pointerDown(el, at(20));
+        expect(button("Stop placing")).not.toBeNull();
+        await fireEvent.pointerUp(el, at(20));
+        await tick();
+        expect(answered.mock.calls).toEqual([[{ x: 20, y: 20 }]]);
+        expect(row2()).toHaveTextContent(PLACED);
+        expect(announced).toEqual([PLACED]);
+        expect(button("Move")).not.toBeNull();
+        expect(workspace.isArmed("cursor")).toBe(true);
+        expect(
+            document.querySelector("[data-slot=tool-options]"),
+        ).not.toHaveTextContent("Form points");
+        expect(drawn(workspace, 0)).toEqual(["Fovea"]);
+        expect(drawn(workspace, 1)).toEqual([]);
+
+        await click(el, 80);
+        for (const key of ["Delete", "[", "]"])
+            await fireEvent.keyDown(el, { key });
+        // On the point itself, the Cursor's drag pans.
+        await drag(el);
+        expect(
+            viewerAt(workspace, 0).imageToViewerCoordinates({ x: 0, y: 0 }),
+        ).toMatchObject({ x: 40, y: 0 });
+        // The other eye's image refuses nothing any more.
+        await click(imageIn(viewport(2)), 20);
+        expect(noteIn(viewport(2))).toBeNull();
+        expect(answered).toHaveBeenCalledOnce();
+        expect(drawn(workspace, 0)).toEqual(["Fovea"]);
+    });
+
+    it("ends when the keyboard cursor places it, saved once", async () => {
+        const { context } = twoEyes();
+        const answered = question(context);
+        const el = imageIn(viewport(1));
+        await press("Place");
+        el.focus();
+        await fireEvent.keyDown(el, { key: "Enter" });
+        await fireEvent.keyDown(el, { key: " ", code: "Space" });
+        await fireEvent.keyUp(el, { key: " ", code: "Space" });
+        await tick();
+        expect(button("Move")).not.toBeNull();
+        expect(row2()).toHaveTextContent(PLACED);
+        await fireEvent.keyDown(el, { key: " ", code: "Space" });
+        await fireEvent.keyUp(el, { key: " ", code: "Space" });
+        expect(answered).toHaveBeenCalledOnce();
+    });
+
+    it("Move, then a click elsewhere or a drag of the point, corrects it once and ends again", async () => {
+        const { context } = twoEyes();
+        const answered = question(context, { value: { x: 20, y: 20 } });
+        const el = imageIn(viewport(1));
+        await press("Move");
+        await click(el, 120);
+        await click(el, 200);
+        expect(answered.mock.calls).toEqual([[{ x: 120, y: 20 }]]);
+
+        await press("Move");
+        await fireEvent.pointerDown(el, at(120));
+        await fireEvent.pointerMove(el, at(150));
+        await fireEvent.pointerUp(el, at(150));
+        await click(el, 200);
+        expect(answered.mock.calls.slice(1)).toEqual([[{ x: 150, y: 20 }]]);
+        expect(button("Move")).not.toBeNull();
+    });
+
+    it("a click that cycles the point's grade goes on placing", async () => {
+        const { context } = twoEyes();
+        const answered = question(context, {
+            value: { x: 20, y: 20 },
+            extras: { severity: { type: "string", enum: ["mild", "severe"] } },
+        });
+        const el = imageIn(viewport(1));
+        await press("Move");
+        await click(el, 20);
+        expect(answered).toHaveBeenLastCalledWith({
+            x: 20,
+            y: 20,
+            severity: "mild",
+        });
+        expect(button("Stop placing")).not.toBeNull();
+        await drag(el);
+        expect(button("Move")).not.toBeNull();
+    });
+
+    it("Esc in mid-drag puts the point back and placing goes on; Esc again ends it, and the point is no longer drawn", async () => {
+        const { workspace, context } = twoEyes();
+        question(context, { value: { x: 20, y: 20 } });
+        const el = imageIn(viewport(1));
+        await press("Move");
+        const [before] = labels(workspace, 0);
+        await fireEvent.pointerDown(el, at(20));
+        await fireEvent.pointerMove(el, at(60));
+        expect(labels(workspace, 0)).not.toEqual([before]);
+        await fireEvent.keyDown(el, { key: "Escape" });
+        await fireEvent.pointerUp(el, at(60));
+        expect(labels(workspace, 0)).toEqual([before]);
+        expect(button("Stop placing")).not.toBeNull();
+        await fireEvent.keyDown(el, { key: "Escape" });
+        expect(button("Move")).not.toBeNull();
+        expect(drawn(workspace, 0)).toEqual([]);
+    });
+
+    it("the point follows its answer in the form window, and goes when the answer is cleared", async () => {
+        const { workspace, context } = twoEyes();
+        question(context);
+        await press("Place");
+        await click(imageIn(viewport(1)), 20);
+        // A press on the row centres the point.
+        await press("20, 20");
+        const [before] = labels(workspace, 0);
+        await fireEvent.input(screen.getByRole("spinbutton", { name: "x" }), {
+            target: { value: "50" },
+        });
+        await tick();
+        expect(labels(workspace, 0)).toEqual([{ ...before, x: before.x + 30 }]);
+        await press("Clear answer: Fovea");
+        await tick();
+        expect(drawn(workspace, 0)).toEqual([]);
+    });
+
+    it.each<[string, (staged: ReturnType<typeof stage>) => unknown, string[]]>([
+        [
+            "goes when another tool is armed",
+            ({ workspace }) => workspace.arm("distance"),
+            [],
+        ],
+        [
+            "stays when the Cursor is armed again",
+            ({ workspace }) => workspace.arm("cursor"),
+            ["Fovea"],
+        ],
+        [
+            "stays on Esc",
+            () => fireEvent.keyDown(imageIn(viewport(1)), { key: "Escape" }),
+            ["Fovea"],
+        ],
+        [
+            "goes when the registration view opens",
+            async ({ workspace }) => {
+                workspace.openRegistrationView(null, "a", "b");
+                await tick();
+                workspace.closeRegistrationView();
+            },
+            [],
+        ],
+    ])("the point %s", async (_, act, left) => {
+        const staged = twoEyes();
+        const answered = question(staged.context);
+        await press("Place");
+        await click(imageIn(viewport(1)), 20);
+        await act(staged);
+        await tick();
+        expect(drawn(staged.workspace, 0)).toEqual(left);
+        expect(answered).toHaveBeenCalledOnce();
+    });
+
+    it("the point goes when another question is placed, and when the form goes from the window", async () => {
+        const { workspace, context } = twoEyes();
+        const fovea = question(context);
+        await press("Place");
+        await click(imageIn(viewport(1)), 20);
+        const disc = question(context, { title: "Disc" });
+        await press("Place");
+        expect(drawn(workspace, 0)).toEqual([]);
+        await click(imageIn(viewport(1)), 80);
+        expect(drawn(workspace, 0)).toEqual(["Disc"]);
+        disc.unmount();
+        expect(drawn(workspace, 0)).toEqual([]);
+        expect(fovea).toHaveBeenCalledOnce();
+        expect(disc).toHaveBeenCalledOnce();
+    });
+
+    it("a list question goes on placing: a second click adds a point", async () => {
+        const { workspace, context } = twoEyes();
+        const answered = question(context, { list: true });
+        await press("Place points");
+        await click(imageIn(viewport(1)), 20);
+        await click(imageIn(viewport(1)), 120);
+        expect(answered).toHaveBeenLastCalledWith([
+            { x: 20, y: 20 },
+            { x: 120, y: 20 },
+        ]);
+        expect(drawn(workspace, 0)).toEqual(["1", "2"]);
+        expect(button("Stop placing")).not.toBeNull();
     });
 });
 

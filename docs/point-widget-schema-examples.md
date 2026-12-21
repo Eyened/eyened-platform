@@ -11,15 +11,17 @@ How it behaves depends only on the **JSON Schema shape** of that field:
 
 **Coordinate space** is also derived from how `index` is declared on the point object:
 
-- **No `index`** → **2D / enface only**. Placement on an OCT B-scan volume is rejected (toast).
-- **Numeric `index` only** (`"type": "number"`, no null) → **OCT volume only**. Placement on plain 2D / enface is rejected (toast). Prefer listing `index` in `required`.
+- **No `index`** → **2D / enface only**. A click on an OCT B-scan volume is refused.
+- **Numeric `index` only** (`"type": "number"`, no null) → **OCT volume only**. A click on plain 2D / enface is refused. Prefer listing `index` in `required`.
 - **`index` allows null** (`"type": ["number", "null"]`) → **both**: volumes (slice index), enface projections (`index: null`), and plain 2D (omit `index`).
 
-Incompatible placements toast from the viewer tool; the form Activate control is not blocked by the seed viewer.
+Points go only on the form's own images. A click on another image, or on the wrong kind of image, places nothing; a note on the image and the options bar say where the points go.
 
 Use **`title`** for the fixed name shown on the image (e.g. `"Fovea"`). Optional properties on each point (enums, short strings) can show instead when set. Prefer a short `title`; put longer help text in `description`.
 
-Activate the tool from the form field, then click the image to place. Right-click a point to remove it. Click a point without dragging, or press **C** while hovering it, to cycle its enum grade (the first string enum on the point). If that property is in `required`, a new point starts on the first enum value. If it is optional, the point stays unset until the first click or press of **C**. On a list of points, Ctrl-click places another point on top of an existing marker without cycling or dragging. A single landmark stays one point.
+Press **Place** (**Place points** on a list) at the question, then click the image. On a one-point question, placing ends once the point is placed; **Move** corrects it. On a list, each click adds a point until **Stop placing** or Esc. While placing, Del or **Delete** on the options bar removes the current point: the last one placed, clicked or stepped to with `[` / `]`.
+
+While placing, click a point without dragging to cycle its enum grade (the first string enum on the point). If that property is in `required`, a new point starts on the first enum value. If it is optional, the point stays unset until the first click. On a list of points, Ctrl-click places another point on top of an existing marker without cycling or dragging.
 
 In the form entry UI you can click on a coordinate to edit it manually (both the coordinates and optional label/text).
 
@@ -46,7 +48,7 @@ Saved value:
 { "x": 1204.5, "y": 890.0 }
 ```
 
-One marker. A new click moves it. Label on the image: **Fovea**.
+One marker. **Move**, then a click or a drag, changes it. Label on the image: **Fovea**.
 
 ---
 
@@ -148,7 +150,9 @@ Saved value:
 }
 ```
 
-While viewing an image, the tool only edits that image’s entry.
+A click only changes the entry of the image it is on, and ends placing. Press **Move** again for the next image.
+
+Use this shape, not a single `{x,y}`, for a form about several images: a point stored without an image is drawn on each of them.
 
 ---
 
@@ -279,4 +283,4 @@ Saved value:
 }
 ```
 
-Note: in a normal form, you only activate one field at a time. The ETDRS panel has a customized implementation to show and edit both markers together; the saved data is still this object.
+Note: in a normal form, only one question places points at a time. The ETDRS panel has a customized implementation to show and edit both markers together; the saved data is still this object.

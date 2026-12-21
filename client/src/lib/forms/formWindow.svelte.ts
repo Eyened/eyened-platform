@@ -122,7 +122,13 @@ class FormWindow {
             win.addEventListener(
                 "keydown",
                 (e) => {
-                    if (e.key === "Escape" && !e.defaultPrevented && !e.repeat)
+                    if (
+                        e.key === "Escape" &&
+                        !e.defaultPrevented &&
+                        !e.repeat &&
+                        // A placed point stays drawn.
+                        pointArming.session
+                    )
                         pointArming.disarm();
                 },
                 { signal: listening.signal },

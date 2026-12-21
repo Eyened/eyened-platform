@@ -101,6 +101,7 @@
     const armKey = $derived(
         `form:${formAnnotationId ?? "unknown"}:${fieldPath}`,
     );
+    /** This question is placing. */
     const armed = $derived(pointArming.session?.key === armKey);
     const liveSession = $derived(armed ? pointArming.session : null);
 
@@ -356,6 +357,12 @@
     }
 
     const fieldPresent = $derived(displayValue !== undefined);
+
+    // A placed point that is still drawn follows its answer.
+    $effect(() => {
+        const { placed } = pointArming;
+        if (placed?.key === armKey) placed.fieldValue = value;
+    });
 
     // Unmount MainViewer PointTools when this annotation is deleted or the field unmounts.
     $effect(() => {

@@ -62,6 +62,8 @@ export type PointToolOptions = {
      * Use for server persistence — not called on every pointermove.
      */
     onPersist?: (points: PointList) => void;
+    /** Fired after `onPersist` when a press has placed or moved a point; not for a click that cycles a grade. */
+    onPlaced?: () => void;
     /** When set, a click hands its point here instead of placing it in this list (registration pairs). */
     place?: (point: ImagePoint) => void;
     /** A press on one of the points, before it is dragged. */
@@ -119,11 +121,14 @@ export class PointTool implements Overlay {
     private readonly enumExtras: readonly PointEnumExtra[];
     private readonly onChange: ((points: PointList) => void) | undefined;
     private readonly onPersist: ((points: PointList) => void) | undefined;
+    private readonly onPlaced: (() => void) | undefined;
     private readonly dragThresholdPx: number;
     private readonly place: ((point: ImagePoint) => void) | undefined;
     private readonly onPressPoint: ((index: number) => void) | undefined;
     /** True while a place/drag gesture may need a persist on pointerup. */
     private persistOnRelease = false;
+    /** This press has placed or moved a point. */
+    private placedOrMoved = false;
     /** The points before this press; undefined between presses. */
     private before: PointList | undefined;
 
@@ -139,6 +144,7 @@ export class PointTool implements Overlay {
         this.enumExtras = options.enumExtras ?? [];
         this.onChange = options.onChange;
         this.onPersist = options.onPersist;
+        this.onPlaced = options.onPlaced;
         this.dragThresholdPx =
             options.dragThresholdPx ?? CLICK_DRAG_THRESHOLD_PX;
         this.place = options.place;
@@ -218,6 +224,7 @@ export class PointTool implements Overlay {
               }
             : undefined;
         this.persistOnRelease = true;
+        this.placedOrMoved = true;
         if (drag) {
             this.beginDrag(viewerContext, newIndex);
         } else {
@@ -273,6 +280,10 @@ export class PointTool implements Overlay {
             this.onPersist?.(this.points);
             this.persistOnRelease = false;
         }
+        if (this.placedOrMoved) {
+            this.placedOrMoved = false;
+            this.onPlaced?.();
+        }
     }
 
     /** Takes back a point placed or dragged by this press. */
@@ -287,6 +298,7 @@ export class PointTool implements Overlay {
         this.pressOrigin = undefined;
         this.pressedExisting = false;
         this.persistOnRelease = false;
+        this.placedOrMoved = false;
         viewerContext.resetCursor();
         return true;
     }
@@ -365,6 +377,7 @@ export class PointTool implements Overlay {
             }),
         );
         this.persistOnRelease = true;
+        this.placedOrMoved = true;
         this.dragged = true;
         viewerContext.claimCursor("grabbing", CursorPriority.Drag);
     }

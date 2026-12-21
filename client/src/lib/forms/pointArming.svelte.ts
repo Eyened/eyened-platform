@@ -74,17 +74,34 @@ export class FormPointSession {
 }
 
 class PointArming {
+    /** The question that is placing: the only one that takes clicks and keys. */
     session: FormPointSession | null = $state(null);
+    /** A one-point question whose point is placed: only drawn, and its answer is saved already. */
+    placed: FormPointSession | null = $state(null);
+
+    /** The question whose points the viewports draw. */
+    get drawn(): FormPointSession | null {
+        return this.session ?? this.placed;
+    }
 
     arm(session: FormPointSession) {
         this.session?.persist();
         this.session = session;
+        this.placed = null;
     }
 
+    /** Placing ends with the point saved; it stays drawn. */
+    finish() {
+        this.placed = this.session;
+        this.session = null;
+    }
+
+    /** Ends placing, and takes a placed point off the images. */
     disarm(key?: string) {
-        if (key && this.session?.key !== key) return;
+        if (key && this.drawn?.key !== key) return;
         this.session?.persist();
         this.session = null;
+        this.placed = null;
     }
 
     isArmed(key: string) {

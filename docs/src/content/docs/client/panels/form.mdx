@@ -38,14 +38,28 @@ Below the `md` breakpoint (42 rem) the set's status, the **Comment** button, the
 
 ### Points (in the form window)
 
-Activate a point field, then left-click empty image to place a point. Drag a point to move it. Del removes the current point (the last placed, clicked or stepped to with `[` / `]`), as the options bar's Delete does.
+Press **Place** (or **Place points**) at the question. The viewer selects a viewport that shows one of the form's images, and the options bar says where to click: "Click on OD · CF · 2024-03-12 (viewport 1)". If that image isn't in a viewport, it says to open it first.
+
+Only the form's own images take the click. A click on another image places nothing, and a note there says which image the points go on.
+
+- **A question for one point** ends placing once the point is placed: the Cursor is back and the point stays drawn, so a later click can't change the answer. To correct it, press **Move**, then click the new place or drag the point.
+- **A question for a list of points** goes on placing: each click adds a point.
+
+**Stop placing**, Esc (in the viewer or in the form window) or another tool ends placing too, and the points are no longer drawn. A placed point also goes when you pick another tool, place another question, open the registration view or close the form.
+
+While placing:
 
 | Action | How |
 |--------|-----|
-| Cycle the point's grade | Click without dragging |
-| Place another point on top of one | Ctrl-click on a list (does not cycle or drag) |
+| Move a point | Drag it; Esc during the drag puts it back |
+| Cycle a point's grade | Click it without dragging |
+| Go to the previous or next point | `[` / `]`, or ‹ › on the options bar |
+| Remove the current point (the last placed, clicked or stepped to) | Del, or Delete on the options bar |
+| Place a point on top of another | Ctrl-click (⌘-click on a Mac), on a list |
 
-A **required** grade starts on the first value when the point is placed. An **optional** grade stays unset until the first click, and the form keeps a blank choice for it. Further clicks walk the values and wrap. A single landmark stays one point.
+Ctrl+Z doesn't undo form points.
+
+A **required** grade starts on the first value when the point is placed. An **optional** grade stays unset until the first click, and the form keeps a blank choice for it. Further clicks walk the values and wrap. Once a single point is placed, change its grade in the form, or press **Move** first.
 
 ## Implementation & analysis
 

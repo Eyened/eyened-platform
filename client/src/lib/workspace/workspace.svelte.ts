@@ -648,8 +648,8 @@ export class Workspace {
             !layers.mainViewerContext.segmentationContext.creating
                 ? { typed: "", choosing: false }
                 : null;
-        // One tool at a time: an armed form point field saves and stops.
-        pointArming.disarm();
+        // One tool at a time: an armed form point field saves and stops. Another tool also takes a placed point away.
+        if (pointArming.session || id !== this.armedTool) pointArming.disarm();
         if (id === "segment")
             this.method =
                 method === "enhance" && this.cantEnhanceReason
@@ -773,9 +773,9 @@ export class Workspace {
         };
     }
 
-    /** Where the armed form question's points go; null when none is armed. Kept, as every repaint asks for it. */
-    readonly armedPlaces = $derived.by((): PointPlaces | null => {
-        const session = pointArming.session;
+    /** Where the points of the form question go that is placing, or whose placed point is still drawn; null without one. Kept, as every repaint asks for it. */
+    readonly drawnPlaces = $derived.by((): PointPlaces | null => {
+        const session = pointArming.drawn;
         return (
             session &&
             this.pointPlaces({
@@ -784,6 +784,11 @@ export class Workspace {
             })
         );
     });
+
+    /** The same while the question is placing; null once its point is placed. */
+    get armedPlaces(): PointPlaces | null {
+        return pointArming.session && this.drawnPlaces;
+    }
 
     /** The selected viewport if it is one of these positions, else the first of them; undefined when there are none. */
     selectedOrFirst(positions: readonly number[]): number | undefined {
@@ -813,6 +818,12 @@ export class Workspace {
         // Arming a tool ends placing, so the question comes last.
         this.arm("cursor");
         pointArming.arm(session);
+    }
+
+    /** A one-point question has its point: placing ends, so a later click can't change the answer. */
+    pointPlaced(): void {
+        pointArming.finish();
+        this.notice = "Point placed · Move in the form window changes it";
     }
 
     /** Why the armed tool can't act in a viewport, the selected one by default; null when it can. The registration view's Blend takes only the Cursor, and says why for R. An armed form point field takes the tool's place, and names a wrong image before a wrong kind of image. */

@@ -854,21 +854,23 @@
     });
 
     let formPointTool = $state.raw<PointTool>();
-    // A viewport that takes the armed question's click; any other draws none of its points.
+    // A viewport that takes the question's click; any other draws none of its points.
     const takesFormPoints = $derived(
         position !== undefined &&
-            !!workspace.armedPlaces?.positions.includes(position()),
+            !!workspace.drawnPlaces?.positions.includes(position()),
     );
     $effect(() => {
         if (!pointArming.session || viewRole === "blend") return;
         segmentationContext.regionToolActive = false;
         segmentationContext.createFailed = null;
     });
-    // Form PointField: mount PointTool while a session is armed. Live SoT is
+    // Form PointField: mount PointTool while a session is armed, and only its
+    // drawing once a one-point question has its point. Live SoT is
     // session.fieldValue — do not remount when it changes (only on session key).
     $effect(() => {
-        const session = pointArming.session;
+        const session = pointArming.drawn;
         if (!session || !takesFormPoints) return;
+        const placing = pointArming.session !== null;
         const sessionKey = session.key;
         const { analysis } = session;
         void sessionKey;
@@ -892,10 +894,17 @@
                 session.setPoints(publicId(), points);
                 session.persist();
             },
+            onPlaced: () => {
+                if (analysis.cardinality === "single") workspace.pointPlaced();
+            },
         });
 
-        const remove = viewerContext.addOverlay(tool);
-        formPointTool = tool;
+        const remove = viewerContext.addOverlay(
+            placing
+                ? tool
+                : { repaint: (viewer, target) => tool.repaint(viewer, target) },
+        );
+        if (placing) formPointTool = tool;
 
         // Keep tool.points in sync with session (PointField edits, other viewers).
         const stopSync = $effect.root(() => {

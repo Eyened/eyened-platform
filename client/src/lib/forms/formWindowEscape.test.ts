@@ -118,3 +118,16 @@ it("Esc in the form window stops placing, but first closes a list, a dialog or a
     await escape(form.getByRole("textbox", { name: "Notes" }));
     expect(pointArming.session).toBeNull();
 });
+
+it("Esc in the form window leaves a placed point drawn", async () => {
+    const form = openForm();
+    await fireEvent.click(
+        await form.findByRole("button", { name: "Place points" }),
+    );
+    // As a one-point question ends.
+    pointArming.finish();
+    const { drawn } = pointArming;
+    await escape(form.getByRole("textbox", { name: "Notes" }));
+    expect(drawn).not.toBeNull();
+    expect(pointArming.drawn).toBe(drawn);
+});
