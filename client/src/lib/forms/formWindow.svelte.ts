@@ -1,7 +1,6 @@
 import { formSchemas } from "$lib/data/stores.svelte";
 import { copyStyles, windowFeatures } from "$lib/newWindow";
 import type { FormEntityScope } from "$lib/viewer-window/panelForm/formEntityScope";
-import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
 import type { ImageMeta } from "$lib/workspace/imageMeta";
 import { mount, unmount } from "svelte";
 import type { FormAnnotationGET } from "../../types/openapi_types";
@@ -25,7 +24,6 @@ export type WindowView =
           kind: "form";
           form: FormAnnotationGET;
           canEdit: boolean;
-          viewerContext?: ViewerContext;
       }
     | {
           kind: "grade";
@@ -42,7 +40,6 @@ export type WindowView =
 
 export interface ShowOptions {
     canEdit: boolean;
-    viewerContext?: ViewerContext;
     /** Where it was opened, for the closed state's words after a page load. */
     from: "viewer" | "browse";
     /** The opening component's getAllContexts(), so the form sees the task, the workspace and the user. */
@@ -150,7 +147,6 @@ class FormWindow {
                 kind: "form",
                 form,
                 canEdit: opts.canEdit,
-                viewerContext: opts.viewerContext,
             },
             opts.contexts,
         );

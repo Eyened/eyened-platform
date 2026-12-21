@@ -1,5 +1,4 @@
 import { createFormAnnotation } from "$lib/data";
-import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
 import { tick } from "svelte";
 import type { FormAnnotationGET } from "../../types/openapi_types";
 import { formWindow } from "./formWindow.svelte";
@@ -11,7 +10,6 @@ export interface CreateRequest {
     /** The status message without ", opened in window". */
     message: string;
     payload: Parameters<typeof createFormAnnotation>[0];
-    viewerContext?: ViewerContext;
 }
 
 /** Grade, Add form and Copy: open the window inside the click, create, then fill the window. */
@@ -53,7 +51,6 @@ export class FormCreator {
         if (win)
             formWindow.showForm(win, form, {
                 canEdit: true,
-                viewerContext: request.viewerContext,
                 from: "viewer",
                 contexts: this.contexts,
             });

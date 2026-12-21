@@ -5,7 +5,7 @@ import type {
 import { matchForms, type FormTarget, type OpenImage } from "./formTargets";
 
 export type Arrival =
-    | { kind: "form"; form: FormAnnotationGET; target: FormTarget }
+    | { kind: "form"; form: FormAnnotationGET }
     | { kind: "grade"; target: FormTarget; image: OpenImage }
     | { kind: "nothing" };
 
@@ -34,6 +34,6 @@ export function followSet(input: {
         r.target.imageIds.includes(image.imageId),
     )!;
     return row.form
-        ? { kind: "form", form: row.form, target: row.target }
+        ? { kind: "form", form: row.form }
         : { kind: "grade", target: row.target, image };
 }

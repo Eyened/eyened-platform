@@ -44,7 +44,6 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
         type FormTarget,
         type TaskRow,
     } from "./formTargets";
-    import { viewerFor } from "./formViewer";
     import { copyPayload, taskFormName } from "./taskForm";
 
     let { comments = null }: { comments?: DebouncedSaver<string> | null } =
@@ -129,11 +128,10 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
         if (created) for (const key of foldKeys(target)) folded.delete(key);
     }
 
-    function open(form: FormAnnotationGET, target: FormTarget) {
+    function open(form: FormAnnotationGET) {
         formWindow.open(form, {
             source: "panel",
             canEdit: globalContext.canEdit(form),
-            viewerContext: viewerFor(workspace, target),
             from: "viewer",
             contexts,
         });
@@ -152,7 +150,6 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
                 ctx: target.ctx,
                 subTaskId,
             }),
-            viewerContext: viewerFor(workspace, target),
         });
         unfold(created, target);
     }
@@ -170,7 +167,6 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
                 ctx: target.ctx,
                 subTaskId,
             }),
-            viewerContext: viewerFor(workspace, target),
         });
         unfold(created, target);
     }
@@ -185,7 +181,6 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
             schemaName: name,
             message: `Copied ${name}`,
             payload: copyPayload(form, subTaskId),
-            viewerContext: viewerFor(workspace, target),
         });
         unfold(created, target);
     }
@@ -228,7 +223,7 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
                         target.imageIds.includes(selectedImageId)}
                     {depth}
                     canDelete={form !== null}
-                    onopen={() => (form ? open(form, target) : grade(target))}
+                    onopen={() => (form ? open(form) : grade(target))}
                     oncopy={() => form && copy(form, target)}
                     ondelete={(control) => form && askDelete(form, control)}
                 />

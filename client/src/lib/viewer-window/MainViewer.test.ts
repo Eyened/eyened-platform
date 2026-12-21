@@ -372,7 +372,6 @@ describe("MainViewer", () => {
         );
         // Any viewport can be asked, not only the selected one.
         workspace.select(1);
-        expect(workspace.cantActReason()).toBeNull();
         expect(workspace.cantActReason(workspace.handleAt(0))).toBe(
             "These points go on an OCT volume. Select one.",
         );

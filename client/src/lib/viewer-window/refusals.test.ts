@@ -28,6 +28,7 @@ import {
 } from "$lib/data/stores.svelte";
 import { FormPointSession, pointArming } from "$lib/forms/pointArming.svelte";
 import { formWindow } from "$lib/forms/formWindow.svelte";
+import PointField from "$lib/forms/PointField.svelte";
 import { imageAbout, storeForm } from "$lib/forms/testForms";
 import { BlendStyles } from "$lib/layers/blendStyles";
 import { Line } from "$lib/layers/distanceLines.svelte";
@@ -1511,6 +1512,189 @@ describe("a form question's points on the form's images only", () => {
         ).toEqual([1, 3]);
         formWindow.formId = null;
         formWindow.label = "";
+    });
+});
+
+describe("Place in the form window", () => {
+    const ON_A = "These points go on OD · CF · 2024-03-12";
+
+    /** Shows the question of form 9101, which is about image a, as the form window does, and returns a spy on its answers. */
+    function question(context: Map<string, unknown>, about?: object) {
+        storeForm("ImageInstance", { image_id: "a", ...about });
+        const answered = vi.fn();
+        render(PointField, {
+            props: {
+                schema: {
+                    "x-eyened-widget": "keypoint",
+                    title: "Fovea",
+                    type: "object",
+                    properties: {
+                        x: { type: "number" },
+                        y: { type: "number" },
+                    },
+                    required: ["x", "y"],
+                } as never,
+                value: undefined,
+                onchange: answered,
+            },
+            context: new Map([...context, ["pointFormAnnotationId", 9101]]),
+        });
+        return answered;
+    }
+    const press = (name: "Place" | "Stop placing") =>
+        fireEvent.click(screen.getByRole("button", { name }));
+    const OS = { b: { laterality: "L" } };
+
+    it("is offered with the form's image off screen, says which to open, and works once it is open", async () => {
+        const { workspace, context } = stage(
+            { a: "colour", b: "colour" },
+            ["b", "none"],
+            {},
+            OS,
+        );
+        const answered = question(context);
+        await press("Place");
+        expect(workspace.selected).toBe(0);
+        expect(row2()).toHaveTextContent(`${ON_A}. Open it first.`);
+        await press("Stop placing");
+
+        workspace.load(1, "a");
+        await tick();
+        answered.mockClear();
+        await press("Place");
+        await drag(imageIn(viewport(2)));
+        expect(answered).toHaveBeenCalledOnce();
+        expect(answered).toHaveBeenCalledWith(
+            expect.objectContaining({ x: expect.any(Number) }),
+        );
+    });
+
+    it("says which image to open while an empty viewport is selected, and to a press there", async () => {
+        const { workspace, context } = stage(
+            { a: "colour", b: "colour" },
+            ["b", "none"],
+            {},
+            OS,
+        );
+        question(context);
+        workspace.select(1);
+        await press("Place");
+        expect(workspace.selected).toBe(1);
+        expect(row2()).toHaveTextContent(`${ON_A}. Open it first.`);
+        await fireEvent.pointerDown(
+            viewport(2).querySelector("[data-empty-viewport]")!,
+            { button: 0 },
+        );
+        expect(noteIn(viewport(2))).toHaveTextContent(
+            `${ON_A}. Open it first.`,
+        );
+    });
+
+    it("selects the first viewport that takes the click, so nothing warns before it", async () => {
+        const { workspace, context } = stage(
+            { a: "colour", b: "colour" },
+            ["b", "a", "a"],
+            {},
+            OS,
+        );
+        question(context);
+        await press("Place");
+        expect(workspace.selected).toBe(1);
+        expect(workspace.warning).toBeNull();
+    });
+
+    it("keeps the selected viewport when it takes the click", async () => {
+        const { workspace, context } = stage({ a: "colour" }, ["a", "a"]);
+        question(context);
+        workspace.select(1);
+        await press("Place");
+        expect(workspace.selected).toBe(1);
+    });
+
+    it("shows the viewport it selects when another one is maximised", async () => {
+        const { workspace, context } = stage(
+            { a: "colour", b: "colour" },
+            ["a", "b"],
+            {},
+            OS,
+        );
+        question(context);
+        workspace.select(1);
+        workspace.toggleMaximise(1);
+        await press("Place");
+        expect(workspace.maximised).toBe(0);
+    });
+
+    it.each(["Stop placing", "Esc"])(
+        "leaves the Cursor armed after %s, not the Brush armed before",
+        async (way) => {
+            const { workspace, context } = stage({ a: "colour" }, ["a"]);
+            question(context);
+            segmentationIn(workspace, 0);
+            workspace.arm("segment", "brush");
+            await press("Place");
+            expect(pointArming.session).not.toBeNull();
+            if (way === "Esc")
+                await fireEvent.keyDown(imageIn(viewport(1)), {
+                    key: "Escape",
+                });
+            else await press("Stop placing");
+            expect(pointArming.session).toBeNull();
+            expect(workspace.isArmed("cursor")).toBe(true);
+        },
+    );
+
+    it("pressed while placing only stops: the viewport selected since stays selected", async () => {
+        const { workspace, context } = stage(
+            { a: "colour", b: "colour" },
+            ["a", "b"],
+            {},
+            OS,
+        );
+        question(context);
+        await press("Place");
+        workspace.select(1);
+        await tick();
+        await press("Stop placing");
+        expect(pointArming.session).toBeNull();
+        expect(workspace.selected).toBe(1);
+    });
+
+    it("ends when the registration view opens; there it picks Fixed or Moving by the same rule", async () => {
+        const { workspace, context } = stage({ a: "colour", b: "colour" }, [
+            "a",
+        ]);
+        question(context);
+        await press("Place");
+        workspace.openRegistrationView(null, "a", "b");
+        await tick();
+        expect(pointArming.session).toBeNull();
+
+        workspace.setViewTarget("moving");
+        await press("Place");
+        expect(workspace.registrationView!.target).toBe("fixed");
+        await press("Stop placing");
+
+        // About the eye at the visit, so Moving takes the click too.
+        storeForm("StudyEye");
+        workspace.setViewTarget("moving");
+        await press("Place");
+        expect(workspace.registrationView!.target).toBe("moving");
+    });
+
+    it("says which image to open while the registration view's Moving is empty and selected", async () => {
+        const { workspace, context } = stage(
+            { a: "colour", b: "colour" },
+            ["b"],
+            {},
+            OS,
+        );
+        question(context);
+        workspace.openRegistrationView(null, "b", null);
+        await tick();
+        await press("Place");
+        expect(workspace.registrationView!.target).toBe("moving");
+        expect(workspace.warning).toBe(`${ON_A}. Open it first.`);
     });
 });
 

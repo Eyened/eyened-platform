@@ -12,18 +12,12 @@
     import type { FormAnnotationGET } from "../../../types/openapi_types";
     import { formWindow } from "$lib/forms/formWindow.svelte";
     import { Tag } from "$lib/components/ui/tag/index.js";
-    import { openImages, targetOf } from "$lib/forms/formTargets";
-    import { viewerFor } from "$lib/forms/formViewer";
-    import type { ViewerWindowContext } from "$lib/viewer-window/viewerWindowContext.svelte";
     import type { Workspace } from "$lib/workspace/workspace.svelte";
 
     const taskContext = getContext<TaskContext>("taskContext");
     const globalContext = getContext<GlobalContext>("globalContext");
     // Set only in the viewer, where this card sits in the Add images overlay.
     const workspace = getContext<Workspace | undefined>("workspace");
-    const viewerWindowContext = getContext<ViewerWindowContext | undefined>(
-        "viewerWindowContext",
-    );
     const contexts = getAllContexts();
 
     interface Props {
@@ -54,23 +48,9 @@
     }
 
     function openInNewWindow(form: FormAnnotationGET) {
-        // In the viewer the form's point fields get the viewport showing its target, as Grading's rows do.
-        const target =
-            workspace && viewerWindowContext
-                ? targetOf(
-                      form,
-                      formSchema,
-                      openImages(
-                          workspace.catalogue,
-                          viewerWindowContext.images,
-                      ),
-                  )
-                : null;
         formWindow.open(form, {
             source,
             canEdit: canEditForm,
-            viewerContext:
-                workspace && target ? viewerFor(workspace, target) : undefined,
             from: workspace ? "viewer" : "browse",
             contexts,
         });

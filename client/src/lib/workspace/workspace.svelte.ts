@@ -3,7 +3,10 @@ import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { formAnnotations } from "$lib/data/stores.svelte";
 import { formAnnotationSavers } from "$lib/saving/formAnnotationSavers";
 import type { Saver } from "$lib/saving/saveTracker.svelte";
-import { pointArming } from "$lib/forms/pointArming.svelte";
+import {
+    pointArming,
+    type FormPointSession,
+} from "$lib/forms/pointArming.svelte";
 import { openFormTarget } from "$lib/forms/openFormTarget";
 import {
     canPlaceOnViewer,
@@ -213,6 +216,10 @@ export interface PointPlaces {
 
 const LIST = new Intl.ListFormat("en-GB");
 
+/** Says which image a form question's points go on, and to open it when no viewport shows it. */
+export const pointsGoOn = ({ where, shown }: PointPlaces) =>
+    `These points go on ${where}${shown ? "" : ". Open it first."}`;
+
 /** The options bar's controls that keys press. */
 export interface BarKeys {
     remove: (() => void) | null;
@@ -333,13 +340,15 @@ export class Workspace {
     );
 
     private readonly viewports = new SvelteMap<number, ViewportHandle>();
+    /** The selected viewport's position, or that of the registration view's targeted viewer. */
+    private readonly selectedPosition = $derived(
+        this.registrationView
+            ? VIEW_POSITIONS[this.registrationView.target]
+            : this.selected,
+    );
     /** The selected viewport's handle, or the registration view's targeted viewer; null while it is empty. */
     selectedViewport = $derived(
-        this.viewports.get(
-            this.registrationView
-                ? VIEW_POSITIONS[this.registrationView.target]
-                : this.selected,
-        ) ?? null,
+        this.viewports.get(this.selectedPosition) ?? null,
     );
 
     /** Where a pick shows its image, as `loadSelected` does: the selected viewport, or the registration view's Fixed or Moving. `label` goes on a button, `place` in a sentence. */
@@ -776,22 +785,59 @@ export class Workspace {
         );
     });
 
+    /** The selected viewport if it is one of these positions, else the first of them; undefined when there are none. */
+    selectedOrFirst(positions: readonly number[]): number | undefined {
+        return positions.includes(this.selectedPosition)
+            ? this.selectedPosition
+            : positions[0];
+    }
+
+    /** A form question starts placing, in a viewport that takes its click; with none the selection stays. The Cursor is armed first, so no other tool waits underneath. */
+    place(session: FormPointSession): void {
+        const { positions } = this.pointPlaces({
+            formId: session.formId,
+            coordinateSpace: session.analysis.coordinateSpace,
+        });
+        const position = this.selectedOrFirst(positions);
+        if (position !== undefined) {
+            if (this.registrationView)
+                this.setViewTarget(
+                    position === VIEW_POSITIONS.fixed ? "fixed" : "moving",
+                );
+            else {
+                this.select(position);
+                // Another maximised viewport would hide this one.
+                if (this.maximised !== null) this.maximised = position;
+            }
+        }
+        // Arming a tool ends placing, so the question comes last.
+        this.arm("cursor");
+        pointArming.arm(session);
+    }
+
     /** Why the armed tool can't act in a viewport, the selected one by default; null when it can. The registration view's Blend takes only the Cursor, and says why for R. An armed form point field takes the tool's place, and names a wrong image before a wrong kind of image. */
     cantActReason(
         viewport: ViewportHandle | null = this.selectedViewport,
     ): string | null {
-        if (!viewport) return this.emptyReason(this.selected);
+        const places = this.armedPlaces;
+        if (!viewport) {
+            if (!places) return this.emptyReason(this.selected);
+            // Empty, loading or couldn't load; the form's own image is waited for.
+            const { imageId } = this.showTarget;
+            return imageId !== null && places.imageIds.includes(imageId)
+                ? null
+                : pointsGoOn(places);
+        }
         const { layers } = viewport;
         const blend = viewport === this.handleAt(VIEW_POSITIONS.blend);
         if (!layers || (blend && !this.isArmed("registration"))) return null;
         // A waiting region box takes the drag, whatever tool is armed.
         if (layers.mainViewerContext.segmentationContext.regionToolActive)
             return null;
-        const places = this.armedPlaces;
         if (places) {
             const { image } = layers.viewerContext;
             if (!places.imageIds.includes(image.image_id))
-                return `These points go on ${places.where}${places.shown ? "" : ". Open it first."}`;
+                return pointsGoOn(places);
             const gate = canPlaceOnViewer(
                 pointArming.session!.analysis.coordinateSpace,
                 image,
@@ -807,7 +853,10 @@ export class Workspace {
             this.loaded &&
             !this.registrationView &&
             this.slots[position]?.imageId === null;
-        return empty && !this.isArmed("cursor") ? emptyText(position) : null;
+        if (!empty || this.isArmed("cursor")) return null;
+        return this.armedPlaces
+            ? pointsGoOn(this.armedPlaces)
+            : emptyText(position);
     }
 
     /** Refuses a press or a key: a note in the viewport, if one is given, and a warning on the options bar's second row. */
@@ -931,12 +980,13 @@ export class Workspace {
         return target?.representation === "Probability" ? null : ENHANCE_ONLY;
     }
 
-    /** Opens the registration view, or shows another registration in it, keeping its blend mode and the armed tool; the grid stays mounted underneath, as with maximise. A null id opens a New registration, stored only by its first complete pair, and an empty Moving takes the first pick. */
+    /** Opens the registration view, or shows another registration in it, keeping its blend mode and the armed tool, but ending a form question's placing; the grid stays mounted underneath, as with maximise. A null id opens a New registration, stored only by its first complete pair, and an empty Moving takes the first pick. */
     openRegistrationView(
         id: number | null,
         fixed: string,
         moving: string | null,
     ): void {
+        pointArming.disarm();
         this.registrationList = false;
         this.landing = null;
         this.registrationView = {

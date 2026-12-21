@@ -58,15 +58,6 @@ describe("pointArming", () => {
         expect(pointArming.session).toBe(session);
     });
 
-    it("disarms the same key on a second arm", () => {
-        const persist = vi.fn();
-        const session = makeSession("a", persist);
-        pointArming.arm(session);
-        pointArming.arm(session);
-        expect(pointArming.session).toBeNull();
-        expect(persist).toHaveBeenCalled();
-    });
-
     it("persists the previous session when switching keys", () => {
         const persistA = vi.fn();
         const persistB = vi.fn();

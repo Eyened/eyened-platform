@@ -77,10 +77,6 @@ class PointArming {
     session: FormPointSession | null = $state(null);
 
     arm(session: FormPointSession) {
-        if (this.session?.key === session.key) {
-            this.disarm();
-            return;
-        }
         this.session?.persist();
         this.session = session;
     }

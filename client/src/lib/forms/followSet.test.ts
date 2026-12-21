@@ -58,10 +58,7 @@ describe("followSet", () => {
     it("shows my form of the schema for the selected viewport's target", () => {
         const arrival = followSet({ ...base, forms: [form(1)] });
         expect(arrival.kind).toBe("form");
-        if (arrival.kind === "form") {
-            expect(arrival.form.id).toBe(1);
-            expect(arrival.target.imageIds).toEqual(["img-a"]);
-        }
+        if (arrival.kind === "form") expect(arrival.form.id).toBe(1);
     });
 
     it("offers Grade for the selected viewport's target when I have no form for it", () => {
