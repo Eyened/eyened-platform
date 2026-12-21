@@ -679,7 +679,7 @@ export class Workspace {
                 ? null
                 : "Blend works on a fundus or en-face image. Select one.";
         // ASSUMPTION: the wording for an image that is loading or couldn't load.
-        return this.slots[this.selected]?.imageId === null
+        return this.loaded && this.slots[this.selected]?.imageId === null
             ? emptyText(this.selected)
             : `Viewport ${this.selected + 1}'s image isn't loaded.`;
     }

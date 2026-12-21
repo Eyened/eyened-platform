@@ -145,6 +145,9 @@ describe("Blend on the rail", () => {
         await off("Viewport 2's image isn't loaded.");
         ws.close(1);
         await off("Viewport 2 is empty. Choose an image.");
+        // Until the strip's images are in, an empty viewport says Loading….
+        ws.loaded = false;
+        await off("Viewport 2's image isn't loaded.");
     });
 });
 
@@ -217,7 +220,7 @@ describe("Blend's list", () => {
         await tick();
         warns();
         expect(list()).toHaveTextContent(
-            "No image of this eye is registered with this one",
+            "No image of this eye is lined up with this one",
         );
         reg(12, ME, points({ img01: 2, img02: 2 }));
         await tick();

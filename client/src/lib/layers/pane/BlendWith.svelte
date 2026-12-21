@@ -60,6 +60,6 @@
         thumb: getThumbUrl(win.images.get(e.imageId)!.instance),
     }))}
     value={current?.image_id ?? ""}
-    empty="No image of this eye is registered with this one"
+    empty="No image of this eye is lined up with this one"
     onpick={pick}
 />

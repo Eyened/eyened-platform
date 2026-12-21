@@ -30,7 +30,7 @@ A series' slider: it fades between two images, its handle's tooltip names the ne
     max={Math.max(blend.shown.length - 1, 1)}
     step={0.01}
     labels={["Position"]}
-    valueTexts={[blend.showing ? blend.nameOf(blend.showing).name : ""]}
+    valueTexts={[blend.showing ? blend.fullNameOf(blend.showing) : ""]}
     tooltip
     values={[blend.seriesPosition]}
     onchange={([position]) => blend.setPosition(position)}

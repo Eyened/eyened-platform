@@ -565,6 +565,7 @@ describe("ViewControls", () => {
                 cf20: ["ColorFundus", "2020-06-03"],
                 cf22: ["ColorFundus", "2022-05-10"],
                 cf23: ["ColorFundus", "2023-01-01"],
+                cf23b: ["ColorFundus", "2023-01-01"],
                 ir23: ["InfraredReflectance", "2023-01-01"],
             };
             const all = images.map(
@@ -579,7 +580,10 @@ describe("ViewControls", () => {
                             laterality: "R",
                             study: { date: INFO[id][1] },
                             patient: { id: 1 },
-                            device: {},
+                            device: {
+                                manufacturer: "Maker",
+                                model: id === "cf23b" ? "Two" : "One",
+                            },
                         },
                     }) as unknown as AbstractImage,
             );
@@ -683,6 +687,22 @@ describe("ViewControls", () => {
             blend.step(1);
             await tick();
             expect(shown("2023-01-01")).toBeVisible();
+        });
+
+        it("adds the device where two ticked images have the same name, on the bar and in the slider's tooltip", async () => {
+            const blend = series(["cf22", "cf23", "cf23b"]);
+            await renderBar("grey", 1000, undefined, { blend });
+            for (const name of [
+                "CF F1 · 2023-01-01 · Maker One",
+                "CF F1 · 2023-01-01 · Maker Two",
+            ]) {
+                blend.step(1);
+                await tick();
+                expect(
+                    within(bar()).getByText(name, { ignore: "[aria-hidden]" }),
+                ).toBeVisible();
+                expect(slider()).toHaveAttribute("aria-valuetext", name);
+            }
         });
 
         it("folds the settings into View when they don't fit beside it, and unfolds them when the bar widens", async () => {

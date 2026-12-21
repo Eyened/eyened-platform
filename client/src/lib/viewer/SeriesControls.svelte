@@ -42,7 +42,7 @@ A series on the view bar: ‹ slider › and the date of the image shown. Out of
                 other.image.image_id !== image.image_id &&
                 other.image.instance.study.date === date,
         );
-        return date && !shared ? date : blend.nameOf(image).name;
+        return date && !shared ? date : blend.fullNameOf(image);
     }
 
     function step(direction: 1 | -1) {
