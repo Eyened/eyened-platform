@@ -2085,10 +2085,7 @@ describe("a one-point question once its point is placed", () => {
 
     it.each<[string, (answered: ReturnType<typeof question>) => unknown]>([
         ["the answer is cleared", () => press("Clear answer: Fovea")],
-        [
-            "the form goes from the window",
-            (answered) => answered.unmount(),
-        ],
+        ["the form goes from the window", (answered) => answered.unmount()],
     ])("row 2 no longer says it is placed once %s", async (_, act) => {
         const { context } = twoEyes();
         const answered = question(context);

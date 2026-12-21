@@ -22,10 +22,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     import RegistrationList from "./RegistrationList.svelte";
     import { eyeRegistrations } from "$lib/layers/pointsets";
     import { eyeLabel } from "../imageMeta";
-    import {
-        NO_BAR_KEYS,
-        type Workspace,
-    } from "../workspace.svelte";
+    import { NO_BAR_KEYS, type Workspace } from "../workspace.svelte";
     import { SIZE_STEP, sizeKey } from "../paint";
     import {
         ANY_TOOL_KEYS,

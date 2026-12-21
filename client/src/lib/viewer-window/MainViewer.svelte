@@ -895,7 +895,8 @@
                 session.persist();
             },
             onPlaced: () => {
-                if (analysis.cardinality === "single") workspace.pointPlaced(publicId());
+                if (analysis.cardinality === "single")
+                    workspace.pointPlaced(publicId());
             },
         });
 
