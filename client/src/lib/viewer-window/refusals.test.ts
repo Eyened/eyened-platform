@@ -1072,6 +1072,28 @@ describe("a stroke and the segmentation it goes into", () => {
         expect(workspace.dilateErode).toBe(false);
     });
 
+    it("goes into the same segmentation, class and settings after something else is selected", async () => {
+        const { workspace } = stage({ a: "colour" }, ["a"]);
+        const written = pickIn(workspace, 0, 31);
+        realCanvases();
+        const layers = workspace.handleAt(0)!.layers!;
+        layers.mainViewerContext.segmentationContext.activeIndices = 3;
+        workspace.arm("segment");
+        workspace.questionable = true;
+        const line = new Line({ x: 10, y: 10 }, { x: 60, y: 10 }, 0);
+        layers.distance.add(line);
+        layers.selection.select({ kind: "line", line, lines: layers.distance });
+        await tick();
+        expect(layers.drawTarget.name).toBe("Mask 31");
+        await drag(imageIn(viewport(1)));
+        await waitFor(() => expect(written).toHaveLength(1));
+        expect(written[0].settings).toMatchObject({
+            activeIndices: 3,
+            questionable: true,
+        });
+        expect(layers.selection.line()).toBe(line);
+    });
+
     it("loads the B-scan's masks again for the stroke after one that failed on them, and the failed one writes nothing", async () => {
         vi.spyOn(console, "error").mockImplementation(() => {});
         const { workspace } = stage({ a: "bscan" }, ["a"]);

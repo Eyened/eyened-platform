@@ -254,7 +254,7 @@ function activateFeature(
     mainViewerContext.highlightedSegmentationItem = item;
 }
 
-/** I and a click with the Cursor: the selected segmentation's class at a position when it shows, else the topmost visible mask there. False over neither. */
+/** I and a click with the Cursor: selects the segmentation Segment paints into, with its class at a position, when that shows, else the topmost visible mask there. False over neither. */
 export function applyFeaturePipette(
     mainViewerContext: MainViewerContext,
     viewerContext: ViewerContext,
@@ -282,6 +282,8 @@ export function applyFeaturePipette(
                     featureIndex,
                 )
             ) {
+                // Something else may be selected.
+                segmentationContext.segmentationItem = activeItem;
                 activateFeature(mainViewerContext, activeItem, featureIndex);
                 viewerContext.repaint();
                 return true;

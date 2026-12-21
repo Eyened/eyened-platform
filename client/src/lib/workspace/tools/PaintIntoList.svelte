@@ -124,12 +124,9 @@ The open "Paint into" list under its field: the Feature box, then New and the gr
 
     /** Makes one of the grader's own the target and opens its eye; the current target keeps its class and settings. */
     function paintInto(s: Segmentation) {
-        if (segmentationContext.isActiveSegmentation(s))
-            segmentationContext.shownSegmentations.add(getSegmentationKey(s));
-        else
-            segmentationContext.activateSegmentationItem(
-                segmentationContext.getSegmentationItem(s),
-            );
+        segmentationContext.activateSegmentationItem(
+            segmentationContext.getSegmentationItem(s),
+        );
     }
 
     async function create(feature: FeatureGET) {

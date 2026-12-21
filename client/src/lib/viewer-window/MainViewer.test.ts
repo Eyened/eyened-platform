@@ -591,6 +591,23 @@ describe("a click with the Cursor", () => {
         expect(selection.segmentationItem()?.segmentation.id).toBe(1);
     });
 
+    it("on the mask Segment paints into selects it again while something else is selected", async () => {
+        const classes = addMask(
+            2,
+            0,
+            200,
+            { data_representation: "MultiClass" },
+            3,
+        );
+        const { segmentationContext, layers, el } = renderObjects();
+        segmentationContext.toggleShowSegmentation(classes);
+        await click(el, 100, 100);
+        layers.selection.select({ kind: "aiGrid" });
+        await click(el, 100, 100);
+        expect(layers.selection.segmentationItem()?.segmentation.id).toBe(2);
+        expect(segmentationContext.activeIndices).toBe(3);
+    });
+
     it("a click and I skip the selected mask while its eye or the eye of the class there is closed", async () => {
         const below = addMask(1, 0, 400);
         const classes = addMask(
@@ -2098,8 +2115,8 @@ describe("the B-scans marked as having segmentation", () => {
         );
         expect(await marked()).toEqual(["B-scan 3", "B-scan 31", "B-scan 65"]);
 
-        // With a B-scan saved since the page loaded.
-        layers.selection.select(null);
+        // With a B-scan saved since the page loaded. The marks follow the selection, not what Segment paints into.
+        layers.selection.select({ kind: "aiGrid" });
         expect(await marked()).toEqual([
             "B-scan 3",
             "B-scan 31",
