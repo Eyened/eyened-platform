@@ -5,17 +5,13 @@ When the bar is full, the pair text folds first, then the name's word, then the 
 -->
 <script lang="ts">
     import { Button } from "$lib/components/ui/button/index.js";
-    import { ToggleGroup } from "$lib/components/ui/toggle-group/index.js";
     import * as Tooltip from "$lib/components/ui/tooltip/index.js";
-    import BlendStyleFields from "$lib/layers/BlendStyleFields.svelte";
-    import type { BlendRole } from "$lib/layers/blendStyles";
+    import BlendAppearance from "$lib/layers/BlendAppearance.svelte";
+    import BlendModeSwitcher from "$lib/layers/BlendModeSwitcher.svelte";
     import type { ViewerWindowContext } from "$lib/viewer-window/viewerWindowContext.svelte";
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
     import ArrowsHorizontal from "carbon-icons-svelte/lib/ArrowsHorizontal.svelte";
     import ColorSwitch from "carbon-icons-svelte/lib/ColorSwitch.svelte";
-    import Flash from "carbon-icons-svelte/lib/Flash.svelte";
-    import HeatMap_03 from "carbon-icons-svelte/lib/HeatMap_03.svelte";
-    import JoinInner from "carbon-icons-svelte/lib/JoinInner.svelte";
     import Pause from "carbon-icons-svelte/lib/Pause.svelte";
     import Play from "carbon-icons-svelte/lib/Play.svelte";
     import Return from "carbon-icons-svelte/lib/Return.svelte";
@@ -65,15 +61,7 @@ When the bar is full, the pair text folds first, then the name's word, then the 
         { role: "Moving", name: shortName(view.moving) || "empty" },
     ]);
 
-    const MODES = [
-        { value: "overlay", label: "Overlay", icon: JoinInner },
-        { value: "checker", label: "Checker", icon: HeatMap_03 },
-        { value: "flicker", label: "Flicker", icon: Flash },
-    ];
-
-    // Flicker shows each image whole, so only Overlay and Checker tint.
-    const tinted = $derived(view.mode !== "flicker");
-    const sections = $derived(
+    const blended = $derived(
         (
             [
                 ["Fixed", view.fixed, "this"],
@@ -86,7 +74,7 @@ When the bar is full, the pair text folds first, then the name's word, then the 
                       {
                           label,
                           image,
-                          role: role as BlendRole,
+                          role,
                           name: shortName(imageId),
                       },
                   ]
@@ -207,12 +195,10 @@ When the bar is full, the pair text folds first, then the name's word, then the 
         <span aria-hidden="true" class="text-label-01 text-text-secondary"
             >Blend</span
         >
-        <ToggleGroup
-            label="Blend"
-            value={view.mode}
+        <BlendModeSwitcher
+            mode={view.mode}
             onchange={(mode) =>
                 workspace.setViewMode(mode as RegistrationView["mode"])}
-            items={MODES}
         />
     </BarGroup>
     {#if view.mode === "flicker"}
@@ -252,20 +238,11 @@ When the bar is full, the pair text folds first, then the name's word, then the 
                     ><ColorSwitch /></IconButton
                 >
             {/snippet}
-            {#each sections as section, i (section.label)}
-                {#if i > 0}<hr class="border-border-subtle-01" />{/if}
-                <BlendStyleFields
-                    image={section.image}
-                    role={section.role}
-                    styles={win!.blendStyles}
-                    label={section.label}
-                    device="{section.name} · in every blend with this image"
-                    resetName="Reset {section.label}"
-                    fields={tinted
-                        ? ["tint", "colour", "opacity", "reset"]
-                        : ["reset"]}
-                />
-            {/each}
+            <BlendAppearance
+                styles={win!.blendStyles}
+                mode={view.mode}
+                images={blended}
+            />
         </BarPopover>
     </BarGroup>
     <span class="ms-auto flex shrink-0">
