@@ -21,7 +21,7 @@ import { registeredImageSize } from "./blendStyles";
 import type { FormAnnotationGET } from "../../types/openapi_types";
 import {
     eyeKey,
-    newestLinking,
+    linkingRegistrations,
     pairCount,
     registrationSchemaId,
 } from "./pointsets";
@@ -61,7 +61,9 @@ export class ViewportBlend {
     showOther = $state(false);
     /** The blend shader failed to compile; the next mode change clears it. */
     error = $state(false);
-    private withId: string | null = $state(null);
+    /** The other image: undefined until one is picked, null for none. */
+    private withId: string | null | undefined = $state(undefined);
+    private registrationId: number | null = $state(null);
     private ticks: string[] | null = $state(null);
     private position: number | null = $state(null);
     private timer: ReturnType<typeof setInterval> | undefined;
@@ -74,13 +76,11 @@ export class ViewportBlend {
         private readonly catalogue: () => readonly string[],
         /** Images one shader can sample: the device's texture units. */
         readonly cap: number,
-        /** The registration view's Blend: this registration, never another. */
-        private readonly pinned?: () => number | undefined,
     ) {}
 
     // Deriveds that read constructor parameters use `.by`: a plain `$derived(expr)` initializer runs before them (TS2729).
 
-    /** Every saved point registration, newest last. */
+    /** Every saved point registration. */
     private registrations = $derived.by(() => {
         const schemaId = registrationSchemaId();
         return [...formAnnotations.values()].filter(
@@ -88,60 +88,57 @@ export class ViewportBlend {
         );
     });
 
-    /** The registration that lines this image up with another: the pinned one, else the newest with points on both. */
-    private linking(image: AbstractImage): FormAnnotationGET | null {
-        if (this.pinned) return this.registration;
-        return newestLinking(
+    /** The registrations with points on this image and another, newest first. */
+    private linking(image: AbstractImage): FormAnnotationGET[] {
+        return linkingRegistrations(
             this.registrations,
             this.image.instance.id,
             image.instance.id,
         );
     }
 
-    /** The pinned registration, else the one that lines up With; pair modes blend through it. */
-    registration = $derived.by(() => {
-        if (this.pinned) {
-            const id = this.pinned();
-            return id === undefined ? null : (formAnnotations.get(id) ?? null);
-        }
-        return this.other ? this.linking(this.other) : null;
-    });
+    /** The registration a pick of this image takes: the newest with the pairs an alignment needs. */
+    private usable(image: AbstractImage): FormAnnotationGET | null {
+        return (
+            this.linking(image).find(
+                (r) => this.pairsIn(r, image) >= MIN_PAIRS,
+            ) ?? null
+        );
+    }
 
-    /** Loaded 2D images a registration links to this one, in strip order; the view's Blend, its registration's. */
+    /** The picked registration, which pair modes blend through; null when none is picked or it was deleted. */
+    registration = $derived.by(() =>
+        this.registrationId === null
+            ? null
+            : (formAnnotations.get(this.registrationId) ?? null),
+    );
+
+    /** Loaded 2D images a registration links to this one, in strip order. */
     candidates = $derived.by((): AbstractImage[] =>
         this.catalogue().flatMap((id) => {
             const image = this.win.images.get(id);
             return image?.is2D &&
                 image.image_id !== this.image.image_id &&
-                this.linksTo(image)
+                this.linking(image).length > 0
                 ? [image]
                 : [];
         }),
     );
 
-    private linksTo(image: AbstractImage): boolean {
-        if (!this.pinned) return this.linking(image) !== null;
-        const data = this.registration?.form_data;
-        return !!data && typeof data === "object" && image.instance.id in data;
-    }
-
-    /** "With": the picked image while a registration links it, else the first; the view's Blend always its Moving. */
-    other = $derived.by(() => {
-        if (this.pinned)
-            return this.withId
-                ? (this.win.images.get(this.withId) ?? null)
-                : null;
-        return (
-            this.candidates.find((image) => image.image_id === this.withId) ??
-            this.candidates[0] ??
-            null
-        );
-    });
-
-    /** The other image has the pairs an alignment needs. */
-    aligned = $derived(
-        this.other !== null && this.pairs(this.other) >= MIN_PAIRS,
+    /** "With": the picked image, never another in its place. */
+    other = $derived.by(() =>
+        this.withId ? (this.win.images.get(this.withId) ?? null) : null,
     );
+
+    /** Pairs the blend's own registration has between its two images. */
+    private ownPairs = $derived.by(() =>
+        this.registration && this.other
+            ? this.pairsIn(this.registration, this.other)
+            : 0,
+    );
+
+    /** The blend's registration has the pairs an alignment needs. */
+    aligned = $derived(this.ownPairs >= MIN_PAIRS);
 
     /** Loaded 2D images of this eye with a registration path from this one, oldest first; this image included. */
     seriesItems = $derived.by((): SeriesItem[] => {
@@ -221,15 +218,26 @@ export class ViewportBlend {
         if (this.mode === "off" || this.mode === "series") return null;
         if (!this.registration) return "No registration lines these images up";
         if (!this.other) return null;
-        const missing = MIN_PAIRS - this.pairs(this.other);
+        const missing = MIN_PAIRS - this.ownPairs;
         return missing > 0
             ? `Place ${missing} more pair${missing === 1 ? "" : "s"} to line up the images`
             : null;
     });
 
+    /** The pairs of the registration a pick of this image takes; with none usable, the most any has. */
     pairs(image: AbstractImage): number {
+        const usable = this.usable(image);
+        return usable
+            ? this.pairsIn(usable, image)
+            : Math.max(
+                  0,
+                  ...this.linking(image).map((r) => this.pairsIn(r, image)),
+              );
+    }
+
+    private pairsIn(r: FormAnnotationGET, image: AbstractImage): number {
         return pairCount(
-            this.linking(image)?.form_data,
+            r.form_data,
             this.image.instance.id,
             image.instance.id,
         );
@@ -271,13 +279,24 @@ export class ViewportBlend {
         this.playing = false;
         this.error = false;
         this.mode = mode;
+        if (mode === "off" || mode === "series") return;
+        if (this.withId === undefined) {
+            const first = this.candidates.find((image) => this.usable(image));
+            if (first) this.setWith(first.image_id);
+        }
         if (mode !== "flicker") return;
         this.showOther = false;
         if (!reducedMotion()) this.play();
     }
 
-    setWith(imageId: string): void {
+    /** Picks the other image, or none, and the registration that lines it up: the newest with 3 or more pairs unless one is given. Both stay until the next pick. */
+    setWith(imageId: string | null, registrationId?: number | null): void {
+        const image = imageId ? this.win.images.get(imageId) : undefined;
         this.withId = imageId;
+        this.registrationId =
+            registrationId !== undefined
+                ? registrationId
+                : ((image && this.usable(image)?.id) ?? null);
     }
 
     play(): void {

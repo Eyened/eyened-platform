@@ -1,6 +1,6 @@
 <!--
 @component
-Display › Blend for the selected viewport: how this viewport draws its image with another. A pair mode lines up by the newest registration with points on both images; Series uses every registered image of the eye.
+Display › Blend for the selected viewport: how this viewport draws its image with another. A pair mode lines up by the registration taken when the other image was picked; Series uses every registered image of the eye.
 -->
 <script lang="ts">
     import { Button } from "$lib/components/ui/button/index.js";
@@ -14,7 +14,11 @@ Display › Blend for the selected viewport: how this viewport draws its image w
     import BlendStyleFields from "./BlendStyleFields.svelte";
     import SeriesBody from "./SeriesBody.svelte";
     import LayerSection from "./LayerSection.svelte";
-    import type { BlendMode, ViewportBlend } from "./viewportBlend.svelte";
+    import {
+        MIN_PAIRS,
+        type BlendMode,
+        type ViewportBlend,
+    } from "./viewportBlend.svelte";
 
     let {
         blend,
@@ -56,6 +60,7 @@ Display › Blend for the selected viewport: how this viewport draws its image w
                 id: candidate.image_id,
                 ...blend.nameOf(candidate),
                 pairs: `${n} pair${n === 1 ? "" : "s"}`,
+                off: n < MIN_PAIRS,
                 thumb: getThumbUrl(candidate.instance),
             };
         }),
@@ -89,6 +94,8 @@ Display › Blend for the selected viewport: how this viewport draws its image w
                 <p class="text-body-compact-01 text-text-primary">
                     Pairs through: Registration [{blend.registration.id}]
                 </p>
+            {/if}
+            {#if withRows.length > 0}
                 <fieldset class="flex min-w-0 flex-col">
                     <legend class="mb-2 text-label-01 text-text-secondary">
                         With
@@ -98,7 +105,9 @@ Display › Blend for the selected viewport: how this viewport draws its image w
                         <RadioButton
                             name="{uid}-with"
                             value={row.id}
-                            checked={row.id === blend.other.image_id}
+                            checked={blend.registration !== null &&
+                                row.id === blend.other?.image_id}
+                            disabled={row.off}
                             onchange={() => blend.setWith(row.id)}
                             labelledBy={row.device
                                 ? `${uid}-name-${i} ${uid}-device-${i}`
@@ -135,6 +144,8 @@ Display › Blend for the selected viewport: how this viewport draws its image w
                         </RadioButton>
                     {/each}
                 </fieldset>
+            {/if}
+            {#if blend.registration && blend.other}
                 {#if blend.mode === "checker"}
                     <div class="flex items-center gap-2">
                         <span class="text-label-01 text-text-secondary"

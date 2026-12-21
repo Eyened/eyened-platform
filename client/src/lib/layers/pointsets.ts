@@ -49,20 +49,19 @@ export function pairCount(formData: unknown, a: string, b: string): number {
     return pairs;
 }
 
-/** The newest registration with a placed point on both images; null when none has. */
-export function newestLinking(
+/** The registrations with a placed point on both images, newest first. */
+export function linkingRegistrations(
     registrations: Iterable<FormAnnotationGET>,
     a: string,
     b: string,
-): FormAnnotationGET | null {
-    let newest: FormAnnotationGET | null = null;
-    for (const r of registrations) {
+): FormAnnotationGET[] {
+    const linking = [...registrations].filter((r) => {
         const data = Object.fromEntries(pointLists(r.form_data));
         const on = (id: string) => data[id]?.some((p) => p != null) ?? false;
-        // ASSUMPTION: the highest id is the newest registration.
-        if (on(a) && on(b) && (!newest || r.id > newest.id)) newest = r;
-    }
-    return newest;
+        return on(a) && on(b);
+    });
+    // ASSUMPTION: the highest id is the newest registration.
+    return linking.sort((x, y) => y.id - x.id);
 }
 
 /** The registration view's Moving: the image with the most pairs with Fixed, the first in strip order on a tie; null when none has a pair. */

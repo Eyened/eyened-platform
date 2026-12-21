@@ -145,26 +145,22 @@
         viewerWindowContext,
         () => workspace.catalogue,
         gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) as number,
-        viewRole === "blend"
-            ? () => workspace.registrationView?.id ?? undefined
-            : undefined,
     );
     $effect(() => blend.apply(viewerContext));
     onDestroy(() => blend.dispose(viewerContext));
-    // The view's Blend follows the panel's mode and the view's Moving.
+    // The view's Blend follows its view: Moving, the registration and the mode. An empty Moving picks none, so the mode takes no image by itself.
+    $effect(() => {
+        const view = workspace.registrationView;
+        if (viewRole !== "blend" || !view) return;
+        const { moving, id } = view;
+        untrack(() => blend.setWith(moving, id));
+    });
     const viewMode = $derived(
         viewRole === "blend" ? workspace.registrationView?.mode : undefined,
-    );
-    const viewMoving = $derived(
-        viewRole === "blend" ? workspace.registrationView?.moving : undefined,
     );
     $effect(() => {
         const mode = viewMode;
         if (mode) untrack(() => blend.setMode(mode));
-    });
-    $effect(() => {
-        const id = viewMoving;
-        if (id) untrack(() => blend.setWith(id));
     });
     // One fraction for the viewer, so the rings, the circle and the scale agree.
     const grids = new GridLayers(

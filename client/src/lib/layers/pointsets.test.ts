@@ -4,7 +4,7 @@ import {
     defaultMoving,
     imageLines,
     linkedImagesLine,
-    newestLinking,
+    linkingRegistrations,
     openingPair,
     pointBinding,
     registrationRows,
@@ -53,16 +53,18 @@ describe("registrationRows", () => {
     });
 });
 
-describe("newestLinking", () => {
-    it("is the newest registration with a placed point on both images, null when none has", () => {
+describe("linkingRegistrations", () => {
+    it("are the registrations with a placed point on both images, newest first", () => {
         const all = [
             reg(12, { a: [pt], b: [pt] }),
             reg(13, { a: [pt], b: [null, pt] }),
             reg(14, { a: [pt], b: [null] }), // no placed point on b
             reg(15, { a: [pt], c: [pt] }),
         ];
-        expect(newestLinking(all, "a", "b")?.id).toBe(13);
-        expect(newestLinking(all, "b", "c")).toBeNull();
+        expect(linkingRegistrations(all, "a", "b").map((r) => r.id)).toEqual([
+            13, 12,
+        ]);
+        expect(linkingRegistrations(all, "b", "c")).toEqual([]);
     });
 });
 

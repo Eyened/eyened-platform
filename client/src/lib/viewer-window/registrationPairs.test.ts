@@ -495,6 +495,43 @@ describe("pairs in the registration view", () => {
         expect(selection.value).toBeNull();
     });
 
+    it("the Blend cell follows the view: its registration however few pairs it has, a New one from its first save, its Moving, and none while Moving is empty", async () => {
+        const three = [at(100), at(200), at(300)];
+        const { workspace } = await inView({ CF: [at(100)], IR: [at(110)] });
+        const blend = () =>
+            workspace.handleAt(VIEW_POSITIONS.blend)!.layers!.blend;
+        formAnnotations.set(40, {
+            id: 40,
+            form_schema_id: 4,
+            creator: { id: ME, name: "Me" },
+            form_data: { CF: three, IR: three },
+        } as never);
+        expect(blend().registration?.id).toBe(20);
+        expect(blend().other?.image_id).toBe("ir");
+        workspace.openRegistrationView(40, "cf", "faf");
+        await tick();
+        expect(blend().registration?.id).toBe(40);
+        expect(blend().other?.image_id).toBe("faf");
+        workspace.openRegistrationView(null, "cf", "ir");
+        await tick();
+        expect(blend().registration).toBeNull();
+        for (const role of ["fixed", "moving"] as const)
+            viewerIn(workspace, role).transform = Matrix.identity;
+        await click(imageIn("Fixed"), 100, 100);
+        await click(imageIn("Moving"), 110, 110);
+        await waitFor(() =>
+            expect(workspace.registrationView!.id).not.toBeNull(),
+        );
+        await tick();
+        expect(blend().registration?.id).toBe(workspace.registrationView!.id);
+        workspace.closeRegistrationView();
+        await tick();
+        workspace.openRegistrationView(40, "cf", null);
+        await tick();
+        expect(blend().mode).toBe("overlay");
+        expect(blend().other).toBeNull();
+    });
+
     it("a blend that fails says so in a note on the Blend cell, which Close ends", async () => {
         const { workspace } = await inView({ CF: [at(100)], IR: [at(110)] });
         workspace.handleAt(VIEW_POSITIONS.blend)!.layers!.blend.error = true;

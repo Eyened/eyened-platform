@@ -168,19 +168,46 @@ describe("ViewportBlend", () => {
         expect((vc as { imageRenderer: unknown }).imageRenderer).toBe("base");
     });
 
-    it("offers With the images a registration links to this one, each lined up by the newest registration with points on both; with none the mode stays, only this image draws and it says so", () => {
-        registration(12, { a: tri, b: tri, c: tri });
-        registration(13, { a: tri, c: [tri[0], null, null] });
-        registration(14, { a: tri, b: tri, d: tri });
-        const { blend } = setup([A, B, C]);
+    it("lines a picked image up by the newest registration with 3 or more pairs, also when a newer one has fewer", () => {
+        registration(12, { a: tri, b: tri });
+        registration(13, { a: tri, b: tri });
+        registration(14, { a: tri, b: [tri[0], tri[1], null] });
+        const { blend } = setup();
+        blend.setWith("b");
         blend.setMode("overlay");
-        expect(blend.candidates).toEqual([B, C]);
-        expect(blend.registration?.id).toBe(14);
-        blend.setWith("c");
         expect(blend.registration?.id).toBe(13);
-        expect(blend.pairs(C)).toBe(1);
-        expect(blend.pairs(B)).toBe(3);
-        formAnnotations.clear();
+        expect(blend.aligned).toBe(true);
+    });
+
+    it("keeps its registration while it runs: a newer one with more pairs doesn't move it", () => {
+        registration(12, { a: tri, b: tri });
+        const { blend } = setup();
+        blend.setMode("overlay");
+        registration(13, { a: [...tri, tri[0]], b: [...tri, tri[0]] });
+        expect(blend.registration?.id).toBe(12);
+    });
+
+    it("stays on its registration below 3 pairs, though another could line the images up", () => {
+        registration(12, { a: tri, b: tri });
+        registration(13, { a: tri, b: tri });
+        const { blend } = setup();
+        blend.setMode("overlay");
+        registration(13, { a: tri, b: [null] });
+        expect(blend.registration?.id).toBe(13);
+        expect(blend.aligned).toBe(false);
+        expect(blend.viewportLine).toBe(
+            "Place 3 more pairs to line up the images",
+        );
+    });
+
+    it("doesn't move to another registration when its own is deleted: the mode stays, only this image draws and it says so", () => {
+        registration(12, { a: tri, b: tri });
+        registration(13, { a: tri, b: tri });
+        const { blend } = setup();
+        blend.setMode("overlay");
+        formAnnotations.delete(13);
+        expect(blend.registration).toBeNull();
+        expect(blend.other).toBe(B);
         expect(blend.mode).toBe("overlay");
         expect(blend.layers(viewer())).toBeNull();
         expect(blend.viewportLine).toBe(
@@ -188,10 +215,33 @@ describe("ViewportBlend", () => {
         );
     });
 
+    it("never falls back to another image when the picked one goes", () => {
+        registration(12, { a: tri, b: tri, c: tri });
+        const { win, blend } = setup();
+        blend.setWith("c");
+        blend.setMode("overlay");
+        win.images.delete("c");
+        blend.setMode("checker");
+        expect(blend.other).toBeNull();
+        expect(blend.layers(viewer())).toBeNull();
+    });
+
+    it("with no image picked yet takes the first one 3 pairs line up when it goes to a two-image mode, not before and not by itself later", () => {
+        const { blend } = setup();
+        blend.setMode("overlay");
+        registration(12, { a: tri, b: [tri[0]], c: tri });
+        expect(blend.other).toBeNull();
+        blend.setMode("series");
+        expect(blend.other).toBeNull();
+        blend.setMode("checker");
+        expect(blend.other).toBe(C);
+    });
+
     it("under 3 pairs draws no other image and asks for the missing pairs, never borrowing another registration's path", () => {
         fakes.linked.add("b");
         registration(12, { a: tri, b: [tri[0], tri[1], null] });
         const { blend } = setup();
+        blend.setWith("b", 12);
         blend.setMode("overlay");
         expect(blend.layers(viewer())![1]!.mapping).toEqual({ affine: null });
         expect(blend.viewportLine).toBe(

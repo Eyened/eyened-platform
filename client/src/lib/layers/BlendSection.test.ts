@@ -84,18 +84,44 @@ describe("BlendSection, pair modes", () => {
         expect(retake).toHaveAccessibleDescription("2 pairs");
     });
 
-    it("a click on a row's thumbnail picks it, also under 3 pairs, and the viewport asks for the missing pair", async () => {
+    it("a click on a row's thumbnail picks it", async () => {
         const { blend } = withTwins();
+        formAnnotations.set(13, {
+            id: 13,
+            form_schema_id: 4,
+            form_data: { "inst-1": tri, "inst-3": tri },
+        } as never);
         const retake = await screen.findByRole("radio", { name: /#2/ });
+        await vi.waitFor(() => expect(retake).toBeEnabled());
         const thumb = (retake as HTMLInputElement).labels![0]!.querySelector(
             "img",
         )!;
         await fireEvent.click(thumb);
         expect(retake).toBeChecked();
         expect(blend.other?.image_id).toBe("inst-3");
-        expect(blend.viewportLine).toBe(
-            "Place 1 more pair to line up the images",
-        );
+        expect(blend.registration?.id).toBe(13);
+    });
+
+    it("an image without 3 pairs in any registration can't be picked", async () => {
+        const { blend } = withTwins();
+        const retake = await screen.findByRole("radio", { name: /#2/ });
+        expect(retake).toBeDisabled();
+        expect(blend.other?.image_id).toBe("inst-2");
+    });
+
+    it("after the blend's registration is deleted, the same image can be picked again through another", async () => {
+        const { blend } = withTwins();
+        formAnnotations.set(11, {
+            id: 11,
+            form_schema_id: 4,
+            form_data: { "inst-1": tri, "inst-2": tri },
+        } as never);
+        formAnnotations.delete(12);
+        const row = await screen.findByRole("radio", { name: /^FAF/ });
+        await vi.waitFor(() => expect(row).not.toBeChecked());
+        await fireEvent.click(row);
+        expect(blend.registration?.id).toBe(11);
+        expect(row).toBeChecked();
     });
 
     it("says no registration lines these images up only in pair modes; once one does, With offers its first image; passes axe", async () => {

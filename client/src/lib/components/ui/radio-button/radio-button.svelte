@@ -17,6 +17,7 @@
         describedBy,
         primaryFocus = false,
         readonly = false,
+        disabled = false,
         invalid = false,
         class: className,
     }: {
@@ -36,6 +37,7 @@
         primaryFocus?: boolean;
         /** Focusable, but a click or arrow key doesn't change the answer. */
         readonly?: boolean;
+        disabled?: boolean;
         /** Carbon invalid: the circle's border turns support-error. */
         invalid?: boolean;
         class?: string;
@@ -53,6 +55,7 @@
         {name}
         {value}
         {checked}
+        {disabled}
         onchange={() => onchange()}
         onclick={(e) => {
             // Cancelling the click puts the previous radio back (arrow keys click too).
