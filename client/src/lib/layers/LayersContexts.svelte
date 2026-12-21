@@ -8,7 +8,6 @@ Provides the selected viewport's viewer and segmentation contexts to the section
     import type { LayerPanel, LayerSectionId } from "./layerSections";
     import AngioSection from "./AngioSection.svelte";
     import BlendRowSection from "./BlendRowSection.svelte";
-    import BlendSection from "./BlendSection.svelte";
     import DistanceSection from "./DistanceSection.svelte";
     import EtdrsSection from "./EtdrsSection.svelte";
     import LocalizerSection from "./LocalizerSection.svelte";
@@ -22,14 +21,14 @@ Provides the selected viewport's viewer and segmentation contexts to the section
         sections,
         open,
         ontoggle,
-        pane = null,
+        panel,
     }: {
         target: LayersTarget;
         sections: LayerSectionId[];
         open: Record<LayerSectionId, boolean>;
         ontoggle: (id: LayerSectionId) => void;
-        /** The panel whose Selected pane sits under the list; null for none. */
-        pane?: LayerPanel | null;
+        /** The panel whose Selected pane sits under the list. */
+        panel: LayerPanel;
     } = $props();
 
     // The panel keys this component on the target, so the first value is the only one.
@@ -38,7 +37,7 @@ Provides the selected viewport's viewer and segmentation contexts to the section
     setContext("mainViewerContext", mainViewerContext);
 </script>
 
-{#snippet list()}
+<PaneLayout {target} {panel}>
     {#if sections.includes("segmentations")}
         <SegmentationsSection
             open={open.segmentations}
@@ -64,13 +63,6 @@ Provides the selected viewport's viewer and segmentation contexts to the section
             layers={target}
             open={open.blend}
             ontoggle={() => ontoggle("blend")}
-        />
-    {/if}
-    {#if sections.includes("blendSettings")}
-        <BlendSection
-            blend={target.blend}
-            open={open.blendSettings}
-            ontoggle={() => ontoggle("blendSettings")}
         />
     {/if}
     {#if sections.includes("distance")}
@@ -102,10 +94,4 @@ Provides the selected viewport's viewer and segmentation contexts to the section
             ontoggle={() => ontoggle("angio")}
         />
     {/if}
-{/snippet}
-
-{#if pane}
-    <PaneLayout {target} panel={pane}>{@render list()}</PaneLayout>
-{:else}
-    {@render list()}
-{/if}
+</PaneLayout>

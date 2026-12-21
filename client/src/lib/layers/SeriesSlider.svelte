@@ -8,14 +8,10 @@ A series' slider: it fades between two images, its handle's tooltip names the ne
 
     let {
         blend,
-        disabled = false,
-        fill = true,
         oncommit,
         class: className,
     }: {
         blend: ViewportBlend;
-        disabled?: boolean;
-        fill?: boolean;
         oncommit?: () => void;
         class?: string;
     } = $props();
@@ -23,8 +19,7 @@ A series' slider: it fades between two images, its handle's tooltip names the ne
 
 <Slider
     class={className}
-    {disabled}
-    {fill}
+    fill={false}
     {oncommit}
     min={0}
     max={Math.max(blend.shown.length - 1, 1)}

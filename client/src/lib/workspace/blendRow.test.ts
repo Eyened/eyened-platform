@@ -371,10 +371,16 @@ describe("a blend's settings in its pane", () => {
         expect(images).toHaveAccessibleDescription(
             "At most 2 images at once on this device",
         );
+        const box = (name: RegExp) =>
+            within(images).getByRole("checkbox", { name });
+        expect(box(/^FAF/)).toBeDisabled();
+        expect(box(/this image/)).toBeDisabled();
         await fireEvent.click(
             within(images).getByRole("checkbox", { name: /2020-06-03/ }),
         );
         expect(images).toHaveAccessibleDescription("");
+        expect(box(/^FAF/)).toBeEnabled();
+        expect(box(/this image/)).toBeDisabled();
     });
 
     it("a series that no image can leave for a two-image mode says why on those modes", async () => {
@@ -488,23 +494,6 @@ describe("Remove on a blend", () => {
         expect(
             within(row()).getByRole("button", { name: "Hide blend" }),
         ).toBeVisible();
-    });
-
-    it("Display's Off does the same", async () => {
-        const { ctx, blend } = await selected();
-        await fireEvent.click(screen.getByRole("button", { name: "Display" }));
-        const display = screen.getByRole("region", { name: "Display" });
-        const heading = within(display).getByRole("button", { name: "Blend" });
-        if (heading.getAttribute("aria-expanded") === "false")
-            await fireEvent.click(heading);
-        await fireEvent.click(
-            within(display).getByRole("radio", { name: "Off" }),
-        );
-        expect(blend.mode).toBe("off");
-        expect(bar()).toHaveTextContent("Blend with FAF removed");
-        blend.setMode("overlay");
-        await tick();
-        expect(ctx.selection.value).toBeNull();
     });
 });
 

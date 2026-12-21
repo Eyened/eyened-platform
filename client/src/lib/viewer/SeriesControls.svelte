@@ -71,7 +71,6 @@ A series on the view bar: ‹ slider › and the date of the image shown. Out of
         >
         <SeriesSlider
             {blend}
-            fill={false}
             class={grow ? "mx-2 min-w-12 flex-1" : "mx-2 w-80 min-w-40"}
             oncommit={() => viewerContext.returnFocus()}
         />

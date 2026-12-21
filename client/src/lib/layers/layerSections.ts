@@ -4,7 +4,6 @@ export type LayerSectionId =
     | "etdrs"
     | "registration"
     | "blend"
-    | "blendSettings"
     | "distance"
     | "projection"
     | "localizer"
@@ -16,7 +15,6 @@ const HIDDEN_BY: Record<LayerSectionId, string | null> = {
     etdrs: "ETDRS",
     registration: "Registration",
     blend: "Registration",
-    blendSettings: "Registration",
     distance: "Measure",
     // The projection shows segmentation content, so blinding segmentations hides it too.
     projection: "Segmentation",
@@ -29,7 +27,6 @@ const ORDER: readonly LayerSectionId[] = [
     "etdrs",
     "registration",
     "blend",
-    "blendSettings",
     "distance",
     "localizer",
     "projection",
@@ -59,7 +56,6 @@ export function layerSections(input: LayerSectionsInput): LayerSectionId[] {
         etdrs: input.is2D && input.hasEtdrsSchema,
         registration: input.is2D && input.hasRegistrationSchema,
         blend: input.blend,
-        blendSettings: input.is2D && input.hasRegistrationSchema,
         distance: true,
         projection: input.projection,
         localizer: input.localizer,
@@ -72,11 +68,9 @@ export function layerSections(input: LayerSectionsInput): LayerSectionId[] {
 }
 
 /** The right-rail panels that hold layer sections. */
-export type LayerPanel = "segmentations" | "overlays" | "display";
+export type LayerPanel = "segmentations" | "overlays";
 
-/** The panel a section sits in: segmentations, a blend's settings, or what else is drawn over the image. */
+/** The panel a section sits in: segmentations, or what else is drawn over the image. */
 export function panelOf(id: LayerSectionId): LayerPanel {
-    if (id === "segmentations") return "segmentations";
-    if (id === "blendSettings") return "display";
-    return "overlays";
+    return id === "segmentations" ? "segmentations" : "overlays";
 }

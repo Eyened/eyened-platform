@@ -405,17 +405,6 @@ export class ViewportBlend {
         return `Series · ${n} image${n === 1 ? "" : "s"}`;
     }
 
-    /** The pairs of the registration a pick of this image takes; with none usable, the most any has. */
-    pairs(image: AbstractImage): number {
-        const usable = this.usable(image);
-        return usable
-            ? this.pairsIn(usable, image)
-            : Math.max(
-                  0,
-                  ...this.linking(image).map((r) => this.pairsIn(r, image)),
-              );
-    }
-
     private pairsIn(r: FormAnnotationGET, image: AbstractImage): number {
         return pairCount(
             r.form_data,
@@ -440,14 +429,6 @@ export class ViewportBlend {
                 image.instance,
                 octPart(image.image_id, (id) => this.win.images.has(id)),
             ) ?? this.nameOf(image).name
-        );
-    }
-
-    /** True when another image's name line reads the same as this image's, so only its device tells them apart. */
-    sameName(image: AbstractImage): boolean {
-        return (
-            image !== this.image &&
-            this.nameOf(image).name === this.nameOf(this.image).name
         );
     }
 

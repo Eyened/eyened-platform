@@ -365,7 +365,7 @@ describe("LayersPanel", () => {
         ).toBeInTheDocument();
     });
 
-    it("lists registrations in Overlays, not Display", () => {
+    it("lists registrations in Overlays, not Segmentations", () => {
         const schema = BUILTIN_VIEWER_FORM_SCHEMA_NAMES.POINTSET_REGISTRATION;
         formSchemasByName.set(schema, { id: 4, name: schema } as never);
         reg(20, ME, { "inst-a": [{ x: 1, y: 2 }] });
@@ -373,7 +373,7 @@ describe("LayersPanel", () => {
         attach(ws, 0, "inst-a");
         // Registrations start closed, and a closed section renders no rows.
         ws.setLayerSection("registration", true);
-        renderPanel(ws, [], "display");
+        renderPanel(ws, [], "segmentations");
         expect(
             screen.queryByRole("group", { name: "Registration [20]" }),
         ).toBeNull();

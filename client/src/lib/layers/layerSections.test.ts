@@ -18,7 +18,6 @@ describe("layerSections", () => {
             "segmentations",
             "etdrs",
             "registration",
-            "blendSettings",
             "distance",
         ]);
         expect(layerSections({ ...flat, is2D: false })).toEqual([
@@ -40,7 +39,7 @@ describe("layerSections", () => {
         ).toEqual(["etdrs", "distance"]);
         expect(
             layerSections({ ...flat, hide: ["ETDRS", "Measure", "Form"] }),
-        ).toEqual(["segmentations", "registration", "blendSettings"]);
+        ).toEqual(["segmentations", "registration"]);
     });
 
     it("adds En-face projection after Distance lines; layout.hide Segmentation hides it too", () => {
@@ -48,7 +47,6 @@ describe("layerSections", () => {
             "segmentations",
             "etdrs",
             "registration",
-            "blendSettings",
             "distance",
             "projection",
         ]);
@@ -58,7 +56,7 @@ describe("layerSections", () => {
                 projection: true,
                 hide: ["Segmentation"],
             }),
-        ).toEqual(["etdrs", "registration", "blendSettings", "distance"]);
+        ).toEqual(["etdrs", "registration", "distance"]);
     });
 
     it("adds Localizer lines last, which no layout.hide name hides", () => {
@@ -86,7 +84,7 @@ describe("layerSections", () => {
         ]);
     });
 
-    it("puts a blend after Registration while there is one, its settings on every 2D image with the registration schema, and hides all three with Registration", () => {
+    it("puts a blend after Registration while there is one, and hides both with Registration", () => {
         const input = {
             is2D: true,
             hasEtdrsSchema: false,
@@ -101,7 +99,6 @@ describe("layerSections", () => {
             "segmentations",
             "registration",
             "blend",
-            "blendSettings",
             "distance",
         ]);
         expect(layerSections({ ...input, hide: ["Registration"] })).toEqual([

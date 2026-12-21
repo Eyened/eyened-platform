@@ -209,7 +209,8 @@ database.
   is cut from the front, so its last characters stay; point at the title for all of it.
 - **Maximise always hides the other viewports**, also with the thumbnail strip off. To show
   another one, press it again and maximise that one.
-- **Dropping an image on a viewport always shows it there.** Start a blend in Display › Blend.
+- **Dropping an image on a viewport always shows it there.** To blend it in, use Blend on
+  the left rail.
 - **Creating a segmentation shows its progress in the options bar**, not in a box over the page:
   in the Paint into field and on the second row. Until it is done that viewport takes no strokes
   and no other pick; other viewports do. If it fails, the second row says so; pick the feature
@@ -225,9 +226,8 @@ database.
   page. When the browser drops the graphics context, it shows "The viewer stopped" with a Reload
   page button; before, that message never appeared.
 - **The right column shows one panel at a time**: Segmentations, Overlays (what else is drawn on
-  the image, registrations too), Display (blend, for images that take it), or, below a divider,
-  Grading (Forms on `/view`). The grade route
-  opens on Grading, `/view` on Segmentations; the shown panel's icon folds the column. Each
+  the image, registrations and a blend too), or, below a divider, Grading (Forms on `/view`). The
+  grade route opens on Grading, `/view` on Segmentations; the shown panel's icon folds the column. Each
   title says what its panel follows, such as "Segmentations · Viewport 5" or "Grading · Set 12
   of 240"; point at it for the image.
 - **Localizer lines, En-face projection and Angio flow are rows in Overlays**, each with an eye in
@@ -327,8 +327,19 @@ database.
 - **Registrations are rows in Overlays**, under Registrations · OD / OS, each with an eye and
   Delete. Each eye shows that registration's points on its own viewport, closed at first, so
   several registrations can show at once and the Cursor picks among their points.
-  Use for OD / OS, the In use tag and the + on the header are gone: a blend lines up by the newest registration with points on both images, and says "No
-  registration lines these images up" when there is none.
+  Use for OD / OS, the In use tag and the + on the header are gone.
+- **Blend is a tool on the left rail.** It opens a list of this eye's images, each with the
+  registration that lines it up; one with fewer than 3 pairs can't be picked and says so. A pick
+  draws the image into the selected viewport, in the two-image mode you used last, and the Cursor
+  comes back. The viewport's title says what is blended in.
+- **A blend is a row in Overlays**, with an eye and Remove. Select it to change its mode (Overlay,
+  Checker, Flicker or Series), the image, the registration that lines it up and how each image
+  looks. It keeps the registration you picked: a newer one doesn't change it. When it can't be
+  drawn, the viewport shows only its own image, with a note that says why. In Flicker, the bar
+  under the image has Pause and Swap.
+- **Series, the last entry in Blend's list, walks the eye's images from oldest to newest.** The bar
+  under the image has a slider that fades from one image to the next, ‹ › and the date shown; Page
+  Up and Page Down do the same as ‹ ›. In the Selected pane, tick the images to include.
 - **Registration (R) replaces Point (P) on the rail.** Arming R opens its list in the options
   bar, headed by the eye: each of this eye's registrations names the images it links, with
   their pairs with this image. A pick opens the registration view on this image and the one
@@ -389,7 +400,7 @@ database.
   between its controls.
 - **On the left rail only the armed tool has the blue bar.** The Magnifier is filled while on,
   and an open panel's button joins its panel, on both rails. Tooltips say what each tool does.
-  In a window under about 695 px tall, View and Measure fold into one button each with a chevron
+  In a window under 736 px tall, View and Measure fold into one button each with a chevron
   that opens the list. In the registration view, the tools that don't work there are greyed out,
   and their tooltips say so. Help's sections follow the rail.
 - **Del and `[` `]` mean the same in every tool.** Del presses Delete on the options bar, and `[` `]`
@@ -405,12 +416,10 @@ database.
   the image; a drag can now start anywhere on the picture. Shift with the wheel or a drag no longer
   zooms or moves the picture in a thumbnail.
 - **In the registration view, a pick goes into the selected cell**, Fixed or Moving. Click or Tab
-  to a cell to select it, also while it is empty or loading; Display's "Strip picks load into" is
-  gone. The Images panel says which image is Fixed or Moving and how many pairs each other image
-  has with Fixed. Images that can't go into the cell (the other eye, another patient, the other
+  to a cell to select it, also while it is empty or loading. The Images panel
+  says which image is Fixed or Moving and how many pairs each other image has with Fixed. Images that can't go into the cell (the other eye, another patient, the other
   cell's image, an OCT volume) have a dimmed picture and say why, and a pick on them is refused.
-- **The registration view has its own bar** across its top, in place of its controls in Display:
-  the view's name, the patient, eye, Fixed and Moving, the blend modes as icons (Play and Swap
+- **The registration view has its own bar** across its top: the view's name, the patient, eye, Fixed and Moving, the blend modes as icons (Play and Swap
   while Flicker is on), Appearance, and Back to grid. Appearance holds Tint, Tint colour, Opacity,
   Invert and Reset for Fixed and for Moving, each kept for every blend with that image. On a
   narrow bar the patient and images go first, then the view's name keeps only its icon; Back to

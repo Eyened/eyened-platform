@@ -1,6 +1,6 @@
 <!--
 @component
-How a blend draws one image, in the Blend section or an Appearance popover. Each field writes the window's style for this image and role, kept for the page session.
+How a blend draws one image, in an Appearance popover. Each field writes the window's style for this image and role, kept for the page session.
 -->
 <script lang="ts">
     import { Button } from "$lib/components/ui/button/index.js";
@@ -38,7 +38,7 @@ How a blend draws one image, in the Blend section or an Appearance popover. Each
         role: BlendRole;
         styles: BlendStyles;
         label: string;
-        /** Shown under the label when only the device tells the image apart. */
+        /** The image, under the label. */
         device?: string;
         /** Reset's accessible name, where two sections sit side by side. */
         resetName?: string;

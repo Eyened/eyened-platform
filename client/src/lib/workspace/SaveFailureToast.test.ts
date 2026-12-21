@@ -556,7 +556,6 @@ describe("The save-failure toast", () => {
         });
     });
 
-    // Display has no rail button while a B-scan is selected.
     it.each([
         ["its viewport", "img01", "button", "Retry"],
         ["no viewport", "img09", "heading", /^Overlays · Viewport 2/],

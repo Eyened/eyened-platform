@@ -63,7 +63,6 @@ describe("Layers sections", () => {
             etdrs: false,
             registration: false,
             blend: true,
-            blendSettings: false,
             distance: false,
             projection: false,
             localizer: false,
@@ -74,7 +73,6 @@ describe("Layers sections", () => {
             etdrs: true,
             registration: false,
             blend: false,
-            blendSettings: true,
             distance: true,
             projection: true,
             localizer: true,
@@ -85,11 +83,25 @@ describe("Layers sections", () => {
             etdrs: true,
             registration: false,
             blend: true,
-            blendSettings: true,
             distance: true,
             projection: true,
             localizer: true,
             angio: true,
+        });
+        // Stored by a version that had the Display panel.
+        localStorage.setItem(
+            "eyened:viewer:layerSections",
+            '["registration","blendSettings"]',
+        );
+        expect(readLayerSections()).toEqual({
+            segmentations: false,
+            etdrs: false,
+            registration: true,
+            blend: true,
+            distance: false,
+            projection: false,
+            localizer: false,
+            angio: false,
         });
         localStorage.setItem("eyened:viewer:layerSections", "{");
         expect(readLayerSections().segmentations).toBe(true);
