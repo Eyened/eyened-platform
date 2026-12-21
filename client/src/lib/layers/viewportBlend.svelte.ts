@@ -36,6 +36,9 @@ import { defaultTicks, nextStop, seriesLayerWeights } from "./seriesBlend";
 
 export type BlendMode = "off" | "overlay" | "checker" | "flicker" | "series";
 
+/** The modes that draw one other image. */
+export type PairMode = Exclude<BlendMode, "off" | "series">;
+
 export const MODE_NAMES: Record<BlendMode, string> = {
     off: "",
     overlay: "Overlay",
@@ -108,6 +111,8 @@ export class ViewportBlend {
         private readonly catalogue: () => readonly string[],
         /** Images one shader can sample: the device's texture units. */
         readonly cap: number,
+        /** Hears of each two-image mode it is put in. */
+        private readonly used: (mode: PairMode) => void = () => {},
     ) {}
 
     // Deriveds that read constructor parameters use `.by`: a plain `$derived(expr)` initializer runs before them (TS2729).
@@ -455,6 +460,7 @@ export class ViewportBlend {
         if (this.mode === "off") this.hidden = false;
         this.mode = mode;
         if (mode === "off" || mode === "series") return;
+        this.used(mode);
         if (this.withId === undefined) {
             const first = this.candidates.find((image) => this.usable(image));
             if (first) this.setWith(first.image_id);

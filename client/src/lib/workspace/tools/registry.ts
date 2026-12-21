@@ -3,6 +3,7 @@
 import AreaCustom from "carbon-icons-svelte/lib/AreaCustom.svelte";
 import CenterSquare from "carbon-icons-svelte/lib/CenterSquare.svelte";
 import Cursor from "carbon-icons-svelte/lib/Cursor_1.svelte";
+import ImageCopy from "carbon-icons-svelte/lib/ImageCopy.svelte";
 import MagicWand from "carbon-icons-svelte/lib/MagicWand.svelte";
 import PaintBrush from "carbon-icons-svelte/lib/PaintBrush.svelte";
 import Ruler from "carbon-icons-svelte/lib/Ruler.svelte";
@@ -31,6 +32,7 @@ export type ToolId =
     | "circle"
     | "segment"
     | "registration"
+    | "blend"
     | "etdrs";
 
 /** The rail's bands, top to bottom. */
@@ -200,6 +202,19 @@ export const TOOLS: readonly ToolDef[] = [
             { keys: "Esc", action: "Take back the half pair's point" },
         ],
     },
+    // ASSUMPTION: no key.
+    // Armed only while its list is open; a pick makes the blend and arms the Cursor.
+    {
+        id: "blend",
+        name: "Blend",
+        key: null,
+        group: "Make",
+        kind: "modal",
+        icon: ImageCopy,
+        does: "Draws another image of this eye into the viewport",
+        offInRegistrationView: true,
+        keys: [],
+    },
     {
         id: "etdrs",
         name: "ETDRS grid",
@@ -349,6 +364,8 @@ const HIDDEN_BY: Partial<Record<ToolId, string>> = {
     segment: "Segmentation",
     etdrs: "ETDRS",
     registration: "Registration",
+    // A blend needs a registration.
+    blend: "Registration",
 };
 
 /** The tools a task's `layout.hide` takes away: off the rail, and their keys do nothing. */

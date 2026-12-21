@@ -5,6 +5,7 @@ The Selected pane for a viewport's blend: what it blends with, Remove, why it ca
 <script lang="ts">
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
     import { SliderField } from "$lib/components/ui/slider/index.js";
+    import type { GlobalContext } from "$lib/data/globalContext.svelte";
     import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
     import BarPopover from "$lib/workspace/tools/BarPopover.svelte";
     import ColorSwitch from "carbon-icons-svelte/lib/ColorSwitch.svelte";
@@ -23,8 +24,9 @@ The Selected pane for a viewport's blend: what it blends with, Remove, why it ca
         remove,
     }: { id: string; blend: ViewportBlend; remove: () => void } = $props();
 
-    const { image, viewerWindowContext } =
-        getContext<ViewerContext>("viewerContext");
+    const viewerContext = getContext<ViewerContext>("viewerContext");
+    const { image, viewerWindowContext } = viewerContext;
+    const globalContext = getContext<GlobalContext>("globalContext");
 </script>
 
 <PaneHeader {id} name={blend.name} kind="Blend" takeOff={remove} />
@@ -53,7 +55,13 @@ The Selected pane for a viewport's blend: what it blends with, Remove, why it ca
         />
     </div>
     {#if blend.mode !== "series"}
-        <BlendWith {blend} />
+        <!-- The blend is what is selected here, so no registration is. -->
+        <BlendWith
+            {blend}
+            {viewerContext}
+            entries={blend.withList(null, globalContext.user.id).entries}
+            onpick={(e) => blend.setWith(e.imageId, e.registrationId)}
+        />
         <BlendLinedUpBy {blend} />
     {/if}
     {#if blend.mode === "checker"}

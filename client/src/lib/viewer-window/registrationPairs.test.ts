@@ -545,6 +545,21 @@ describe("pairs in the registration view", () => {
         expect(blend().other).toBeNull();
     });
 
+    it("the view's mode isn't the one a new blend in the grid starts in; a grid blend's is", async () => {
+        const three = [at(100), { x: 200, y: 100 }, at(300)];
+        const { workspace } = await inView({ CF: three, IR: three });
+        workspace.setViewMode("flicker");
+        await tick();
+        expect(
+            workspace.handleAt(VIEW_POSITIONS.blend)!.layers!.blend.mode,
+        ).toBe("flicker");
+        expect(workspace.blendMode).toBe("overlay");
+        workspace.closeRegistrationView();
+        await tick();
+        workspace.handleAt(0)!.layers!.blend.setMode("checker");
+        expect(workspace.blendMode).toBe("checker");
+    });
+
     it("the Blend cell keeps its own words when it can't draw: the pairs to place, over Fixed untinted, and a failed blend's note, whose Close doesn't try again", async () => {
         const points = [at(100), { x: 200, y: 100 }, at(300)];
         // Stored under the viewers' own IDs too, which the alignment reads.

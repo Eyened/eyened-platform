@@ -1,0 +1,67 @@
+<!--
+@component
+Blend's list in row 1, open as long as Blend is armed. A pick draws the image into the selected viewport: a new blend starts in the two-image mode used last, a running one keeps its mode. Then the Cursor is armed with the blend selected. Closing the list arms the Cursor and changes no blend.
+-->
+<script lang="ts">
+    import type { WithEntry } from "$lib/layers/blendLists";
+    import BlendWith from "$lib/layers/pane/BlendWith.svelte";
+    import { getContext, onDestroy } from "svelte";
+    import type { LayersTarget, Workspace } from "../workspace.svelte";
+
+    let {
+        layers,
+        entries,
+        describedBy,
+    }: {
+        /** The selected viewport's. */
+        layers: LayersTarget;
+        entries: readonly WithEntry[];
+        /** Row 2's text, which says what a pick does. */
+        describedBy: string;
+    } = $props();
+    const workspace = getContext<Workspace>("workspace");
+
+    function pick(entry: WithEntry) {
+        const { blend, selection, viewerContext } = layers;
+        const starts = !blend.active || blend.mode === "series";
+        blend.setWith(entry.imageId, entry.registrationId);
+        if (starts) blend.setMode(workspace.blendMode);
+        workspace.arm("cursor");
+        selection.select({ kind: "blend", blend });
+        viewerContext.focus();
+        void workspace.announce(
+            `Blended with ${blend.shortNameOf(blend.other!)} and selected`,
+        );
+    }
+
+    function close() {
+        // Before the field goes, or the bar gives the focus to another of its controls.
+        if (document.activeElement?.closest('[data-stop="target"]'))
+            layers.viewerContext.focus();
+        workspace.arm("cursor");
+    }
+
+    // A press that closed the list can leave the focus nowhere or on Blend's button: the keys go to the selected viewport.
+    onDestroy(() =>
+        requestAnimationFrame(() => {
+            const at = document.activeElement;
+            if (at === document.body || at?.closest('[data-stop="blend"]'))
+                workspace.selectedViewport?.layers?.viewerContext.focus();
+        }),
+    );
+</script>
+
+<BlendWith
+    blend={layers.blend}
+    viewerContext={layers.viewerContext}
+    {entries}
+    {describedBy}
+    bind:open={
+        () => workspace.isArmed("blend"),
+        // A pick has armed the Cursor before its list closes.
+        (on) => {
+            if (!on && workspace.isArmed("blend")) close();
+        }
+    }
+    onpick={pick}
+/>

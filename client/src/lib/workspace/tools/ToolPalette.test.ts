@@ -9,6 +9,7 @@ import {
     workspaceContext,
     workspaceWith,
 } from "../testUtils";
+import { layersContexts } from "$lib/layers/testContexts";
 import { Workspace } from "../workspace.svelte";
 import { hiddenTools } from "./registry";
 import ToolPalette from "./ToolPalette.svelte";
@@ -57,6 +58,7 @@ describe("ToolPalette", () => {
             "ETDRS circle",
             "Segment",
             "Registration",
+            "Blend",
             "ETDRS grid",
             "Magnifier",
         ]);
@@ -82,6 +84,7 @@ describe("ToolPalette", () => {
             "Measure tools",
             "Segment",
             "Registration",
+            "Blend",
             "ETDRS grid",
             "Magnifier",
         ]);
@@ -206,6 +209,8 @@ describe("ToolPalette", () => {
 
     it("in the registration view the tools that are off say why, stay in the arrow-key order and don't arm", async () => {
         const ws = workspaceWith(2);
+        // A fundus image in viewport 1, which Blend needs.
+        ws.attachViewport(0, { layers: layersContexts("img01") } as never);
         ws.openRegistrationView(12, "img01", "img02");
         const { container } = renderPalette(ws);
         const off = () =>
@@ -217,6 +222,7 @@ describe("ToolPalette", () => {
             "Distance",
             "ETDRS circle",
             "Segment",
+            "Blend",
             "ETDRS grid",
         ]);
         expect(button("Distance")).toHaveAccessibleDescription(
@@ -279,8 +285,9 @@ describe("ToolPalette", () => {
         });
         ws.hydrate(entries(1), NO_URL);
         renderPalette(ws);
-        expect(names().slice(-3)).toEqual([
+        expect(names().slice(-4)).toEqual([
             "Registration",
+            "Blend",
             "ETDRS grid",
             "Magnifier",
         ]);

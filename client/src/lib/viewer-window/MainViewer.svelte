@@ -145,6 +145,10 @@
         viewerWindowContext,
         () => workspace.catalogue,
         gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) as number,
+        // The view's Blend has its own mode.
+        (mode) => {
+            if (viewRole !== "blend") workspace.blendMode = mode;
+        },
     );
     $effect(() => blend.apply(viewerContext));
     onDestroy(() => blend.dispose(viewerContext));
@@ -189,12 +193,7 @@
                       : [],
               )
             : [grids];
-    async function announce(text: string) {
-        // Blank the live region first, so the same text is announced again.
-        workspace.announcement = "";
-        await tick();
-        workspace.announcement = text;
-    }
+    const announce = (text: string) => workspace.announce(text);
     // Why the blend can't draw. The view's Blend only says that it failed; its line asks for the missing pairs.
     const blendNote = $derived(
         viewRole !== "blend"

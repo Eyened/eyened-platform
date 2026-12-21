@@ -46,7 +46,7 @@ import {
     type CatalogueEntry,
     type Slot,
 } from "./workspaceRules";
-import type { ViewportBlend } from "$lib/layers/viewportBlend.svelte";
+import type { PairMode, ViewportBlend } from "$lib/layers/viewportBlend.svelte";
 import type { LocalizerLines } from "$lib/layers/localizerLines.svelte";
 import type { WorkspaceUrlState } from "./workspaceUrl";
 import {
@@ -206,6 +206,9 @@ export interface Refusal {
     readonly reason: () => string | null;
 }
 
+const emptyText = (position: number) =>
+    `Viewport ${position + 1} is empty. Choose an image.`;
+
 const stands = (refusal: Refusal) => refusal.reason() === refusal.text;
 
 /** The state of one viewer window: the catalogue, the slots and how they page. Positions are 0-based. */
@@ -260,6 +263,8 @@ export class Workspace {
     paintInto: { typed: string; choosing: boolean } | null = $state(null);
     /** Whether R's list is open. Arming R in the grid opens it, as its pick is the next step. */
     registrationList = $state(false);
+    /** The two-image mode a viewport's blend was put in last; the next one starts in it. The registration view's Blend doesn't set it. This session only. */
+    blendMode: PairMode = $state("overlay");
     /** Each band's last picked tool, shown by its slot when the band is folded. */
     lastPick: Record<ToolGroup, ToolId> = $state({
         Cursor: "cursor",
@@ -444,6 +449,8 @@ export class Workspace {
 
     select(position: number): void {
         if (position === this.selected) return;
+        // Blend's list is for the viewport it opened in.
+        if (this.isArmed("blend")) this.arm("cursor");
         this.landing = null;
         this.paintInto = null;
         this.endRefusal();
@@ -659,9 +666,22 @@ export class Workspace {
 
     /** Why a tool can't be armed now, whether or not it is armed; null when it can. */
     cantArmReason(id: ToolId): string | null {
-        return this.registrationView && toolById(id).offInRegistrationView
-            ? "Not available in the registration view"
-            : null;
+        if (this.registrationView && toolById(id).offInRegistrationView)
+            return "Not available in the registration view";
+        return id === "blend" ? this.cantBlendReason : null;
+    }
+
+    /** Blend acts at once on the selected viewport, so it needs a 2D image there. */
+    private get cantBlendReason(): string | null {
+        const layers = this.selectedViewport?.layers;
+        if (layers)
+            return layers.viewerContext.image.is2D
+                ? null
+                : "Blend works on a fundus or en-face image. Select one.";
+        // ASSUMPTION: the wording for an image that is loading or couldn't load.
+        return this.slots[this.selected]?.imageId === null
+            ? emptyText(this.selected)
+            : `Viewport ${this.selected + 1}'s image isn't loaded.`;
     }
 
     /** Why the armed tool can't act in a viewport, the selected one by default; null when it can. The registration view's Blend takes only the Cursor, and says why for R. An armed form point field takes the tool's place. */
@@ -692,9 +712,7 @@ export class Workspace {
             this.loaded &&
             !this.registrationView &&
             this.slots[position]?.imageId === null;
-        return empty && !this.isArmed("cursor")
-            ? `Viewport ${position + 1} is empty. Choose an image.`
-            : null;
+        return empty && !this.isArmed("cursor") ? emptyText(position) : null;
     }
 
     /** Refuses a press or a key: a note in the viewport, if one is given, and a warning on the options bar's second row. */
@@ -781,6 +799,13 @@ export class Workspace {
                 : reason;
         }
         return null;
+    }
+
+    /** Says something in the polite live region, also when it says the same again. */
+    async announce(text: string): Promise<void> {
+        this.announcement = "";
+        await tick();
+        this.announcement = text;
     }
 
     highlight(ids: readonly string[]): void {

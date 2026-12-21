@@ -6,6 +6,7 @@ A labelled Carbon Dropdown whose options have a second line, for what a blend is
     import { Label } from "$lib/components/ui/label/index.js";
     import * as Select from "$lib/components/ui/select/index.js";
     import { Select as SelectPrimitive } from "bits-ui";
+    import { onMount, tick } from "svelte";
 
     let {
         label,
@@ -15,6 +16,8 @@ A labelled Carbon Dropdown whose options have a second line, for what a blend is
         options,
         value,
         empty,
+        describedBy,
+        open = $bindable(false),
         onpick,
     }: {
         label: string;
@@ -35,22 +38,39 @@ A labelled Carbon Dropdown whose options have a second line, for what a blend is
         value: string;
         /** Said in the list when it has no options. */
         empty: string;
+        /** Only in the options bar: the id of row 2's text, which says what a pick does. The field is then 24 px high after its label, and takes the focus. */
+        describedBy?: string;
+        open?: boolean;
         onpick: (value: string) => void;
     } = $props();
     const uid = $props.id();
-    let open = $state(false);
+    const inBar = $derived(describedBy !== undefined);
+    let field: HTMLButtonElement | null = $state(null);
 
-    /** Enter and Space pick the highlighted option, unless it is off. */
+    onMount(async () => {
+        if (!inBar) return;
+        // Below 42rem the bar takes focus once the menu has closed.
+        await tick();
+        field?.focus();
+    });
+
+    /** Enter and Space pick the highlighted option, unless it is off. A key still held from what opened the list picks nothing. */
     function onkeydown(e: KeyboardEvent & { currentTarget: HTMLElement }) {
         if (!open || (e.key !== "Enter" && e.key !== " ")) return;
         const at = e.currentTarget.getAttribute("aria-activedescendant");
         const option = at ? document.getElementById(at) : null;
-        if (option?.getAttribute("aria-disabled") === "true")
+        if (e.repeat || option?.getAttribute("aria-disabled") === "true")
             e.preventDefault();
     }
 
     /** Stops bits-ui from picking an off option. */
     const refuse = (e: Event) => e.preventDefault();
+
+    /** Blend's button on the rail puts Blend away itself; closed by the press, the list would open again at the click. */
+    function oninteractoutside(e: Event) {
+        if (inBar && (e.target as Element).closest('[data-stop="blend"]'))
+            e.preventDefault();
+    }
 </script>
 
 {#snippet rows()}
@@ -100,7 +120,7 @@ A labelled Carbon Dropdown whose options have a second line, for what a blend is
     {/each}
 {/snippet}
 
-<div class="flex flex-col gap-2">
+<div class={inBar ? "flex min-w-0 items-center gap-2" : "flex flex-col gap-2"}>
     <Label id="{uid}-label" for="{uid}-field">{label}</Label>
     <!-- Without allowDeselect, bits-ui says nothing when the current option is picked. -->
     <Select.Root
@@ -110,24 +130,31 @@ A labelled Carbon Dropdown whose options have a second line, for what a blend is
         bind:value={
             () => value,
             (picked) => {
-                open = false;
                 onpick(picked || value);
+                open = false;
             }
         }
     >
         <Select.Trigger
+            bind:ref={field}
             id="{uid}-field"
             role="combobox"
             aria-labelledby="{uid}-label {uid}-field"
+            aria-describedby={describedBy}
             aria-controls={open ? `${uid}-list` : undefined}
             {onkeydown}
-            class="h-8"
+            class={inBar ? "h-6 w-auto max-w-80 ps-2 pe-9" : "h-8"}
         >
             {#if text}<span title={text}>{text}</span>{:else}<span
                     class="text-text-helper">{placeholder}</span
                 >{/if}
         </Select.Trigger>
-        <Select.Content id="{uid}-list" aria-labelledby="{uid}-label">
+        <Select.Content
+            id="{uid}-list"
+            aria-labelledby="{uid}-label"
+            variant={inBar ? "inline" : "default"}
+            onInteractOutside={oninteractoutside}
+        >
             {#if heading}
                 <SelectPrimitive.Group>
                     <SelectPrimitive.GroupHeading

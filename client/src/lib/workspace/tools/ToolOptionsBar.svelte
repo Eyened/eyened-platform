@@ -1,6 +1,6 @@
 <!--
 @component
-The tool options bar: the armed tool's icon, then two rows. Row 1 holds every control: the tool's name, its target (the viewport number, then what it writes into), its options, More, then Undo and Redo for the selected viewport's image (in the registration view, for the view) and Keys, which lists the keys without a button. Row 2 is one line of text that wraps: why the tool can't act, what it waits for, or a tip. When row 1 is short, options move into More one at a time, last first, then the target cuts with … to 120 px, then the row wraps. Controls of one kind sit together: pick, switch, settings, step, act, open more; a thin line sits between kinds. What acts or opens more is an icon. With Segment the target cuts first, then Class to 96 px, then only Dilate / Erode, Pressure, Hardness and Size fold. The viewport number, Scale, the ETDRS grid's two steps, Undo, Redo and Keys always show. Row 1 is a toolbar with one Tab stop. A form's armed point field takes the bar instead of the armed tool. R's list sits in the target's place.
+The tool options bar: the armed tool's icon, then two rows. Row 1 holds every control: the tool's name, its target (the viewport number, then what it writes into), its options, More, then Undo and Redo for the selected viewport's image (in the registration view, for the view) and Keys, which lists the keys without a button. Row 2 is one line of text that wraps: why the tool can't act, what it waits for, or a tip. When row 1 is short, options move into More one at a time, last first, then the target cuts with … to 120 px, then the row wraps. Controls of one kind sit together: pick, switch, settings, step, act, open more; a thin line sits between kinds. What acts or opens more is an icon. With Segment the target cuts first, then Class to 96 px, then only Dilate / Erode, Pressure, Hardness and Size fold. The viewport number, Scale, the ETDRS grid's two steps, Undo, Redo and Keys always show. Row 1 is a toolbar with one Tab stop. A form's armed point field takes the bar instead of the armed tool. R's and Blend's lists sit in the target's place.
 -->
 <script lang="ts">
     import { getContext, tick, untrack } from "svelte";
@@ -15,6 +15,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     import BarGroup, { markLineStarts } from "./BarGroup.svelte";
     import BarMessage from "./BarMessage.svelte";
     import BarPopover from "./BarPopover.svelte";
+    import BlendImageList from "./BlendImageList.svelte";
     import GridSteps from "./GridSteps.svelte";
     import KeysPopover from "./KeysPopover.svelte";
     import PaintInto from "./PaintInto.svelte";
@@ -89,6 +90,26 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
             ? (regWin.images.get(view.fixed) ?? null)
             : gridLayers!.viewerContext.image;
     });
+    /** What Blend's list offers for the selected viewport, and how many images it leaves out. */
+    const blendWith = $derived(
+        tool.id === "blend" && !formSession && layers
+            ? layers.blend.withList(
+                  layers.selection.pointsetId() ?? null,
+                  globalContext.user.id,
+              )
+            : null,
+    );
+    const blendEye = $derived.by(() => {
+        const eye =
+            blendWith &&
+            eyeLabel(layers!.viewerContext.image.instance.laterality);
+        return eye ? ` of ${eye}` : "";
+    });
+    const cantBlend = $derived(
+        blendWith?.entries.every((e) => e.registrationId === null)
+            ? `No image${blendEye} in the strip is lined up with this one. Registration (R) makes one`
+            : null,
+    );
     // Segment names the selected viewport's current segmentation, unless
     // a form's point field is armed, which names itself.
     const draw = $derived(
@@ -171,6 +192,11 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         if (layers.mainViewerContext.segmentationContext.regionToolActive)
             return "Drag a box, or click two corners · Esc cancels";
         if (creatingText) return creatingText;
+        if (blendWith) {
+            const n = blendWith.unregistered;
+            const left = `${n} other ${n === 1 ? "image isn't" : "images aren't"} registered with this one`;
+            return `Pick the image${blendEye} to draw into viewport ${workspace.selected + 1}${n ? ` · ${left}` : ""}`;
+        }
         if (workspace.paintInto)
             return workspace.paintInto.choosing
                 ? "Enter or a click picks the highlighted entry"
@@ -221,7 +247,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     const warning = $derived(
         workspace.registrationView && instruction
             ? workspace.urgent
-            : workspace.warning,
+            : (workspace.warning ?? cantBlend),
     );
     /** The failure row 2 has announced. When it comes back after a refusal it shows outside the live region, so it isn't read twice. */
     let announced: string | null = $state(null);
@@ -409,6 +435,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     const hasTarget = $derived(
         draw !== null ||
             (regHere !== null && regWin !== null) ||
+            blendWith !== null ||
             gridStep !== null ||
             targetText !== null,
     );
@@ -763,6 +790,14 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                             <RegistrationList
                                 here={regHere}
                                 win={regWin}
+                                describedBy="{uid}-row2"
+                            />
+                        </span>
+                    {:else if blendWith && layers}
+                        <span data-stop="target" class="contents">
+                            <BlendImageList
+                                {layers}
+                                entries={blendWith.entries}
                                 describedBy="{uid}-row2"
                             />
                         </span>

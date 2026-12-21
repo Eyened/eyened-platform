@@ -599,6 +599,12 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         layoutOpen = true;
     }
 
+    // Blend's list opens in the options bar, which can't take focus under the menu.
+    $effect.pre(() => {
+        if (workspace.armedTool === "blend" && overlay === "menu")
+            overlay = null;
+    });
+
     async function chooseImage() {
         opener = document.activeElement as HTMLElement | null;
         if (narrow) {

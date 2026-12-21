@@ -24,8 +24,8 @@ The tool palette: one toolbar in the rail's bands, then the Magnifier. In a shor
     const vertical = $derived(orientation === "vertical");
     // In the rail, tooltips open beside the column so they never cover the next button.
     const tooltipSide = $derived(vertical ? "right" : undefined);
-    // 696 px at the default font size: the unfolded rail needs 695 px, so a lower limit hides Help.
-    const short = new MediaQuery("height < 43.5rem");
+    // 736 px at the default font size: the unfolded rail needs 735 px, so a lower limit hides Help.
+    const short = new MediaQuery("height < 46rem");
     const FOLDING: readonly ToolGroup[] = ["View", "Measure"];
 
     const modal = (tools: ToolDef[]) => tools.filter((t) => t.kind === "modal");

@@ -97,7 +97,7 @@ describe("HELP_SECTIONS", () => {
         ]);
     });
 
-    it("list Registration (R) in Make, and leave it and its rows out when the task hides Registration", () => {
+    it("list Registration (R) and Blend in Make, and leave them and their rows out when the task hides Registration", () => {
         const make = (hidden: Parameters<typeof helpSections>[0]) =>
             helpSections(hidden)
                 .find((s) => s.title === "Make")!
@@ -105,6 +105,7 @@ describe("HELP_SECTIONS", () => {
         expect(make([])).toEqual([
             ["Segment", "S"],
             ["Registration", "R"],
+            ["Blend", null],
             ["ETDRS grid", "G"],
         ]);
         expect(make(hiddenTools(["Registration"]))).toEqual([

@@ -1,27 +1,39 @@
 <!--
 @component
-"With" in the blend's pane: the other image, picked from this eye's images with the registration that would line each one up.
+"With": a blend's other image, picked from this eye's images with the registration that would line each one up. In the blend's pane, and in the options bar as Blend's list.
 -->
 <script lang="ts">
     import { getThumbUrl } from "$lib/data-loading/utils";
-    import type { GlobalContext } from "$lib/data/globalContext.svelte";
     import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
     import { eyeLabel } from "$lib/workspace/imageMeta";
-    import { getContext } from "svelte";
+    import type { WithEntry } from "../blendLists";
     import type { ViewportBlend } from "../viewportBlend.svelte";
     import BlendList from "./BlendList.svelte";
 
-    let { blend }: { blend: ViewportBlend } = $props();
-    const globalContext = getContext<GlobalContext>("globalContext");
-    const { image, viewerWindowContext: win } =
-        getContext<ViewerContext>("viewerContext");
-    const eye = eyeLabel(image.instance.laterality);
+    let {
+        blend,
+        viewerContext,
+        entries,
+        describedBy,
+        open = $bindable(false),
+        onpick,
+    }: {
+        blend: ViewportBlend;
+        /** The blend's viewport's. */
+        viewerContext: ViewerContext;
+        entries: readonly WithEntry[];
+        /** As BlendList's. */
+        describedBy?: string;
+        open?: boolean;
+        onpick: (entry: WithEntry) => void;
+    } = $props();
+    const { image, viewerWindowContext: win } = $derived(viewerContext);
+    const eye = $derived(eyeLabel(image.instance.laterality));
 
-    // The blend is what is selected here, so no registration is.
-    const entries = $derived(
-        blend.withList(null, globalContext.user.id).entries,
+    // A series, or a blend that was removed, has no other image, though it remembers one.
+    const current = $derived(
+        blend.active && blend.mode !== "series" ? blend.other : null,
     );
-    const current = $derived(blend.other);
     const text = $derived(
         entries.find((e) => e.imageId === current?.image_id)?.name ??
             (current ? blend.nameOf(current).name : ""),
@@ -29,13 +41,16 @@
 
     function pick(imageId: string) {
         const entry = entries.find((e) => e.imageId === imageId);
-        if (entry) blend.setWith(imageId, entry.registrationId);
+        if (entry) onpick(entry);
     }
 </script>
 
 <BlendList
     label="With"
     {text}
+    placeholder="Choose an image"
+    {describedBy}
+    bind:open
     heading="This eye{eye ? ` · ${eye}` : ''}"
     options={entries.map((e) => ({
         value: e.imageId,
