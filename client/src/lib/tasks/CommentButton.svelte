@@ -59,8 +59,8 @@ The set's comments behind a button: in the header before the set's move and, bel
                 aria-label={name}
                 data-comment-button
             >
-                {@render icon()}
                 Comment
+                {@render icon()}
             </Button>
         {:else}
             <IconButton
