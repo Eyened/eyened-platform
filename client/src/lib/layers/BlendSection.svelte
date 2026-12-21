@@ -16,11 +16,8 @@ Display › Blend for the selected viewport: how this viewport draws its image w
     import { removeBlend } from "./removeBlend";
     import SeriesBody from "./SeriesBody.svelte";
     import LayerSection from "./LayerSection.svelte";
-    import {
-        MIN_PAIRS,
-        type BlendMode,
-        type ViewportBlend,
-    } from "./viewportBlend.svelte";
+    import { MIN_PAIRS } from "./pointsets";
+    import type { BlendMode, ViewportBlend } from "./viewportBlend.svelte";
 
     let {
         blend,

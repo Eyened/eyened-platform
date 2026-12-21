@@ -18,11 +18,18 @@ import {
     type ImageName,
     type TitleSuffix,
 } from "$lib/workspace/imageMeta";
+import {
+    linedUpByList,
+    withList,
+    type LinedUpByEntry,
+    type ListImage,
+} from "./blendLists";
 import { registeredImageSize } from "./blendStyles";
 import type { FormAnnotationGET } from "../../types/openapi_types";
 import {
     eyeKey,
     linkingRegistrations,
+    MIN_PAIRS,
     pairCount,
     registrationSchemaId,
 } from "./pointsets";
@@ -30,8 +37,6 @@ import { defaultTicks, nextStop, seriesLayerWeights } from "./seriesBlend";
 
 export type BlendMode = "off" | "overlay" | "checker" | "flicker" | "series";
 
-/** Pairs an affine alignment needs. */
-export const MIN_PAIRS = 3;
 const FLICKER_MS = 1000;
 const IDENTITY = composeGlslPath([]);
 
@@ -135,6 +140,46 @@ export class ViewportBlend {
                 : [];
         }),
     );
+
+    /** What this viewport's image can blend with; `selected` is the registration selected in the viewport, `me` the grader's user ID. */
+    withList(selected: number | null, me: number) {
+        const eye = eyeKey(this.image.instance);
+        const others = this.catalogue().flatMap((id) => {
+            const image = this.win.images.get(id);
+            return image?.is2D &&
+                image.image_id !== this.image.image_id &&
+                eyeKey(image.instance) === eye
+                ? [this.listed(image)]
+                : [];
+        });
+        return withList({
+            here: this.listed(this.image),
+            others,
+            registrations: this.registrations,
+            selected,
+            me,
+        });
+    }
+
+    /** The registrations that link this image and the other one. */
+    linedUpByList(me: number): LinedUpByEntry[] {
+        return this.other
+            ? linedUpByList(
+                  this.image.instance.id,
+                  this.other.instance.id,
+                  this.registrations,
+                  me,
+              )
+            : [];
+    }
+
+    private listed(image: AbstractImage): ListImage {
+        return {
+            imageId: image.image_id,
+            instanceId: image.instance.id,
+            ...this.nameOf(image),
+        };
+    }
 
     /** "With": the picked image, never another in its place. */
     other = $derived.by(() =>

@@ -39,6 +39,9 @@ function pointLists(formData: unknown): [string, unknown[]][] {
 
 const placed = (list: unknown[] | undefined, i: number) => list?.[i] != null;
 
+/** Pairs an affine alignment needs. */
+export const MIN_PAIRS = 3;
+
 /** Point numbers both images have: the pairs that line them up. */
 export function pairCount(formData: unknown, a: string, b: string): number {
     const data = Object.fromEntries(pointLists(formData));

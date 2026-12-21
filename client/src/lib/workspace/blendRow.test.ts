@@ -12,7 +12,7 @@ import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas
 import { formAnnotations, formSchemasByName } from "$lib/data/stores.svelte";
 import { Line } from "$lib/layers/distanceLines.svelte";
 import { LocalizerLines } from "$lib/layers/localizerLines.svelte";
-import { fakeImage, layersContexts } from "$lib/layers/testContexts";
+import { fakeImage, layersContexts, ME, reg } from "$lib/layers/testContexts";
 import {
     expectNoAxeViolations,
     instance,
@@ -61,6 +61,7 @@ function register(pairs: number) {
     formAnnotations.set(12, {
         id: 12,
         form_schema_id: 4,
+        creator: { id: ME, name: "Me" },
         form_data: { img01: tri.slice(0, pairs), img02: tri.slice(0, pairs) },
     } as never);
 }
@@ -201,10 +202,13 @@ describe("the blend's row in Overlays", () => {
         await fireEvent.keyDown(options, { key: "Enter" });
         await fireEvent.click(options);
         await waitFor(() =>
-            expect(
-                within(pane()).getByRole("heading", { name: /^With FAF/ }),
-            ).toHaveFocus(),
+            expect(pane()).toContainElement(
+                document.activeElement as HTMLElement,
+            ),
         );
+        expect(
+            within(pane()).getByRole("button", { name: "Remove" }),
+        ).not.toHaveFocus();
     });
 
     it("says it can't draw on the row, and why in the pane, also while hidden", async () => {
@@ -329,5 +333,132 @@ describe("Remove on a blend", () => {
         blend.setMode("overlay");
         await tick();
         expect(ctx.selection.value).toBeNull();
+    });
+});
+
+describe("With and Lined up by in the blend's pane", () => {
+    const points = (images: Record<string, number>) =>
+        Object.fromEntries(
+            Object.entries(images).map(([id, n]) => [id, tri.slice(0, n)]),
+        );
+    /** Overlay with the FAF through 13, not the older 11 or the newer 14; the CF of 2020 has 2 pairs. */
+    async function lists() {
+        reg(11, 7, points({ img01: 3, img02: 3 }));
+        const view = await stage();
+        reg(12, 7, points({ img01: 2, img03: 2 }));
+        reg(13, ME, points({ img01: 3, img02: 3 }));
+        reg(14, ME, points({ img01: 2, img02: 2 }));
+        view.blend.setMode("overlay");
+        await tick();
+        await fireEvent.click(nameIn(row()));
+        return view;
+    }
+    const field = (name: RegExp) =>
+        within(pane()).getByRole("combobox", { name });
+    const press = async (el: HTMLElement, ...keys: string[]) => {
+        for (const key of keys) {
+            await fireEvent.keyDown(el, { key });
+            await tick();
+        }
+    };
+    const highlighted = (el: HTMLElement) =>
+        document.getElementById(el.getAttribute("aria-activedescendant")!);
+    const options = () =>
+        within(screen.getByRole("listbox")).getAllByRole("option");
+    const described = () =>
+        options().map((o) => {
+            const by = o.getAttribute("aria-describedby")!;
+            return [
+                o.getAttribute("aria-label"),
+                document.getElementById(by)!.textContent,
+            ];
+        });
+
+    it("With lists this eye's images with what would line each up; an off one is reached by arrow keys and refused; passes axe", async () => {
+        const { blend } = await lists();
+        const withField = field(/^With/);
+        expect(withField).toHaveTextContent("FAF · 2024-03-12");
+        withField.focus();
+        await press(withField, "ArrowDown");
+        expect(screen.getByText("This eye · OD")).toBeVisible();
+        expect(described()).toEqual([
+            ["FAF · 2024-03-12", "Registration [13] · Yours · 3 pairs"],
+            [
+                "CF · 2020-06-03",
+                "2 pairs: it needs 3 · Registration [12] · Grader 7",
+            ],
+        ]);
+        expect(options()[1]).toHaveAttribute("aria-disabled", "true");
+        await expectNoAxeViolations(screen.getByRole("listbox"));
+        await expectNoAxeViolations(overlays());
+        await waitFor(() => expect(highlighted(withField)).toBe(options()[0]));
+        await press(withField, "ArrowDown");
+        expect(highlighted(withField)).toBe(options()[1]);
+        await press(withField, "Enter", " ");
+        await fireEvent.pointerUp(options()[1]!);
+        await tick();
+        expect(screen.getByRole("listbox")).toBeVisible();
+        expect(blend.other?.image_id).toBe("img02");
+    });
+
+    it("picking the image already blended takes the registration its line names, keeping the mode", async () => {
+        const { blend } = await lists();
+        reg(15, ME, points({ img01: 3, img02: 3 }));
+        expect(blend.registration?.id).toBe(13);
+        blend.setMode("checker");
+        const withField = field(/^With/);
+        await press(withField, "Enter");
+        await waitFor(() => expect(highlighted(withField)).toBe(options()[0]));
+        await press(withField, "Enter");
+        expect(screen.queryByRole("listbox")).toBeNull();
+        expect(blend.registration?.id).toBe(15);
+        expect(blend.mode).toBe("checker");
+    });
+
+    it("Lined up by lists the registrations of both images, newest first, and a pick lines the blend up again", async () => {
+        const { blend } = await lists();
+        const by = field(/^Lined up by/);
+        expect(by).toHaveTextContent("Registration [13]");
+        await press(by, "Enter");
+        expect(described()).toEqual([
+            ["Registration [14]", "2 pairs: it needs 3 · Yours"],
+            ["Registration [13]", "3 pairs · Yours"],
+            ["Registration [11]", "3 pairs · Grader 7"],
+        ]);
+        await fireEvent.pointerUp(options()[0]!);
+        expect(blend.registration?.id).toBe(13);
+        await fireEvent.pointerUp(options()[2]!);
+        await tick();
+        expect(blend.registration?.id).toBe(11);
+        expect(blend.other?.image_id).toBe("img02");
+        expect(by).toHaveTextContent("Registration [11]");
+    });
+
+    it("after the registration is deleted another can be picked; with none left the list says so", async () => {
+        const { blend } = await lists();
+        formAnnotations.delete(13);
+        await tick();
+        const by = field(/^Lined up by/);
+        expect(by).toHaveTextContent("Choose a registration");
+        await press(by, "Enter");
+        await fireEvent.pointerUp(
+            screen.getByRole("option", { name: "Registration [11]" }),
+        );
+        await tick();
+        expect(blend.registration?.id).toBe(11);
+        formAnnotations.clear();
+        await tick();
+        await press(by, "Enter");
+        expect(
+            screen.getByText("No registration has points on both images"),
+        ).toBeVisible();
+    });
+
+    it("are not there in Series", async () => {
+        const { blend } = await lists();
+        expect(field(/^With/)).toBeVisible();
+        blend.setMode("series");
+        await tick();
+        expect(within(pane()).queryByRole("combobox")).toBeNull();
     });
 });
