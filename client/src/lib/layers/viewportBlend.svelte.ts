@@ -467,10 +467,17 @@ export class ViewportBlend {
         this.playing = false;
         this.shaderFailed = false;
         if (this.mode === "off") this.hidden = false;
-        // A series that starts always draws: with nothing else ticked it starts from the first ticks.
-        if (mode === "series" && this.mode !== mode && this.shown.length < 2)
-            this.ticks = null;
+        if (mode === "series" && this.mode !== mode) {
+            // A series that starts always draws: with nothing else ticked it starts from the first ticks.
+            if (this.shown.length < 2) this.ticks = null;
+            // Kept from here, or an image that joins or leaves later would change the others.
+            this.ticks = this.ticked;
+        }
         this.mode = mode;
+        if (mode === "off") {
+            this.withId = undefined;
+            this.registrationId = null;
+        }
         if (mode === "off" || mode === "series") return;
         this.used(mode);
         if (this.withId === undefined) {

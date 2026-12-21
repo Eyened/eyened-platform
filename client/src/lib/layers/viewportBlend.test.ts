@@ -426,6 +426,40 @@ describe("ViewportBlend", () => {
         expect(blend.cause).toBeNull();
     });
 
+    it("a running series keeps its images when one of this kind joins; one that leaves isn't replaced", () => {
+        fakes.linked.add("b");
+        const { strip, blend } = setup([A, B, C]);
+        blend.setMode("series");
+        blend.step(1);
+        expect(blend.showing?.image_id).toBe("b");
+        strip.delete("c");
+        fakes.linked.add("c");
+        strip.add("c");
+        expect(blend.seriesItems).toHaveLength(3);
+        expect(blend.ticked).toEqual(["a", "b"]);
+        expect(blend.showing?.image_id).toBe("b");
+        strip.delete("b");
+        expect(blend.ticked).toEqual(["a"]);
+        expect(blend.cause?.text).toBe("Tick another image to walk the series");
+    });
+
+    it("after Off, a blend that starts as a series takes the first usable image, not the one picked before", () => {
+        registration(12, { a: tri, b: tri });
+        registration(13, { a: tri, c: tri });
+        fakes.linked.add("b");
+        fakes.linked.add("c");
+        const { blend } = setup();
+        blend.setMode("overlay");
+        blend.setWith("c");
+        blend.setMode("series");
+        blend.setMode("overlay");
+        expect(blend.other?.image_id).toBe("c");
+        blend.setMode("off");
+        blend.setMode("series");
+        blend.setMode("overlay");
+        expect(blend.other?.image_id).toBe("b");
+    });
+
     it("a series that starts with nothing else ticked gets its first ticks again, and always draws", () => {
         fakes.linked.add("b");
         fakes.linked.add("c");
