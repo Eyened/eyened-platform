@@ -164,6 +164,7 @@ describe("HELP_SECTIONS", () => {
     it.each([
         ["Magnifier on", ["M"]],
         ["image of the visit", ["Page Up / Down"]],
+        ["image of the series", ["Page Up / Down"]],
         ["swap", ["Drag a title bar"]],
     ])('name the keys and gestures without a button: "%s"', (query, keys) => {
         expect(shape(query)).toEqual([["Magnifier and viewport", [], keys]]);

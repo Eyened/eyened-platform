@@ -38,6 +38,10 @@ const VIEWPORT_KEYS: readonly KeyRow[] = [
         action: "Previous / next image of the visit · not in the registration view",
     },
     {
+        keys: "Page Up / Down",
+        action: "While a blend is in Series: previous / next image of the series",
+    },
+    {
         keys: "Drag a title bar",
         action: "Onto another viewport: swap the two",
     },

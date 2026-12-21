@@ -6,6 +6,7 @@ import {
     within,
 } from "@testing-library/svelte";
 import { tick } from "svelte";
+import { SvelteSet } from "svelte/reactivity";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { expectNoAxeViolations } from "$lib/workspace/testUtils";
 import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
@@ -18,10 +19,27 @@ import type { ViewerContext } from "./viewerContext.svelte";
 
 vi.mock("$lib/webgl/imageRenderer", () => ({ BaseImageRenderer: class {} }));
 vi.mock("$lib/webgl/blendRenderer", () => ({ BlendRenderer: class {} }));
+// Every image of the eye is registered to every other.
+vi.mock("$lib/registration/glslPathBetween", () => ({
+    glslPathBetween: (_r: unknown, _from: string, to: string) => `map-${to}`,
+}));
+
+/** What each observed element calls when it is resized; jsdom observes nothing itself. */
+const resized = new Map<Element, () => void>();
+globalThis.ResizeObserver = class {
+    constructor(private changed: ResizeObserverCallback) {}
+    observe(target: Element) {
+        resized.set(target, () => this.changed([{ target } as never], this));
+    }
+    unobserve() {}
+    disconnect() {}
+};
 
 const FULL = 620;
 const COMPACT = 380;
 const FOLDED = 100;
+/** A series' date. */
+const DATE = 80;
 
 /** Renders the bar in a viewport `width` px wide; jsdom has no layout, so the measured widths are mocked. */
 async function renderBar(
@@ -39,6 +57,7 @@ async function renderBar(
     vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(
         function (this: HTMLElement) {
             const { row } = this.dataset;
+            if (row === undefined) return DATE;
             return row === "full" ? FULL : row === "folded" ? FOLDED : COMPACT;
         },
     );
@@ -536,6 +555,187 @@ describe("ViewControls", () => {
             blend.pause();
             await tick();
             expect(button("Play flicker")).toBeNull();
+        });
+    });
+
+    describe("a series", () => {
+        /** This CF of 2022, with one of 2020, one of 2023 and an IR of 2023 ticked. */
+        function series(images = ["cf20", "cf22", "cf23", "ir23"]) {
+            const INFO: Record<string, [string, string]> = {
+                cf20: ["ColorFundus", "2020-06-03"],
+                cf22: ["ColorFundus", "2022-05-10"],
+                cf23: ["ColorFundus", "2023-01-01"],
+                ir23: ["InfraredReflectance", "2023-01-01"],
+            };
+            const all = images.map(
+                (id) =>
+                    ({
+                        image_id: id,
+                        is2D: true,
+                        instance: {
+                            id,
+                            modality: INFO[id][0],
+                            etdrs_field: "F1",
+                            laterality: "R",
+                            study: { date: INFO[id][1] },
+                            patient: { id: 1 },
+                            device: {},
+                        },
+                    }) as unknown as AbstractImage,
+            );
+            const blend = new ViewportBlend(
+                all.find((i) => i.image_id === "cf22")!,
+                {
+                    images: new Map(all.map((i) => [i.image_id, i])),
+                    twins: new Map(),
+                    registration: { revision: 0 },
+                } as never,
+                () => images,
+                16,
+            );
+            blend.setMode("series");
+            if (images.includes("ir23")) blend.toggleTick("ir23");
+            return blend;
+        }
+        const button = (name: string) =>
+            within(bar()).queryByRole("button", { name });
+        const slider = () =>
+            within(bar()).queryByRole("slider", { name: "Position" });
+
+        it("has ‹ slider › and the date after the settings and a divider, before Hide overlays, and only while it draws", async () => {
+            const blend = series(["cf20", "cf22"]);
+            const { container } = await renderBar("grey", 1000, undefined, {
+                blend,
+            });
+            const order = [
+                within(bar()).getByRole("group", { name: "Window / level" }),
+                bar().querySelector("[data-slot=separator]")!,
+                button("Previous image")!,
+                slider()!,
+                button("Next image")!,
+                within(bar()).getByText("2022-05-10"),
+                button("Hide overlays")!,
+            ];
+            for (const [i, next] of order.slice(1).entries())
+                expect(
+                    order[i].compareDocumentPosition(next) &
+                        Node.DOCUMENT_POSITION_FOLLOWING,
+                ).toBeTruthy();
+            await expectNoAxeViolations(container);
+            blend.hidden = true;
+            await tick();
+            expect(slider()).toBeNull();
+            expect(bar()).not.toHaveTextContent("2022-05-10");
+            blend.hidden = false;
+            blend.toggleTick("cf20");
+            await tick();
+            expect(button("Next image")).toBeNull();
+        });
+
+        it("‹ › stop on each image, and are off with their reasons at the ends; a double-click goes back to this image", async () => {
+            const blend = series(["cf20", "cf22", "cf23"]);
+            await renderBar("grey", 1000, undefined, { blend });
+            expect(button("Next image")).not.toHaveAttribute("aria-disabled");
+            blend.setPosition(1.4);
+            await fireEvent.click(button("Next image")!);
+            expect(blend.seriesPosition).toBe(2);
+            expect(button("Next image")).toHaveAttribute(
+                "aria-disabled",
+                "true",
+            );
+            expect(button("Next image")).toHaveAccessibleDescription(
+                "This is the last image",
+            );
+            expect(button("Previous image")).toHaveAccessibleDescription("");
+            await fireEvent.click(button("Next image")!);
+            expect(blend.seriesPosition).toBe(2);
+            await fireEvent.click(button("Previous image")!);
+            await fireEvent.click(button("Previous image")!);
+            expect(blend.seriesPosition).toBe(0);
+            expect(button("Previous image")).toHaveAttribute(
+                "aria-disabled",
+                "true",
+            );
+            expect(button("Previous image")).toHaveAccessibleDescription(
+                "This is the first image",
+            );
+            await fireEvent.dblClick(slider()!);
+            expect(blend.showing?.image_id).toBe("cf22");
+        });
+
+        it("puts the short name before the date of an image that shares it with another ticked one", async () => {
+            const blend = series();
+            await renderBar("grey", 1000, undefined, { blend });
+            // The slider's tooltip has the name too.
+            const shown = (text: string) =>
+                within(bar()).getByText(text, { ignore: "[aria-hidden]" });
+            expect(shown("2022-05-10")).toBeVisible();
+            expect(shown("CF F1 · 2023-01-01")).not.toBeVisible();
+            blend.step(1);
+            await tick();
+            expect(shown("CF F1 · 2023-01-01")).toBeVisible();
+            expect(shown("2022-05-10")).not.toBeVisible();
+            expect(slider()).toHaveAttribute(
+                "aria-valuetext",
+                "CF F1 · 2023-01-01",
+            );
+            blend.toggleTick("ir23");
+            blend.step(1);
+            await tick();
+            expect(shown("2023-01-01")).toBeVisible();
+        });
+
+        it("folds the settings into View when they don't fit beside it, and unfolds them when the bar widens", async () => {
+            // The settings are 380 px; the series and its date need 348.
+            await renderBar("grey", 700, undefined, {
+                blend: series(["cf20", "cf22"]),
+            });
+            const widen = async (width: number) => {
+                vi.spyOn(
+                    HTMLElement.prototype,
+                    "clientWidth",
+                    "get",
+                ).mockImplementation(function (this: HTMLElement) {
+                    // Folded, the settings keep only their icon.
+                    return this.classList.contains("bar") ? width : 24;
+                });
+                resized.get(bar())!();
+                await tick();
+            };
+            expect(button("View")).toBeVisible();
+            expect(button("Render mode")).toBeNull();
+            await widen(728);
+            expect(button("View")).toBeNull();
+            expect(
+                within(bar()).getByRole("slider", { name: "Window low" }),
+            ).toBeVisible();
+            await widen(727);
+            expect(button("View")).toBeVisible();
+        });
+
+        it("out of use shows only the date", async () => {
+            await renderBar("grey", 1000, undefined, {
+                blend: series(["cf20", "cf22"]),
+                inUse: () => false,
+            });
+            expect(within(bar()).getByText("2022-05-10")).toBeVisible();
+            expect(within(bar()).queryAllByRole("button")).toEqual([]);
+            expect(within(bar()).queryAllByRole("slider")).toEqual([]);
+        });
+
+        it("in the narrowest bar the date gives its room to the slider, and shows again out of use", async () => {
+            const using = new SvelteSet(["pointer"]);
+            await renderBar("grey", 170, undefined, {
+                blend: series(["cf20", "cf22"]),
+                inUse: () => using.size > 0,
+            });
+            const date = within(bar()).getByText("2022-05-10");
+            expect(date).not.toBeVisible();
+            expect(slider()).toBeVisible();
+            using.clear();
+            await tick();
+            expect(date).toBeVisible();
+            expect(slider()).toBeNull();
         });
     });
 });

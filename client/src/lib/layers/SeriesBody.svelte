@@ -6,13 +6,13 @@ Blend › Series: the eye's registered images oldest first, a Position slider th
     import { Checkbox } from "$lib/components/ui/checkbox/index.js";
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
     import * as Popover from "$lib/components/ui/popover/index.js";
-    import { Slider } from "$lib/components/ui/slider/index.js";
     import { getThumbUrl } from "$lib/data-loading/utils";
     import ChevronLeft from "carbon-icons-svelte/lib/ChevronLeft.svelte";
     import ChevronRight from "carbon-icons-svelte/lib/ChevronRight.svelte";
     import Settings from "carbon-icons-svelte/lib/Settings.svelte";
     import BlendStyleFields from "./BlendStyleFields.svelte";
     import type { BlendStyles } from "./blendStyles";
+    import SeriesSlider from "./SeriesSlider.svelte";
     import type { ViewportBlend } from "./viewportBlend.svelte";
 
     let {
@@ -33,7 +33,7 @@ Blend › Series: the eye's registered images oldest first, a Position slider th
         if (e.key !== "PageUp" && e.key !== "PageDown") return;
         e.preventDefault();
         e.stopPropagation();
-        blend.step(e.key === "PageUp" ? 1 : -1);
+        blend.step(e.key === "PageDown" ? 1 : -1);
     }
 </script>
 
@@ -52,19 +52,7 @@ Blend › Series: the eye's registered images oldest first, a Position slider th
             disabled={!walkable}
             onclick={() => blend.step(-1)}><ChevronLeft /></IconButton
         >
-        <Slider
-            class="mx-2 flex-1"
-            disabled={!walkable}
-            min={0}
-            max={Math.max(blend.shown.length - 1, 1)}
-            step={0.01}
-            labels={["Position"]}
-            valueTexts={[blend.showing ? blend.nameOf(blend.showing).name : ""]}
-            tooltip
-            values={[blend.seriesPosition]}
-            onchange={([position]) => blend.setPosition(position)}
-            ondoubleclick={() => blend.setPosition(null)}
-        />
+        <SeriesSlider {blend} class="mx-2 flex-1" disabled={!walkable} />
         <IconButton
             size="icon-xs"
             label="Next image"

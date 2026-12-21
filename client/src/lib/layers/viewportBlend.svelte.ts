@@ -97,7 +97,8 @@ export class ViewportBlend {
     private withId: string | null | undefined = $state(undefined);
     private registrationId: number | null = $state(null);
     private ticks: string[] | null = $state(null);
-    private position: number | null = $state(null);
+    /** Where the slider was put and the image nearest it there; null is on this image. */
+    private position: { at: number; imageId: string } | null = $state(null);
     private timer: ReturnType<typeof setInterval> | undefined;
     private renderer: BlendRenderer | null = null;
     private base: ImageRenderer | null = null;
@@ -339,17 +340,22 @@ export class ViewportBlend {
         ),
     );
 
-    /** The slider, as an index into `shown`; it starts on this image, and stays on the last one when the series gets shorter. */
-    seriesPosition = $derived.by(() =>
-        Math.max(
+    /** The slider, as an index into `shown`. It starts on this image, and follows the image it shows when others leave or join. */
+    seriesPosition = $derived.by(() => {
+        const { at, imageId } = this.position ?? {
+            at: -1,
+            imageId: this.image.image_id,
+        };
+        if (this.shown[Math.round(at)]?.image.image_id === imageId) return at;
+        const index = this.shown.findIndex(
+            ({ image }) => image.image_id === imageId,
+        );
+        // The image shown left the series: the one now in its place, or the last.
+        return Math.max(
             0,
-            this.position === null
-                ? this.shown.findIndex(
-                      ({ image }) => image.image_id === this.image.image_id,
-                  )
-                : Math.min(this.position, this.shown.length - 1),
-        ),
-    );
+            index >= 0 ? index : Math.min(at, this.shown.length - 1),
+        );
+    });
 
     /** The image the slider is nearest to. */
     showing = $derived(
@@ -507,15 +513,18 @@ export class ViewportBlend {
 
     /** Null returns the slider to this image. */
     setPosition(position: number | null): void {
-        this.position = position;
+        const nearest =
+            position === null ? undefined : this.shown[Math.round(position)];
+        this.position =
+            position === null || !nearest
+                ? null
+                : { at: position, imageId: nearest.image.image_id };
     }
 
-    /** Previous / Next image, and Page Up / Down on the slider. */
+    /** Previous / Next image, and Page Up / Down. */
     step(direction: 1 | -1): void {
-        this.position = nextStop(
-            this.seriesPosition,
-            direction,
-            this.shown.length,
+        this.setPosition(
+            nextStop(this.seriesPosition, direction, this.shown.length),
         );
     }
 

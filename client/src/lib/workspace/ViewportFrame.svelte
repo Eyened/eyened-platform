@@ -144,8 +144,12 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
         if (e.key !== "PageUp" && e.key !== "PageDown") return;
         const delta = e.key === "PageUp" ? -1 : 1;
         const frame = e.currentTarget as HTMLElement;
+        const blend = workspace.handleAt(position)?.layers?.blend;
         if (e.shiftKey) workspace.turnPage(workspace.page + delta);
-        else workspace.stepFrameSet(delta);
+        else if (blend?.mode === "series") {
+            // Another image here would end the series, so the keys never reach the grid.
+            if (!blend.hidden && !blend.cause) blend.step(delta);
+        } else workspace.stepFrameSet(delta);
         e.preventDefault();
         // A new image rebuilds the viewer and drops its focus; focus moves to the new viewer, or to Choose an image.
         await tick();

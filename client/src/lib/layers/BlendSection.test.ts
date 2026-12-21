@@ -247,12 +247,12 @@ describe("BlendSection, Series", () => {
         await expectNoAxeViolations(container);
     });
 
-    it("steps with Next, Page Up and Previous, and a double-click on the handle returns to this image", async () => {
+    it("steps with Next, Page Down and Previous, and a double-click on the handle returns to this image", async () => {
         const { blend } = series();
         await fireEvent.click((await screen.findAllByRole("checkbox"))[2]!); // tick the FAF
         const slider = screen.getByRole("slider", { name: "Position" });
         expect(slider).toHaveAttribute("aria-valuetext", "CF · 2022-05-10");
-        await fireEvent.keyDown(slider, { key: "PageUp" });
+        await fireEvent.keyDown(slider, { key: "PageDown" });
         expect(blend.showing?.image_id).toBe("inst-2");
         await fireEvent.click(
             screen.getByRole("button", { name: "Previous image" }),

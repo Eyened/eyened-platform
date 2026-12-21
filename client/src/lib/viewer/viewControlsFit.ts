@@ -16,6 +16,26 @@ export function barState(widths: BarWidths, available: number): BarState {
     return available >= widths.folded ? "folded" : "icon";
 }
 
+/** What a series needs beside the settings and its date, in px: the divider, ‹ ›, the slider at 160 px and Hide overlays, with their gaps. */
+const SERIES_ROOM = 268;
+/** The same with the settings folded to View's icon and the slider at its shortest, 48 px. */
+const SERIES_LEAST = 180;
+
+/** The settings' state while a series is on the bar, from the whole bar's width: the slider grows into the room they leave, so that room can't decide it. They fold to the icon alone. */
+export function seriesBarState(
+    widths: BarWidths,
+    bar: number,
+    date: number,
+): BarState {
+    const state = barState(widths, bar - SERIES_ROOM - date);
+    return state === "folded" ? "icon" : state;
+}
+
+/** There is room for the date beside the folded settings and the shortest slider. */
+export function seriesDateFits(bar: number, date: number): boolean {
+    return bar >= SERIES_LEAST + date;
+}
+
 export const STRETCH_PRESETS = [1, 2, 4, 8, 16];
 const LOG_MIN = Math.log(0.3);
 const LOG_STEP = 0.1;
