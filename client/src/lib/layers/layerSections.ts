@@ -4,6 +4,7 @@ export type LayerSectionId =
     | "etdrs"
     | "registration"
     | "blend"
+    | "blendSettings"
     | "distance"
     | "projection"
     | "localizer"
@@ -15,6 +16,7 @@ const HIDDEN_BY: Record<LayerSectionId, string | null> = {
     etdrs: "ETDRS",
     registration: "Registration",
     blend: "Registration",
+    blendSettings: "Registration",
     distance: "Measure",
     // The projection shows segmentation content, so blinding segmentations hides it too.
     projection: "Segmentation",
@@ -27,6 +29,7 @@ const ORDER: readonly LayerSectionId[] = [
     "etdrs",
     "registration",
     "blend",
+    "blendSettings",
     "distance",
     "localizer",
     "projection",
@@ -37,6 +40,8 @@ export interface LayerSectionsInput {
     is2D: boolean;
     hasEtdrsSchema: boolean;
     hasRegistrationSchema: boolean;
+    /** The viewport has a blend. */
+    blend: boolean;
     /** The image is an OCT's `_proj` or links to a loaded OCT. */
     projection: boolean;
     /** The image is a loaded OCT's localizer. */
@@ -53,7 +58,8 @@ export function layerSections(input: LayerSectionsInput): LayerSectionId[] {
         segmentations: true,
         etdrs: input.is2D && input.hasEtdrsSchema,
         registration: input.is2D && input.hasRegistrationSchema,
-        blend: input.is2D && input.hasRegistrationSchema,
+        blend: input.blend,
+        blendSettings: input.is2D && input.hasRegistrationSchema,
         distance: true,
         projection: input.projection,
         localizer: input.localizer,
@@ -68,9 +74,9 @@ export function layerSections(input: LayerSectionsInput): LayerSectionId[] {
 /** The right-rail panels that hold layer sections. */
 export type LayerPanel = "segmentations" | "overlays" | "display";
 
-/** The panel a section sits in: segmentations, blend, or what else is drawn over the image. */
+/** The panel a section sits in: segmentations, a blend's settings, or what else is drawn over the image. */
 export function panelOf(id: LayerSectionId): LayerPanel {
     if (id === "segmentations") return "segmentations";
-    if (id === "blend") return "display";
+    if (id === "blendSettings") return "display";
     return "overlays";
 }

@@ -25,6 +25,7 @@ export function sectionOf(selected: Selected): LayerSectionId {
         case "localizer":
         case "projection":
         case "angio":
+        case "blend":
             return selected.kind;
     }
 }
@@ -75,10 +76,12 @@ export function selectedName(
         }
         case "angio":
             return "Angio flow";
+        case "blend":
+            return `Blend · ${selected.blend.name}`;
     }
 }
 
-/** Whether the grader can move or delete a selected object here: not another grader's, the AI's, a grid linked from another image, or what an OCT draws. */
+/** Whether the grader can move or delete a selected object here: not another grader's, the AI's, a grid linked from another image, a blend (it is removed, not deleted), or what an OCT draws. */
 export function canEditSelected(
     selected: Selected,
     layers: LayersTarget,
@@ -91,6 +94,7 @@ export function canEditSelected(
         case "localizer":
         case "projection":
         case "angio":
+        case "blend":
             return false;
         case "segmentation":
             return globalContext.canEdit(selected.item.segmentation);
@@ -147,6 +151,8 @@ export function isSelectedShown(
             return layers.viewerContext.projectionOf(selected.octId).shown;
         case "angio":
             return layers.viewerContext.angioShown;
+        case "blend":
+            return !selected.blend.hidden;
     }
 }
 
@@ -185,6 +191,9 @@ export function toggleSelectedShown(
             return;
         case "angio":
             viewerContext.angioShown = !viewerContext.angioShown;
+            return;
+        case "blend":
+            selected.blend.hidden = !selected.blend.hidden;
             return;
     }
 }

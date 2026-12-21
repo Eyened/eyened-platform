@@ -1,18 +1,25 @@
 <!--
 @component
-Deletes a selected object: a line at once, the others once their dialog is confirmed.
+Deletes a selected object: a line at once, the others once their dialog is confirmed. A blend is removed at once.
 Mount it outside what shows the selection: a delete empties the selection, and a dialog in there would go before its "Deleted" state and its close.
 -->
 <script lang="ts">
     import { formAnnotations } from "$lib/data";
     import type { Segmentation } from "$lib/viewer-window/panelSegmentation/segmentationContext.svelte";
-    import type { LayersTarget } from "$lib/workspace/workspace.svelte";
+    import type {
+        LayersTarget,
+        Workspace,
+    } from "$lib/workspace/workspace.svelte";
+    import { getContext } from "svelte";
     import type { FormAnnotationGET } from "../../types/openapi_types";
     import GridDeleteModal from "./GridDeleteModal.svelte";
     import type { Selected } from "./layerSelection.svelte";
     import { deleteLine } from "./objectHistory";
+    import { removeBlend } from "./removeBlend";
     import RegistrationDeleteModal from "./RegistrationDeleteModal.svelte";
     import SegmentationDeleteModal from "./SegmentationDeleteModal.svelte";
+
+    const workspace = getContext<Workspace>("workspace");
 
     // The item being deleted, captured when Delete is pressed; it outlives the selection.
     type Deleting = { layers: LayersTarget } & (
@@ -38,6 +45,10 @@ Mount it outside what shows the selection: a delete empties the selection, and a
                     selected.line,
                     selected.lines,
                 );
+                focus();
+                return;
+            case "blend":
+                removeBlend(selected.blend, layers.selection, workspace);
                 focus();
                 return;
             case "aiGrid":

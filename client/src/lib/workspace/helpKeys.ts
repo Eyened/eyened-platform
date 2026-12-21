@@ -28,6 +28,10 @@ export interface HelpSection {
 const VIEWPORT_KEYS: readonly KeyRow[] = [
     { keys: "M", action: "Magnifier on / off" },
     ...ANY_TOOL_KEYS,
+    {
+        keys: "Hide overlays",
+        action: "Keeps a blend; its eye hides the other image",
+    },
     { keys: "1 … 0", action: "Render mode: Original … Blue" },
     {
         keys: "Page Up / Down",

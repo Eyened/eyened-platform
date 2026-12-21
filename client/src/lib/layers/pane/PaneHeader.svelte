@@ -1,11 +1,12 @@
 <!--
 @component
-The Selected pane's fixed header, the same for every kind of item, in the selected row's look: an optional colour chip and the name; the kind, the owner and the save state; then one row of icon actions, always Duplicate, the kind's own, and Delete at the far end.
+The Selected pane's fixed header, the same for every kind of item, in the selected row's look: an optional colour chip and the name; the kind, the owner and the save state; then one row of icon actions, always Duplicate, the kind's own, and Delete at the far end, or Remove for what isn't saved and can be made again.
 A kind passes only what it has. A read-only item says so and loses its save state and Delete here; the pane leaves out its other edits.
 -->
 <script lang="ts">
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
     import type { SaveState } from "$lib/saving/saveTracker.svelte";
+    import Subtract from "carbon-icons-svelte/lib/Subtract.svelte";
     import TrashCan from "carbon-icons-svelte/lib/TrashCan.svelte";
     import type { Snippet } from "svelte";
     import SyncStatus from "../SyncStatus.svelte";
@@ -21,6 +22,7 @@ A kind passes only what it has. A read-only item says so and loses its save stat
         duplicate,
         own,
         remove,
+        takeOff,
     }: {
         /** The heading's id; the pane region is labelled by it. */
         id: string;
@@ -37,6 +39,8 @@ A kind passes only what it has. A read-only item says so and loses its save stat
         /** The kind's own actions, e.g. Import. */
         own?: Snippet;
         remove?: () => void;
+        /** Remove, for a blend: nothing is deleted, so it isn't red. */
+        takeOff?: () => void;
     } = $props();
 
     const kindLine = $derived(
@@ -73,7 +77,7 @@ A kind passes only what it has. A read-only item says so and loses its save stat
             </div>
         {/if}
     </div>
-    {#if duplicate || own || ondelete}
+    {#if duplicate || own || ondelete || takeOff}
         <div class="-ms-2 flex items-center" role="group" aria-label="Actions">
             {@render duplicate?.()}
             {@render own?.()}
@@ -84,6 +88,12 @@ A kind passes only what it has. A read-only item says so and loses its save stat
                         size="icon-xs"
                         label="Delete"
                         onclick={ondelete}><TrashCan /></IconButton
+                    >
+                </div>
+            {:else if takeOff}
+                <div class="ms-auto">
+                    <IconButton size="icon-xs" label="Remove" onclick={takeOff}
+                        ><Subtract /></IconButton
                     >
                 </div>
             {/if}

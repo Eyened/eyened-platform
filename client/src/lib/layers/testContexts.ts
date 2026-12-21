@@ -321,6 +321,8 @@ export function layersContexts(
         grids,
         distance,
         gridDraft: { step: 1 },
+        // No blend, until a test gives the viewport one.
+        blend: { active: false },
         selection,
         win,
         workspace,

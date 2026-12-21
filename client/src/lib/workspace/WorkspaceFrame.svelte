@@ -267,6 +267,7 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
             is2D: true,
             hasEtdrsSchema: true,
             hasRegistrationSchema: true,
+            blend: true,
             projection: true,
             localizer: true,
             angio: true,
@@ -395,10 +396,10 @@ The right column shows one panel at a time: Segmentations, Overlays, Display, or
         // A mouse click leaves the keys with the image, unless the pane covers it.
         if (!narrow && !lastInputWasKeyboard()) return;
         await tick();
-        // Never Delete: a second Enter would delete the object.
+        // Never Delete or Remove: a second Enter would take the object away.
         (
             document.querySelector<HTMLElement>(
-                '[data-slot=selected-pane] :is(button, input):enabled:not([aria-label="Delete"])',
+                '[data-slot=selected-pane] :is(button, input):enabled:not([aria-label="Delete"], [aria-label="Remove"])',
             ) ??
             document.querySelector<HTMLElement>(
                 "[data-slot=selected-pane] h3",

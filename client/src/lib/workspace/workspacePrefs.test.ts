@@ -57,12 +57,13 @@ describe("layer area", () => {
 });
 
 describe("Layers sections", () => {
-    it("start with Segmentations open, restore the last open set, and ignore a bad value", () => {
+    it("start with Segmentations open, restore the last open set but always open Blend, and ignore a bad value", () => {
         expect(readLayerSections()).toEqual({
             segmentations: true,
             etdrs: false,
             registration: false,
-            blend: false,
+            blend: true,
+            blendSettings: false,
             distance: false,
             projection: false,
             localizer: false,
@@ -73,6 +74,7 @@ describe("Layers sections", () => {
             etdrs: true,
             registration: false,
             blend: false,
+            blendSettings: true,
             distance: true,
             projection: true,
             localizer: true,
@@ -82,7 +84,8 @@ describe("Layers sections", () => {
             segmentations: false,
             etdrs: true,
             registration: false,
-            blend: false,
+            blend: true,
+            blendSettings: true,
             distance: true,
             projection: true,
             localizer: true,

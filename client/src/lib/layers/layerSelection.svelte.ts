@@ -5,6 +5,7 @@ import {
 } from "$lib/data/stores.svelte";
 import type { SegmentationItem } from "$lib/webgl/segmentationItem.svelte";
 import type { DistanceLines, Line } from "./distanceLines.svelte";
+import type { ViewportBlend } from "./viewportBlend.svelte";
 
 /** What a viewport's Layers has selected: the item the Selected pane shows. */
 export type Selected =
@@ -16,7 +17,9 @@ export type Selected =
     // What an OCT draws on an image: selected in the list only, and never deleted.
     | { kind: "localizer" }
     | { kind: "projection"; octId: string }
-    | { kind: "angio" };
+    | { kind: "angio" }
+    // This viewport's blend; the selection ends with it.
+    | { kind: "blend"; blend: ViewportBlend };
 
 function segmentationExists({ segmentation }: SegmentationItem): boolean {
     const { id, annotation_type } = segmentation;
@@ -35,6 +38,8 @@ function exists(s: Selected): boolean {
             return formAnnotations.has(s.id);
         case "line":
             return s.lines.lines.includes(s.line);
+        case "blend":
+            return s.blend.active;
         case "aiGrid":
         case "localizer":
         case "projection":
@@ -58,6 +63,7 @@ export function sameSelected(a: Selected, b: Selected | null): boolean {
         case "aiGrid":
         case "localizer":
         case "angio":
+        case "blend":
             return b?.kind === a.kind;
     }
 }

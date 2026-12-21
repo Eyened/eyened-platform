@@ -56,8 +56,8 @@ One right-rail panel of layers (Segmentations, Overlays or Display): a heading t
             ? sections.length === 0
             : workspace.loaded && !workspace.slots[workspace.selected]?.imageId,
     );
-    // Blend has no rows to select, so it needs no pane.
-    const hasRows = $derived(sections.some((id) => id !== "blend"));
+    // A blend's settings are no rows to select, so they need no pane.
+    const hasRows = $derived(sections.some((id) => id !== "blendSettings"));
 
     // Kept on the workspace, not per viewport, so a section stays open when the selection moves.
     function toggle(id: LayerSectionId) {

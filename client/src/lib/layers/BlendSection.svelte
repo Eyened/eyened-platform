@@ -8,9 +8,12 @@ Display › Blend for the selected viewport: how this viewport draws its image w
     import { Slider } from "$lib/components/ui/slider/index.js";
     import { ToggleGroup } from "$lib/components/ui/toggle-group/index.js";
     import { getThumbUrl } from "$lib/data-loading/utils";
+    import type { MainViewerContext } from "$lib/viewer/overlays/MainViewerContext.svelte";
     import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
+    import type { Workspace } from "$lib/workspace/workspace.svelte";
     import { getContext } from "svelte";
     import BlendStyleFields from "./BlendStyleFields.svelte";
+    import { removeBlend } from "./removeBlend";
     import SeriesBody from "./SeriesBody.svelte";
     import LayerSection from "./LayerSection.svelte";
     import {
@@ -27,6 +30,8 @@ Display › Blend for the selected viewport: how this viewport draws its image w
 
     const viewerContext = getContext<ViewerContext>("viewerContext");
     const { image } = viewerContext;
+    const { selection } = getContext<MainViewerContext>("mainViewerContext");
+    const workspace = getContext<Workspace>("workspace");
     const styles = viewerContext.viewerWindowContext.blendStyles;
     const uid = $props.id();
 
@@ -71,7 +76,10 @@ Display › Blend for the selected viewport: how this viewport draws its image w
         <ToggleGroup
             label="Blend"
             value={blend.mode}
-            onchange={(mode) => blend.setMode(mode as BlendMode)}
+            onchange={(mode) =>
+                mode === "off"
+                    ? removeBlend(blend, selection, workspace)
+                    : blend.setMode(mode as BlendMode)}
             items={MODES}
             class="max-w-full self-start"
         />

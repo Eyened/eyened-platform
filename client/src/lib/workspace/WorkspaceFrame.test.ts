@@ -925,6 +925,7 @@ describe("right rail", () => {
                     scale: null,
                     localizer: new LocalizerLines(() => []),
                     projectionSources: [],
+                    blend: ctx.blend,
                 } as never,
             });
             return ctx.context;
@@ -1386,7 +1387,6 @@ describe("deleting saved work", () => {
                 "registration",
             ] as const)
                 ws.setLayerSection(id, true);
-            ws.setLayerSection("blend", false);
             const layers = layersContexts("img01");
             Object.assign(layers, {
                 localizer: { locators: () => [] },

@@ -18,6 +18,7 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
         | "circleSize"
         | "radiusFraction"
         | "delete"
+        | "remove"
         | "hide"
         | "options"
         | "pointStep"
@@ -328,6 +329,10 @@ One options-bar control by id. The bar shows it in its row, or in More when the 
 {:else if id === "options" && object}
     <IconButton size="icon-xs" label="Options" onclick={object.options}
         ><SettingsAdjust /></IconButton
+    >
+{:else if id === "remove" && object}
+    <IconButton size="icon-xs" label="Remove" onclick={object.remove}
+        ><Subtract /></IconButton
     >
 {:else if id === "delete" && object}
     {@render deleteButton("Delete", null, object.remove)}

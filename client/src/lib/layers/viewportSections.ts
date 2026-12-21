@@ -17,6 +17,7 @@ export function viewportSections(
         hasRegistrationSchema: formSchemasByName.has(
             BUILTIN_VIEWER_FORM_SCHEMA_NAMES.POINTSET_REGISTRATION,
         ),
+        blend: target.blend.active,
         projection: target.projectionSources.length > 0,
         localizer: target.localizer.locators().length > 0,
         // The flow attaches after the B-scans show; octaFlowReady makes that change visible here.

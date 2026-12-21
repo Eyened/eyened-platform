@@ -195,10 +195,12 @@
         await tick();
         workspace.announcement = text;
     }
-    // Why the blend can't draw. The view's Blend only says that it failed; its line asks for the missing pairs.
+    // Why the blend can't draw; nothing while its eye is closed. The view's Blend only says that it failed; its line asks for the missing pairs.
     const blendNote = $derived(
         viewRole !== "blend"
-            ? (blend.cause?.text ?? null)
+            ? blend.hidden
+                ? null
+                : (blend.cause?.text ?? null)
             : blend.cause?.kind === "shader"
               ? "Couldn't blend these images"
               : null,
@@ -924,7 +926,7 @@
     <section class="viewer-section">
         <Viewer />
         <div class="notices">
-            {#if blend.viewportLine && (viewRole === "blend" || !blend.cause)}
+            {#if blend.viewportLine && !blend.hidden && (viewRole === "blend" || !blend.cause)}
                 <p class="viewport-line text-helper-text-01">
                     {blend.viewportLine}
                 </p>

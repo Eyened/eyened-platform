@@ -293,7 +293,10 @@ export const ANY_TOOL_KEYS: readonly KeyRow[] = [
     { keys: "Enter", action: "Keyboard cursor" },
     { keys: "Hold H", action: "Hide overlays" },
     { keys: "O", action: "Localizer lines" },
-    { keys: "Del", action: "Delete on the options bar, when it shows one" },
+    {
+        keys: "Del",
+        action: "Delete or Remove on the options bar, when it shows one",
+    },
     {
         keys: "[ / ]",
         action: "‹ / › on the options bar, when it shows them: the previous / next size, point or pair",

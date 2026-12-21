@@ -8,6 +8,7 @@ The selected item's options under the Layers list: a fixed header, then a scroll
     import { focusAfterDelete, focusAfterLineDelete } from "./focusAfterDelete";
     import AiGridPane from "./pane/AiGridPane.svelte";
     import AngioPane from "./pane/AngioPane.svelte";
+    import BlendPane from "./pane/BlendPane.svelte";
     import GridPane from "./pane/GridPane.svelte";
     import LinePane from "./pane/LinePane.svelte";
     import LocalizerPane from "./pane/LocalizerPane.svelte";
@@ -68,7 +69,9 @@ The selected item's options under the Layers list: a fixed header, then a scroll
             target,
             selected.kind === "line"
                 ? () => focusAfterLineDelete(target.viewerContext, focusNext)
-                : focusNext,
+                : selected.kind === "blend"
+                  ? () => target.viewerContext.focus()
+                  : focusNext,
         );
     }
 </script>
@@ -118,6 +121,12 @@ The selected item's options under the Layers list: a fixed header, then a scroll
                 <AngioPane
                     id="{uid}-name"
                     viewerContext={target.viewerContext}
+                />
+            {:else if selected.kind === "blend"}
+                <BlendPane
+                    id="{uid}-name"
+                    blend={selected.blend}
+                    remove={askDelete}
                 />
             {:else if projection}
                 <ProjectionPane id="{uid}-name" source={projection} />

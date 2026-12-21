@@ -7,6 +7,7 @@ Provides the selected viewport's viewer and segmentation contexts to the section
     import { setContext, untrack } from "svelte";
     import type { LayerPanel, LayerSectionId } from "./layerSections";
     import AngioSection from "./AngioSection.svelte";
+    import BlendRowSection from "./BlendRowSection.svelte";
     import BlendSection from "./BlendSection.svelte";
     import DistanceSection from "./DistanceSection.svelte";
     import EtdrsSection from "./EtdrsSection.svelte";
@@ -59,10 +60,17 @@ Provides the selected viewport's viewer and segmentation contexts to the section
         />
     {/if}
     {#if sections.includes("blend")}
-        <BlendSection
-            blend={target.blend}
+        <BlendRowSection
+            layers={target}
             open={open.blend}
             ontoggle={() => ontoggle("blend")}
+        />
+    {/if}
+    {#if sections.includes("blendSettings")}
+        <BlendSection
+            blend={target.blend}
+            open={open.blendSettings}
+            ontoggle={() => ontoggle("blendSettings")}
         />
     {/if}
     {#if sections.includes("distance")}

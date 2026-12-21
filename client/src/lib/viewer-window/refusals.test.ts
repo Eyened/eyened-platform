@@ -2023,6 +2023,20 @@ describe("a blend that can't draw", () => {
         );
     });
 
+    it("isn't said while the blend is hidden, only once its eye opens", async () => {
+        vi.useFakeTimers();
+        const { blend, announced } = await blended();
+        blend.hidden = true;
+        register(2);
+        await settle();
+        expect(failureIn(viewport(2))).toBeNull();
+        expect(announced).toEqual([]);
+        blend.hidden = false;
+        await settle();
+        expect(announced).toEqual([`Viewport 2: ${missing("2 pairs")}`]);
+        expect(failureIn(viewport(2))).toHaveTextContent(missing("2 pairs"));
+    });
+
     it("with no image picked, as no registration has 3 pairs, says no registration lines the images up", async () => {
         const { workspace } = await blended();
         register(2);

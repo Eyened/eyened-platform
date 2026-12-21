@@ -187,13 +187,14 @@ export function writeLayerArea(on: boolean): void {
     }
 }
 
-/** The Layers sections open at the last visit; Segmentations only on the first. */
+/** The Layers sections open at the last visit; Segmentations only on the first. Blend always starts open: it is there only while a blend is. */
 export function readLayerSections(): Record<LayerSectionId, boolean> {
     const open = {
         segmentations: true,
         etdrs: false,
         registration: false,
-        blend: false,
+        blend: true,
+        blendSettings: false,
         distance: false,
         projection: false,
         localizer: false,
@@ -207,7 +208,7 @@ export function readLayerSections(): Record<LayerSectionId, boolean> {
             "segmentations",
             "etdrs",
             "registration",
-            "blend",
+            "blendSettings",
             "distance",
             "projection",
             "localizer",

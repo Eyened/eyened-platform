@@ -13,6 +13,7 @@ import {
 import type { ImageRenderer } from "$lib/webgl/imageRenderer";
 import {
     imageName,
+    modalityField,
     octPart,
     type ImageName,
     type TitleSuffix,
@@ -65,6 +66,8 @@ export class ViewportBlend {
     playing = $state(false);
     /** Flicker is showing the other image. */
     showOther = $state(false);
+    /** The blend's eye is closed: the viewport shows its own image. A pick or a new start opens it. */
+    hidden = $state(false);
     /** The blend shader failed to compile. Only another mode or other ticks clear it, which tries once more. */
     private shaderFailed = $state(false);
     /** Failed tries so far, so a try that fails again can be told from the last one. */
@@ -143,6 +146,11 @@ export class ViewportBlend {
         this.registration && this.other
             ? this.pairsIn(this.registration, this.other)
             : 0,
+    );
+
+    /** The viewport has a blend, drawn or not: a series, or a two-image mode with an image picked. */
+    active = $derived(
+        this.mode === "series" || (this.mode !== "off" && this.other !== null),
     );
 
     /** The blend's registration has the pairs an alignment needs. */
@@ -303,6 +311,14 @@ export class ViewportBlend {
             : null;
     });
 
+    /** What the blend's row, pane and bar call it: "With IR · 2024-03-12", or "Series · 5 images", the ticked ones. */
+    get name(): string {
+        if (this.mode !== "series")
+            return this.other ? `With ${this.nameOf(this.other).name}` : "";
+        const n = this.shown.length;
+        return `Series · ${n} image${n === 1 ? "" : "s"}`;
+    }
+
     /** The pairs of the registration a pick of this image takes; with none usable, the most any has. */
     pairs(image: AbstractImage): number {
         const usable = this.usable(image);
@@ -328,6 +344,16 @@ export class ViewportBlend {
             image.instance,
             this.win.twins.get(image.image_id) ?? "",
             octPart(image.image_id, (id) => this.win.images.has(id)),
+        );
+    }
+
+    /** "IR", for a sentence that needs no date; the name line of an image without a modality. */
+    shortNameOf(image: AbstractImage): string {
+        return (
+            modalityField(
+                image.instance,
+                octPart(image.image_id, (id) => this.win.images.has(id)),
+            ) ?? this.nameOf(image).name
         );
     }
 
@@ -357,6 +383,7 @@ export class ViewportBlend {
         this.stopTimer();
         this.playing = false;
         this.shaderFailed = false;
+        if (this.mode === "off") this.hidden = false;
         this.mode = mode;
         if (mode === "off" || mode === "series") return;
         if (this.withId === undefined) {
@@ -372,6 +399,7 @@ export class ViewportBlend {
     setWith(imageId: string | null, registrationId?: number | null): void {
         const image = imageId ? this.win.images.get(imageId) : undefined;
         this.withId = imageId;
+        this.hidden = false;
         this.registrationId =
             registrationId !== undefined
                 ? registrationId
@@ -433,7 +461,7 @@ export class ViewportBlend {
             renderMode: viewerContext.renderMode,
             windowLevel: viewerContext.windowLevel,
         });
-        if (this.mode === "off" || this.cause) return null;
+        if (this.mode === "off" || this.hidden || this.cause) return null;
         if (this.mode === "series") {
             const shown = this.shown;
             const weights = seriesLayerWeights(

@@ -306,6 +306,8 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         switch (id) {
             case "cursor":
                 if (!object || !layers) return [];
+                if (object.kind === "blend")
+                    return ["hide", "remove", "options"];
                 return canEditSelected(object, layers, globalContext)
                     ? ["hide", "delete", "options"]
                     : ["hide", "options"];
@@ -356,7 +358,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                 ),
     );
 
-    // Del and [ ] press the bar's Delete and ‹ › (or size), also while folded into More.
+    // Del and [ ] press the bar's Delete or Remove and ‹ › (or size), also while folded into More.
     $effect(() => {
         const at = layers;
         const points = formSession ? at?.formPointTool : at?.pointTool;
@@ -366,7 +368,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         workspace.barKeys = {
             remove: has("deletePair")
                 ? () => at!.pairs!.remove()
-                : has("delete")
+                : has("delete") || has("remove")
                   ? remove
                   : null,
             step:
@@ -473,6 +475,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         increaseDecrease: "switch",
         hide: "act",
         delete: "act",
+        remove: "act",
         deletePair: "act",
         zoom: "step",
         pointStep: "step",
