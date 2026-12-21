@@ -16,7 +16,6 @@ import {
     modalityField,
     octPart,
     type ImageName,
-    type TitleSuffix,
 } from "$lib/workspace/imageMeta";
 import {
     linedUpByList,
@@ -37,12 +36,29 @@ import { defaultTicks, nextStop, seriesLayerWeights } from "./seriesBlend";
 
 export type BlendMode = "off" | "overlay" | "checker" | "flicker" | "series";
 
+export const MODE_NAMES: Record<BlendMode, string> = {
+    off: "",
+    overlay: "Overlay",
+    checker: "Checker",
+    flicker: "Flicker",
+    series: "Series",
+};
+
 const FLICKER_MS = 1000;
 const IDENTITY = composeGlslPath([]);
 
 /** Why a blend can't draw; `text` is what the viewport's note says. */
 export type BlendCause = {
     kind: "deleted" | "alignment" | "strip" | "shader" | "ticks";
+    text: string;
+};
+
+/** What a viewport's title says about its blend. */
+export type BlendTag = {
+    state: "on" | "hidden" | "cantDraw";
+    /** "IR", or "Series". */
+    name: string;
+    /** "Overlay with IR · 2024-03-12, hidden", for the title's tooltip and the viewport's description. */
     text: string;
 };
 
@@ -338,18 +354,20 @@ export class ViewportBlend {
         this.shown[Math.round(this.seriesPosition)]?.image ?? null,
     );
 
-    /** Added to the viewport title while blending. */
-    titleSuffix = $derived.by((): TitleSuffix | null => {
-        if (this.mode === "series")
-            return this.showing && this.shown.length > 1
-                ? this.suffix(" · series · showing", this.showing)
-                : null;
-        if (this.mode === "off" || !this.registration || !this.other)
-            return null;
-        return this.suffix(
-            this.mode === "flicker" ? " · flicker with" : " · blended with",
-            this.other,
-        );
+    /** The viewport title's tag while there is a blend; a closed eye comes before a cause. */
+    titleTag = $derived.by((): BlendTag | null => {
+        if (!this.active) return null;
+        const state = this.hidden ? "hidden" : this.cause ? "cantDraw" : "on";
+        const other = this.mode === "series" ? null : this.other;
+        return {
+            state,
+            name: other ? this.shortNameOf(other) : "Series",
+            text:
+                (other
+                    ? `${MODE_NAMES[this.mode]} with ${this.fullNameOf(other)}`
+                    : this.name) +
+                { on: "", hidden: ", hidden", cantDraw: ", can't draw" }[state],
+        };
     });
 
     /** One line for a pair mode that waits for a registration or for pairs: the registration view's Blend, and a blend with no image picked. */
@@ -417,18 +435,10 @@ export class ViewportBlend {
         );
     }
 
-    private suffix(lead: string, image: AbstractImage): TitleSuffix {
-        const { name, device } = imageName(
-            image.instance,
-            "",
-            octPart(image.image_id, (id) => this.win.images.has(id)),
-        );
-        const shown =
-            this.sameName(image) && device ? `${name} · ${device}` : name;
-        return {
-            rest: `${lead} ${shown}`,
-            twin: this.win.twins.get(image.image_id) ?? "",
-        };
+    /** Its name line, with its device when this image's name line reads the same. */
+    private fullNameOf(image: AbstractImage): string {
+        const { name, device } = this.nameOf(image);
+        return this.sameName(image) && device ? `${name} · ${device}` : name;
     }
 
     setMode(mode: BlendMode): void {

@@ -48,7 +48,6 @@ import {
 } from "./workspaceRules";
 import type { ViewportBlend } from "$lib/layers/viewportBlend.svelte";
 import type { LocalizerLines } from "$lib/layers/localizerLines.svelte";
-import type { TitleSuffix } from "./imageMeta";
 import type { WorkspaceUrlState } from "./workspaceUrl";
 import {
     MAGNIFIER_DEFAULTS,
@@ -129,8 +128,6 @@ export interface ViewportHandle {
     reset(): void;
     /** The viewport's layers; Layers lists them while it is selected. */
     readonly layers?: LayersTarget;
-    /** Added to the viewport title, e.g. while blending. */
-    readonly titleSuffix?: TitleSuffix | null;
 }
 
 /** Which viewer of the registration view a viewport is. */

@@ -6,12 +6,15 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
     import { Button } from "$lib/components/ui/button/index.js";
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
     import { InlineLoading } from "$lib/components/ui/inline-loading/index.js";
+    import { Tag } from "$lib/components/ui/tag/index.js";
     import * as Tooltip from "$lib/components/ui/tooltip/index.js";
     import { formWindow } from "$lib/forms/formWindow.svelte";
     import Close from "carbon-icons-svelte/lib/Close.svelte";
     import Document from "carbon-icons-svelte/lib/Document.svelte";
     import Maximize from "carbon-icons-svelte/lib/Maximize.svelte";
     import Minimize from "carbon-icons-svelte/lib/Minimize.svelte";
+    import ViewOff from "carbon-icons-svelte/lib/ViewOff.svelte";
+    import WarningAltFilled from "carbon-icons-svelte/lib/WarningAltFilled.svelte";
     import { getContext, setContext, tick, type Snippet } from "svelte";
     import { IMAGE_MIME, SLOT_MIME } from "./dragTypes";
     import { OPEN_FLOATING } from "$lib/viewer/viewer-utils";
@@ -58,16 +61,24 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
     // ASSUMPTION: the selected viewport's controls follow it in Tab order (plan decision 2).
     const tab = $derived(selected ? 0 : -1);
     const shownTitle = $derived(slot.imageId ? title : null);
-    // The viewport's own addition, e.g. "· blended with FAF · 2024-03-12"; shown in the title and its tooltip, not in the viewport's name.
-    const titleSuffix = $derived(
-        workspace.handleAt(position)?.titleSuffix ?? null,
+    // The viewport's blend: a tag in the title, and words in its tooltip and the viewport's description, not in its name.
+    const blendTag = $derived(
+        shownTitle
+            ? (workspace.handleAt(position)?.layers?.blend?.titleTag ?? null)
+            : null,
     );
-    const tooltipText = $derived(
+    const BLEND_ICONS = {
+        on: undefined,
+        hidden: ViewOff,
+        cantDraw: WarningAltFilled,
+    };
+    const describedBy = $derived(
         [
-            shownTitle ? titleText(shownTitle) : "",
-            titleSuffix?.rest ?? "",
-            titleSuffix?.twin ? ` ${titleSuffix.twin}` : "",
-        ].join(""),
+            shownTitle?.demographicsText && `${id}-demographics`,
+            blendTag && `${id}-blend`,
+        ]
+            .filter(Boolean)
+            .join(" ") || undefined,
     );
     // The title bar may cut the start of a patient ID, never its last 4 characters.
     const idCut = $derived(Math.max(0, (shownTitle?.patient.length ?? 0) - 4));
@@ -250,9 +261,7 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
     {id}
     role="group"
     aria-label={name}
-    aria-describedby={shownTitle?.demographicsText
-        ? `${id}-demographics`
-        : undefined}
+    aria-describedby={describedBy}
     aria-current={selected ? "true" : undefined}
     class="frame"
     class:selected
@@ -271,6 +280,9 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
 >
     {#if shownTitle?.demographicsText}
         <span id="{id}-demographics" hidden>{shownTitle.demographicsText}</span>
+    {/if}
+    {#if blendTag}
+        <span id="{id}-blend" hidden>{blendTag.text}</span>
     {/if}
     {#if highlighted}
         <!-- A Grading row is about this image: dashed, inside the selected frame. -->
@@ -338,7 +350,22 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
                                             >&nbsp;{shownTitle.twin}</span
                                         >
                                     {/if}
-                                    {#if shownTitle.eye || shownTitle.modality}
+                                    {#if blendTag}
+                                        <Tag
+                                            size="sm"
+                                            type={blendTag.state === "on"
+                                                ? "teal"
+                                                : "gray"}
+                                            icon={BLEND_ICONS[blendTag.state]}
+                                            class={blendTag.state === "cantDraw"
+                                                ? "[&>svg]:text-support-warning"
+                                                : ""}
+                                            >+<span class="blend-name"
+                                                >&nbsp;{blendTag.name}</span
+                                            ></Tag
+                                        >
+                                    {/if}
+                                    {#if shownTitle.eye || shownTitle.modality || blendTag}
                                         <span class="whole id-dot"
                                             >{@render dot()}</span
                                         >
@@ -375,16 +402,6 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
                                         >
                                     {/if}
                                 </span>
-                                {#if titleSuffix}
-                                    <span class="suffix"
-                                        >{titleSuffix.rest}</span
-                                    >
-                                    {#if titleSuffix.twin}
-                                        <span class="whole suffix-twin"
-                                            >&nbsp;{titleSuffix.twin}</span
-                                        >
-                                    {/if}
-                                {/if}
                             {:else}
                                 <span>{emptyTitle}</span>
                             {/if}
@@ -392,7 +409,10 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
                     {/snippet}
                 </Tooltip.Trigger>
                 {#if shownTitle}
-                    <Tooltip.Content>{tooltipText}</Tooltip.Content>
+                    <Tooltip.Content>
+                        {titleText(shownTitle)}
+                        {#if blendTag}<div>{blendTag.text}</div>{/if}
+                    </Tooltip.Content>
                 {/if}
             </Tooltip.Root>
         </Tooltip.Provider>
@@ -525,7 +545,7 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
         background: var(--color-background-brand);
         color: var(--color-text-on-color);
     }
-    /* What gives way, in order: the tail's parts, a blend's text, the start of the patient ID, the modality, the twin number.
+    /* What gives way, in order: the tail's parts, the start of the patient ID, the modality, then the twin number and a blend's tag.
        Each step's flex-shrink is so much larger that the next one only starts when the last is used up. */
     .lead {
         display: flex;
@@ -538,8 +558,7 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
     }
     .twin,
     .modality,
-    .id-start,
-    .suffix {
+    .id-start {
         min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -576,9 +595,10 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
         content: "";
         height: 1.5rem;
     }
-    .suffix {
-        flex: 0 100000 auto;
-        white-space: pre;
+    .lead :global([data-slot="tag"]) {
+        flex: 0 1 auto;
+        align-self: center;
+        margin-inline-start: 0.375rem;
     }
     @container (width < 640px) {
         .device {
@@ -595,14 +615,30 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
             display: none;
         }
     }
+    /* Only the tag's "+", or its state's icon. */
+    @container (width < 260px) {
+        .lead :global([data-slot="tag"]) {
+            flex: none;
+            justify-content: center;
+            min-width: 1.125rem;
+            margin-inline-start: 0.25rem;
+            padding-inline: 0.3125rem;
+        }
+        .lead :global([data-slot="tag"] svg) {
+            margin: 0;
+        }
+        .lead :global([data-slot="tag"] svg ~ *),
+        .blend-name {
+            display: none;
+        }
+    }
     /* Too narrow for a modality: the eye and the end of the ID come first. */
     @container (width < 200px) {
         .titlebar {
             gap: 0;
             padding-inline-start: 0.25rem;
         }
-        .modality,
-        .suffix-twin {
+        .modality {
             display: none;
         }
         .id-start.cuts {
@@ -618,6 +654,11 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
         .id-dot {
             width: 0.25rem;
             visibility: hidden;
+        }
+        .lead :global([data-slot="tag"]) {
+            min-width: 1rem;
+            margin-inline-start: 0.125rem;
+            padding-inline: 0.125rem;
         }
     }
     .controls,
