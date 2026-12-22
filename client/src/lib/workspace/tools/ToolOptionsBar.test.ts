@@ -1505,34 +1505,33 @@ describe("ToolOptionsBar when short", () => {
         );
     });
 
-    it("every other tool folds its settings before the target cuts, to no less than 120 px", async () => {
-        // The Cursor with a line selected: its name is the target, then Hide, Delete and Options.
-        const renderPoint = (px: number) => {
+    it("with the Cursor the selection's name cuts to 120 px, whole in its tooltip, before its actions fold", async () => {
+        const all = ["hide", "delete", "options"];
+        for (const [px, width, ids] of [
+            [650, "", all],
+            [500, "120px", all],
+            [350, "120px", ["hide", "delete"]],
+            [50, "120px", []],
+        ] as const) {
+            // The name takes 300 px whole.
             barWidth(px, 300);
             const distance = new DistanceLines();
             const line = new Line({ x: 0, y: 0 }, { x: 3, y: 4 }, 0);
             distance.add(line);
             const selection = new LayerSelection();
             selection.select({ kind: "line", line, lines: distance });
-            return armWith("cursor", {
+            const { container } = armWith("cursor", {
                 distance,
                 selection,
                 mainViewerContext: { ...NO_BOX, hidden: new Set() },
             });
-        };
-        const { container } = renderPoint(500);
-        await vi.waitFor(() =>
-            expect(inRow(container)).toEqual(["hide", "delete"]),
-        );
-        expect(targetIn(container)).toHaveClass("shrink-0");
-        cleanup();
-
-        const { container: shorter } = renderPoint(250);
-        await vi.waitFor(() =>
-            expect(targetIn(shorter)).toHaveStyle({ minWidth: "120px" }),
-        );
-        expect(inRow(shorter)).toEqual([]);
-        expect(targetIn(shorter)).not.toHaveClass("shrink-0");
+            await vi.waitFor(() => {
+                expect(targetIn(container)!.style.minWidth).toBe(width);
+                expect(inRow(container)).toEqual(ids);
+            });
+            expect(targetIn(container)).toHaveAttribute("title", "Line 1");
+            cleanup();
+        }
     });
 
     it("placing a form's points, the question and form cut to 120 px, with the whole text in the tooltip, and the stepper and Delete never fold", async () => {

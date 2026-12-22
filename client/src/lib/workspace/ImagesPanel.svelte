@@ -1,6 +1,6 @@
 <!--
 @component
-The Images panel: the catalogue as one list per run of one patient and one visit, in catalogue order, under a patient heading and a visit heading each time they change.
+The Images panel: the catalogue as one list per run of one patient and one visit, in catalogue order, under a patient heading and a visit heading each time they change. The patient heading stays at the top while that patient's rows scroll.
 One tab stop for the rows: ↑ ↓ Home End move without loading; a click only focuses a row; Enter or Space, or a double-click, shows the image in the selected viewport; a drag shows it in any viewport.
 The row under the pointer or focus swaps its viewport tag for Show in n and Remove; the row that holds the tab stop has them in the Tab order.
 In the registration view the end slot says Fixed, Moving or the pairs with Fixed; a row that can't go into the selected cell dims its picture, says why there and in its description, and refuses a pick.
@@ -51,38 +51,35 @@ In the registration view the end slot says Fixed, Moving or the pairs with Fixed
     let list: HTMLElement | undefined = $state();
     let addButton: HTMLElement | null = $state(null);
 
-    type Run = {
-        patient: string;
-        /** The id of the patient heading this run sits under, which an earlier run may hold. */
-        patientId: string;
-        showPatient: boolean;
-        date: string;
-        dateId: string;
-        images: string[];
-    };
+    type Visit = { date: string; dateId: string; images: string[] };
+    /** Neighbouring entries of one patient, by visit. */
+    type Run = { patient: string; patientId: string; visits: Visit[] };
     const runs = $derived.by(() => {
         const out: Run[] = [];
         for (const e of workspace.entries) {
-            const last = out.at(-1);
-            if (last && last.patient === e.patient && last.date === e.date) {
-                last.images.push(e.imageId);
-                continue;
+            let run = out.at(-1);
+            if (run?.patient !== e.patient) {
+                run = {
+                    patient: e.patient,
+                    patientId: `${uid}-patient-${out.length}`,
+                    visits: [],
+                };
+                out.push(run);
             }
-            const showPatient = !last || last.patient !== e.patient;
-            out.push({
-                patient: e.patient,
-                patientId: showPatient
-                    ? `${uid}-patient-${out.length}`
-                    : (last?.patientId ?? ""),
-                showPatient,
-                date: e.date,
-                dateId: `${uid}-date-${out.length}`,
-                images: [e.imageId],
-            });
+            const visit = run.visits.at(-1);
+            if (visit?.date === e.date) visit.images.push(e.imageId);
+            else
+                run.visits.push({
+                    date: e.date,
+                    dateId: `${run.patientId}-date-${run.visits.length}`,
+                    images: [e.imageId],
+                });
         }
         return out;
     });
-    const order = $derived(runs.flatMap((run) => run.images));
+    const order = $derived(
+        runs.flatMap((run) => run.visits.flatMap((visit) => visit.images)),
+    );
     const selectedImage = $derived(
         workspace.slots[workspace.selected]?.imageId ?? null,
     );
@@ -128,6 +125,8 @@ In the registration view the end slot says Fixed, Moving or the pairs with Fixed
     const removing = new SvelteSet<string>();
     /** The image whose last Remove failed, and why. */
     let failure: { name: string; reason: string } | null = $state(null);
+    /** The patient headings stay below the notice. */
+    let noticeHeight = $state(0);
 
     async function remove(e: MouseEvent, imageId: string, name: string) {
         // The second click of a double-click lands on the next image's row.
@@ -181,7 +180,7 @@ In the registration view the end slot says Fixed, Moving or the pairs with Fixed
     >
     {#if failure}
         <!-- Sticky, so it shows also when the row is far down the list. -->
-        <div class="sticky top-0 z-10">
+        <div class="sticky top-0 z-10" bind:offsetHeight={noticeHeight}>
             <InlineNotification
                 title="{failure.name} couldn't be removed"
                 subtitle={failure.reason}
@@ -191,31 +190,36 @@ In the registration view the end slot says Fixed, Moving or the pairs with Fixed
     {/if}
     <div
         bind:this={list}
+        class="list"
+        style:--notice-height="{failure ? noticeHeight : 0}px"
         onfocusout={(e) => {
             // Leaving the list: the next Tab lands on the selected viewport's image again.
             if (!list?.contains(e.relatedTarget as Node)) focusId = null;
         }}
     >
-        {#each runs as run (run.dateId)}
-            {#if run.showPatient}
+        {#each runs as run (run.patientId)}
+            <!-- The box ends the sticky heading with its patient's last row, so the next heading pushes it out. -->
+            <div>
                 <h3
                     id={run.patientId}
-                    class="px-4 pt-3 pb-1 text-heading-compact-01 text-text-primary"
+                    class="sticky top-(--notice-height) z-1 bg-layer-01 px-4 pt-3 pb-1 text-heading-compact-01 text-text-primary"
                 >
                     {run.patient}
                 </h3>
-            {/if}
-            <h4
-                id={run.dateId}
-                class="px-4 pt-2 pb-1 text-label-01 text-text-secondary"
-            >
-                {run.date}
-            </h4>
-            <ul aria-labelledby="{run.patientId} {run.dateId}">
-                {#each run.images as imageId (imageId)}
-                    {@render row(imageId)}
+                {#each run.visits as visit (visit.dateId)}
+                    <h4
+                        id={visit.dateId}
+                        class="px-4 pt-2 pb-1 text-label-01 text-text-secondary"
+                    >
+                        {visit.date}
+                    </h4>
+                    <ul aria-labelledby="{run.patientId} {visit.dateId}">
+                        {#each visit.images as imageId (imageId)}
+                            {@render row(imageId)}
+                        {/each}
+                    </ul>
                 {/each}
-            </ul>
+            </div>
         {/each}
     </div>
 </div>
@@ -373,6 +377,10 @@ In the registration view the end slot says Fixed, Moving or the pairs with Fixed
 {/snippet}
 
 <style>
+    /* Focus scrolls a row clear of the notice and the patient heading above it, also when a long ID takes two lines. */
+    .list :global([tabindex]) {
+        scroll-margin-top: calc(var(--notice-height) + 3.5rem);
+    }
     /* Only the picture dims; the text keeps its contrast. */
     .dimmed {
         opacity: 0.4;
