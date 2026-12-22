@@ -102,7 +102,8 @@ function readAnnotationAtPixel(
     if (rep === "Probability") {
         const v = Number((data as Float32Array)[pixelIdx] ?? 0);
         const th = segmentationItem.threshold ?? segmentation.threshold ?? 0.5;
-        return v >= th ? 1 : 0;
+        // As drawn: R8 holds 0–255, the threshold is 0–1.
+        return v > (segmentation.data_type === "R32F" ? th : 255 * th) ? 1 : 0;
     }
 
     return Number((data as Uint8Array)[pixelIdx] ?? 0);
