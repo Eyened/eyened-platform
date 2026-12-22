@@ -1231,6 +1231,34 @@ describe("a drag with the Cursor", () => {
         });
     });
 
+    it("undo passes over a registration point's move once that image's points have changed since, as pairs added in the registration view do", async () => {
+        showRegistration();
+        reg(21, ME, {
+            "inst-1": [{ x: 100, y: 100 }],
+            "inst-2": [{ x: 5, y: 5 }],
+        });
+        const { layers, el } = renderObjects();
+        layers.mainViewerContext.shownPointsets.add(21);
+        await tick();
+        await dragTo(el, [100, 100], [130, 120]);
+        const withPair = {
+            "inst-1": [
+                { x: 130, y: 120 },
+                { x: 300, y: 300 },
+            ],
+            "inst-2": [
+                { x: 5, y: 5 },
+                { x: 9, y: 9 },
+            ],
+        };
+        formAnnotations.set(21, {
+            ...formAnnotations.get(21)!,
+            form_data: withPair,
+        });
+        await undo(el);
+        expect(formData(21)).toEqual(withPair);
+    });
+
     it("undo passes over the changes of a registration deleted since", async () => {
         showRegistration();
         reg(21, ME, { "inst-1": [{ x: 300, y: 300 }] });

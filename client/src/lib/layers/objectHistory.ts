@@ -70,13 +70,20 @@ export function deleteLine(
 
 type Lists = Record<string, unknown>;
 
+/** The images whose points differ between `from` and `to`. */
+function changedImages(from: unknown, to: unknown): string[] {
+    const a = (from ?? {}) as Lists;
+    const b = (to ?? {}) as Lists;
+    return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(
+        (id) => JSON.stringify(a[id]) !== JSON.stringify(b[id]),
+    );
+}
+
 /** `now` with each image's points that differ between `from` and `to` put back as in `from`, so another image's later change stays. */
 function putBack(now: unknown, from: unknown, to: unknown): Lists {
     const a = (from ?? {}) as Lists;
-    const b = (to ?? {}) as Lists;
     const out = { ...((now ?? {}) as Lists) };
-    for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) {
-        if (JSON.stringify(a[id]) === JSON.stringify(b[id])) continue;
+    for (const id of changedImages(from, to)) {
         if (id in a) out[id] = a[id];
         else delete out[id];
     }
@@ -95,8 +102,12 @@ export function recordRegistration(
     const now = () => formAnnotations.get(id)?.form_data;
     history.record({
         registrationId: id,
-        // A registration deleted since is passed over.
-        can: () => formAnnotations.has(id),
+        // Passed over once the registration is deleted, or the points it would put back have changed since, such as by pairs added in the registration view.
+        can: (way) => {
+            if (!formAnnotations.has(id)) return false;
+            const since = changedImages(way === "undo" ? to : from, now());
+            return !changedImages(from, to).some((i) => since.includes(i));
+        },
         undo: () => save(putBack(now(), from, to), "undo"),
         redo: () => save(putBack(now(), to, from), "redo"),
     });
