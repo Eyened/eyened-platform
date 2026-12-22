@@ -1,30 +1,53 @@
 ---
-title: Measure panel
-description: Areas, lines, and resolution from ETDRS grids
+title: Measuring
+description: Distances, the ETDRS circle, areas and the scale
 sidebar:
-  order: 6
+  order: 11
 ---
 
-The **Measure** panel reports quantitative measurements on the current image — segmentation areas, ETDRS-based resolution, and related readouts.
+Measuring is done with two tools at the left, **Distance** and **ETDRS circle**. Areas are in the
+Segmentations panel.
 
-## Using the panel
+## Measure a distance
 
-### Typical uses
+1. Click **Distance**, or press **D**.
+2. Click the start of the line, then its end. The length is shown beside it.
+3. To correct the line, drag one of its ends.
 
-- **Segmentation areas** — sum pixel or voxel counts for selected segmentations (including probability masks)
-- **ETDRS resolution** — estimate µm/pixel from an ETDRS annotation and radius fraction (pairs with the **[ETDRS panel](/eyened-platform/client/panels/etdrs)**)
-- **Line measurements** — distance tools where enabled for the modality
+The lines are listed in [Overlays](/eyened-platform/client/panels/overlays). They are **not saved**:
+write down a length you need, for example in the form.
 
-Select the measure mode and source annotation or segmentation from the panel controls. Readouts update when you change the active segmentation or ETDRS grid settings.
+## Compare with an ETDRS circle
 
-:::note
-This page is a stub — document Distance (D), the ETDRS circle (C) and the scale button they share.
-:::
+1. Click **ETDRS circle**, or press **C**.
+2. Move the pointer over the image. The circle follows it in every viewport of this eye.
+3. Choose the **Size** in the options bar, or press **[** and **]**.
+
+The circle is only a guide, and nothing is saved. It needs a scale.
+
+## Set the scale
+
+Both tools use one scale for each image. The **Scale** list in the options bar shows where it comes
+from:
+
+- **Stored resolution**: the scale that came with the image
+- **A grid**: worked out from an [ETDRS grid](/eyened-platform/client/panels/etdrs). Moving its fovea or
+  disc edge changes the scale, and so does **Radius fraction**. If you delete the grid, choose another
+  scale.
+- **Typed**: a number you type
+
+Without a scale, distances are in pixels (px) and the circle doesn't show. Your choice is kept until
+you reload the page.
+
+## Read an area
+
+Turn on **Area** in [Segmentations](/eyened-platform/client/panels/segmentation). For OCT, it is the
+area on the B-scan you see.
 
 ## Implementation & analysis
 
-Measurements are computed **client-side** from segmentation zarr data and form annotations already loaded in the viewer. No separate API call is made for area or resolution readouts.
+Measurements are computed **client-side** from the segmentation data and forms already loaded in the
+viewer. No separate API call is made.
 
-For persisted quantitative outputs at scale (for example ETDRS subfield areas), use **`eorm run-etdrs-model`** — see **[Inference](/eyened-platform/orm/inference)**.
-
-Related panels: **[Segmentation](/eyened-platform/client/panels/segmentation)** · **[ETDRS](/eyened-platform/client/panels/etdrs)**.
+For persisted quantitative outputs at scale (for example ETDRS subfield areas), use
+**`eorm run-etdrs-model`** — see **[Inference](/eyened-platform/orm/inference)**.

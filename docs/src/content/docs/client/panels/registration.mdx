@@ -1,19 +1,19 @@
 ---
-title: Registration panel
+title: Registration and Blend
 description: Point-set registration between enface images
 sidebar:
-  order: 5
+  order: 9
 ---
 
-The **Registration** panel manages pairwise alignment between enface images from the **same patient and same laterality** (one eye). Color fundus, autofluorescence, infrared, and other enface modalities on that eye can be linked. Registered views share cursor position across linked images.
+**Registration** is a tool at the left of the viewer (`R`). It lines up enface images from the **same patient and same laterality** (one eye). Color fundus, autofluorescence, infrared, and other enface modalities on that eye can be linked. Registered views share cursor position across linked images.
 
-## Using the panel
+## Registration
 
 ### When it appears
 
-The panel is available for **2D enface** images. If it is missing, your deployment may not have registration form schemas configured.
+The tool works on **2D enface** images. If it is missing, the task may hide it, or your deployment may not have registration form schemas configured.
 
-Only images from the **same patient and same eye** can be linked. Open linked images side by side and activate the same registration item in each window.
+Only images from the **same patient and same eye** can be linked.
 
 ### Workflow
 
@@ -38,15 +38,29 @@ Only images from the **same patient and same eye** can be linked. Open linked im
 - **Del** — delete the current pair, as the options bar's Delete pair does: its Moving point, and its Fixed point unless another image of the registration has it. With nothing to delete, the options bar says why
 - **`[` / `]`** — step to the previous or next pair, as the options bar's ‹ › do
 - **Ctrl-Z** — undo the last pair placed, point moved or pair deleted in the registration view (**Ctrl-Shift-Z** or **Ctrl-Y** redoes it). The view keeps its own history, which ends when you leave it
-- **Shift + click** — pan or zoom without editing
+- **Shift + drag** — move the image without editing; **Shift + wheel** — zoom
 - **Keyboard cursor** — Enter turns it on in Fixed; arrows move it and Space places the point. Tab then takes it to the same spot in Moving, where Space places the partner
 - **⌘ / Ctrl + Space** — with the keyboard cursor, place a point even on top of an existing marker
 
 Pick clearly identifiable structures (vessel crossings, bifurcations) that appear in both images.
 
-:::note
-This page is a stub — expand with linked scrolling behavior and multi-image layout tips from `PanelRegistration.svelte`.
-:::
+## Blend
+
+**Blend** draws another image of the same eye into the viewport. The two images need a registration
+with at least three pairs.
+
+1. Click **Blend** in the tools and choose the other image, or **Series** to step through all
+   registered images.
+2. The blend is selected. Its options are in **[Overlays](/eyened-platform/client/panels/overlays)**.
+
+| Mode | What you see |
+|---|---|
+| Overlay | Both images on top of each other |
+| Checker | The two images in alternating tiles |
+| Flicker | One image, then the other |
+| Series | One registered image at a time; **Page Up** and **Page Down** step through them |
+
+The eye on the blend's row hides the other image. **−** removes the blend. The registration stays.
 
 ## Implementation & analysis
 

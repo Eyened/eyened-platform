@@ -1,0 +1,34 @@
+---
+title: Overlays
+description: Grids, distance lines, registrations and blends on the selected image
+sidebar:
+  order: 3
+---
+
+**Overlays** lists everything drawn on the selected image except segmentations. Open it with the
+second button at the right.
+
+![The Overlays panel with a blend selected. Its options are below the list.](../../../../assets/viewer-guide/overlays-panel.png)
+
+## Using the panel
+
+1. Click a section to open it. The number beside it says how many items it has.
+2. Click a row to select it. Its options open below the list.
+3. Click the eye on a row to hide or show it.
+
+Which sections you see depends on the image.
+
+| Section | What it holds | What you can change |
+|---|---|---|
+| ETDRS grids | Grids on this image, and the AI grid if there is one | Show, hide, or delete your own. See [ETDRS grid](/eyened-platform/client/panels/etdrs). |
+| Registrations | Registrations of this eye | Show the points, or delete your own. See [Registration and Blend](/eyened-platform/client/panels/registration). |
+| Blend | The image blended into this one | **Mode**, the other image, **Appearance**, or remove it |
+| Distance lines | Lines on this image or B-scan | Hide or delete. See [Measuring](/eyened-platform/client/panels/measure). |
+| Localizer lines | Where the B-scans lie on this image | **Current** or **All** B-scans. **O** shows or hides the lines. |
+| En-face projection | Segmentations of an OCT, seen from above | **Mask** or **Thickness**. The OCT must be open in a viewport. |
+| Angio flow | Blood flow in an OCTA volume | **Angio flow** alone, or **Flow overlay** in red on the OCT |
+
+To hide everything except a blend, hold **H**, or click the eye at the right of the
+[view bar](/eyened-platform/client/panels/rendering). To hide a blend, click the eye on its row.
+
+The pictures use open data: see [Image credits](/eyened-platform/client#image-credits).

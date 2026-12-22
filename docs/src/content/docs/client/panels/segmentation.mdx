@@ -1,50 +1,59 @@
 ---
-title: Segmentation panel
+title: Segmentations
 description: Draw and edit 2D and OCT segmentations
 sidebar:
-  order: 8
+  order: 2
 ---
 
-The **Segmentation** panel is the primary annotation workspace: draw, edit, import, and review segmentations on the current image plane.
+**Segmentations** lists the outlines on the selected image. You show, copy, draw and correct them here. Open it with the top button at the right.
 
 ## Using the panel
 
-### Segmentation list
+### The list
 
-- Click a segmentation name to select it for editing (active item has a cyan border).
-- Hover a list item to briefly highlight its overlay on the image.
-- Use the **show/hide** icon to toggle an individual segmentation.
-- Expand a creator group (▼/►) to show or hide all segmentations from that user. AI model outputs appear in a separate **AI** group.
-- Empty segmentations on the current slice appear dimmed; you can still select them to start drawing.
+- Segmentations are grouped: **AI**, **Yours**, then the other graders. Click a group to open it.
+- Click a segmentation to select and show it. Its options open below the list.
+- Click the eye to show or hide one without selecting it.
+- Point at a row to highlight that segmentation on the image.
+- **Opacity** sets how strongly all segmentations cover the image. **Area** shows the area of each one,
+  for OCT on the B-scan you see.
+
+The letters on a row are its type: **Q** Questionable, **B** Binary, **P** Probability, **MC** Multi-class
+and **ML** Multi-label.
+
+### Options of the selected segmentation
+
+| Option | What it does |
+|---|---|
+| Duplicate | Makes your own copy. For OCT, choose **This B-scan** or **Volume**. Without classes, also choose the type: Questionable, Binary or Probability. |
+| Import | Replaces what is drawn on this image or B-scan with another segmentation. **Undo** takes it back. |
+| Delete | Deletes your own segmentation, after asking |
+| Color | Changes the color. With classes, each class has its own. |
+| Threshold | For Probability: the value from which a pixel counts |
+| Color separate areas | Shows each separate area in its own color |
+| Classes | Shows or hides each class, and sets how strongly the other classes show |
+| Tags | Adds or removes tags |
+| Reference image | Links another segmentation. With **Mask with reference** on, only the part inside it shows. |
+
+You only see the options that fit the type.
 
 ### Creating segmentations
 
 - Arm **Segment** (S). With nothing to paint into, the **Paint into** list opens in the options bar; otherwise click the segmentation's name there.
 - Type a feature's name and pick it to create a **Questionable** segmentation covering the full image. If that fails, the options bar says so: pick the feature again to retry.
-- Pick **With options…** for placement, type, and feature options.
+- Pick **With options…** to choose the type, for example **Multi-class** for a feature with classes, or to cover part of the image.
 - Pick **In a region box…** to cover part of the image: drag a box, or click two opposite corners. **Esc** cancels.
 - New segmentations activate automatically so you can start drawing immediately.
 - To go on with one of your own, pick it under **Yours on this image**.
 
 ### Drawing and editing
 
-- **Segment** (S) paints into or erases from the selected segmentation, with **Brush** (B), **Polygon** (L) or, for probability segmentations, **Enhance** (E); region tools for OCT volumes
-- Another grader's or an AI model's segmentation can't be edited: its name in the options bar has a lock. Use **Duplicate** in the Selected pane to paint on a copy
+- **Segment** (S) paints into or erases from the selected segmentation, with **Brush** (B), **Polygon** (L) or, for probability segmentations, **Enhance** (E)
+- Another grader's or an AI model's segmentation can't be edited: its name in the options bar has a lock. Use **Duplicate** to paint on a copy
 - If a stroke fails, a note in the viewport says so until a stroke works or you close it. Try the stroke again
-- **MultiClass** / **MultiLabel** features: pick the class to paint, or tick the labels, in **Class** in the options bar; show or hide each class in the Selected pane
-- **Reference segmentations** and conditional masks
+- **MultiClass** / **MultiLabel** features: pick the class to paint, or tick the labels, in **Class** in the options bar; show or hide each class in the options below the list
 - **Feature pipette** (**I**) — pick the segmentation under the pointer, and its class if it has classes; works with any tool and any panel open
 - **Ctrl-Z** — undo the last change to the image, such as a stroke (**Ctrl-Shift-Z** or **Ctrl-Y** redoes it)
-
-Use the opacity slider at the top to blend overlays with the underlying image. For binary segmentations you can change overlay color per item.
-
-### Import and duplicate
-
-Import existing segmentations from other images or duplicate the current segmentation to another instance where supported.
-
-:::note
-The in-app help (`SegmentationPanelHelp`) is the most complete reference today. Expand this doc with full keyboard shortcuts and tool descriptions.
-:::
 
 ## Implementation & analysis
 
@@ -56,4 +65,4 @@ Segmentation masks are stored as **zarr** arrays on the configured storage backe
 
 The viewer syncs edits to the server incrementally. For batch model output, use inference commands — see **[Inference](/eyened-platform/orm/inference)**.
 
-Related: **[Measure panel](/eyened-platform/client/panels/measure)** for area readouts.
+Related: **[Measuring](/eyened-platform/client/panels/measure)**.

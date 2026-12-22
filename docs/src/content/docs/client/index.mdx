@@ -1,42 +1,228 @@
 ---
-title: Viewer overview
-description: EyeNED image viewer and sidebar panels
+title: Grading in the viewer
+description: A short guide for graders, with one OCT set graded from start to finish
 sidebar:
   order: 1
 ---
 
-The **viewer** opens when you select an image from the browser or a grading task. Each image window has a main canvas (WebGL) and a **sidebar** of collapsible panels for metadata, rendering, annotation, and measurement.
+This guide is for graders. It shows what is on the screen, walks through one OCT set from
+opening to finishing it, and lists the tools and keys.
 
-Click a panel header to expand or collapse it. The **?** icon on each header opens in-panel help.
+The patients, dates and form in the pictures are made up. Your own tasks have other images and
+other questions, but the steps are the same.
 
-## Panel reference
+## The screen at a glance
 
-Panels appear in the order listed below. Some are **conditional**:
+![The viewer with an OCT B-scan open. Letters A to I mark the parts named in the table below.](../../../assets/viewer-guide/screen.png)
 
-| Panel | When available |
-|-------|----------------|
-| [Info](/eyened-platform/client/panels/info) | Always |
-| [Rendering](/eyened-platform/client/panels/rendering) | Always |
-| [ETDRS](/eyened-platform/client/panels/etdrs) | 2D enface images |
-| [Registration](/eyened-platform/client/panels/registration) | 2D enface images |
-| [Measure](/eyened-platform/client/panels/measure) | Always |
-| [Grading / Forms](/eyened-platform/client/panels/form) | Always (schemas vary by deployment) |
-| [Segmentation](/eyened-platform/client/panels/segmentation) | Always |
+| Letter | Part | What it is for |
+|---|---|---|
+| A | Header | Which set you are in, **Claim**, **Comment** and **Mark ready and next**. The two buttons at the far right show or hide the thumbnails and set how many images you see at once (**Layout**). |
+| B | Options bar | The tool you are using and its options. The line below says what your next click does, or why nothing happens. Undo and redo are at the right. |
+| C | Tools | Click a tool, or press its key. |
+| D | Thumbnails | The images in this set. Double-click one to open it. |
+| E | Image title | Eye, type of image, patient, date and camera. The number is the viewport, the frame an image is shown in. |
+| F | View bar | Contrast (**W/L**), color mode and, for OCT, the stretch and the B-scan number. The eye at the right hides what is drawn on the image. |
+| G | Panel | The list for the button you chose in H. |
+| H | Panel buttons | From the top: **Segmentations**, **Overlays** (grids, distance lines, registrations and blends) and **Grading** (your forms). |
+| I | Images, Info, Help | The three buttons below this letter: find other images of the patient, read the image details, and look up every key. |
 
-## How panel docs are organized
+## Grade a set, step by step
 
-Each panel page is split into two parts when relevant:
+In this example a colleague has already outlined the fluid in an OCT scan. On one B-scan the
+outline is wrong. You correct it, fill in the form and finish the set.
 
-1. **Using the panel** — for graders and clinicians: what the panel does, when it appears, step-by-step workflow, and keyboard shortcuts.
-2. **Implementation & analysis** — for developers and data engineers: database storage, FormSchemas, API routes, CLI commands, and downstream analysis pipelines.
+### 1. Open the set and claim it
 
-Pure display panels (for example Rendering) may only have a user section.
+1. Go to **Tasks**, open your task and click the number of a set.
+2. Click **Claim** in the header. The label beside it changes from **Unclaimed** to **Yours**, so
+   others can see that you are working on it. **Give back** undoes this. In a narrower window, both are
+   in the menu that opens with the arrow beside **Mark ready and next**.
 
-## Related documentation
+### 2. Look through the B-scans
 
-- **[Getting started](/eyened-platform/getting_started)** — deploy the platform
-- **[Form schemas](/eyened-platform/orm/form_schemas)** — seeding builtin viewer schemas
-- **[Attributes](/eyened-platform/orm/data_model/attributes)** — data model and **[reserved attribute names](/eyened-platform/orm/data_model/attributes#reserved-attribute-names-platform-defined)** used by the API and viewer
-- **[Registration](/eyened-platform/orm/registration)** — enface alignment, storage, and schemas
-- **[API — Forms](/eyened-platform/api/forms)** — persist form annotations
-- **[API — Segmentations](/eyened-platform/api/segmentations)** — segmentation CRUD
+1. Double-click the B-scan thumbnail. An OCT set first shows the view from above.
+2. Turn the mouse wheel over the image to go through the B-scans. You can also type a number in
+   **B-scan**, at the bottom right.
+3. To look closer, hold **Shift** and turn the wheel. To move the image, drag it.
+   **Reset view** makes it fit again.
+
+### 3. Show the existing segmentation
+
+1. Click **Segmentations**, the top button at the right.
+2. The list is grouped by person. Click a name to open the group.
+3. Click the segmentation. It appears on the image, and its details open below the list.
+
+Yellow marks beside the image now show which B-scans it covers.
+
+### 4. Make your own copy
+
+You can't change someone else's segmentation. You work on a copy, and the original stays as it was.
+
+![Left: the Duplicate menu with This B-scan and Volume. Right: the copy, selected in the group Yours.](../../../assets/viewer-guide/duplicate.png)
+
+1. Click **Duplicate**, the two overlapping squares below the name. Choose **Volume** to copy all
+   B-scans, or **This B-scan** for only the one you see (left picture). If the segmentation has no classes,
+   the menu also asks for the type. Choose the one your task uses.
+2. Your copy is in the group **Yours** (**1** in the right picture). It starts hidden.
+3. Click your copy to show and select it (**2**).
+4. Click the eye beside the original to hide it (**3**), so that you only see your own.
+
+### 5. Correct the outline
+
+![The corrected outline on B-scan 8. Numbers 1 to 5 mark the options named below.](../../../assets/viewer-guide/correct.png)
+
+1. Click **Segment** in the tools at the left.
+2. Check that the options bar names your segmentation (**1**) and the right class (**2**), here
+   *Subretinal fluid*.
+3. Choose how you draw (**3**). **Brush** paints as you drag. **Polygon** fills the area you drag
+   around.
+4. Choose **Paint** or **Erase** (**4**). The **X** key switches between them.
+5. Erase what should not be there, then paint what is missing.
+6. Made a mistake? Click **Undo** (**5**), or press **Ctrl+Z** (**⌘Z** on a Mac).
+7. Go through the other B-scans and correct them the same way.
+
+Your work saves by itself. **Saved** appears below the name of the segmentation, in the details at
+the right.
+
+### 6. Fill in the form
+
+![The form in its own window, with both required questions answered and Saved at the top right.](../../../assets/viewer-guide/form.png)
+
+1. Click **Grading**, the bottom button of the three at the right.
+2. Click **Grade** beside the image. The form opens in its own window, which you can move to a
+   second screen.
+3. Answer the questions. The form saves by itself, so you can close the window when it says
+   **Saved**.
+
+A green check mark in the Grading panel means that all required questions are answered.
+
+### 7. Finish the set
+
+Click **Mark ready and next**. The set gets the status **Ready** and the next one opens. On the
+last set the button says **Mark ready**.
+
+If a form is not complete, the viewer asks first. Choose **Go back** to finish it.
+
+### If there is no segmentation yet
+
+1. Click **Segment**. A list opens.
+2. Type the first letters of what you want to outline, and choose it. You can paint at once, as in
+   step 5.
+
+This makes a segmentation in one color, without classes. If your task needs classes, such as
+*Subretinal fluid* and *Intraretinal fluid* here, choose **With options…** instead, before you
+type. Pick **Multi-class**, choose the feature and click **Create**.
+
+## Tools and their options
+
+Each panel and tool has its own page in
+[Panels and tools](/eyened-platform/client/panels). The options appear in the options bar once you
+choose the tool. To put a tool away, press **V**.
+Pressing the key of the tool you are using also puts it away.
+
+| Tool | Key | Use it to | Options and how it works |
+|---|---|---|---|
+| Cursor | V | Move the image, or select something on it | With something selected: hide or delete it, or open its options |
+| Zoom | Z | Zoom in and out | Drag down to zoom in and up to zoom out. Click a point to center it. |
+| Cross-hair | J | Point at the same spot in all linked images | Click or drag |
+| Reset view | – | Fit the image in its frame again | Works at once |
+| Distance | D | Measure a straight line | Click the start, then the end. **Scale** sets the scale used. The line is not saved. |
+| ETDRS circle | C | See an ETDRS circle around the pointer | **Size**, **Scale** and **Radius fraction**. The circle is not saved. |
+| Segment | S | Outline an area | See the next table |
+| Registration | R | Line up two images of one eye | See [Compare two images](#compare-two-images) |
+| Blend | – | Show one image on top of another | See [Compare two images](#compare-two-images) |
+| ETDRS grid | G | Place an ETDRS grid | Click the fovea, then the edge of the optic disc. **Esc** takes back the first click. |
+| Magnifier | M | Enlarge the area around the pointer | Press **M** again to turn it off |
+
+Options of **Segment**:
+
+| Option | Key | What it does |
+|---|---|---|
+| Brush | B | Paints or erases as you drag |
+| Polygon | L | Fills or erases the area you drag around. **Esc** drops the outline. |
+| Enhance | E | Raises or lowers the values of a **Probability** segmentation, where each point has a value instead of only yes or no |
+| Paint / Erase | X | Switches between the two |
+| Size | [ ] | Makes the brush smaller or larger |
+| Hardness | – | With Enhance: how sharp the edge of the brush is |
+| Pressure | – | With Enhance: how strong each stroke is |
+| Questionable | – | Marks what you draw as uncertain. Works only for the types **Questionable** and **Probability** (**Q** and **P** in the list). With classes it has no effect. |
+| Dilate / Erode | – | Only moves the edge of what is already drawn: **Paint** over it to grow it, **Erase** to shrink it |
+
+## Compare two images
+
+To show two images of one eye on top of each other, first line them up once with **Registration**.
+Then use **Blend**. This works on photos and other views from above, not on B-scans.
+
+### Line them up
+
+![The registration view: a color photo and an OCTA image with five numbered points each, and the two blended below.](../../../assets/viewer-guide/registration.png)
+
+1. Open the first image and click **Registration**. Choose **New registration**.
+2. Double-click the thumbnail of the second image.
+3. Click a clear spot in the left image (**Fixed**), such as a place where a vessel splits. Then click
+   the same spot in the right image (**Moving**). That is one pair.
+4. Make at least three pairs, spread over the image. The picture below them then shows both images
+   together. If the vessels don't match, drag a point to correct it.
+5. Click **Back to grid**.
+
+### Show them together
+
+![A color photo with the OCTA image blended into it. The Overlays panel at the right shows the blend's options.](../../../assets/viewer-guide/blend.png)
+
+1. Click **Blend** and choose the other image.
+2. To change how the two are mixed, click **Overlays** at the right and choose a **Mode**.
+3. To stop, click **−** in the options bar while the blend is selected.
+
+## Keys
+
+These are the ones you use most. **F1** shows all of them. If a key does nothing, click the image
+first.
+
+| Key | What it does |
+|---|---|
+| Mouse wheel | Next or previous B-scan |
+| Shift + wheel | Zoom |
+| Shift + drag | Move the image, with any tool |
+| Hold H | Hide what is drawn on the image, except a blend |
+| S, then X | Segment, then switch between Paint and Erase |
+| [ and ] | Smaller or larger brush |
+| Ctrl+Z / Ctrl+Shift+Z | Undo / redo (⌘ on a Mac) |
+| Esc | Take back one step |
+| Page Up / Page Down | Previous or next image of the visit |
+
+## If you used the old viewer
+
+| Before | Now |
+|---|---|
+| Panels in a sidebar beside each image | Tools at the left, lists at the right, contrast and color below the image |
+| Hold **Q** to paint, **W** to erase | Drag with the Brush. **X** switches between Paint and Erase. |
+| Right-click to erase | **X** for Erase, then drag |
+| **1** to **9**, **+** and **−** for brush size | **[** and **]** |
+| **A** to pick the feature under the pointer | **I** |
+| **Space** to hide what is drawn | Hold **H** |
+| **F** and **D** for the fovea and the disc edge | **G**, then click the fovea and the disc edge |
+| Letters for the color modes | **1** to **0** |
+| **Esc** resets the view | **Reset view** button. **Esc** takes back one step. |
+
+## More detail
+
+- Every panel and tool explained: [Panels and tools](/eyened-platform/client/panels)
+- For administrators: [getting started](/eyened-platform/getting_started),
+  [form schemas](/eyened-platform/orm/form_schemas) and
+  [attributes](/eyened-platform/orm/data_model/attributes)
+- For developers: [forms API](/eyened-platform/api/forms) and
+  [segmentations API](/eyened-platform/api/segmentations)
+
+## Image credits
+
+The images come from two open datasets, both under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/):
+
+- OCT scans and fluid outlines: RVO-ME dataset,
+  [doi.org/10.6084/m9.figshare.29804435](https://doi.org/10.6084/m9.figshare.29804435)
+- Color photo and OCTA images: WOIVES dataset, Liu Yang and Shen Yibing,
+  [doi.org/10.5281/zenodo.21904672](https://doi.org/10.5281/zenodo.21904672)
+
+We gave the images made-up patient numbers and dates, and put a mistake into one outline for the
+example.

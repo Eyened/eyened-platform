@@ -1,17 +1,17 @@
 ---
-title: ETDRS panel
+title: ETDRS grid
 description: Place and review ETDRS grids on 2D enface images
 sidebar:
-  order: 4
+  order: 10
 ---
 
-The **ETDRS** panel lets you place, review, and persist ETDRS grid coordinates on 2D enface images (for example color fundus). The grid is centered on the fovea and scaled using the fovea-to-optic-disc distance.
+**ETDRS grid** is a tool at the left of the viewer (`G`). It places an ETDRS grid on a 2D enface image, for example a color fundus photo. The grids are listed in **[Overlays](/eyened-platform/client/panels/overlays)**. The grid is centered on the fovea and scaled using the fovea-to-optic-disc distance.
 
-## Using the panel
+## Using the tool
 
 ### When it appears
 
-The ETDRS panel is available when the current image is **2D enface** (not a volume or OCT stack). If the panel is missing, your deployment may not have the ETDRS form schema configured — contact your administrator.
+The tool works on **2D enface** images, not on B-scans. If the tool is missing, the task may hide it, or your deployment may not have the ETDRS form schema configured — contact your administrator.
 
 ### AI grid and your grids
 
@@ -47,7 +47,7 @@ Three concentric circles represent **1 mm** (central), **3 mm** (inner), and **6
 
 ### Scale
 
-Distance and the ETDRS circle share one scale per image: the stored resolution, or what you pick with their scale button: a grid, or a typed number. A pick lasts until you reload the page. Without a stored resolution or a pick there is no scale: Distance measures in pixels, and the ETDRS circle doesn't show. Showing, hiding or placing a grid never changes the scale; moving the fovea or disc edge of the picked grid does, and so does **Radius fraction**. Deleting the picked grid leaves no scale.
+A grid can set the scale for **Distance** and **ETDRS circle**. See [Set the scale](/eyened-platform/client/panels/measure#set-the-scale).
 
 ## Implementation & analysis
 
