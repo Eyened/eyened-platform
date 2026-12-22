@@ -2175,6 +2175,14 @@ describe("the Cursor's bar with an object selected", () => {
         expect(formAnnotations.has(11)).toBe(true);
     });
 
+    it("a selected line isn't on the bar on another B-scan", async () => {
+        const { select, objects, viewerContext } = scene;
+        viewerContext.index = 1;
+        await select(objects.line);
+        expect(screen.queryByText("Line 2")).toBeNull();
+        expect(button("Delete")).toBeNull();
+    });
+
     it("Undo and Redo step through the image's changes and say their keys; after the mouse the keys go back to the image", async () => {
         const { select, objects, distance, line, viewerContext } = scene;
         const undo = button("Undo in viewport 1")!;

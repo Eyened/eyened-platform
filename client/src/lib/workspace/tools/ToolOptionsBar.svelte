@@ -131,12 +131,14 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
             ? (layers?.gridDraft.step ?? 1)
             : null,
     );
-    // The Cursor names the selected viewport's selection and acts on it.
-    const object = $derived(
-        tool.id === "cursor" && !formSession
-            ? (layers?.selection.value ?? null)
-            : null,
-    );
+    // The Cursor names the selected viewport's selection and acts on it, a line only on its own B-scan, as in Overlays.
+    const object = $derived.by(() => {
+        if (tool.id !== "cursor" || formSession || !layers) return null;
+        const s = layers.selection.value;
+        if (s?.kind === "line" && s.line.index !== layers.viewerContext.index)
+            return null;
+        return s;
+    });
     let deleter: DeleteSelected | undefined = $state();
     const objectActions = $derived.by((): ObjectActions | null => {
         const s = object;
