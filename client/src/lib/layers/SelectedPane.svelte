@@ -1,6 +1,6 @@
 <!--
 @component
-The selected item's options under the Layers list: a fixed header, then a scrolling body. Nothing selected says what to do.
+The selected item's options under the Layers list: a fixed header, then a scrolling body. Nothing selected says how to select.
 -->
 <script lang="ts">
     import type { LayersTarget } from "$lib/workspace/workspace.svelte";
@@ -78,7 +78,9 @@ The selected item's options under the Layers list: a fixed header, then a scroll
 
 {#if !selected}
     <p class="px-4 py-3 text-body-compact-01 text-text-secondary">
-        Select an item to see its options.
+        {panel === "segmentations"
+            ? "Click a segmentation in the list above, or on the image with the Cursor (V), to see its options."
+            : "Click a row in the list above, or a grid, line or point on the image with the Cursor (V), to see its options."}
     </p>
 {:else}
     <section aria-labelledby="{uid}-name" class="flex min-h-0 flex-1 flex-col">
