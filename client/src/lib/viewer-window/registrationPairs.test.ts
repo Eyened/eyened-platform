@@ -1647,6 +1647,27 @@ describe("a New registration's create that doesn't save", () => {
         );
     });
 
+    it("a point held while the create is answered: the view keeps the stored registration, and the next pair is added to it", async () => {
+        const resolve = hold();
+        const { workspace } = await inView(null);
+        await click(imageIn("Fixed"), 100, 100);
+        await click(imageIn("Moving"), 110, 110);
+        const p = { pointerId: 1, button: 0, clientX: 110, clientY: 110 };
+        await fireEvent.pointerDown(imageIn("Moving"), p);
+        resolve();
+        await waitFor(() => expect(formAnnotations.has(30)).toBe(true));
+        await tick();
+        await fireEvent.pointerUp(imageIn("Moving"), p);
+        flushSync();
+        expect(workspace.registrationView?.id).toBe(30);
+        await click(imageIn("Fixed"), 200, 200);
+        await click(imageIn("Moving"), 210, 210);
+        const both = { CF: [at(100), at(200)], IR: [at(110), at(210)] };
+        await waitFor(() => expect(sent().at(-1)).toEqual([30, both]));
+        expect(formAnnotations.get(30)?.form_data).toEqual(both);
+        expect(created()).toHaveLength(1);
+    });
+
     it("a second New registration while the first is being created: each is created once with its own pairs, and the first's id stays with the first", async () => {
         const resolve = hold(31);
         const { workspace } = await inView(null);

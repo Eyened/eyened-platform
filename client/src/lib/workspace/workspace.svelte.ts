@@ -184,6 +184,8 @@ const CHANGE_NAMES: Record<ViewChange, string> = {
 
 /** A New registration's create: its saver, and its next edit, which the saver sends once the create has an id. */
 export interface NewRegistration {
+    /** Its id once it is stored. */
+    id: number | null;
     saver: DebouncedSaver<unknown>;
     edit(formData: unknown): void;
 }

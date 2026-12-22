@@ -116,7 +116,6 @@ export function createRegistration(
     if (schemaId === undefined || !view || view.id !== null) return;
     let create = view.create;
     if (!create) {
-        let id: number | null = null;
         let latest: unknown;
         const saver = new DebouncedSaver<unknown>({
             kind: "registration",
@@ -129,7 +128,8 @@ export function createRegistration(
             },
             delay: 0,
             send: async (value) => {
-                if (id !== null) return putFormAnnotationValue(id, value);
+                if (made.id !== null)
+                    return putFormAnnotationValue(made.id, value);
                 const stored = await createFormAnnotation({
                     form_schema_id: schemaId,
                     patient_id: fixed.patient.id,
@@ -142,7 +142,8 @@ export function createRegistration(
                     sub_task_id: subTaskId,
                     form_data: value,
                 });
-                id = stored.id as number;
+                const id = stored.id as number;
+                made.id = id;
                 // From now on it saves as any registration, by this saver.
                 formAnnotationSavers.set(id, saver);
                 saver.target = targetOf(id, imageId);
@@ -153,6 +154,7 @@ export function createRegistration(
             },
         });
         const made: NewRegistration = {
+            id: null,
             saver,
             edit(formData) {
                 latest = formData;
@@ -161,6 +163,9 @@ export function createRegistration(
         };
         create = made;
     }
+    // A point held while the create was answered is saved as its tool is taken down, where Svelte still shows the view as it was before.
+    if (create.id !== null)
+        return saveRegistration(create.id, imageId, formData);
     workspace.holdUnsaved(formData, create);
     create.edit(formData);
     return create.saver;
