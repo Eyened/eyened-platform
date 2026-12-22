@@ -7,7 +7,6 @@ import type {
 import {
     completeText,
     completion,
-    foldKeys,
     incompleteForms,
     matchForms,
     targetsFor,
@@ -311,20 +310,6 @@ describe("incompleteForms", () => {
         expect(incompleteForms(matched, schemas, ME, SET)).toEqual([
             "Image quality grading for SYN-A · OD · OCT · 2024-05-02: not graded",
             "Image quality grading for SYN-B · OS · OCT · 2024-05-02: not graded",
-        ]);
-    });
-});
-
-describe("foldKeys", () => {
-    it("lists every fold that could hide a new form of the target", () => {
-        const [target] = targetsFor([image("img-a")], "ImageInstance");
-        expect(foldKeys(target)).toEqual([
-            "task",
-            "other",
-            "image:img-a",
-            "patient:1",
-            "task:patient:1",
-            "other:patient:1",
         ]);
     });
 });

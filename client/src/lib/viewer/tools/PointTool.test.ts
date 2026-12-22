@@ -67,22 +67,28 @@ function pointerEvent(
     };
 }
 
-function keyEvent(
-    viewerContext: ViewerContext,
-    cursor: Position2D,
-    key: string,
-    extra: Partial<KeyboardEvent> = {},
-): ViewerEvent<KeyboardEvent> {
-    return {
-        event: { key, repeat: false, ...extra } as KeyboardEvent,
-        viewerContext,
-        cursor,
-    };
-}
-
 describe("PointTool", () => {
     beforeEach(() => {
         vi.mocked(toast.warning).mockClear();
+    });
+
+    it("hits a small point within 12 px, and the nearer of two points", () => {
+        const tool = new PointTool({ radius: 4 });
+        tool.points = [
+            { x: 10, y: 10 },
+            { x: 24, y: 10 },
+        ];
+        const viewer = mockViewer();
+        const press = (x: number) => {
+            tool.pointerdown(pointerEvent(viewer, { x, y: 10 }));
+            tool.pointerup(pointerEvent(viewer, { x, y: 10 }));
+            return tool.current;
+        };
+        expect(press(35)).toBe(1);
+        expect(press(19)).toBe(1);
+        expect(press(15)).toBe(0);
+        expect(tool.points).toHaveLength(2);
+        expect(press(37)).toBe(2);
     });
 
     it("places a point on left click and persists on pointerup", () => {
@@ -136,15 +142,7 @@ describe("PointTool", () => {
         expect(tool.points[0]).toEqual({ x: 1, y: 1 });
     });
 
-    it("places into a fixed slot when placementIndex is set", () => {
-        const tool = new PointTool();
-        tool.placementIndex = 2;
-        tool.placeAtCursor(mockViewer(), { x: 8, y: 9 });
-        expect(tool.points[2]).toEqual({ x: 8, y: 9 });
-        expect(tool.placementIndex).toBe(2);
-    });
-
-    it("drags an existing hit; the right button deletes nothing; Del removes the point under the pointer, only with the pointer over this viewport", () => {
+    it("drags an existing hit; the right button deletes nothing", () => {
         const onPersist = vi.fn();
         const tool = new PointTool({ onPersist, radius: 16 });
         const viewer = mockViewer();
@@ -156,15 +154,7 @@ describe("PointTool", () => {
         expect(tool.points[0]).toMatchObject({ x: 30, y: 40 });
 
         tool.pointerup(pointerEvent(viewer, { x: 30, y: 40 }, { button: 2 }));
-        tool.keydown(
-            keyEvent(mockViewer({ active: false }), { x: 30, y: 40 }, "Delete"),
-        );
-        tool.keydown(keyEvent(viewer, { x: 90, y: 90 }, "Delete"));
         expect(tool.points).toHaveLength(1);
-        onPersist.mockClear();
-        tool.keydown(keyEvent(viewer, { x: 30, y: 40 }, "Delete"));
-        expect(tool.points).toEqual([]);
-        expect(onPersist).toHaveBeenCalledWith([]);
     });
 
     it("ignores shift-clicks", () => {
@@ -294,7 +284,6 @@ describe("PointTool", () => {
     it("repaints visible markers including rect and cross styles", () => {
         const viewer = mockViewer();
         const circle = new PointTool({
-            slotLabels: ["A"],
             pointStyle: "circle",
         });
         circle.points = [{ x: 1, y: 1 }];
@@ -324,7 +313,6 @@ describe("PointTool", () => {
     it("replaces the sole point in single cardinality", () => {
         const tool = new PointTool({ cardinality: "single" });
         tool.placeAtCursor(mockViewer(), { x: 1, y: 1 });
-        tool.placementIndex = undefined;
         tool.placeAtCursor(mockViewer(), { x: 9, y: 8 });
         expect(tool.points).toEqual([{ x: 9, y: 8 }]);
     });
@@ -336,11 +324,10 @@ describe("PointTool", () => {
         expect(toast.warning).not.toHaveBeenCalled();
     });
 
-    it("ignores keyboard and pointer when not editable", () => {
+    it("ignores the pointer when not editable", () => {
         const tool = new PointTool({ canEdit: false });
         const viewer = mockViewer();
         tool.points = [{ x: 1, y: 1 }];
-        tool.keydown(keyEvent(viewer, { x: 1, y: 1 }, "Delete"));
         tool.pointerdown(pointerEvent(viewer, { x: 50, y: 50 }));
         tool.pointerup(pointerEvent(viewer, { x: 50, y: 50 }));
         expect(tool.points).toEqual([{ x: 1, y: 1 }]);
@@ -357,26 +344,6 @@ describe("PointTool", () => {
             expect.any(Number),
             expect.any(Number),
         );
-    });
-
-    it("C and digit keys do nothing: a click cycles grades, digits are render presets", () => {
-        const onPersist = vi.fn();
-        const tool = new PointTool({
-            onPersist,
-            sparse: true,
-            enumExtras: [{ key: "severity", values: ["mild", "severe"] }],
-        });
-        const viewer = mockViewer({ is3D: true });
-        tool.points = [
-            { x: 10, y: 10, index: 0, severity: "mild" },
-            { x: 2, y: 3, index: 7 },
-        ];
-        tool.pointermove(pointerEvent(viewer, { x: 10, y: 10 }));
-        tool.keydown(keyEvent(viewer, { x: 10, y: 10 }, "c"));
-        tool.keyup(keyEvent(viewer, { x: 10, y: 10 }, "2"));
-        expect(tool.points[0]).toMatchObject({ severity: "mild" });
-        expect(viewer.setIndex).not.toHaveBeenCalled();
-        expect(onPersist).not.toHaveBeenCalled();
     });
 
     it("step goes to the previous or next placed point, skipping gaps and stopping at the ends; it sets the B-scan, centres at 100 % and makes the point current", () => {
@@ -400,7 +367,7 @@ describe("PointTool", () => {
         expect(tool.current).toBe(2);
     });
 
-    it("Delete removes the current point, the last placed or stepped one; in a fixed slot, the slot's point", () => {
+    it("Delete removes the current point, the last placed or stepped one", () => {
         const tool = new PointTool({ sparse: true });
         const viewer = mockViewer();
         tool.pointerdown(pointerEvent(viewer, { x: 10, y: 10 }));
@@ -412,50 +379,5 @@ describe("PointTool", () => {
         expect(tool.points[0]).toEqual({ x: 10, y: 10 });
         expect(tool.points[1] ?? null).toBeNull();
         expect(tool.hasCurrent).toBe(false);
-
-        const slots = new PointTool({ sparse: true });
-        slots.points = [
-            { x: 1, y: 1 },
-            { x: 60, y: 60 },
-        ];
-        slots.placementIndex = 1;
-        slots.deleteCurrent();
-        expect(slots.points[0]).toEqual({ x: 1, y: 1 });
-        expect(slots.points[1] ?? null).toBeNull();
-    });
-
-    it("in a fixed slot, pressing a placed point drags it and keeps the slot", () => {
-        const tool = new PointTool({ sparse: true });
-        tool.points = [
-            { x: 10, y: 10 },
-            { x: 60, y: 60 },
-        ];
-        tool.placementIndex = 0;
-        const viewer = mockViewer();
-        tool.pointerdown(pointerEvent(viewer, { x: 60, y: 60 }));
-        tool.pointermove(pointerEvent(viewer, { x: 80, y: 80 }));
-        tool.pointerup(pointerEvent(viewer, { x: 80, y: 80 }));
-        expect(tool.points[1]).toMatchObject({ x: 80, y: 80 });
-        expect(tool.placementIndex).toBe(0);
-    });
-
-    it("in a fixed slot, hold Space places the slot's point at the pointer and follows it until release; not with the pointer elsewhere", () => {
-        const onPersist = vi.fn();
-        const tool = new PointTool({ sparse: true, onPersist });
-        tool.placementIndex = 1;
-        const viewer = mockViewer();
-        const space = { code: "Space", preventDefault: vi.fn() };
-        tool.keydown(
-            keyEvent(mockViewer({ active: false }), { x: 5, y: 5 }, " ", space),
-        );
-        expect(tool.points[1] ?? null).toBeNull();
-        tool.keydown(keyEvent(viewer, { x: 5, y: 5 }, " ", space));
-        tool.pointermove(pointerEvent(viewer, { x: 20, y: 30 }));
-        expect(tool.points[1]).toEqual({ x: 20, y: 30 });
-        expect(onPersist).not.toHaveBeenCalled();
-        tool.keyup(keyEvent(viewer, { x: 20, y: 30 }, " ", space));
-        expect(onPersist).toHaveBeenCalledOnce();
-        tool.pointermove(pointerEvent(viewer, { x: 70, y: 70 }));
-        expect(tool.points[1]).toEqual({ x: 20, y: 30 });
     });
 });

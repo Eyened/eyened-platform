@@ -1,6 +1,7 @@
 import { modelSegmentations, segmentations } from "$lib/data/stores.svelte";
 import { segmentationPlaneSize } from "$lib/webgl/segmentationProjection";
 import { SegmentationItem } from "$lib/webgl/segmentationItem.svelte";
+import type { Stroke } from "$lib/viewer/tools/segmentation";
 import type { AbstractImage } from "$lib/webgl/abstractImage";
 import type { LayerSelection } from "$lib/layers/layerSelection.svelte";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
@@ -24,6 +25,15 @@ function matchesAxis(segmentation: Segmentation, axis: number): boolean {
         segmentation.sparse_axis == axis
     );
 }
+
+/** The class or labels a segmentation starts with: the first. */
+function firstClass(
+    representation: Segmentation["data_representation"],
+): number | number[] {
+    if (representation === "MultiClass") return 1;
+    return representation === "MultiLabel" ? [1] : [];
+}
+
 export class SegmentationContext {
     public graderSegmentations: SegmentationGET[] = $derived(
         segmentations.filter(
@@ -53,36 +63,56 @@ export class SegmentationContext {
         ),
     );
 
-    /** Multi-class overlay opacity for the selected class vs other visible classes. */
-    public multiClassActiveAlpha = $state(1);
+    /** Multi-class overlay opacity of the visible classes other than the selected one. */
     public multiClassInactiveAlpha = $state(0.2);
-    /** The selected segmentation: the one Draw tools, undo and the pipette act on. Setting it selects it; clearing it ends only a segmentation selection. */
+    /** The segmentation Segment paints into, also while something else is selected. Setting it selects it; clearing it ends only a segmentation selection. */
     get segmentationItem(): SegmentationItem | undefined {
-        return this.selection.segmentationItem();
+        return this.selection.target;
     }
     set segmentationItem(item: SegmentationItem | undefined) {
         if (item) this.selection.select({ kind: "segmentation", item });
         else if (this.selection.value?.kind === "segmentation")
             this.selection.select(null);
     }
-    public scan_indices: number[] = $derived(
-        this.segmentationItem?.savedScanIndices ?? [],
-    );
+    /** The slices marked as having segmentation: the selected segmentation's, or every shown one's while none is selected. */
+    public scan_indices: number[] = $derived.by(() => {
+        const selected = this.selection.segmentationItem();
+        if (selected) return selected.savedScanIndices;
+        const shown = [
+            ...this.visibleGraderSegmentations,
+            ...this.visibleModelSegmentations,
+        ];
+        const slices = shown.flatMap(
+            (s) =>
+                // Only reads: making an item here would change state inside a derived.
+                this.image.segmentationItems.get(getSegmentationKey(s))
+                    ?.savedScanIndices ??
+                s.scan_indices ??
+                [],
+        );
+        return slices
+            .sort((a, b) => a - b)
+            .filter((slice, i, all) => slice !== all[i - 1]);
+    });
 
-    // active mask indices for multi-label / multi-class segmentations
+    /** What a stroke writes: the class of a MultiClass segmentation, or the ticked labels of a MultiLabel one. */
     public activeIndices: number | number[] = $state([]);
     /** True while a segmentation stroke is in progress (pointer/keyboard). Used by multi-label overlay. */
     public isDrawing = $state(false);
 
-    /** Drag-to-define region tool for new segmentations. */
+    /** True while the viewport waits for a region box; set it to start one, with focus on the image so Esc cancels. */
     public regionToolActive = $state(false);
     /** Opens the New segmentation modal, with the drawn region box if there is one; assign a new object per open. */
     public createDialog: { box?: ImageBox } | null = $state(null);
-    /** The header's progress text while a quick create or a duplicate saves; New is hidden meanwhile. */
-    public busy: "Creating…" | "Duplicating…" | null = $state(null);
-    /** The last quick create or duplicate failure, shown at the top of the section until the next one starts. */
-    public failed: string | null = $state(null);
-    /** The last stroke's failure in this viewport, shown at its top until closed or until a stroke works. */
+    /** The feature of the segmentation a "Paint into" pick is creating in this viewport. Nothing is drawn here meanwhile. */
+    public creating: string | null = $state(null);
+    /** The feature of the last such create that failed, until the next pick in the list or another tool is armed. */
+    public createFailed: string | null = $state(null);
+    /** True while a duplicate saves; only Segmentations shows it. */
+    public duplicating = $state(false);
+    /** Whether the last duplicate failed, shown at the top of Segmentations until the next one starts. */
+    public duplicateFailed = $state(false);
+    /** The last stroke's failure in this viewport, shown in its note and on the options bar until the note is closed or a stroke works. */
     public drawFailed: string | null = $state(null);
 
     /** Per-segmentation bitmask: bit (i-1) = 1 means subfeature i is shown in multi-class / multi-label shaders. */
@@ -162,44 +192,42 @@ export class SegmentationContext {
         this.groupOpen.set("ai", false);
 
         const rep = segmentation.data_representation;
-        if (rep === "MultiClass" || rep === "MultiLabel") {
-            this.activeIndices = 1;
-        } else {
-            this.activeIndices = [];
-        }
-        this.viewerWindowContext.viewState?.resetDrawToggles();
+        this.activeIndices = firstClass(rep);
+        this.viewerWindowContext.viewState?.segmentationPicked(this, rep);
     }
 
-    private activeSegmentationKey(): string | undefined {
-        return this.segmentationItem
-            ? getSegmentationKey(this.segmentationItem.segmentation)
-            : undefined;
-    }
-
+    /** Whether Segment paints into it. */
     isActiveSegmentation(segmentation: Segmentation): boolean {
+        const item = this.segmentationItem;
         return (
-            this.activeSegmentationKey() === getSegmentationKey(segmentation)
+            item !== undefined &&
+            getSegmentationKey(item.segmentation) ===
+                getSegmentationKey(segmentation)
         );
     }
 
-    /** Select a segmentation for editing (pipette / panel); does not toggle off if already active. */
+    isSelected(segmentation: Segmentation): boolean {
+        return (
+            this.selection.value?.kind === "segmentation" &&
+            this.isActiveSegmentation(segmentation)
+        );
+    }
+
+    /** Selects a segmentation, shows it and makes it the one to paint into; one that already is keeps its class and the draw toggles. */
     activateSegmentationItem(segmentationItem: SegmentationItem) {
         const key = getSegmentationKey(segmentationItem.segmentation);
+        const again = this.isActiveSegmentation(segmentationItem.segmentation);
         this.segmentationItem = segmentationItem;
         this.shownSegmentations.add(key);
+        if (again) return;
 
         const rep = segmentationItem.segmentation.data_representation;
-        if (rep === "MultiClass" || rep === "MultiLabel") {
-            this.activeIndices = 1;
-        } else {
-            this.activeIndices = [];
-        }
-        this.viewerWindowContext.viewState?.resetDrawToggles();
+        this.activeIndices = firstClass(rep);
+        this.viewerWindowContext.viewState?.segmentationPicked(this, rep);
     }
 
     toggleActive(segmentationItem: SegmentationItem) {
-        const key = getSegmentationKey(segmentationItem.segmentation);
-        if (this.activeSegmentationKey() === key) {
+        if (this.isSelected(segmentationItem.segmentation)) {
             this.segmentationItem = undefined;
             this.activeIndices = [];
             this.viewerWindowContext.viewState?.resetDrawToggles();
@@ -209,7 +237,7 @@ export class SegmentationContext {
         this.activateSegmentationItem(segmentationItem);
     }
 
-    /** A canvas the size of the current segmentation's plane, for one stroke. */
+    /** A canvas the size of the current segmentation's plane, for one stroke; draw() gives it back. */
     getCtx(): CanvasRenderingContext2D {
         const item = this.segmentationItem;
         if (!item) return this.image.getDrawingCtx();
@@ -220,41 +248,21 @@ export class SegmentationContext {
     /** Writes one stroke into the current segmentation on slice `index`. */
     async draw(
         ctx: CanvasRenderingContext2D,
-        mode: "paint" | "erase",
+        stroke: Stroke,
         index: number,
     ): Promise<void> {
         const item = this.segmentationItem;
         if (!item) return;
-        const view = this.viewerWindowContext.viewState;
-        await item.draw(index, ctx.canvas, {
-            paint: mode === "paint",
-            dilateErode: view?.dilateErode ?? false,
-            questionable: view?.questionable ?? false,
-            activeIndices: this.activeIndices,
-        });
-    }
-
-    canUndo(index: number): boolean {
-        return (
-            this.segmentationItem?.getSegmentationState(index, false)
-                ?.canUndo ?? false
-        );
-    }
-
-    canRedo(index: number): boolean {
-        return (
-            this.segmentationItem?.getSegmentationState(index, false)
-                ?.canRedo ?? false
-        );
-    }
-
-    /** Only segmentations that were written have a history, so an empty one is a silent no-op. */
-    undo(index: number): void {
-        if (this.canUndo(index)) void this.segmentationItem!.undo(index);
-    }
-
-    redo(index: number): void {
-        if (this.canRedo(index)) void this.segmentationItem!.redo(index);
+        try {
+            await item.draw(index, ctx.canvas, {
+                paint: stroke.mode === "paint",
+                dilateErode: stroke.dilateErode,
+                questionable: stroke.questionable,
+                activeIndices: this.activeIndices,
+            });
+        } finally {
+            this.image.releaseDrawingCtx(ctx);
+        }
     }
 
     private static readonly ALL_FEATURES_VISIBLE = 0xffffffff >>> 0;

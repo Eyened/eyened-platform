@@ -1,23 +1,26 @@
 <!--
 @component
-One ETDRS grid on this image in Layers: the creator's name (sets or unsets the current grid) and "This task"; eye and Delete on your own grids at the right.
+One ETDRS grid on this image in Layers: Yours or the creator's name (sets or unsets the current grid) and "This task"; eye and Delete on your own grids at the right.
 -->
 <script lang="ts">
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
     import { Tag } from "$lib/components/ui/tag/index.js";
     import { formAnnotationSavers } from "$lib/saving/formAnnotationSavers";
     import LayerRow from "$lib/layers/LayerRow.svelte";
+    import SaveFailedIcon from "$lib/layers/SaveFailedIcon.svelte";
     import { isThisTask } from "$lib/layers/gridLayers.svelte";
     import type { GlobalContext } from "$lib/data/globalContext.svelte";
     import type { TaskContext } from "$lib/tasks/TaskContext.svelte";
     import TrashCan from "carbon-icons-svelte/lib/TrashCan.svelte";
     import View from "carbon-icons-svelte/lib/View.svelte";
     import ViewOff from "carbon-icons-svelte/lib/ViewOff.svelte";
+    import { authorName } from "$lib/viewer-window/panelSegmentation/segmentationUtils";
     import { getContext } from "svelte";
     import type { FormAnnotationGET } from "../../../types/openapi_types";
 
     let {
         formAnnotation,
+        name,
         shown,
         current,
         scale,
@@ -26,6 +29,8 @@ One ETDRS grid on this image in Layers: the creator's name (sets or unsets the c
         ondelete,
     }: {
         formAnnotation: FormAnnotationGET;
+        /** The owner, with the grid's number when they have several here. */
+        name: string;
         shown: boolean;
         current: boolean;
         /** This grid gives the image's scale. */
@@ -40,7 +45,7 @@ One ETDRS grid on this image in Layers: the creator's name (sets or unsets the c
     const globalContext = getContext<GlobalContext>("globalContext");
     const canEdit = $derived(globalContext.canEdit(formAnnotation));
 
-    const creator = $derived(formAnnotation.creator.name);
+    const author = $derived(authorName(formAnnotation, globalContext.user.id));
     const thisTask = $derived(
         isThisTask(formAnnotation, taskContext?.subTask?.id),
     );
@@ -51,10 +56,10 @@ One ETDRS grid on this image in Layers: the creator's name (sets or unsets the c
 </script>
 
 <LayerRow
-    label="ETDRS grid, {creator} [{formAnnotation.id}]"
-    name={creator}
-    nameLabel="ETDRS grid, {creator}"
-    tooltip="ETDRS grid, {creator} [{formAnnotation.id}]"
+    label="ETDRS grid, {author} [{formAnnotation.id}]"
+    {name}
+    nameLabel="ETDRS grid, {name}"
+    tooltip="ETDRS grid, {author} [{formAnnotation.id}]"
     selected={current}
     visible={shown}
     onselect={ontogglecurrent}
@@ -62,7 +67,7 @@ One ETDRS grid on this image in Layers: the creator's name (sets or unsets the c
     {#snippet tags()}
         {#if thisTask}<Tag>This task</Tag>{/if}
         {#if scale}<Tag>Scale</Tag>{/if}
-        {#if saveFailed}<Tag type="red">Couldn't save</Tag>{/if}
+        {#if saveFailed}<SaveFailedIcon />{/if}
     {/snippet}
     {#snippet icons()}
         <IconButton

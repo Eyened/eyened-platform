@@ -1,24 +1,27 @@
 <!--
 @component
 Layers › ETDRS grids for the selected viewport: the AI grid, this image's grids, then grids linked from registered images.
-The section places nothing: a row sets the current grid; New also arms Place ETDRS (G) at Fovea.
+The section places nothing: a row sets the current grid, and ETDRS grid (G) on the rail makes a new one.
 -->
 <script lang="ts">
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
     import { Tag } from "$lib/components/ui/tag/index.js";
-    import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
-    import { createFormAnnotation, formSchemasByName } from "$lib/data";
-    import type { TaskContext } from "$lib/tasks/TaskContext.svelte";
     import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
     import ETDRSGridItem from "$lib/viewer-window/panelETRDS/ETDRSGridItem.svelte";
     import ETDRSGridItemLinked from "$lib/viewer-window/panelETRDS/ETDRSGridItemLinked.svelte";
-    import Add from "carbon-icons-svelte/lib/Add.svelte";
     import View from "carbon-icons-svelte/lib/View.svelte";
     import ViewOff from "carbon-icons-svelte/lib/ViewOff.svelte";
-    import { getContext, tick } from "svelte";
+    import { getContext } from "svelte";
     import type { Workspace } from "$lib/workspace/workspace.svelte";
     import type { FormAnnotationGET } from "../../types/openapi_types";
-    import { AI_GRID, aiGrid, type GridLayers } from "./gridLayers.svelte";
+    import type { GlobalContext } from "$lib/data/globalContext.svelte";
+    import type { MainViewerContext } from "$lib/viewer/overlays/MainViewerContext.svelte";
+    import {
+        AI_GRID,
+        aiGrid,
+        gridRowName,
+        type GridLayers,
+    } from "./gridLayers.svelte";
     import GridDeleteModal from "./GridDeleteModal.svelte";
     import LayerRow from "./LayerRow.svelte";
     import LayerSection from "./LayerSection.svelte";
@@ -42,9 +45,10 @@ The section places nothing: a row sets the current grid; New also arms Place ETD
     );
 
     const uid = $props.id();
-    const taskContext = getContext<TaskContext | undefined>("taskContext");
     const viewerContext = getContext<ViewerContext>("viewerContext");
     const workspace = getContext<Workspace>("workspace");
+    const globalContext = getContext<GlobalContext>("globalContext");
+    const { selection } = getContext<MainViewerContext>("mainViewerContext");
     const { instance } = viewerContext.image;
     let section: HTMLElement | undefined = $state();
 
@@ -64,38 +68,14 @@ The section places nothing: a row sets the current grid; New also arms Place ETD
     const own = $derived(all.filter((g) => g.image_id == instance.id));
     const linked = $derived(all.filter((g) => g.image_id != instance.id));
     const ai = $derived(aiGrid(viewerContext.image));
+    const aiCurrent = $derived(selection.value?.kind === "aiGrid");
+    const nameOf = (grid: FormAnnotationGET) =>
+        gridRowName(grid, all, globalContext.user.id);
     const aiShown = $derived(grids.isShown(AI_GRID));
     const count = $derived(own.length + linked.length + (ai ? 1 : 0));
 
-    async function create() {
-        const schemaId = formSchemasByName.get(
-            BUILTIN_VIEWER_FORM_SCHEMA_NAMES.ETDRS_GRID,
-        )?.id;
-        if (schemaId === undefined) return;
-        if (!open) ontoggle();
-        grids.hideAll();
-        const grid = await createFormAnnotation({
-            form_schema_id: schemaId,
-            patient_id: instance.patient.id,
-            study_id: instance.study?.id ?? undefined,
-            image_id: instance.id,
-            laterality: instance.laterality ?? undefined,
-            sub_task_id: taskContext?.subTask?.id,
-            form_data: {},
-        });
-        grids.setCurrent(grid.id);
-        // New shows the grid it makes; selecting a grid otherwise leaves it hidden or shown.
-        grids.setShown(grid.id, true);
-        // The next step is placing the fovea.
-        workspace.etdrsSlot = 0;
-        workspace.arm("etdrs");
-        // Focus goes to the new grid's row, where placing continues.
-        await tick();
-        section
-            ?.querySelector<HTMLElement>(
-                `[aria-label$="[${grid.id}]"] button[aria-pressed]`,
-            )
-            ?.focus();
+    function toggleCurrent(grid: FormAnnotationGET) {
+        grids.setCurrent(grids.currentId === grid.id ? undefined : grid.id);
     }
 </script>
 
@@ -105,16 +85,10 @@ The section places nothing: a row sets the current grid; New also arms Place ETD
         {count}
         {open}
         {ontoggle}
-        empty="Use + to place the fovea and disc edge."
+        empty={workspace.isArmed("etdrs")
+            ? undefined
+            : "Use ETDRS grid (G) to place the fovea and disc edge."}
     >
-        {#snippet action()}
-            <IconButton
-                size="icon-xs"
-                variant="secondary"
-                label="New ETDRS grid"
-                onclick={create}><Add /></IconButton
-            >
-        {/snippet}
         {#if count > 0}
             <ul>
                 {#if ai}
@@ -122,7 +96,12 @@ The section places nothing: a row sets the current grid; New also arms Place ETD
                         <LayerRow
                             label="AI grid"
                             name="AI grid"
+                            selected={aiCurrent}
                             visible={aiShown}
+                            onselect={() =>
+                                selection.select(
+                                    aiCurrent ? null : { kind: "aiGrid" },
+                                )}
                         >
                             {#snippet tags()}
                                 <Tag>AI</Tag>
@@ -146,6 +125,7 @@ The section places nothing: a row sets the current grid; New also arms Place ETD
                     <li>
                         <ETDRSGridItem
                             formAnnotation={grid}
+                            name={nameOf(grid)}
                             shown={grids.isShown(grid.id)}
                             current={grids.currentId === grid.id}
                             scale={scaleKey === grid.id}
@@ -154,12 +134,7 @@ The section places nothing: a row sets the current grid; New also arms Place ETD
                                     grid.id,
                                     !grids.isShown(grid.id),
                                 )}
-                            ontogglecurrent={() =>
-                                grids.setCurrent(
-                                    grids.currentId === grid.id
-                                        ? undefined
-                                        : grid.id,
-                                )}
+                            ontogglecurrent={() => toggleCurrent(grid)}
                             ondelete={(e) => askDelete(grid, e)}
                         />
                     </li>
@@ -177,7 +152,10 @@ The section places nothing: a row sets the current grid; New also arms Place ETD
                         <li>
                             <ETDRSGridItemLinked
                                 formAnnotation={grid}
+                                name={nameOf(grid)}
                                 shown={grids.isShown(grid.id)}
+                                current={grids.currentId === grid.id}
+                                ontogglecurrent={() => toggleCurrent(grid)}
                                 ontoggleshown={() =>
                                     grids.setShown(
                                         grid.id,

@@ -12,7 +12,6 @@ import {
 import { PAINT_DEFAULTS, SIZE_MAX, SIZE_MIN, type PaintPrefs } from "./paint";
 import { RIGHT_MIN_PX } from "./rightWidth";
 import type { LocalizerMode } from "./workspaceRules";
-import type { ToolMode } from "./tools/registry";
 import type { LayerSectionId } from "$lib/layers/layerSections";
 
 const LEFT_KEY = "eyened:viewer:leftPanel";
@@ -21,7 +20,6 @@ const RIGHT_WIDTH_KEY = "eyened:viewer:rightWidth";
 const STRIP_KEY = "eyened:viewer:strip";
 const TRACKING_KEY = "eyened:viewer:stripTracking";
 const LOCALIZER_KEY = "eyened:viewer:localizer";
-const TOOL_MODE_KEY = "eyened:viewer:toolMode";
 const LAYER_AREA_KEY = "eyened:viewer:layerArea";
 const LAYER_SECTIONS_KEY = "eyened:viewer:layerSections";
 const PANE_HEIGHT_KEY = "eyened:viewer:paneHeight";
@@ -153,23 +151,6 @@ export function writeLocalizer(mode: LocalizerMode): void {
     }
 }
 
-/** The palette's mode on /view; Browse unless the user chose All tools. */
-export function readToolMode(): ToolMode {
-    try {
-        return localStorage.getItem(TOOL_MODE_KEY) === "all" ? "all" : "browse";
-    } catch {
-        return "browse";
-    }
-}
-
-export function writeToolMode(mode: ToolMode): void {
-    try {
-        localStorage.setItem(TOOL_MODE_KEY, mode);
-    } catch {
-        // Private mode or quota: the choice lasts this session only.
-    }
-}
-
 /** The schema Add form made last; null when none or storage fails. */
 export function readLastFormSchema(): number | null {
     try {
@@ -206,13 +187,13 @@ export function writeLayerArea(on: boolean): void {
     }
 }
 
-/** The Layers sections open at the last visit; Segmentations only on the first. */
+/** The Layers sections open at the last visit; Segmentations only on the first. Blend always starts open: it is there only while a blend is. */
 export function readLayerSections(): Record<LayerSectionId, boolean> {
     const open = {
         segmentations: true,
         etdrs: false,
         registration: false,
-        blend: false,
+        blend: true,
         distance: false,
         projection: false,
         localizer: false,
@@ -226,7 +207,6 @@ export function readLayerSections(): Record<LayerSectionId, boolean> {
             "segmentations",
             "etdrs",
             "registration",
-            "blend",
             "distance",
             "projection",
             "localizer",

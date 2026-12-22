@@ -15,6 +15,8 @@
         modalLabel?: string;
         primaryButtonText: string;
         secondaryButtonText?: string;
+        /** A second secondary button between Cancel and the primary, as Carbon's three-button modal; it doesn't close the modal itself. */
+        otherButton?: { text: string; onclick: () => void };
         primaryButtonLoadingDescription: string;
         successDescription: string;
         errorTitle: string;
@@ -39,6 +41,7 @@
         modalLabel,
         primaryButtonText,
         secondaryButtonText = "Cancel",
+        otherButton,
         primaryButtonLoadingDescription,
         successDescription,
         errorTitle,
@@ -56,7 +59,12 @@
     const headingId = `${uid}-heading`;
 
     const SUCCESS_MS = 1500; // Carbon InlineLoading: the finished state shows for 1.5 s
-    const footerButton = "h-16 max-w-none basis-1/2 items-start pt-3.5 pb-8";
+    const footerButton = $derived(
+        cn(
+            "h-16 max-w-none items-start pt-3.5 pb-8",
+            otherButton ? "basis-1/3" : "basis-1/2",
+        ),
+    );
 
     let status = $state<"inactive" | "active" | "finished">("inactive");
     let error = $state<string | null>(null);
@@ -193,6 +201,18 @@
                 >
                     {secondaryButtonText}
                 </Button>
+                {#if otherButton}
+                    <Button
+                        variant="secondary"
+                        class={footerButton}
+                        aria-disabled={busy || undefined}
+                        onclick={() => {
+                            if (!busy) otherButton.onclick();
+                        }}
+                    >
+                        {otherButton.text}
+                    </Button>
+                {/if}
                 <Button
                     type="submit"
                     variant={danger ? "destructive" : "default"}

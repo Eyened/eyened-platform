@@ -20,7 +20,6 @@ Without WebGL 2, or once the browser drops the context, a notice takes the windo
         readMagnifier,
         readPaint,
         readStripTracking,
-        readToolMode,
         startStripOn,
     } from "$lib/workspace/workspacePrefs";
     import {
@@ -81,8 +80,6 @@ Without WebGL 2, or once the browser drops the context, a notice takes the windo
         stripTracking: readStripTracking(),
         magnifier: readMagnifier(),
         paint: readPaint(),
-        // A task always offers every tool (no switcher); /view starts in the stored mode.
-        toolMode: taskContext ? "all" : readToolMode(),
         hiddenTools: hiddenTools(taskLayout?.hide ?? []),
     });
     setContext("workspace", workspace);

@@ -84,7 +84,7 @@ export default defineConfig({
                     items: [
                         { slug: 'client' },
                         {
-                            label: 'Panels',
+                            label: 'Panels and tools',
                             items: [{ autogenerate: { directory: 'client/panels' } }],
                         },
                     ],

@@ -4,6 +4,7 @@ A list of numbers or texts: one input per entry with × Remove, Add below. Entri
 -->
 <script lang="ts">
     import { Button } from "$lib/components/ui/button/index.js";
+    import { LabelText } from "$lib/components/ui/label/index.js";
     import { tick } from "svelte";
     import { questionTitle, storedType } from "../fieldKind";
     import { formContext, type FieldProps } from "../formContext";
@@ -42,7 +43,9 @@ A list of numbers or texts: one input per entry with × Remove, Add below. Entri
 </script>
 
 <fieldset bind:this={container} class="flex min-w-0 flex-col gap-2">
-    <legend class="mb-2 text-label-01 text-text-secondary">{label}</legend>
+    <legend class="mb-2 text-label-01 text-text-secondary"
+        ><LabelText text={label} /></legend
+    >
     {#each entries as entry, i (i)}
         <SchemaField
             schema={node.items}

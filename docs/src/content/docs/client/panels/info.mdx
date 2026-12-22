@@ -1,27 +1,21 @@
 ---
-title: Info panel
-description: Image and study metadata in the viewer sidebar
+title: Info
+description: Details of the selected image and the patient's visits
 sidebar:
-  order: 2
+  order: 6
 ---
 
-The **Info** panel shows metadata for the image open in the current viewer window. Use it to confirm you are grading the correct eye and visit before drawing annotations.
+**Info** shows the details of the image in the selected viewport. Open it with the second of the three
+buttons at the bottom left. Use it to check that you have the right eye and visit. You can't change
+anything here.
 
 ## Using the panel
 
-### What it shows
-
-- Patient, study, and series identifiers
-- Device manufacturer and model
-- Modality, laterality, dimensions, and acquisition fields
-- Optional extra columns configured for your deployment
-- The patient's other visits, newest first. Open a visit to see the external data sources configured for this panel. The visit of the open image starts expanded and is marked "this visit". The list shows at most the 200 most recent visits.
-
-Expand the panel in the sidebar to read fields while keeping the main image in view. Visits load when the panel is expanded. No edits are made from this panel — it is read-only.
-
-:::note
-This page is a stub — expand with screenshots and field definitions as needed.
-:::
+- **Image details**: patient, sex, age at the visit, visit date, modality, eye, ETDRS field and
+  camera. Click the copy button beside a value to copy it.
+- **View all properties…** opens the complete list, including the date of birth.
+- **Visits** lists the patient's visits, newest first, up to 200. Open a visit to see the external data
+  sources set up for it. The visit of this image is open already.
 
 ## Implementation & analysis
 

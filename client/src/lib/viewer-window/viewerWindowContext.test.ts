@@ -99,7 +99,7 @@ describe("opening instances", () => {
         loads();
         const { ctx, workspace } = open(["i1"]);
         await settle();
-        void ctx.setInstanceIDs(["i1", "i2"]);
+        void ctx.addInstances(["i2"]);
         await settle();
         expect(workspace.catalogue).toEqual(["i1", "i2"]);
         ctx.destroy();
@@ -153,9 +153,38 @@ describe("opening instances", () => {
         expect(workspace.slots.map((s) => s.imageId)).toEqual([null, "vol"]);
         expect(workspace.catalogue).toEqual(["oct", "vol", "vol_proj"]);
 
-        void ctx.setInstanceIDs(["oct", "vol"]);
+        void ctx.addInstances(["oct", "vol"]);
         await settle();
         expect(workspace.catalogue).toEqual(["oct", "vol", "vol_proj"]);
+        ctx.destroy();
+    });
+
+    it("adding closes nothing, also when an image is removed while the new one's metadata loads", async () => {
+        for (const id of ["i1", "i2", "i3"]) instances.set(id, instance(id));
+        loads();
+        const { ctx, workspace } = open(["i1", "i2"]);
+        await settle();
+        const added = ctx.addInstances(["i3"]);
+        ctx.removeInstance("i1");
+        await added;
+        expect(workspace.catalogue).toEqual(["i2", "i3"]);
+        expect(ctx.instanceIds).toEqual(["i2", "i3"]);
+        ctx.destroy();
+    });
+
+    it("removing an OCT takes its en face along, empties their viewports, and a load that settles later brings nothing back", async () => {
+        instances.set("i1", instance("i1"));
+        instances.set("vol", instance("vol"));
+        const pending = loads();
+        const { ctx, workspace } = open(["i1", "vol"], {
+            v: [{ id: "vol" }, { id: "i1" }],
+        });
+        await settle();
+        ctx.removeInstance("vol");
+        pending.get("vol")!.resolve(loaded("vol", true));
+        await settle();
+        expect(workspace.catalogue).toEqual(["i1"]);
+        expect(workspace.slots.map((s) => s.imageId)).toEqual([null, "i1"]);
         ctx.destroy();
     });
 

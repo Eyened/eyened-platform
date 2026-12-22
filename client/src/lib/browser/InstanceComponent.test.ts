@@ -25,7 +25,12 @@ function renderTile() {
         context: new Map([
             [
                 "browserContext",
-                { selectedIds: [], thumbnailSize: "8rem", toggleInstance },
+                {
+                    selectedIds: [],
+                    openIds: [],
+                    thumbnailSize: "8rem",
+                    toggleInstance,
+                },
             ],
         ]),
     });

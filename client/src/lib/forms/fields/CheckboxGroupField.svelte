@@ -1,6 +1,7 @@
 <script lang="ts">
     import { Checkbox } from "$lib/components/ui/checkbox/index.js";
     import { FieldLegend, FieldSet } from "$lib/components/ui/field/index.js";
+    import { LabelText } from "$lib/components/ui/label/index.js";
     import { cn } from "$lib/utils.js";
     import type { FieldProps } from "../formContext";
 
@@ -28,7 +29,7 @@
 
 <FieldSet class="min-w-0 gap-0" aria-describedby={note ? noteId : undefined}>
     <FieldLegend class="font-normal mb-2 text-label-01 text-text-secondary"
-        >{label}</FieldLegend
+        ><LabelText text={label} /></FieldLegend
     >
     <div class="flex flex-col gap-2">
         {#each options as option, i (i)}

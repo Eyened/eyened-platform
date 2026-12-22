@@ -150,7 +150,7 @@
                     {/if}
                 {:else}
                     <p
-                        class="flex h-8 items-center px-2 text-body-compact-01 text-text-disabled"
+                        class="flex h-8 items-center px-2 text-body-compact-01 text-text-secondary"
                     >
                         {slot.index + 1} · deleted
                     </p>

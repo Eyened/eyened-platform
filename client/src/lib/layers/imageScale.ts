@@ -64,11 +64,10 @@ function fromPick(
     }
 }
 
-/** The image's scale: the grader's pick, else the stored resolution, else the only grid shown; null when none gives one. Selecting a grid never changes it. */
+/** The image's scale: the grader's pick, else the stored resolution; null when neither gives one. Showing, hiding or selecting a grid never changes it. */
 export function scaleOf(input: {
     stored: { x: number; y: number };
     grids: readonly ScaleGrid[];
-    shown: readonly GridKey[];
     pick: ScalePick | undefined;
     fraction: number;
 }): Scale | null {
@@ -76,11 +75,7 @@ export function scaleOf(input: {
         fromPick(pick, input.stored, input.grids, input.fraction);
     // A pick sticks: when it gives no scale, there is none rather than another source.
     if (input.pick) return from(input.pick);
-    const only = input.shown.length === 1 ? input.shown[0] : undefined;
-    return (
-        from({ kind: "stored" }) ??
-        (only !== undefined ? from({ kind: "grid", key: only }) : null)
-    );
+    return from({ kind: "stored" });
 }
 
 /** "11.20 µm/px", or "9.84 × 9.70 µm/px" when the axes differ. */

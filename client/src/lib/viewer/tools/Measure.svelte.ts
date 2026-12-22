@@ -1,4 +1,10 @@
+import type { PointList } from "$lib/forms/pointSchema";
 import type { Position2D } from "$lib/types";
+import {
+    deleteLine,
+    recordLineDrawn,
+    recordLineMove,
+} from "$lib/layers/objectHistory";
 import type { LayerSelection } from "$lib/layers/layerSelection.svelte";
 import type { RenderTarget } from "$lib/webgl/types";
 import {
@@ -18,18 +24,36 @@ const selectedColour = "yellow";
 /** Distance: paints an image's lines in this viewport and, while armed, draws, moves and deletes them. */
 export class MeasureTool implements Overlay {
     private hover: { line: Line; point: Position2D } | undefined;
-    private dragging: Position2D | undefined;
+    /** The line's end being dragged, and the line's points before the drag. */
+    private dragging:
+        | { line: Line; point: Position2D; from: PointList }
+        | undefined;
 
     constructor(
         private readonly store: DistanceLines,
         private readonly scale: () => Scale | null,
         private readonly armed: () => boolean,
         private readonly selection: LayerSelection,
+        /** The lines whose eye is closed in this viewport. */
+        private readonly hidden: { has(line: Line): boolean },
+        /** The line has its end: hands back to the Cursor. */
+        private readonly finished: () => void,
     ) {}
 
+    private select(line: Line) {
+        this.selection.select({ kind: "line", line, lines: this.store });
+    }
+
+    /** The lines this viewport shows: those on its image or B-scan whose eye is open. */
+    private shownLines(viewerContext: ViewerContext): Line[] {
+        return this.store.lines.filter(
+            (line) =>
+                line.index === viewerContext.index && !this.hidden.has(line),
+        );
+    }
+
     private findHit(cursor: Position2D, viewerContext: ViewerContext) {
-        for (const line of this.store.lines) {
-            if (line.index !== viewerContext.index) continue;
+        for (const line of this.shownLines(viewerContext)) {
             for (const point of line) {
                 const pt = viewerContext.imageToViewerCoordinates(point);
                 if (Math.hypot(pt.x - cursor.x, pt.y - cursor.y) < radius)
@@ -47,6 +71,10 @@ export class MeasureTool implements Overlay {
         if (drawing) {
             Object.assign(drawing.end, position);
             this.store.drawing = undefined;
+            recordLineDrawn(viewerContext.image.history, drawing, this.store);
+            // Another viewport of this image may have started it.
+            this.select(drawing);
+            this.finished();
             return;
         }
         // The hover is refreshed on pointermove only, so its line may be gone.
@@ -55,12 +83,8 @@ export class MeasureTool implements Overlay {
                 ? this.hover
                 : undefined;
         if (hover) {
-            this.dragging = hover.point;
-            this.selection.select({
-                kind: "line",
-                line: hover.line,
-                lines: this.store,
-            });
+            this.dragging = { ...hover, from: hover.line.points };
+            this.select(hover.line);
             return;
         }
         const line = new Line(
@@ -69,25 +93,39 @@ export class MeasureTool implements Overlay {
             viewerContext.index,
         );
         this.store.add(line);
-        this.selection.select({ kind: "line", line, lines: this.store });
+        this.select(line);
         this.store.drawing = line;
     }
 
     pointerup(e: ViewerEvent<PointerEvent>) {
         if (e.event.shiftKey) return;
+        if (this.dragging) {
+            const { line, from } = this.dragging;
+            recordLineMove(e.viewerContext.image.history, line, from);
+        }
         this.dragging = undefined;
     }
 
     pointermove(e: ViewerEvent<PointerEvent>) {
         if (!this.armed()) return;
         const { cursor, viewerContext } = e;
-        const moving = this.store.drawing?.end ?? this.dragging;
+        const moving = this.store.drawing?.end ?? this.dragging?.point;
         if (moving)
             Object.assign(
                 moving,
                 viewerContext.viewerToImageCoordinates(cursor),
             );
         else this.hover = this.findHit(cursor, viewerContext);
+    }
+
+    /** Drops a line without its end, or puts a dragged end back. */
+    cancel() {
+        const { drawing } = this.store;
+        const { dragging } = this;
+        if (drawing) this.store.remove(drawing);
+        if (dragging) dragging.line.points = dragging.from;
+        this.dragging = undefined;
+        return drawing !== undefined || dragging !== undefined;
     }
 
     keydown(e: ViewerEvent<KeyboardEvent>) {
@@ -101,16 +139,14 @@ export class MeasureTool implements Overlay {
         if (!viewerContext.active) return;
         const hit = this.findHit(cursor, viewerContext);
         if (!hit) return;
-        this.store.remove(hit.line);
+        deleteLine(viewerContext.image.history, hit.line, this.store);
         this.hover = undefined;
     }
 
     repaint(viewerContext: ViewerContext, _renderTarget: RenderTarget) {
         viewerContext.context2D.textAlign = "center";
-        for (const line of this.store.lines) {
-            if (line.index === viewerContext.index)
-                this.paintLine(line, viewerContext);
-        }
+        for (const line of this.shownLines(viewerContext))
+            this.paintLine(line, viewerContext);
         if (!this.armed()) return;
         if (this.hover)
             viewerContext.claimCursor("pointer", CursorPriority.Hover);

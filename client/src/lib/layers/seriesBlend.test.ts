@@ -21,6 +21,16 @@ describe("defaultTicks", () => {
             "a",
         ]);
     });
+
+    it("ticks the nearest of any kind up to the cap when no other image is of its kind", () => {
+        // From 2 May: e of 30 June is 59 days away, b of 2 March 61.
+        expect(defaultTicks(items, "faf", 4)).toEqual([
+            "faf",
+            "this",
+            "e",
+            "b",
+        ]);
+    });
 });
 
 describe("seriesLayerWeights", () => {

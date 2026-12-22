@@ -8,6 +8,7 @@ One segmentation row in Layers: color, the name (selects it) and the type letter
     import { worstState } from "$lib/saving/saveTracker.svelte";
     import { segmentationSavers } from "$lib/saving/thresholdSavers";
     import LayerRow from "$lib/layers/LayerRow.svelte";
+    import SaveFailedIcon from "$lib/layers/SaveFailedIcon.svelte";
     import type { GlobalContext } from "$lib/data/globalContext.svelte";
     import SliceArea from "$lib/layers/SliceArea.svelte";
     import type { MainViewerContext } from "$lib/viewer/overlays/MainViewerContext.svelte";
@@ -63,11 +64,6 @@ One segmentation row in Layers: color, the name (selects it) and the type letter
         segmentationItem.isEmptyForSlice(viewerContext.index),
     );
 
-    function showOnly(e: MouseEvent) {
-        e.preventDefault();
-        segmentationContext.showOnlySegmentation(segmentation);
-    }
-
     function toggleActive() {
         segmentationContext.toggleActive(segmentationItem);
         if (
@@ -77,9 +73,7 @@ One segmentation row in Layers: color, the name (selects it) and the type letter
         }
     }
 
-    const isActive = $derived(
-        segmentationContext.isActiveSegmentation(segmentation),
-    );
+    const isSelected = $derived(segmentationContext.isSelected(segmentation));
 
     function pointerEnter() {
         mainViewerContext.highlightedSegmentationItem = segmentationItem;
@@ -94,14 +88,14 @@ One segmentation row in Layers: color, the name (selects it) and the type letter
     depth={2}
     label="{feature.name} segmentation [{segmentation.id}]"
     name={feature.name}
-    selected={isActive}
+    selected={isSelected}
     {visible}
     onselect={toggleActive}
     class={segmentationItem.loading
         ? "opacity-50"
         : !isEditable && isEmptyForCurrentSlice
           ? "opacity-60"
-          : isEditable && isEmptyForCurrentSlice && !isActive
+          : isEditable && isEmptyForCurrentSlice && !isSelected
             ? "bg-layer-hover-01"
             : ""}
     onpointerenter={pointerEnter}
@@ -112,7 +106,7 @@ One segmentation row in Layers: color, the name (selects it) and the type letter
     {/snippet}
     {#snippet tags()}
         <Tag>{representationLetter(dataRepresentation)}</Tag>
-        {#if saveFailed}<Tag type="red">Couldn't save</Tag>{/if}
+        {#if saveFailed}<SaveFailedIcon />{/if}
     {/snippet}
     {#snippet icons()}
         <IconButton
@@ -121,7 +115,6 @@ One segmentation row in Layers: color, the name (selects it) and the type letter
             data-sticky="true"
             onclick={() =>
                 segmentationContext.toggleShowSegmentation(segmentation)}
-            oncontextmenu={showOnly}
         >
             {#if visible}<View />{:else}<ViewOff />{/if}
         </IconButton>

@@ -436,6 +436,18 @@ def test_set_value_unknown_raises_not_found(session):
         _service(session).set_value(999_999, {})
 
 
+def test_set_value_on_deleted_raises_not_found_and_keeps_the_row(session):
+    """A deleted annotation is refused as a missing one, and keeps its FormData."""
+    ann = _make_annotation(session, "vd1", inactive=True)
+
+    with pytest.raises(NotFoundError):
+        _service(session, actor=_author(ann)).set_value(
+            ann.FormAnnotationID, {"new": 9}
+        )
+
+    assert ann.FormData == {"answer": 1}
+
+
 def test_set_value_logs_update_without_changes(session):
     """set_value's UPDATE audit carries no changes payload — pre-refactor
     log_simple never included field detail for this high-frequency op;

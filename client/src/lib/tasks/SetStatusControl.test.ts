@@ -102,6 +102,8 @@ describe("SetStatusControl", () => {
                 "Status couldn't save. Pick it again.",
             ),
         );
+        // Tests run below md, where the words are in sight.
+        expect(screen.getByRole("alert")).not.toHaveClass("sr-only");
         expect(document.querySelector('[data-slot="tag"]')).toHaveTextContent(
             "Not started",
         );

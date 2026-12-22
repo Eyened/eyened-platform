@@ -16,7 +16,6 @@
         valueTexts,
         orientation = "horizontal",
         fill = true,
-        disabled = false,
         ondoubleclick,
         tooltip = false,
         class: className,
@@ -31,7 +30,6 @@
         valueTexts?: string[];
         orientation?: "horizontal" | "vertical";
         fill?: boolean;
-        disabled?: boolean;
         ondoubleclick?: () => void;
         tooltip?: boolean;
         class?: string;
@@ -44,7 +42,6 @@
     type="multiple"
     bind:value={() => values, onchange}
     onValueCommit={oncommit}
-    {disabled}
     {min}
     {max}
     {step}

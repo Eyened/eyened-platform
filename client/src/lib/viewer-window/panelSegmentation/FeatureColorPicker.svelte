@@ -20,12 +20,12 @@
     }
 </script>
 
-<!-- A 24 px target around a 12 px chip; the native colour input is the control, so it is a tab stop. -->
+<!-- The chip's ring keeps a dark colour visible on the panel (3:1). A 24 px target around a 12 px chip; the native colour input is the control, so it is a tab stop. -->
 <label
     class="relative flex size-6 shrink-0 cursor-pointer items-center justify-center focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-focus"
 >
     <span
-        class="size-3 rounded-full"
+        class="size-3 border border-border-inverse"
         style:background-color={currentColor}
         aria-hidden="true"
     ></span>

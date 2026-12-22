@@ -6,11 +6,11 @@ import type { SaveState } from "$lib/saving/saveTracker.svelte";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { fromStore, writable, type Writable } from "svelte/store";
 import { vi } from "vitest";
-import { DistanceLines } from "./distanceLines.svelte";
+import { DistanceLines, type Line } from "./distanceLines.svelte";
 import { BlendStyles } from "./blendStyles";
 import { GridLayers } from "./gridLayers.svelte";
+import { ImageHistory } from "$lib/webgl/imageHistory.svelte";
 import { LayerSelection } from "./layerSelection.svelte";
-import { PointsetState } from "./pointsets";
 import { twinNumbers, type ImageMeta } from "$lib/workspace/imageMeta";
 import { readLayerArea, writeLayerArea } from "$lib/workspace/workspacePrefs";
 import { formAnnotations } from "$lib/data/stores.svelte";
@@ -116,7 +116,6 @@ export function fakeImage(
 
 /** The window fake; two calls share one, as two viewports share their window. */
 export interface TestWindow {
-    pointsets: PointsetState;
     blendStyles: BlendStyles;
     images: SvelteMap<string, unknown>;
     registration: unknown;
@@ -154,6 +153,7 @@ export function layersContexts(
         is2D: !(over.is3D ?? false),
         resolution: over.resolution ?? { x: -1, y: -1, z: -1 },
         image_id: instanceId,
+        history: new ImageHistory(),
         supportsColorRenderModes: true,
         instance: {
             id: instanceId,
@@ -179,6 +179,9 @@ export function layersContexts(
                         {
                             get state() {
                                 return saveState.current;
+                            },
+                            get failed() {
+                                return saveState.current === "error";
                             },
                             flush: vi.fn(async () => {}),
                         },
@@ -215,6 +218,8 @@ export function layersContexts(
         segmentationContext,
         selection,
         alpha: 1,
+        hidden: new SvelteSet<Line>(),
+        shownPointsets: new SvelteSet<number>(),
         saveOpacity: vi.fn(),
         getFeatureColor: () => [255, 0, 0],
         setFeatureColor: vi.fn(),
@@ -234,7 +239,6 @@ export function layersContexts(
     };
     const others = over.images ?? [];
     const win: TestWindow = over.win ?? {
-        pointsets: new PointsetState(),
         blendStyles: new BlendStyles(),
         images: new SvelteMap<string, unknown>(),
         registration,
@@ -258,14 +262,15 @@ export function layersContexts(
     const workspace = {
         catalogue: [image.image_id, ...others.map((i) => i.image_id)],
         arm: vi.fn(),
-        armedTool: null,
+        cantArmReason: () => null,
+        armedTool: "cursor",
+        isArmed: () => false,
         get etdrsFraction() {
             return fraction.current;
         },
         set etdrsFraction(value: number) {
             fraction.current = value;
         },
-        etdrsSlot: 0,
         get layerArea() {
             return area.current;
         },
@@ -279,8 +284,9 @@ export function layersContexts(
         image,
         index: 0,
         axis: 0,
-        activePanels: new SvelteSet<string>(),
         addOverlay: vi.fn(() => vi.fn()),
+        returnFocus: vi.fn(),
+        focus: vi.fn(),
         viewerWindowContext: win,
     };
     const globalContext = {
@@ -314,6 +320,9 @@ export function layersContexts(
         globalContext,
         grids,
         distance,
+        gridDraft: { step: 1 },
+        // No blend, until a test gives the viewport one.
+        blend: { active: false },
         selection,
         win,
         workspace,

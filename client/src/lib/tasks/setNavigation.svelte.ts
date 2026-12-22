@@ -102,10 +102,7 @@ export class SetNavigation {
 
     async move(
         control: SetControl,
-        {
-            markReady,
-            reopenPanel,
-        }: { markReady: boolean; reopenPanel?: "forms" },
+        { markReady }: { markReady: boolean },
     ): Promise<void> {
         if (this.moving) return;
         this.moving = true;
@@ -126,7 +123,7 @@ export class SetNavigation {
             if (!saved) {
                 // On the last set there is nowhere to leave to, so no question.
                 if (!last && (await this.ask(markReady)))
-                    this.leave(control, to, reopenPanel);
+                    this.leave(control, to);
                 else this.revealUnsaved(control);
                 return;
             }
@@ -150,7 +147,7 @@ export class SetNavigation {
                 this.deps.focus("status");
                 return;
             }
-            this.leave(control, to, reopenPanel);
+            this.leave(control, to);
         } finally {
             clearTimeout(pendingTimer);
             this.pending = null;
@@ -200,13 +197,9 @@ export class SetNavigation {
         else this.deps.focus(control);
     }
 
-    private leave(
-        control: SetControl,
-        to: number,
-        reopenPanel?: "forms",
-    ): void {
+    private leave(control: SetControl, to: number): void {
         this.deps.tracker.leaving = true;
-        writeHandoff({ ...this.deps.handoff(), control, reopenPanel });
+        writeHandoff({ ...this.deps.handoff(), control });
         this.deps.navigate(to);
     }
 }

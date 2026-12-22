@@ -102,7 +102,8 @@ function readAnnotationAtPixel(
     if (rep === "Probability") {
         const v = Number((data as Float32Array)[pixelIdx] ?? 0);
         const th = segmentationItem.threshold ?? segmentation.threshold ?? 0.5;
-        return v >= th ? 1 : 0;
+        // As drawn: R8 holds 0–255, the threshold is 0–1.
+        return v > (segmentation.data_type === "R32F" ? th : 255 * th) ? 1 : 0;
     }
 
     return Number((data as Uint8Array)[pixelIdx] ?? 0);
@@ -127,9 +128,7 @@ export function shouldHandleFeaturePipetteKey(
     // A stroke writes to the current segmentation, so it must not change mid-stroke.
     if (mainViewerContext.segmentationContext.isDrawing) return false;
     // I acts at the pointer, so only in the focused viewport while the pointer is over it.
-    return (
-        viewerContext.active && viewerContext.activePanels.has("Segmentation")
-    );
+    return viewerContext.active;
 }
 
 /** Lowest feature index present at pixel (matches shader layer iteration order). */
@@ -208,28 +207,55 @@ function hasIndependentMaskAtPixel(
     );
 }
 
-function pickIndependentSegmentationAtImagePosition(
+/** The topmost visible mask at a position, with the class there when it has classes. */
+function pickSegmentationAtImagePosition(
     segmentationContext: SegmentationContext,
     viewerContext: ViewerContext,
     userId: number,
     imagePosition: Position2D,
-): SegmentationItem | null {
+): { item: SegmentationItem; featureIndex?: number } | null {
     for (const segmentation of getVisibleSegmentationsTopmostFirst(
         segmentationContext,
         userId,
     )) {
-        const rep = segmentation.data_representation;
-        if (!isIndependentMaskRep(rep)) continue;
-
         const item = segmentationContext.getSegmentationItem(segmentation);
-        if (!hasIndependentMaskAtPixel(item, viewerContext, imagePosition)) {
-            continue;
-        }
-        return item;
+        if (isMultiFeatureRep(segmentation.data_representation)) {
+            const featureIndex = sampleFeatureIndexAtImagePosition(
+                item,
+                viewerContext,
+                imagePosition,
+            );
+            if (
+                featureIndex !== null &&
+                segmentationContext.isFeatureLayerVisible(
+                    segmentation,
+                    featureIndex,
+                )
+            )
+                return { item, featureIndex };
+        } else if (
+            hasIndependentMaskAtPixel(item, viewerContext, imagePosition)
+        )
+            return { item };
     }
     return null;
 }
 
+/** Makes a class of a segmentation the one to paint, and highlights it. */
+function activateFeature(
+    mainViewerContext: MainViewerContext,
+    item: SegmentationItem,
+    featureIndex: number,
+): void {
+    mainViewerContext.segmentationContext.activeIndices =
+        item.segmentation.data_representation === "MultiLabel"
+            ? [featureIndex]
+            : featureIndex;
+    mainViewerContext.highlightedFeatureIndex = featureIndex;
+    mainViewerContext.highlightedSegmentationItem = item;
+}
+
+/** I and a click with the Cursor: selects the segmentation Segment paints into, with its class at a position, when that shows, else the topmost visible mask there. False over neither. */
 export function applyFeaturePipette(
     mainViewerContext: MainViewerContext,
     viewerContext: ViewerContext,
@@ -247,18 +273,26 @@ export function applyFeaturePipette(
                 viewerContext,
                 imagePosition,
             );
-            if (featureIndex != null) {
-                segmentationContext.activeIndices =
-                    rep === "MultiLabel" ? [featureIndex] : featureIndex;
-                mainViewerContext.highlightedFeatureIndex = featureIndex;
-                mainViewerContext.highlightedSegmentationItem = activeItem;
+            if (
+                featureIndex != null &&
+                segmentationContext.shownSegmentations.has(
+                    getSegmentationKey(activeItem.segmentation),
+                ) &&
+                segmentationContext.isFeatureLayerVisible(
+                    activeItem.segmentation,
+                    featureIndex,
+                )
+            ) {
+                // Something else may be selected.
+                segmentationContext.segmentationItem = activeItem;
+                activateFeature(mainViewerContext, activeItem, featureIndex);
                 viewerContext.repaint();
                 return true;
             }
         }
     }
 
-    const picked = pickIndependentSegmentationAtImagePosition(
+    const picked = pickSegmentationAtImagePosition(
         segmentationContext,
         viewerContext,
         userId,
@@ -266,9 +300,12 @@ export function applyFeaturePipette(
     );
     if (!picked) return false;
 
-    segmentationContext.activateSegmentationItem(picked);
-    mainViewerContext.highlightedSegmentationItem = picked;
+    const { item, featureIndex } = picked;
+    segmentationContext.activateSegmentationItem(item);
+    mainViewerContext.highlightedSegmentationItem = item;
     mainViewerContext.highlightedFeatureIndex = undefined;
+    if (featureIndex !== undefined)
+        activateFeature(mainViewerContext, item, featureIndex);
     viewerContext.repaint();
     return true;
 }

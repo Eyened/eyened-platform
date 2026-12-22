@@ -1,4 +1,5 @@
 <script lang="ts" generics="T extends string">
+    import { LabelText } from "$lib/components/ui/label/index.js";
     import { cn } from "$lib/utils.js";
     import RadioButton from "./radio-button.svelte";
 
@@ -45,7 +46,7 @@
 >
     <legend
         class="mb-2 text-label-01 text-text-secondary group-disabled/radios:text-text-disabled"
-        >{legendText}</legend
+        ><LabelText text={legendText} /></legend
     >
     <div
         class={orientation === "vertical"

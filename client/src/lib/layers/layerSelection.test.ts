@@ -10,17 +10,32 @@ afterEach(() => {
 });
 
 describe("LayerSelection", () => {
-    it("holds one item of any type: selecting a grid ends the segmentation selection", () => {
+    it("holds one item of any type; Segment's target outlasts another selection, until it is deselected, replaced or deleted", () => {
         const { segmentationContext, selection } = layersContexts();
-        const s = graderSegmentation(1, ME, "Drusen v2");
-        segmentations.set(1, s);
+        for (const id of [1, 2])
+            segmentations.set(id, graderSegmentation(id, ME, `Mask ${id}`));
         formAnnotations.set(11, { id: 11 } as never);
-        segmentationContext.toggleActive(
-            segmentationContext.getSegmentationItem(s),
-        );
-        expect(segmentationContext.segmentationItem).toBeDefined();
+        const target = () => segmentationContext.segmentationItem;
+        const pick = (id: number) =>
+            segmentationContext.activateSegmentationItem(
+                segmentationContext.getSegmentationItem(segmentations.get(id)!),
+            );
+        pick(1);
         selection.select({ kind: "grid", id: 11 });
-        expect(segmentationContext.segmentationItem).toBeUndefined();
+        expect(selection.value).toEqual({ kind: "grid", id: 11 });
+        expect(target()?.segmentation.id).toBe(1);
+        // Deselecting the grid isn't deselecting the segmentation.
+        selection.select(null);
+        expect(target()?.segmentation.id).toBe(1);
+        pick(2);
+        expect(target()?.segmentation.id).toBe(2);
+        selection.select(null);
+        expect(target()).toBeUndefined();
+
+        pick(1);
+        selection.select({ kind: "grid", id: 11 });
+        segmentations.delete(1);
+        expect(target()).toBeUndefined();
         expect(selection.gridId()).toBe(11);
     });
 

@@ -358,6 +358,8 @@ export class ProbabilityMask extends AbstractDataMask {
 
     importData(data: DrawingArray): void {
         super.importData(data);
+        // A cancelled Enhance stroke ends here, not in draw().
+        this.u_hard = true;
         this.afterUpdate(this.segmentation.threshold ?? 0.5);
     }
 

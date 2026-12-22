@@ -80,7 +80,7 @@ flowchart LR
 | Storage | Column / table | JSON shape | Written by |
 |---------|----------------|------------|------------|
 | AI keypoints | `CFI_Keypoints` (`AttributeValue`), or legacy `ImageInstance.CFKeypoints` | `{ "fovea_xy": [x,y], "disc_edge_xy": [x,y], … }` | `eorm run-cfi-models` / CFI import |
-| Manual ETDRS grid | `FormAnnotation.FormData` | `{ "fovea": {x,y}, "disc_edge": {x,y} }` | ETDRS edit tool → `PUT /form-annotations/{id}/value` |
+| Manual ETDRS grid | `FormAnnotation.FormData` | `{ "fovea": {x,y}, "disc_edge": {x,y} }` | ETDRS grid tool → `POST /form-annotations`; a moved point → `PUT /form-annotations/{id}/value` |
 
 Both use **full-resolution image pixel coordinates**. See **[ETDRS Grid Panel](/eyened-platform/client/panels/etdrs)** for the viewer workflow.
 
@@ -134,7 +134,7 @@ The viewer understands an optional vendor extension on field (or root) schemas:
 "x-eyened-widget": "keypoint"
 ```
 
-When present, the form shows a **PointField** with a **Place points** control that arms a shared viewer `PointTool` (place with LMB, delete with RMB). Click a point without dragging, or press **C** while hovering it, to cycle its grade (the first string enum). A grade listed in the point object's `required` array starts on the first enum value; an optional grade stays unset until that click or **C**. On a list of points, Ctrl-click places another point on top of an existing marker without cycling or dragging. A single landmark stays one point. Behavior comes from ordinary JSON Schema shape:
+When present, the form shows a **PointField** with a **Place** button (**Place points** on a list) that arms a shared viewer `PointTool`. See [Points](/eyened-platform/client/panels/form#points-in-the-form-window) for how graders use it. A grade (the first string enum) listed in the point object's `required` array starts on the first enum value; an optional grade stays unset until the grader clicks the point. Behavior comes from ordinary JSON Schema shape:
 
 | Schema shape | Meaning |
 |--------------|---------|
@@ -147,7 +147,7 @@ Validators ignore `x-eyened-*` keys. See [point-widget-schema-examples.md](../..
 
 On **OCT volumes** (B-scans), the tool stores a numbered slice `index`. On the volume's **enface projection** (`*_proj`), it stores `index: null` so enface landmarks stay distinct from B-scan points (they share the same ImageInstance PublicID). Plain 2D images omit `index`. Visibility follows that tag: enface shows `index == null`, each B-scan shows only its slice number. If the point object schema uses `additionalProperties: false`, declare `index` as a number-or-null property so validation accepts both.
 
-**Place points** publishes an armed field on a shared bridge (`pointArming`). Each open **MainViewer** mounts its own `PointTool` against that session, so placement works on every main panel.
+**Place** publishes an armed field on a shared bridge (`pointArming`). Each **MainViewer** that shows one of the form's images, of a kind the question takes, mounts its own `PointTool` against that session. The other viewports refuse the click. Once a one-point question has its point, the session is kept only to draw it.
 
 After changing builtin JSON, refresh DB rows with:
 
@@ -184,10 +184,10 @@ TaskConfig is merged over client defaults (`client/src/lib/config/clientDefaults
 | Field | Meaning |
 |-------|---------|
 | `form_schema_name` | `FormSchema.SchemaName` of the task form: Grading lists one row per target of the open images for it, and Add form starts on it. If no schema has this name, Grading shows a warning. |
-| `update_subtask_image_links` | Default for the “Save to the set’s images” checkbox in Add images (overrides client default `false`). |
+| `update_subtask_image_links` | Default for the “Save to the set’s images” checkbox in Add images (overrides client default `false`). When `true`, Remove in the Images panel also takes the image out of the set. |
 | `task_panel.enabled` | When `false`, hide all of the task items in the viewer header and in Grading (the sections below). Default `true`. Without them graders have no in-app prev/next or status controls and must navigate another way |
 | `task_panel.sections.*` | Independently show `title`, `nav`, `status`, `comments`, `overview`. Each defaults to `true`. Missing `task_panel` means all sections are shown. Hiding `nav` removes prev/next from the viewer |
-| `layout.hide` | Layers section names to hide: `"Segmentation"`, `"ETDRS"`, `"Registration"`, `"Measure"` (and `"Rendering"`, which removes the view bar and render-mode keys). A hidden section takes its tools with it: off the tool rail and ⋯ menu, and their keys do nothing. `"Segmentation"` also hides the en-face projection; `"Registration"` also hides Pointsets and Blend. Other names, such as the old `"Form"`, have no effect |
+| `layout.hide` | Layers section names to hide: `"Segmentation"`, `"ETDRS"`, `"Registration"`, `"Measure"` (and `"Rendering"`, which removes the view bar's render mode, W/L and Stretch, and the render-mode keys). A hidden section takes its tools with it: off the tool rail, and their keys do nothing. `"Segmentation"` also hides the en-face projection; `"Registration"` also hides Blend; `"Rendering"` also hides Angio flow. Other names, such as the old `"Form"`, have no effect |
 | `layout.strip` | `false` starts the task with the thumbnail strip above the viewports hidden. Default `true`. Once a grader shows or hides the strip with its header button, that choice wins in every task and in /view (kept per browser) |
 
 Example task import row (see **[Importer — tasks](/eyened-platform/orm/importer)**):

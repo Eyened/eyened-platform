@@ -21,9 +21,9 @@ const meta = {
 } as ImageMeta;
 
 describe("viewportTitle", () => {
-    it("puts the patient ID first, then eye, modality and field, date and device", () => {
+    it("puts the eye, modality and field first, then the patient ID, date and device", () => {
         expect(titleText(viewportTitle(meta))).toBe(
-            "P-000417 OD · CF F1 · 2023-05-04 · Topcon TRC-NW8",
+            "OD · CF F1 · P-000417 · 2023-05-04 · Topcon TRC-NW8",
         );
     });
 });
@@ -38,12 +38,12 @@ describe("viewportTitle fallbacks", () => {
             device: {},
         } as unknown as ImageMeta;
         expect(titleText(viewportTitle(sparse))).toBe(
-            "P-000417 SLO · 2023-05-04",
+            "SLO · P-000417 · 2023-05-04",
         );
     });
 
     it("titleText is just the patient when nothing else is known", () => {
-        expect(titleText({ patient: "P-000417", rest: "" })).toBe("P-000417");
+        expect(titleText({ patient: "P-000417" })).toBe("P-000417");
     });
 });
 
@@ -117,7 +117,7 @@ describe("ageAt", () => {
 });
 
 describe("viewportTitle demographics", () => {
-    it("puts sex and age at the visit after the ID, and says them in words", () => {
+    it("puts sex and age at the visit after the date, and says them in words", () => {
         const title = viewportTitle({
             ...meta,
             patient: {
@@ -131,7 +131,7 @@ describe("viewportTitle demographics", () => {
         expect(title.demographics).toBe("F · 72 y");
         expect(title.demographicsText).toBe("female, 72 years");
         expect(titleText(title)).toBe(
-            "P-000417 · F · 72 y OD · CF F1 · 2024-03-12 · Topcon TRC-NW8",
+            "OD · CF F1 · P-000417 · 2024-03-12 · F · 72 y · Topcon TRC-NW8",
         );
     });
 
@@ -182,8 +182,8 @@ describe("an OCT's two images", () => {
             modality: "OCT",
             etdrs_field: null,
         } as ImageMeta;
-        expect(viewportTitle(oct, { oct: "enface" }).rest).toBe(
-            "OCT en-face · 2023-05-04 · Topcon TRC-NW8",
+        expect(viewportTitle(oct, { oct: "enface" }).modality).toBe(
+            "OCT en-face",
         );
         expect(imageRowName(oct, "bscans")).toBe("OD · OCT B-scans");
         expect(imageName(oct, "", "enface").name).toBe(

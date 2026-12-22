@@ -9,7 +9,6 @@ import {
     readLayerSections,
     readPaint,
     readRightWidth,
-    readToolMode,
     readStripTracking,
     startStripOn,
     writeLayerArea,
@@ -39,16 +38,6 @@ describe("strip tracking", () => {
     });
 });
 
-describe("tool mode", () => {
-    it("starts in Browse and ignores a stored value it does not know", () => {
-        expect(readToolMode()).toBe("browse");
-        localStorage.setItem("eyened:viewer:toolMode", "segment");
-        expect(readToolMode()).toBe("browse");
-        localStorage.setItem("eyened:viewer:toolMode", "all");
-        expect(readToolMode()).toBe("all");
-    });
-});
-
 describe("right column width", () => {
     it("starts at 288, remembers a set width and ignores a bad value", () => {
         expect(readRightWidth()).toBe(288);
@@ -68,12 +57,12 @@ describe("layer area", () => {
 });
 
 describe("Layers sections", () => {
-    it("start with Segmentations open, restore the last open set, and ignore a bad value", () => {
+    it("start with Segmentations open, restore the last open set but always open Blend, and ignore a bad value", () => {
         expect(readLayerSections()).toEqual({
             segmentations: true,
             etdrs: false,
             registration: false,
-            blend: false,
+            blend: true,
             distance: false,
             projection: false,
             localizer: false,
@@ -93,7 +82,7 @@ describe("Layers sections", () => {
             segmentations: false,
             etdrs: true,
             registration: false,
-            blend: false,
+            blend: true,
             distance: true,
             projection: true,
             localizer: true,

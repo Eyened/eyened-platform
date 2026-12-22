@@ -1,3 +1,4 @@
+import type { Line } from "$lib/layers/distanceLines.svelte";
 import { LayerSelection } from "$lib/layers/layerSelection.svelte";
 import { toggleInSet, type Color } from "$lib/utils";
 import {
@@ -21,6 +22,7 @@ import type { AbstractImage } from "$lib/webgl/abstractImage";
 import type { RenderTarget } from "$lib/webgl/types";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import type { ViewerWindowContext } from "../../viewer-window/viewerWindowContext.svelte";
+import type { ObjectMove } from "../tools/moveObject";
 import type { Overlay } from "../viewer-utils";
 import type { ViewerContext } from "../viewerContext.svelte";
 import { colors } from "./colors";
@@ -38,6 +40,12 @@ export class MainViewerContext implements Overlay {
     public highlightedSegmentationItem: SegmentationItem | undefined =
         $state(undefined);
     public readonly selection = new LayerSelection();
+    /** The lines whose eye is closed in this viewport. */
+    public readonly hidden = new SvelteSet<Line>();
+    /** The registrations, by id, whose eye is open in this viewport; none at first. */
+    public readonly shownPointsets = new SvelteSet<number>();
+    /** The Cursor's move or reshape in progress in this viewport; null when there is none. */
+    public move: ObjectMove | null = null;
     public readonly segmentationContext: SegmentationContext;
 
     constructor(
@@ -169,8 +177,7 @@ export class MainViewerContext implements Overlay {
         const multiClassOpacity =
             segmentation.data_representation === "MultiClass"
                 ? {
-                      u_multi_active_alpha:
-                          this.segmentationContext.multiClassActiveAlpha,
+                      u_multi_active_alpha: 1,
                       u_multi_inactive_alpha:
                           this.segmentationContext.multiClassInactiveAlpha,
                   }

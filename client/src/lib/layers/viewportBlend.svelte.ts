@@ -13,32 +13,64 @@ import {
 import type { ImageRenderer } from "$lib/webgl/imageRenderer";
 import {
     imageName,
+    modalityField,
     octPart,
     type ImageName,
-    type TitleSuffix,
 } from "$lib/workspace/imageMeta";
+import {
+    linedUpByList,
+    withList,
+    type LinedUpByEntry,
+    type ListImage,
+} from "./blendLists";
 import { registeredImageSize } from "./blendStyles";
-import { eyeKey, eyeSuffix, pairCount } from "./pointsets";
+import type { FormAnnotationGET } from "../../types/openapi_types";
+import {
+    eyeKey,
+    linkingRegistrations,
+    MIN_PAIRS,
+    pairCount,
+    registrationSchemaId,
+} from "./pointsets";
 import { defaultTicks, nextStop, seriesLayerWeights } from "./seriesBlend";
 
 export type BlendMode = "off" | "overlay" | "checker" | "flicker" | "series";
 
-/** Pairs an affine alignment needs. */
-export const MIN_PAIRS = 3;
+/** The modes that draw one other image. */
+export type PairMode = Exclude<BlendMode, "off" | "series">;
+
+export const MODE_NAMES: Record<BlendMode, string> = {
+    off: "",
+    overlay: "Overlay",
+    checker: "Checker",
+    flicker: "Flicker",
+    series: "Series",
+};
+
 const FLICKER_MS = 1000;
 const IDENTITY = composeGlslPath([]);
+
+/** Why a blend can't draw; `text` is what the viewport's note says. */
+export type BlendCause = {
+    kind: "deleted" | "alignment" | "strip" | "shader" | "ticks";
+    text: string;
+};
+
+/** What a viewport's title says about its blend. */
+export type BlendTag = {
+    state: "on" | "hidden" | "cantDraw";
+    /** "IR", or "Series". */
+    name: string;
+    /** "Overlay with IR · 2024-03-12, hidden", for the title's tooltip and the viewport's description. */
+    text: string;
+};
 
 export type SeriesItem = { image: AbstractImage; mapping: string };
 
 /** What a viewport's blend reads from its window. */
 export type BlendWindow = Pick<
     ViewerWindowContext,
-    | "pointsets"
-    | "blendStyles"
-    | "images"
-    | "registration"
-    | "topViewers"
-    | "twins"
+    "blendStyles" | "images" | "registration" | "topViewers" | "twins"
 >;
 
 function reducedMotion(): boolean {
@@ -58,11 +90,18 @@ export class ViewportBlend {
     playing = $state(false);
     /** Flicker is showing the other image. */
     showOther = $state(false);
-    /** The blend shader failed to compile; the next mode change clears it. */
-    error = $state(false);
-    private withId: string | null = $state(null);
+    /** The blend's eye is closed: the viewport shows its own image. A pick or a new start opens it. */
+    hidden = $state(false);
+    /** The blend shader failed to compile. Only another mode or other ticks clear it, which tries once more. */
+    private shaderFailed = $state(false);
+    /** Failed tries so far, so a try that fails again can be told from the last one. */
+    failures = $state(0);
+    /** The other image: undefined until one is picked, null for none. */
+    private withId: string | null | undefined = $state(undefined);
+    private registrationId: number | null = $state(null);
     private ticks: string[] | null = $state(null);
-    private position: number | null = $state(null);
+    /** Where the slider was put and the image nearest it there; null is on this image. */
+    private position: { at: number; imageId: string } | null = $state(null);
     private timer: ReturnType<typeof setInterval> | undefined;
     private renderer: BlendRenderer | null = null;
     private base: ImageRenderer | null = null;
@@ -73,62 +112,202 @@ export class ViewportBlend {
         private readonly catalogue: () => readonly string[],
         /** Images one shader can sample: the device's texture units. */
         readonly cap: number,
-        /** `layout.hide` has Registration: no Overlay drop zone. */
-        private readonly hidden: boolean,
-        /** The registration view's Blend: this registration, never the eye's one in use. */
-        private readonly pinned?: () => number | undefined,
+        /** Hears of each two-image mode it is put in. */
+        private readonly used: (mode: PairMode) => void = () => {},
     ) {}
 
     // Deriveds that read constructor parameters use `.by`: a plain `$derived(expr)` initializer runs before them (TS2729).
 
-    /** The eye's registration in use, or the pinned one; pair modes blend with its images. */
-    registration = $derived.by(() => {
-        if (this.pinned) {
-            const id = this.pinned();
-            return id === undefined ? null : (formAnnotations.get(id) ?? null);
-        }
-        return this.win.pointsets.current(eyeKey(this.image.instance));
-    });
-
-    /** The registration's other loaded 2D images, in strip order. */
-    candidates = $derived.by((): AbstractImage[] => {
-        const data = this.registration?.form_data;
-        if (!data || typeof data !== "object") return [];
-        return this.catalogue().flatMap((id) => {
-            const image = this.win.images.get(id);
-            return image?.is2D &&
-                image.image_id !== this.image.image_id &&
-                image.instance.id in data
-                ? [image]
-                : [];
-        });
-    });
-
-    /** "With": the picked image while the registration has it, else its first; the view's Blend always its Moving. */
-    other = $derived.by(() => {
-        if (this.pinned)
-            return this.withId
-                ? (this.win.images.get(this.withId) ?? null)
-                : null;
-        return (
-            this.candidates.find((image) => image.image_id === this.withId) ??
-            this.candidates[0] ??
-            null
+    /** Every saved point registration. */
+    private registrations = $derived.by(() => {
+        const schemaId = registrationSchemaId();
+        return [...formAnnotations.values()].filter(
+            (a) => a.form_schema_id === schemaId,
         );
     });
 
-    /** The other image has the pairs an alignment needs. */
-    aligned = $derived(
-        this.other !== null && this.pairs(this.other) >= MIN_PAIRS,
+    /** The registrations with points on this image and another, newest first. */
+    private linking(image: AbstractImage): FormAnnotationGET[] {
+        return linkingRegistrations(
+            this.registrations,
+            this.image.instance.id,
+            image.instance.id,
+        );
+    }
+
+    /** The registration a pick of this image takes: the newest with the pairs an alignment needs. */
+    private usable(image: AbstractImage): FormAnnotationGET | null {
+        return (
+            this.linking(image).find(
+                (r) => this.pairsIn(r, image) >= MIN_PAIRS,
+            ) ?? null
+        );
+    }
+
+    /** The picked registration, which pair modes blend through; null when none is picked or it was deleted. */
+    registration = $derived.by(() =>
+        this.registrationId === null
+            ? null
+            : (formAnnotations.get(this.registrationId) ?? null),
     );
 
-    /** Loaded 2D images of this eye with a registration path from this one, oldest first; this image included. */
+    /** Loaded 2D images a registration links to this one, in strip order. */
+    private candidates = $derived.by((): AbstractImage[] =>
+        this.catalogue().flatMap((id) => {
+            const image = this.win.images.get(id);
+            return image?.is2D &&
+                image.image_id !== this.image.image_id &&
+                this.linking(image).length > 0
+                ? [image]
+                : [];
+        }),
+    );
+
+    /** This eye's loaded 2D images, in strip order. */
+    private eyeImages = $derived.by((): AbstractImage[] => {
+        const eye = eyeKey(this.image.instance);
+        return this.catalogue().flatMap((id) => {
+            const image = this.win.images.get(id);
+            return image?.is2D && eyeKey(image.instance) === eye ? [image] : [];
+        });
+    });
+
+    /** What this viewport's image can blend with; `selected` is the registration selected in the viewport, `me` the grader's user ID. */
+    withList(selected: number | null, me: number) {
+        return withList({
+            here: this.listed(this.image),
+            others: this.eyeImages
+                .filter((image) => image.image_id !== this.image.image_id)
+                .map((image) => this.listed(image)),
+            registrations: this.registrations,
+            selected,
+            me,
+        });
+    }
+
+    /** The registrations that link this image and the other one. */
+    linedUpByList(me: number): LinedUpByEntry[] {
+        return this.other
+            ? linedUpByList(
+                  this.image.instance.id,
+                  this.other.instance.id,
+                  this.registrations,
+                  me,
+              )
+            : [];
+    }
+
+    private listed(image: AbstractImage): ListImage {
+        return {
+            imageId: image.image_id,
+            instanceId: image.instance.id,
+            name: this.fullNameOf(image),
+        };
+    }
+
+    /** A two-image mode has an image to draw: the picked one, else one a registration lines up. */
+    canPair = $derived.by(
+        () =>
+            this.withId !== undefined ||
+            this.candidates.some((image) => this.usable(image)),
+    );
+
+    /** "With": the picked image, never another in its place. */
+    other = $derived.by(() =>
+        this.withId ? (this.win.images.get(this.withId) ?? null) : null,
+    );
+
+    /** Pairs the blend's own registration has between its two images. */
+    private ownPairs = $derived.by(() =>
+        this.registration && this.other
+            ? this.pairsIn(this.registration, this.other)
+            : 0,
+    );
+
+    /** The viewport has a blend, drawn or not: a series, or a two-image mode with an image picked. */
+    active = $derived(
+        this.mode === "series" || (this.mode !== "off" && this.other !== null),
+    );
+
+    /** The blend's registration has the pairs an alignment needs. */
+    aligned = $derived(this.ownPairs >= MIN_PAIRS);
+
+    /** The other image's alignment. Only the blend's registration's own points align the pair; another registration's path is never borrowed. */
+    private alignment = $derived.by(() => {
+        if (!this.registration || !this.other) return null;
+        try {
+            return affineFromFormData(
+                this.registration.form_data,
+                this.image.image_id,
+                this.other.image_id,
+            );
+        } catch {
+            // Points all in one spot give an alignment that has no inverse.
+            return null;
+        }
+    });
+
+    /** Why the blend can't draw, the first that holds; null while it draws, is off or has no image picked. */
+    cause = $derived.by((): BlendCause | null => {
+        if (this.mode === "off") return null;
+        const pair = this.mode === "series" ? null : this.pairCause();
+        if (pair) return pair;
+        if (this.shaderFailed)
+            return {
+                kind: "shader",
+                text: "Blend off: couldn't blend these images",
+            };
+        if (this.mode === "series" && this.shown.length < 2)
+            return {
+                kind: "ticks",
+                text: this.canWalk
+                    ? "Tick another image to walk the series"
+                    : "No other image of this eye is lined up with this one",
+            };
+        return null;
+    });
+
+    /** The causes of the two-image modes; they never stop a series. */
+    private pairCause(): BlendCause | null {
+        const { registration, other } = this;
+        if (this.registrationId === null || !other) return null;
+        const name = `Registration [${this.registrationId}]`;
+        if (!registration)
+            return {
+                kind: "deleted",
+                text: `Blend off: ${name} was deleted. Pick another registration or image.`,
+            };
+        if (!this.alignment) {
+            const n = this.ownPairs;
+            return {
+                kind: "alignment",
+                text:
+                    n < MIN_PAIRS
+                        ? `Blend off: ${name} has ${n} pair${n === 1 ? "" : "s"}, it needs ${MIN_PAIRS}. Add one in Registration (R).`
+                        : `Blend off: ${name}'s points can't line up these images. Change them in Registration (R).`,
+            };
+        }
+        if (!this.catalogue().includes(other.image_id))
+            return {
+                kind: "strip",
+                text: `Blend off: ${this.nameOf(other).name} isn't in the strip. Add it with Add images.`,
+            };
+        return null;
+    }
+
+    /** Loaded 2D images of this eye in the strip with a registration path from this one, oldest first; this image included. */
     seriesItems = $derived.by((): SeriesItem[] => {
         void this.win.registration.revision;
+        const strip = this.catalogue();
         const eye = eyeKey(this.image.instance);
         const items: SeriesItem[] = [];
         for (const image of this.win.images.values()) {
-            if (!image.is2D || eyeKey(image.instance) !== eye) continue;
+            if (
+                !image.is2D ||
+                !strip.includes(image.image_id) ||
+                eyeKey(image.instance) !== eye
+            )
+                continue;
             const mapping = glslPathBetween(
                 this.win.registration,
                 this.image.image_id,
@@ -142,10 +321,17 @@ export class ViewportBlend {
         );
     });
 
-    /** Ticked image ids: the grader's picks, else this image's modality nearest by date. */
+    /** A series has another image to draw. */
+    canWalk = $derived(this.seriesItems.length > 1);
+
+    /** Ticked image ids: the grader's picks still in the series, else the starting ticks. */
     ticked = $derived.by(
         () =>
-            this.ticks ??
+            this.ticks?.filter(
+                (id) =>
+                    id === this.image.image_id ||
+                    this.seriesItems.some(({ image }) => image.image_id === id),
+            ) ??
             defaultTicks(
                 this.seriesItems.map(({ image }) => ({
                     id: image.image_id,
@@ -164,52 +350,66 @@ export class ViewportBlend {
         ),
     );
 
-    /** The slider, as an index into `shown`; it starts on this image. */
-    seriesPosition = $derived.by(
-        () =>
-            this.position ??
-            Math.max(
-                0,
-                this.shown.findIndex(
-                    ({ image }) => image.image_id === this.image.image_id,
-                ),
-            ),
-    );
+    /** The slider, as an index into `shown`. It starts on this image, and follows the image it shows when others leave or join. */
+    seriesPosition = $derived.by(() => {
+        const { at, imageId } = this.position ?? {
+            at: -1,
+            imageId: this.image.image_id,
+        };
+        if (this.shown[Math.round(at)]?.image.image_id === imageId) return at;
+        const index = this.shown.findIndex(
+            ({ image }) => image.image_id === imageId,
+        );
+        // The image shown left the series: the one now in its place, or the last.
+        return Math.max(
+            0,
+            index >= 0 ? index : Math.min(at, this.shown.length - 1),
+        );
+    });
 
     /** The image the slider is nearest to. */
     showing = $derived(
         this.shown[Math.round(this.seriesPosition)]?.image ?? null,
     );
 
-    /** Added to the viewport title while blending. */
-    titleSuffix = $derived.by((): TitleSuffix | null => {
-        if (this.mode === "series")
-            return this.showing && this.shown.length > 1
-                ? this.suffix(" · series · showing", this.showing)
-                : null;
-        if (this.mode === "off" || !this.registration || !this.other)
-            return null;
-        return this.suffix(
-            this.mode === "flicker" ? " · flicker with" : " · blended with",
-            this.other,
-        );
+    /** The viewport title's tag while there is a blend; a closed eye comes before a cause. */
+    titleTag = $derived.by((): BlendTag | null => {
+        if (!this.active) return null;
+        const state = this.hidden ? "hidden" : this.cause ? "cantDraw" : "on";
+        const other = this.mode === "series" ? null : this.other;
+        return {
+            state,
+            name: other ? this.shortNameOf(other) : "Series",
+            text:
+                (other
+                    ? `${MODE_NAMES[this.mode]} with ${this.fullNameOf(other)}`
+                    : this.name) +
+                { on: "", hidden: ", hidden", cantDraw: ", can't draw" }[state],
+        };
     });
 
-    /** One line over the viewport when a pair mode cannot draw the other image. */
+    /** One line for a pair mode that waits for a registration or for pairs: the registration view's Blend. */
     viewportLine = $derived.by((): string | null => {
         if (this.mode === "off" || this.mode === "series") return null;
-        if (!this.registration)
-            return `No registration in use. Pick one in Registration${eyeSuffix(this.image.instance.laterality)}.`;
+        if (!this.registration) return "No registration lines these images up";
         if (!this.other) return null;
-        const missing = MIN_PAIRS - this.pairs(this.other);
+        const missing = MIN_PAIRS - this.ownPairs;
         return missing > 0
             ? `Place ${missing} more pair${missing === 1 ? "" : "s"} to line up the images`
             : null;
     });
 
-    pairs(image: AbstractImage): number {
+    /** What the blend's row, pane and bar call it: "With IR · 2024-03-12", or "Series · 5 images", the ticked ones. */
+    get name(): string {
+        if (this.mode !== "series")
+            return this.other ? `With ${this.nameOf(this.other).name}` : "";
+        const n = this.shown.length;
+        return `Series · ${n} image${n === 1 ? "" : "s"}`;
+    }
+
+    private pairsIn(r: FormAnnotationGET, image: AbstractImage): number {
         return pairCount(
-            this.registration?.form_data,
+            r.form_data,
             this.image.instance.id,
             image.instance.id,
         );
@@ -224,53 +424,63 @@ export class ViewportBlend {
         );
     }
 
-    /** True when another image's name line reads the same as this image's, so only its device tells them apart. */
-    sameName(image: AbstractImage): boolean {
+    /** "IR", for a sentence that needs no date; the name line of an image without a modality. */
+    shortNameOf(image: AbstractImage): string {
         return (
-            image !== this.image &&
-            this.nameOf(image).name === this.nameOf(this.image).name
+            modalityField(
+                image.instance,
+                octPart(image.image_id, (id) => this.win.images.has(id)),
+            ) ?? this.nameOf(image).name
         );
     }
 
-    private suffix(lead: string, image: AbstractImage): TitleSuffix {
-        const { name, device } = imageName(
-            image.instance,
-            "",
-            octPart(image.image_id, (id) => this.win.images.has(id)),
+    /** Its name line, with its device when another image of the eye has the same one. */
+    fullNameOf(image: AbstractImage): string {
+        const { name, device } = this.nameOf(image);
+        const shared = this.eyeImages.some(
+            (other) =>
+                other.image_id !== image.image_id &&
+                this.nameOf(other).name === name,
         );
-        const shown =
-            this.sameName(image) && device ? `${name} · ${device}` : name;
-        return {
-            rest: `${lead} ${shown}`,
-            twin: this.win.twins.get(image.image_id) ?? "",
-        };
+        return shared && device ? `${name} · ${device}` : name;
     }
 
     setMode(mode: BlendMode): void {
         this.stopTimer();
         this.playing = false;
-        this.error = false;
+        this.shaderFailed = false;
+        if (this.mode === "off") this.hidden = false;
+        if (mode === "series" && this.mode !== mode) {
+            // A series that starts always draws: with nothing else ticked it starts from the first ticks.
+            if (this.shown.length < 2) this.ticks = null;
+            // Kept from here, or an image that joins or leaves later would change the others.
+            this.ticks = this.ticked;
+        }
         this.mode = mode;
+        if (mode === "off") {
+            this.withId = undefined;
+            this.registrationId = null;
+        }
+        if (mode === "off" || mode === "series") return;
+        this.used(mode);
+        if (this.withId === undefined) {
+            const first = this.candidates.find((image) => this.usable(image));
+            if (first) this.setWith(first.image_id);
+        }
         if (mode !== "flicker") return;
         this.showOther = false;
         if (!reducedMotion()) this.play();
     }
 
-    setWith(imageId: string): void {
+    /** Picks the other image, or none, and the registration that lines it up: the newest with 3 or more pairs unless one is given. Both stay until the next pick. */
+    setWith(imageId: string | null, registrationId?: number | null): void {
+        const image = imageId ? this.win.images.get(imageId) : undefined;
         this.withId = imageId;
-    }
-
-    /** A strip tile dropped on "Overlay". */
-    overlayWith(imageId: string): void {
-        this.withId = imageId;
-        this.setMode("overlay");
-    }
-
-    /** Whether a dragged tile offers "Overlay" here: it has pairs with this image in the current registration. */
-    canOverlay(imageId: string): boolean {
-        if (this.hidden) return false;
-        const image = this.candidates.find((c) => c.image_id === imageId);
-        return image !== undefined && this.pairs(image) > 0;
+        this.hidden = false;
+        this.registrationId =
+            registrationId !== undefined
+                ? registrationId
+                : ((image && this.usable(image)?.id) ?? null);
     }
 
     play(): void {
@@ -295,23 +505,28 @@ export class ViewportBlend {
     toggleTick(imageId: string): void {
         if (imageId === this.image.image_id) return;
         const ticked = this.ticked;
+        this.position = null;
         if (ticked.includes(imageId))
             this.ticks = ticked.filter((id) => id !== imageId);
         else if (ticked.length < this.cap) this.ticks = [...ticked, imageId];
-        this.position = null;
+        else return;
+        this.shaderFailed = false;
     }
 
     /** Null returns the slider to this image. */
     setPosition(position: number | null): void {
-        this.position = position;
+        const nearest =
+            position === null ? undefined : this.shown[Math.round(position)];
+        this.position =
+            position === null || !nearest
+                ? null
+                : { at: position, imageId: nearest.image.image_id };
     }
 
-    /** Previous / Next image, and Page Up / Down on the slider. */
+    /** Previous / Next image, and Page Up / Down. */
     step(direction: 1 | -1): void {
-        this.position = nextStop(
-            this.seriesPosition,
-            direction,
-            this.shown.length,
+        this.setPosition(
+            nextStop(this.seriesPosition, direction, this.shown.length),
         );
     }
 
@@ -326,10 +541,9 @@ export class ViewportBlend {
             renderMode: viewerContext.renderMode,
             windowLevel: viewerContext.windowLevel,
         });
-        if (this.mode === "off") return null;
+        if (this.mode === "off" || this.hidden || this.cause) return null;
         if (this.mode === "series") {
             const shown = this.shown;
-            if (shown.length < 2) return null;
             const weights = seriesLayerWeights(
                 shown.map(({ image }) => image.image_id),
                 id,
@@ -351,21 +565,15 @@ export class ViewportBlend {
                 })),
             ];
         }
-        const other = this.other;
-        if (!this.registration || !other) return null;
-        // Only this registration's own points align the pair; another registration's path is never borrowed.
-        const affine = affineFromFormData(
-            this.registration.form_data,
-            id,
-            other.image_id,
-        );
+        const { other, alignment: affine } = this;
+        if (!affine || !other) return null;
         let first = own("this");
         let second = styles.get(other.image_id, "other");
         let weights = [1, 1];
         if (this.mode === "flicker") {
             first = { ...first, tint: 0, opacity: 1 };
             second = { ...second, tint: 0, opacity: 1 };
-            weights = affine && this.showOther ? [0, 1] : [1, 0];
+            weights = this.showOther ? [0, 1] : [1, 0];
         }
         return [
             {
@@ -404,9 +612,9 @@ export class ViewportBlend {
         } catch (error) {
             console.error("Blend shader failed", error);
             this.restore(viewerContext);
-            // Runs inside the apply effect: the effect re-runs once, finds no layers and stops.
-            this.setMode("off");
-            this.error = true;
+            // Runs inside the apply effect: the effect re-runs once, finds a cause and stops.
+            this.shaderFailed = true;
+            this.failures++;
         }
     }
 

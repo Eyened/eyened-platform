@@ -1,6 +1,6 @@
 <!--
 @component
-The Magnifier's view of one source viewport: its own viewer on the same image, centred on the pointer.
+The Magnifier's view of one source viewport: its own viewer on what that viewport shows, centred on the pointer.
 Mount it keyed on the source viewport, with that viewport's view; each mount adds its overlays and removes them on destroy.
 -->
 <script lang="ts">
@@ -28,14 +28,17 @@ Mount it keyed on the source viewport, with that viewport's view; each mount add
     // The pointer is over the source, so the shared crosshair stays out of the panel; the mark shows the centre.
     view.active = true;
     setContext("viewerContext", view);
+    // The source's renderer draws here too, so this shows its blend. Looked up at each paint, because a blend swaps it.
+    view.imageRenderer = {
+        renderImage: (v, target) => from.imageRenderer.renderImage(v, target),
+    };
 
-    // Holding H over the source hides these; the copied image stays.
+    // Hiding the source's overlays hides these; the copied image stays.
     const unlessHidden = (overlay: Overlay): Overlay => ({
         repaint: (v, target) => {
             if (!from.hideOverlays) overlay.repaint(v, target);
         },
     });
-    const BRUSHES = ["brush", "enhance"];
     onDestroy(
         view.addOverlay(unlessHidden(untrack(() => source.mainViewerContext))),
     );
@@ -43,7 +46,8 @@ Mount it keyed on the source viewport, with that viewport's view; each mount add
         view.addOverlay(
             unlessHidden(
                 new MagnifierMark(() =>
-                    BRUSHES.includes(workspace.armedTool ?? "")
+                    workspace.armedTool === "segment" &&
+                    workspace.method !== "polygon"
                         ? {
                               radius: workspace.paint[
                                   sizeKey(source.viewerContext.image)
@@ -61,7 +65,8 @@ Mount it keyed on the source viewport, with that viewport's view; each mount add
     $effect(() => {
         view.index = from.index;
         view.renderMode = from.renderMode;
-        view.angioDisplayMode = from.angioDisplayMode;
+        view.angioShown = from.angioDisplayMode !== "structural";
+        view.angioMode = from.angioMode;
         view.windowLevel = { ...from.windowLevel };
         view.stretch = from.stretch;
         view.focusFrom(from, source.x, source.y, workspace.magnifier.zoom);

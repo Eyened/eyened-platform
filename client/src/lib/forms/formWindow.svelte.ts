@@ -1,7 +1,6 @@
 import { formSchemas } from "$lib/data/stores.svelte";
 import { copyStyles, windowFeatures } from "$lib/newWindow";
 import type { FormEntityScope } from "$lib/viewer-window/panelForm/formEntityScope";
-import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
 import type { ImageMeta } from "$lib/workspace/imageMeta";
 import { mount, unmount } from "svelte";
 import type { FormAnnotationGET } from "../../types/openapi_types";
@@ -25,7 +24,6 @@ export type WindowView =
           kind: "form";
           form: FormAnnotationGET;
           canEdit: boolean;
-          viewerContext?: ViewerContext;
       }
     | {
           kind: "grade";
@@ -42,9 +40,6 @@ export type WindowView =
 
 export interface ShowOptions {
     canEdit: boolean;
-    viewerContext?: ViewerContext;
-    /** The strip images of the form's target; their viewports get the chip. */
-    imageIds: string[];
     /** Where it was opened, for the closed state's words after a page load. */
     from: "viewer" | "browse";
     /** The opening component's getAllContexts(), so the form sees the task, the workspace and the user. */
@@ -65,7 +60,6 @@ export interface WindowMemory {
 class FormWindow {
     /** The form the window shows; rows and viewport chips read it. */
     formId: number | null = $state(null);
-    imageIds: readonly string[] = $state.raw([]);
     /** "‹schema› #id", for the viewport chip. */
     label = $state("");
     /** The place whose open was blocked; its notice shows there. */
@@ -124,6 +118,21 @@ class FormWindow {
             win.addEventListener("pagehide", () => this.gone(win), {
                 signal: listening.signal,
             });
+            // Esc stops placing, unless something open in the window took it: that has marked it as handled, or stopped it.
+            win.addEventListener(
+                "keydown",
+                (e) => {
+                    if (
+                        e.key === "Escape" &&
+                        !e.defaultPrevented &&
+                        !e.repeat &&
+                        // A placed point stays drawn.
+                        pointArming.session
+                    )
+                        pointArming.disarm();
+                },
+                { signal: listening.signal },
+            );
             window.addEventListener("pagehide", () => listening.abort(), {
                 once: true,
             });
@@ -153,12 +162,10 @@ class FormWindow {
                 kind: "form",
                 form,
                 canEdit: opts.canEdit,
-                viewerContext: opts.viewerContext,
             },
             opts.contexts,
         );
         this.formId = form.id;
-        this.imageIds = opts.imageIds;
         this.label = formLabel(form);
         if (opts.focus !== false) {
             win.focus();
@@ -255,7 +262,6 @@ class FormWindow {
 
     private clear(): void {
         this.formId = null;
-        this.imageIds = [];
         this.label = "";
     }
 }

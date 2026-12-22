@@ -1,7 +1,6 @@
 <script lang="ts">
     import * as Field from "$lib/components/ui/field/index.js";
     import { Textarea } from "$lib/components/ui/textarea/index.js";
-    import { cn } from "$lib/utils.js";
     import WarningFilled from "carbon-icons-svelte/lib/WarningFilled.svelte";
     import type { Snippet } from "svelte";
     import type { HTMLTextareaAttributes } from "svelte/elements";
@@ -13,7 +12,6 @@
         helperText,
         invalidText,
         invalidAction,
-        resize = true,
         id = uid,
         value = $bindable(""),
         rows = 4,
@@ -26,8 +24,6 @@
         invalidText?: string;
         /** A control after the invalid message, such as Retry. */
         invalidAction?: Snippet;
-        /** False hides the resize handle. */
-        resize?: boolean;
         id?: string;
         value?: string;
         class?: string;
@@ -50,11 +46,9 @@
                 : helperText
                   ? `${id}-helper`
                   : undefined}
-            class={cn(
-                !resize && "resize-none",
-                invalidText &&
-                    "pe-10 not-focus:outline-2 not-focus:-outline-offset-2 not-focus:outline-support-error",
-            )}
+            class={invalidText
+                ? "pe-10 not-focus:outline-2 not-focus:-outline-offset-2 not-focus:outline-support-error"
+                : undefined}
         />
         {#if invalidText}
             <WarningFilled

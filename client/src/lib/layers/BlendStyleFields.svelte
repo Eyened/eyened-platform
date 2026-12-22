@@ -1,12 +1,12 @@
 <!--
 @component
-One image's blend look, in the Blend section or a Series Style popover. Each field writes the window's style for this image and role, kept for the page session.
+How a blend draws one image, in an Appearance popover. Each field writes the window's style for this image and role, kept for the page session.
 -->
 <script lang="ts">
     import { Button } from "$lib/components/ui/button/index.js";
     import { Checkbox } from "$lib/components/ui/checkbox/index.js";
     import { Dropdown } from "$lib/components/ui/dropdown/index.js";
-    import { Slider } from "$lib/components/ui/slider/index.js";
+    import { Slider, SliderField } from "$lib/components/ui/slider/index.js";
     import {
         getAvailableRenderModes,
         type RenderMode,
@@ -15,7 +15,15 @@ One image's blend look, in the Blend section or a Series Style popover. Each fie
     import type { BlendLayerStyle } from "$lib/webgl/blendRenderer";
     import type { BlendRole, BlendStyles } from "./blendStyles";
 
-    type Field = "mode" | "wl" | "tint" | "colour" | "opacity" | "reset";
+    type Field =
+        | "mode"
+        | "wl"
+        | "tint"
+        | "colour"
+        | "opacity"
+        // Opacity with a number field.
+        | "opacityField"
+        | "reset";
 
     let {
         image,
@@ -23,14 +31,17 @@ One image's blend look, in the Blend section or a Series Style popover. Each fie
         styles,
         label,
         device = "",
+        resetName,
         fields,
     }: {
         image: AbstractImage;
         role: BlendRole;
         styles: BlendStyles;
         label: string;
-        /** Shown under the label when only the device tells the image apart. */
+        /** The image, under the label. */
         device?: string;
+        /** Reset's accessible name, where two sections sit side by side. */
+        resetName?: string;
         fields: readonly Field[];
     } = $props();
 
@@ -80,12 +91,16 @@ One image's blend look, in the Blend section or a Series Style popover. Each fie
 
 <div role="group" aria-labelledby="{uid}-name" class="flex flex-col gap-2">
     <p id="{uid}-name" class="text-label-01 text-text-secondary">
-        {label}{#if device}<span class="block">{device}</span>{/if}
+        <!-- The space keeps the name "Fixed CF F2 …", not "FixedCF F2 …". -->
+        {device ? `${label} ` : label}{#if device}<span class="block"
+                >{device}</span
+            >{/if}
     </p>
     {#if fields.includes("mode")}
         <Dropdown
             size="md"
             labelText="Render mode"
+            portal={false}
             items={modes}
             selectedId={style.renderMode}
             onselect={(mode) => set({ renderMode: mode as RenderMode })}
@@ -178,6 +193,18 @@ One image's blend look, in the Blend section or a Series Style popover. Each fie
             />
         </div>
     {/if}
+    {#if fields.includes("opacityField")}
+        <SliderField
+            labelText="Opacity"
+            value={Math.round(style.opacity * 100)}
+            onchange={(opacity) => set({ opacity: opacity / 100 })}
+            min={0}
+            max={100}
+            step={1}
+            decimals={0}
+            unit="%"
+        />
+    {/if}
     <div class="flex items-center gap-2">
         <Checkbox
             id="{uid}-invert"
@@ -193,6 +220,7 @@ One image's blend look, in the Blend section or a Series Style popover. Each fie
             variant="ghost"
             size="sm"
             class="self-start"
+            aria-label={resetName}
             onclick={() => styles.reset(image.image_id, role)}>Reset</Button
         >
     {/if}

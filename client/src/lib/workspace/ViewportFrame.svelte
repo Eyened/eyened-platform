@@ -6,18 +6,23 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
     import { Button } from "$lib/components/ui/button/index.js";
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
     import { InlineLoading } from "$lib/components/ui/inline-loading/index.js";
+    import { Tag } from "$lib/components/ui/tag/index.js";
     import * as Tooltip from "$lib/components/ui/tooltip/index.js";
     import { formWindow } from "$lib/forms/formWindow.svelte";
+    import { openFormTarget } from "$lib/forms/openFormTarget";
     import Close from "carbon-icons-svelte/lib/Close.svelte";
     import Document from "carbon-icons-svelte/lib/Document.svelte";
-    import ImageIcon from "carbon-icons-svelte/lib/Image.svelte";
-    import OverlayIcon from "carbon-icons-svelte/lib/Overlay.svelte";
     import Maximize from "carbon-icons-svelte/lib/Maximize.svelte";
     import Minimize from "carbon-icons-svelte/lib/Minimize.svelte";
+    import ViewOff from "carbon-icons-svelte/lib/ViewOff.svelte";
+    import WarningAltFilled from "carbon-icons-svelte/lib/WarningAltFilled.svelte";
     import { getContext, setContext, tick, type Snippet } from "svelte";
     import { IMAGE_MIME, SLOT_MIME } from "./dragTypes";
+    import { OPEN_FLOATING } from "$lib/viewer/viewer-utils";
     import { titleText, type ViewportTitle } from "./imageMeta";
     import OverflowMenu from "./OverflowMenu.svelte";
+    import RefusalNote from "./RefusalNote.svelte";
+    import { windowKey } from "./tools/keymap";
     import type { Workspace } from "./workspace.svelte";
     import type { Slot } from "./workspaceRules";
 
@@ -26,7 +31,6 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
         position,
         slot,
         title,
-        mode,
         style,
         viewer,
         onchooseimage,
@@ -35,7 +39,6 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
         position: number;
         slot: Slot;
         title: ViewportTitle | null;
-        mode: "grid" | "big" | "tile" | "hidden";
         style: string;
         viewer: Snippet<[string]>;
         onchooseimage: () => void;
@@ -44,6 +47,12 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
     const workspace = getContext<Workspace>("workspace");
     // The viewer inside attaches its zoom and reset to this position.
     setContext("viewportPosition", () => position);
+    // The viewport keeps its Hide overlays toggle, so another image here doesn't show them again.
+    const hideToggle = $state({ on: false });
+    setContext("hideToggle", hideToggle);
+    let hovered = $state(false);
+    // Any other viewport's view bar shows only what is on.
+    setContext("viewportInUse", () => selected || hovered);
     const selected = $derived(workspace.selected === position);
     const highlighted = $derived(
         slot.imageId !== null &&
@@ -53,39 +62,60 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
     // ASSUMPTION: the selected viewport's controls follow it in Tab order (plan decision 2).
     const tab = $derived(selected ? 0 : -1);
     const shownTitle = $derived(slot.imageId ? title : null);
-    // The viewport's own addition, e.g. "· blended with FAF · 2024-03-12"; shown in the title and its tooltip, not in the viewport's name.
-    const titleSuffix = $derived(
-        workspace.handleAt(position)?.titleSuffix ?? null,
+    // The viewport's blend: a tag in the title, and words in its tooltip and the viewport's description, not in its name.
+    const blendTag = $derived(
+        shownTitle
+            ? (workspace.handleAt(position)?.layers?.blend?.titleTag ?? null)
+            : null,
     );
-    const tooltipText = $derived(
+    const BLEND_ICONS = {
+        on: undefined,
+        hidden: ViewOff,
+        cantDraw: WarningAltFilled,
+    };
+    const describedBy = $derived(
         [
-            shownTitle ? titleText(shownTitle) : "",
-            titleSuffix?.rest ?? "",
-            titleSuffix?.twin ? ` ${titleSuffix.twin}` : "",
-        ].join(""),
+            shownTitle?.demographicsText && `${id}-demographics`,
+            blendTag && `${id}-blend`,
+        ]
+            .filter(Boolean)
+            .join(" ") || undefined,
     );
+    // The title bar may cut the start of a patient ID, never its last 4 characters.
+    const idCut = $derived(Math.max(0, (shownTitle?.patient.length ?? 0) - 4));
+    const inFormWindow = $derived(
+        slot.imageId !== null &&
+            !!openFormTarget(
+                formWindow.formId,
+                workspace.catalogue,
+            )?.imageIds.includes(slot.imageId),
+    );
+    const emptyReason = $derived(workspace.emptyReason(position));
     const emptyTitle = $derived(workspace.loaded ? "Empty" : "Loading…");
     const name = $derived(
         `Viewport ${position + 1}: ${shownTitle ? titleText(shownTitle) : emptyTitle}`,
     );
     let dropTarget = $state(false);
-    let zone: "show" | "overlay" = $state("show");
-    // "Overlay" only for a strip tile with pairs in this viewport's current registration.
-    const overlayable = $derived(
-        dropTarget &&
-            workspace.draggedImageId !== null &&
-            (workspace
-                .handleAt(position)
-                ?.layers?.blend.canOverlay(workspace.draggedImageId) ??
-                false),
-    );
     let titleOpen = $state(false);
+    let controls: HTMLElement | undefined = $state();
 
-    function onfocusin(e: FocusEvent) {
+    /** The button pressed may not exist at the new width; focus then goes to the one that takes its place. */
+    async function toggleMaximise() {
+        workspace.toggleMaximise(position);
+        await tick();
+        const shown = [
+            ...(controls?.querySelectorAll<HTMLElement>("[data-resize]") ?? []),
+        ].find((el) => el.getClientRects().length > 0);
+        (shown?.querySelector("button") ?? shown)?.focus();
+    }
+
+    function onfocusin() {
         workspace.select(position);
-        // A press focuses the viewport too; only keyboard focus opens the title tooltip.
-        if (shownTitle && (e.target as Element).matches(":focus-visible"))
-            titleOpen = true;
+    }
+
+    /** Tab lets go in the viewport it moved to, and opens the title tooltip there. Focus that comes back from a list or a dialog doesn't: the tooltip would cover the options bar. */
+    function onkeyup(e: KeyboardEvent) {
+        if (shownTitle && e.key === "Tab") titleOpen = true;
     }
 
     function onfocusout(e: FocusEvent) {
@@ -93,27 +123,63 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
             titleOpen = false;
     }
 
+    /** A viewer takes its own keys. Without one, in an empty viewport or while the image loads, Esc and the letters that act on the window work here. */
+    function onbodykeydown(e: KeyboardEvent) {
+        if (
+            workspace.handleAt(position) ||
+            e.repeat ||
+            e.ctrlKey ||
+            e.metaKey ||
+            e.altKey
+        )
+            return;
+        if (e.key === "Escape") {
+            e.preventDefault();
+            workspace.escape();
+        } else windowKey(workspace, e.key.toLowerCase());
+    }
+
+    /** A press in an empty viewport says why the armed tool does nothing. */
+    function onemptypointerdown(e: PointerEvent) {
+        if (e.button !== 0 || (e.target as Element).closest("button")) return;
+        workspace.refuse(position, () => workspace.emptyReason(position));
+    }
+
     async function onkeydown(e: KeyboardEvent) {
         if (e.key !== "PageUp" && e.key !== "PageDown") return;
         const delta = e.key === "PageUp" ? -1 : 1;
         const frame = e.currentTarget as HTMLElement;
+        const blend = workspace.handleAt(position)?.layers?.blend;
         if (e.shiftKey) workspace.turnPage(workspace.page + delta);
-        else workspace.stepFrameSet(delta);
+        else if (blend?.mode === "series") {
+            // Another image here would end the series, so the keys never reach the grid.
+            if (!blend.hidden && !blend.cause) blend.step(delta);
+        } else workspace.stepFrameSet(delta);
         e.preventDefault();
         // A new image rebuilds the viewer and drops its focus; focus moves to the new viewer, or to Choose an image.
         await tick();
         if (!frame.contains(document.activeElement)) {
             frame
-                .querySelector<HTMLElement>(".body [tabindex], .body button")
+                .querySelector<HTMLElement>(
+                    ".body [tabindex]:not([data-empty-viewport]), .body button",
+                )
                 ?.focus();
             // The title bar already shows the new image; the tooltip would cover the viewport above.
             titleOpen = false;
         }
     }
 
-    function onclick(e: MouseEvent) {
-        if (mode !== "tile" || (e.target as Element).closest("button")) return;
-        workspace.setMaximised(position);
+    /** A press on the image while another viewport waits for a region box, or has a list open, only ends that and selects; the tool doesn't get it. */
+    function onpointerdowncapture(e: PointerEvent) {
+        // Looked up before select(), which closes the list.
+        const endsOther =
+            !selected &&
+            (workspace.selectedViewport?.layers?.mainViewerContext
+                .segmentationContext.regionToolActive ||
+                document.querySelector(OPEN_FLOATING));
+        workspace.select(position);
+        if (endsOther && (e.target as Element).closest(".viewer"))
+            e.stopPropagation();
     }
 
     function choose() {
@@ -142,19 +208,12 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
     }
 
     function ondragleave(e: DragEvent) {
-        if (
-            !(e.currentTarget as Node).contains(e.relatedTarget as Node | null)
-        ) {
+        if (!(e.currentTarget as Node).contains(e.relatedTarget as Node | null))
             dropTarget = false;
-            zone = "show";
-        }
     }
 
     function ondrop(e: DragEvent) {
-        const overlay = overlayable && zone === "overlay";
         dropTarget = false;
-        zone = "show";
-        workspace.draggedImageId = null;
         const data = e.dataTransfer;
         if (!data) return;
         const from = data.getData(SLOT_MIME);
@@ -164,34 +223,66 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
             workspace.swap(Number(from), position);
         } else if (imageId) {
             e.preventDefault();
-            const blend = workspace.handleAt(position)?.layers?.blend;
-            if (overlay && blend) blend.overlayWith(imageId);
-            else workspace.load(position, imageId);
+            workspace.load(position, imageId);
             workspace.select(position);
         }
     }
 </script>
 
-<!-- A strip tile's click is a shortcut for its Maximise button; the frame forwards keys from the viewer inside it. -->
+{#snippet dot()}&nbsp;·&nbsp;{/snippet}
+
+{#snippet more(narrowest: boolean)}
+    <OverflowMenu
+        label="More"
+        size="icon-xs"
+        variant={narrowest && inFormWindow ? "primary" : "ghost"}
+        tabindex={tab}
+    >
+        {#snippet children(close)}
+            {#if narrowest}
+                {#if inFormWindow}
+                    {@render item("Show form window", () => {
+                        close();
+                        formWindow.focusWindow();
+                    })}
+                {/if}
+                {@render item("Maximise", () => {
+                    close();
+                    void toggleMaximise();
+                })}
+            {/if}
+            {@render item("Close", () => {
+                // Focus returns to ⋯, which stays in the emptied, selected slot (V-038), as ✕ keeps focus when wide.
+                close();
+                workspace.close(position);
+            })}
+        {/snippet}
+    </OverflowMenu>
+{/snippet}
+
+{#snippet item(label: string, onclick: () => void)}
+    <Button variant="ghost" size="sm" {onclick}>{label}</Button>
+{/snippet}
+
+<!-- The frame forwards keys from the viewer inside it. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
     {id}
     role="group"
     aria-label={name}
-    aria-describedby={shownTitle?.demographicsText
-        ? `${id}-demographics`
-        : undefined}
+    aria-describedby={describedBy}
     aria-current={selected ? "true" : undefined}
-    data-mode={mode}
     class="frame"
     class:selected
     class:drop-target={dropTarget}
     {style}
-    onpointerdowncapture={() => workspace.select(position)}
+    {onpointerdowncapture}
+    onpointerenter={() => (hovered = true)}
+    onpointerleave={() => (hovered = false)}
     {onfocusin}
     {onfocusout}
     {onkeydown}
-    {onclick}
+    {onkeyup}
     {ondragover}
     {ondragleave}
     {ondrop}
@@ -199,47 +290,30 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
     {#if shownTitle?.demographicsText}
         <span id="{id}-demographics" hidden>{shownTitle.demographicsText}</span>
     {/if}
+    {#if blendTag}
+        <span id="{id}-blend" hidden>{blendTag.text}</span>
+    {/if}
     {#if highlighted}
         <!-- A Grading row is about this image: dashed, inside the selected frame. -->
         <div class="highlight" aria-hidden="true"></div>
     {/if}
-    <div class="body">
-        {#if overlayable}
-            <div class="zones" aria-hidden="true">
-                <!-- svelte-ignore a11y_no_static_element_interactions -->
-                <div
-                    class="zone"
-                    class:active={zone === "show"}
-                    ondragover={() => (zone = "show")}
-                >
-                    <span
-                        class="chip {zone === 'show'
-                            ? 'text-heading-compact-01'
-                            : 'text-body-compact-01'}"
-                        ><ImageIcon /><span>Show here</span></span
-                    >
-                </div>
-                <!-- svelte-ignore a11y_no_static_element_interactions -->
-                <div
-                    class="zone"
-                    class:active={zone === "overlay"}
-                    ondragover={() => (zone = "overlay")}
-                >
-                    <span
-                        class="chip {zone === 'overlay'
-                            ? 'text-heading-compact-01'
-                            : 'text-body-compact-01'}"
-                        ><OverlayIcon /><span>Overlay</span></span
-                    >
-                </div>
-            </div>
-        {/if}
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="body" onkeydown={onbodykeydown}>
         {#if slot.imageId}
             {#key slot.imageId}
                 {@render viewer(slot.imageId)}
             {/key}
         {:else}
-            <div class="empty">
+            <!-- Focusable, so a click here keeps the keys working. -->
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <div
+                data-empty-viewport
+                tabindex="-1"
+                class="empty"
+                style:cursor={emptyReason === null ? undefined : "not-allowed"}
+                onpointerdown={onemptypointerdown}
+            >
+                <div class="note"><RefusalNote at={position} /></div>
                 {#if workspace.loaded}
                     <p class="text-body-compact-01 text-text-secondary">
                         Empty
@@ -265,65 +339,122 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
                 <Tooltip.Trigger>
                     {#snippet child({ props })}
                         <span {...props} tabindex="-1" class="title-text">
+                            <span class="number" class:selected
+                                >{position + 1}</span
+                            >
                             {#if shownTitle}
-                                <span class="patient"
-                                    >{shownTitle.patient}{#if shownTitle.demographics}&nbsp;·
-                                        {shownTitle.demographics}{/if}</span
-                                >
-                                <span class="title-body"
-                                    >{#if shownTitle.eye}<span class="eye"
-                                            >{shownTitle.eye}{#if shownTitle.rest}&nbsp;·&nbsp;{/if}</span
-                                        >{/if}<span class="rest"
-                                        >{shownTitle.rest}</span
-                                    ></span
-                                >
-                                {#if shownTitle.twin}
-                                    <span class="twin">{shownTitle.twin}</span>
-                                {/if}
-                                {#if titleSuffix}
-                                    <span class="rest">{titleSuffix.rest}</span>
-                                    {#if titleSuffix.twin}
-                                        <span class="twin"
-                                            >{titleSuffix.twin}</span
+                                <span class="lead">
+                                    {#if shownTitle.eye}
+                                        <b class="whole text-text-primary"
+                                            >{shownTitle.eye}</b
                                         >
                                     {/if}
-                                {/if}
+                                    {#if shownTitle.modality}
+                                        <span class="modality"
+                                            >{#if shownTitle.eye}{@render dot()}{/if}{shownTitle.modality}</span
+                                        >
+                                    {/if}
+                                    {#if shownTitle.twin}
+                                        <span class="twin"
+                                            >&nbsp;{shownTitle.twin}</span
+                                        >
+                                    {/if}
+                                    {#if blendTag}
+                                        <Tag
+                                            size="sm"
+                                            type={blendTag.state === "on"
+                                                ? "teal"
+                                                : "gray"}
+                                            icon={BLEND_ICONS[blendTag.state]}
+                                            class={blendTag.state === "cantDraw"
+                                                ? "[&>svg]:text-support-warning"
+                                                : ""}
+                                            >+<span class="blend-name"
+                                                >&nbsp;{blendTag.name}</span
+                                            ></Tag
+                                        >
+                                    {/if}
+                                    {#if shownTitle.eye || shownTitle.modality || blendTag}
+                                        <span class="whole id-dot"
+                                            >{@render dot()}</span
+                                        >
+                                    {/if}
+                                    <!-- No space between the ID's two parts: it would show up in a copy. -->
+                                    <span
+                                        class="id-start text-text-primary"
+                                        class:cuts={idCut > 0}
+                                        class:late={idCut <= 2}
+                                        ><bdi dir="ltr"
+                                            >{shownTitle.patient.slice(
+                                                0,
+                                                idCut,
+                                            )}</bdi
+                                        ></span
+                                    ><span class="whole text-text-primary"
+                                        >{shownTitle.patient.slice(idCut)}</span
+                                    >
+                                </span>
+                                <span class="tail">
+                                    {#if shownTitle.date}
+                                        <span class="date"
+                                            >{@render dot()}{shownTitle.date}</span
+                                        >
+                                    {/if}
+                                    {#if shownTitle.demographics}
+                                        <span class="demographics"
+                                            >{@render dot()}{shownTitle.demographics}</span
+                                        >
+                                    {/if}
+                                    {#if shownTitle.device}
+                                        <span class="device"
+                                            >{@render dot()}{shownTitle.device}</span
+                                        >
+                                    {/if}
+                                </span>
                             {:else}
-                                <span class="rest">{emptyTitle}</span>
+                                <span>{emptyTitle}</span>
                             {/if}
                         </span>
                     {/snippet}
                 </Tooltip.Trigger>
                 {#if shownTitle}
-                    <Tooltip.Content data-viewport-title
-                        >{tooltipText}</Tooltip.Content
-                    >
+                    <Tooltip.Content>
+                        {titleText(shownTitle)}
+                        {#if blendTag}<div>{blendTag.text}</div>{/if}
+                    </Tooltip.Content>
                 {/if}
             </Tooltip.Root>
         </Tooltip.Provider>
-        <span class="controls">
-            <!-- Maximise never folds; below 260 px only Close does. -->
-            {#if slot.imageId !== null && formWindow.imageIds.includes(slot.imageId)}
-                <!-- Primary, so it stands out in a full grid; it brings the form window to the front. -->
+        <span
+            class="controls"
+            class:with-form={inFormWindow}
+            bind:this={controls}
+        >
+            <!-- Below 260 px Close goes into ⋯; in the narrowest viewports every button does, so the patient ID has room. -->
+            <span class="not-narrowest">
+                {#if inFormWindow}
+                    <!-- Primary, so it stands out in a full grid; it brings the form window to the front. -->
+                    <IconButton
+                        size="icon-xs"
+                        variant="primary"
+                        label="Show form window: {formWindow.label}"
+                        tabindex={tab}
+                        onclick={() => formWindow.focusWindow()}
+                    >
+                        <Document />
+                    </IconButton>
+                {/if}
                 <IconButton
                     size="icon-xs"
-                    variant="primary"
-                    label="Show form window: {formWindow.label}"
+                    label="Maximise"
+                    data-resize
+                    aria-pressed={maximised}
                     tabindex={tab}
-                    onclick={() => formWindow.focusWindow()}
+                    onclick={toggleMaximise}
                 >
-                    <Document />
+                    {#if maximised}<Minimize />{:else}<Maximize />{/if}
                 </IconButton>
-            {/if}
-            <IconButton
-                size="icon-xs"
-                label="Maximise"
-                aria-pressed={maximised}
-                tabindex={tab}
-                onclick={() => workspace.toggleMaximise(position)}
-            >
-                {#if maximised}<Minimize />{:else}<Maximize />{/if}
-            </IconButton>
+            </span>
             <span class="wide-only">
                 <IconButton
                     size="icon-xs"
@@ -334,23 +465,8 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
                     <Close />
                 </IconButton>
             </span>
-            <span class="narrow-only">
-                <OverflowMenu label="More" size="icon-xs" tabindex={tab}>
-                    {#snippet children(close)}
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            onclick={() => {
-                                // Focus returns to ⋯, which stays in the emptied, selected slot (V-038), as ✕ keeps focus when wide.
-                                close();
-                                workspace.close(position);
-                            }}
-                        >
-                            Close
-                        </Button>
-                    {/snippet}
-                </OverflowMenu>
-            </span>
+            <span class="narrow-only">{@render more(false)}</span>
+            <span class="narrowest-only" data-resize>{@render more(true)}</span>
         </span>
     </div>
 </div>
@@ -413,44 +529,155 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
         display: flex;
         flex: 1 1 0;
         min-width: 0;
-        gap: 0.5rem;
         overflow: hidden;
         white-space: nowrap;
+        color: var(--color-text-secondary);
         font-size: var(--text-label-01);
         line-height: 1.5rem;
     }
-    .patient {
-        flex: none;
-        color: var(--color-text-primary);
+    .number,
+    .lead b {
+        font-weight: var(--text-heading-compact-01--font-weight);
     }
-    /* The eye never shortens (BIR 4.16.4.2.2.6.7); the rest ends in an ellipsis from the device end. */
-    .title-body {
+    .number {
+        flex: none;
+        align-self: center;
+        min-width: 1rem;
+        margin-inline-end: 0.25rem;
+        padding-inline: 0.25rem;
+        background: var(--color-layer-selected-01);
+        color: var(--color-text-primary);
+        line-height: 1rem;
+        text-align: center;
+    }
+    .number.selected {
+        background: var(--color-background-brand);
+        color: var(--color-text-on-color);
+    }
+    /* What gives way, in order: the tail's parts, the start of the patient ID, the modality, then the twin number and a blend's tag.
+       Each step's flex-shrink is so much larger that the next one only starts when the last is used up. */
+    .lead {
         display: flex;
         flex: 0 1 auto;
         min-width: 0;
+        overflow: hidden;
     }
-    .eye {
+    .whole {
         flex: none;
-        color: var(--color-text-secondary);
     }
-    .rest {
-        flex: 0 1 auto;
+    .twin,
+    .modality,
+    .id-start {
         min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
-        color: var(--color-text-secondary);
     }
-    /* Never shortens, so a retake's number always shows. */
     .twin {
+        flex: 0 1 auto;
+    }
+    .modality {
+        flex: 0 100000 auto;
+    }
+    /* Right to left, so the "…" is at the start; 1.5em is room for it and one character. */
+    .id-start {
+        flex: 0 10000000000 auto;
+        direction: rtl;
+    }
+    .id-start.cuts {
+        min-width: 1.5em;
+    }
+    /* On an ID of up to 6 characters "…" saves almost nothing, so it is cut only in the narrowest title bars. */
+    .id-start.late {
         flex: none;
-        color: var(--color-text-secondary);
+        min-width: 0;
+    }
+    /* Parts that don't fit wrap out of sight whole; the empty first part lets the date wrap too. */
+    .tail {
+        display: flex;
+        flex: 0 10000000000 auto;
+        flex-wrap: wrap;
+        min-width: 0;
+        height: 1.5rem;
+        overflow: hidden;
+    }
+    .tail::before {
+        content: "";
+        height: 1.5rem;
+    }
+    .lead :global([data-slot="tag"]) {
+        flex: 0 1 auto;
+        align-self: center;
+        margin-inline-start: 0.375rem;
+    }
+    @container (width < 640px) {
+        .device {
+            display: none;
+        }
+    }
+    @container (width < 480px) {
+        .demographics {
+            display: none;
+        }
+    }
+    @container (width < 360px) {
+        .date {
+            display: none;
+        }
+    }
+    /* Only the tag's "+", or its state's icon. */
+    @container (width < 260px) {
+        .lead :global([data-slot="tag"]) {
+            flex: none;
+            justify-content: center;
+            min-width: 1.125rem;
+            margin-inline-start: 0.25rem;
+            padding-inline: 0.3125rem;
+        }
+        .lead :global([data-slot="tag"] svg) {
+            margin: 0;
+        }
+        .lead :global([data-slot="tag"] svg ~ *),
+        .blend-name {
+            display: none;
+        }
+    }
+    /* Too narrow for a modality: the eye and the end of the ID come first. */
+    @container (width < 200px) {
+        .titlebar {
+            gap: 0;
+            padding-inline-start: 0.25rem;
+        }
+        .modality {
+            display: none;
+        }
+        .id-start.cuts {
+            flex: 0 10000000000 auto;
+            min-width: 0.85em; /* "…" */
+        }
+        /* A browser never replaces the first character by "…", so an empty one comes first. */
+        .id-start.cuts::before {
+            content: "\200b";
+        }
+    }
+    @container (width < 160px) {
+        .id-dot {
+            width: 0.25rem;
+            visibility: hidden;
+        }
+        .lead :global([data-slot="tag"]) {
+            min-width: 1rem;
+            margin-inline-start: 0.125rem;
+            padding-inline: 0.125rem;
+        }
     }
     .controls,
+    .not-narrowest,
     .wide-only {
         display: flex;
         flex: none;
     }
-    .narrow-only {
+    .narrow-only,
+    .narrowest-only {
         display: none;
     }
     @container (max-width: 259px) {
@@ -458,6 +685,25 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
             display: none;
         }
         .narrow-only {
+            display: flex;
+        }
+    }
+    @container (width < 160px) {
+        .not-narrowest,
+        .narrow-only {
+            display: none;
+        }
+        .narrowest-only {
+            display: flex;
+        }
+    }
+    /* The form window's button takes 24 px more, so these fold sooner. */
+    @container (width < 176px) {
+        .with-form .not-narrowest,
+        .with-form .narrow-only {
+            display: none;
+        }
+        .with-form .narrowest-only {
             display: flex;
         }
     }
@@ -469,76 +715,14 @@ One viewport: title bar, selection, empty state and title-bar drag. The image vi
         /* The viewer never grows past its frame. */
         overflow: hidden;
     }
-    /* While a registered tile is dragged over: drop left to show it here, right to overlay it. */
-    /* Carbon's file-uploader drop container per half: at rest a dashed border-strong, on drag-over no fill and a focus outline. Above the Magnifier (z-index 5). */
-    .zones {
-        position: absolute;
-        inset: 0;
-        z-index: 6;
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-        pointer-events: auto;
-    }
-    .zone {
-        display: flex;
-        min-width: 0;
-        align-items: center;
-        justify-content: center;
-        padding: 0.5rem;
-        container-type: inline-size;
-        background: var(--color-overlay);
-        outline: 1px dashed var(--color-border-strong-01);
-        outline-offset: -1px;
-    }
-    .zone.active {
-        background: none;
-        outline: 2px solid var(--color-focus);
-        outline-offset: -2px;
-        /* ASSUMPTION: ours, not on Carbon's drop container; keeps the white outline visible on a bright image. */
-        box-shadow: inset 0 0 0 3px var(--color-focus-inset);
-    }
-    .chip {
-        display: inline-flex;
-        max-width: 100%;
-        align-items: center;
-        gap: 0.5rem;
-        padding: 0.5rem 0.75rem;
-        background: var(--color-layer-01);
-        color: var(--color-text-secondary);
-    }
-    .zone.active .chip {
-        color: var(--color-text-primary);
-    }
-    .chip > :global(svg) {
-        flex: none;
-    }
-    .chip > span {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-    /* A narrow half: icon above the label, which wraps at spaces. */
-    @container (max-width: 8rem) {
-        .chip {
-            flex-direction: column;
-            gap: 0.25rem;
-            padding: 0.5rem;
-        }
-        .chip > span {
-            white-space: normal;
-            overflow-wrap: break-word;
-            text-align: center;
-        }
-    }
     .body > :global(*) {
         min-width: 0;
     }
-    /* A maximise-strip tile shows only the image. */
-    .frame[data-mode="tile"] :global(.viewport-overlay) {
-        display: none;
-    }
-    .frame[data-mode="tile"] :global(.viewer-section) {
-        padding-bottom: 0;
+    .note {
+        position: absolute;
+        top: 0.5rem;
+        inset-inline: 0.5rem;
+        pointer-events: none;
     }
     .empty {
         display: flex;

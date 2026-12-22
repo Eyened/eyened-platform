@@ -19,17 +19,14 @@ Arrow keys move focus only; Enter, Space or a click applies.
 
     let {
         stripToggle = false,
-        anchor,
-        open = $bindable(false),
     }: {
         stripToggle?: boolean;
-        /** CSS selector of an outside element to hang from; no trigger is rendered. */
-        anchor?: string;
-        open?: boolean;
     } = $props();
+    let open = $state(false);
 
     const workspace = getContext<Workspace>("workspace");
     const uid = $props.id();
+    const off = $derived(workspace.cantChangeGridReason);
     const ARRANGE_LABELS: Record<ArrangeOrder, string> = {
         opened: "Opened order",
         visit: "By visit",
@@ -52,7 +49,7 @@ Arrow keys move focus only; Enter, Space or a click applies.
     const indexOf = (r: number, c: number) =>
         flat.findIndex((f) => f.r === r && f.c === c);
 
-    // Opening, from the trigger or from outside, starts both tab stops on the current choice.
+    // Opening starts both tab stops on the current choice.
     $effect.pre(() => {
         if (!open) return;
         untrack(() => {
@@ -66,13 +63,6 @@ Arrow keys move focus only; Enter, Space or a click applies.
             );
         });
     });
-
-    /** Without a trigger, closing returns focus to the outside anchor. */
-    function onCloseAutoFocus(e: Event) {
-        if (!anchor) return;
-        e.preventDefault();
-        document.querySelector<HTMLElement>(anchor)?.focus();
-    }
 
     async function focusItem(selector: string) {
         await tick();
@@ -128,31 +118,30 @@ Arrow keys move focus only; Enter, Space or a click applies.
     }
 </script>
 
-<Popover.Root bind:open>
-    {#if !anchor}
-        <span bind:this={triggerWrap} class="contents">
-            <Popover.Trigger>
-                {#snippet child({ props })}
-                    <!-- Grid and chevron fit the 40 px icon button side by side. -->
-                    <IconButton {...props} label="Layout" class="gap-0.5"
-                        ><Grid /><ChevronDown /></IconButton
-                    >
-                {/snippet}
-            </Popover.Trigger>
-        </span>
-    {/if}
-    <!-- ASSUMPTION: below md the popover hangs from ☰ at the left edge, so it aligns to its start. -->
+<Popover.Root bind:open={() => open && !off, (v) => (open = v && !off)}>
+    <span bind:this={triggerWrap} class="contents">
+        <Popover.Trigger>
+            {#snippet child({ props })}
+                <!-- Grid and chevron fit the 40 px icon button side by side. -->
+                <IconButton
+                    {...props}
+                    label="Layout"
+                    description={off ?? undefined}
+                    aria-disabled={off ? true : undefined}
+                    class="gap-0.5"><Grid /><ChevronDown /></IconButton
+                >
+            {/snippet}
+        </Popover.Trigger>
+    </span>
     <Popover.Content
         bind:ref={content}
-        align={anchor ? "start" : "end"}
-        customAnchor={anchor && open
-            ? document.querySelector<HTMLElement>(anchor)
-            : null}
-        {onCloseAutoFocus}
+        align="end"
         trapFocus={false}
         portalProps={{ disabled: true }}
-        class="max-h-[calc(100dvh-4rem)] overflow-y-auto"
+        class="max-h-(--bits-popover-content-available-height) overflow-y-auto"
         {onfocusout}
+        role="dialog"
+        aria-labelledby="{uid}-layout"
     >
         <h2 id="{uid}-layout" class="mb-1 text-label-01 text-text-secondary">
             Layout

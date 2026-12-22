@@ -25,7 +25,6 @@ The form in the window: a header naming its target, its save state and whose it 
     import Tagger from "$lib/tags/Tagger.svelte";
     import type { TaskContext } from "$lib/tasks/TaskContext.svelte";
     import { resolveFormEntityScope } from "$lib/viewer-window/panelForm/formEntityScope";
-    import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
     import {
         deviceText,
         eyeLabel,
@@ -39,17 +38,13 @@ The form in the window: a header naming its target, its save state and whose it 
     let {
         form,
         canEdit,
-        viewerContext,
     }: {
         form: FormAnnotationGET;
         canEdit: boolean;
-        viewerContext?: ViewerContext;
     } = $props();
     const uid = $props.id();
 
-    if (viewerContext) setContext("viewerContext", viewerContext);
     setContext("pointFormAnnotationId", form.id);
-    if (form.image_id) setContext("pointBoundImageId", form.image_id);
 
     const taskContext = getContext<TaskContext | undefined>("taskContext");
     const readyAttempted = getContext<(() => boolean) | undefined>(
@@ -100,7 +95,7 @@ The form in the window: a header naming its target, its save state and whose it 
         [
             `#${form.id}`,
             form.creator?.id === userId
-                ? "yours"
+                ? "Yours"
                 : `${form.creator?.name}'s form`,
             form.form_annotation_reference_id
                 ? `copy of #${form.form_annotation_reference_id}`

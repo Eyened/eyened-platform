@@ -10,8 +10,19 @@ import { CursorPriority, type ViewerContext } from "../viewerContext.svelte";
 
 export type DrawingMode = "erase" | "paint";
 
-/** What a Draw tool reads from the workspace. */
-export type PaintView = Pick<Workspace, "paint" | "remove" | "setSize">;
+/** What Segment reads from the workspace. */
+export type PaintView = Pick<
+    Workspace,
+    "paint" | "remove" | "questionable" | "dilateErode" | "setSize"
+>;
+
+/** The settings a stroke starts with and keeps to its end. */
+export interface Stroke {
+    mode: DrawingMode;
+    size: number;
+    questionable: boolean;
+    dilateErode: boolean;
+}
 
 export interface DrawToolDeps {
     viewerContext: ViewerContext;
@@ -30,7 +41,7 @@ export abstract class SegmentationTool implements Overlay {
     lastPosition: Position2D | undefined;
     syncing: boolean = false;
     /** Fixed when a stroke starts, so its preview and its write agree. */
-    protected stroke: { mode: DrawingMode; size: number } | undefined;
+    protected stroke: Stroke | undefined;
     /** `lockScroll` before the stroke, put back when it ends. */
     private scrollBefore: boolean | undefined;
 
@@ -68,6 +79,15 @@ export abstract class SegmentationTool implements Overlay {
 
     get drawingColor(): string {
         return this.mode === "paint" ? this.paintColor : this.eraseColor;
+    }
+
+    protected newStroke(): Stroke {
+        return {
+            mode: this.nextMode(),
+            size: this.size,
+            questionable: this.view.questionable,
+            dilateErode: this.view.dilateErode,
+        };
     }
 
     /** A stroke is written to the slice shown when it ends, so the wheel and arrows don't step slices during one. */
@@ -134,10 +154,6 @@ export abstract class SegmentationTool implements Overlay {
 
     keydown(e: ViewerEvent<KeyboardEvent>) {
         const { event, viewerContext } = e;
-        if (event.key === "Escape") {
-            if (this.stroke) this.cancel(viewerContext);
-            return;
-        }
         if (
             event.code !== "Space" ||
             event.ctrlKey ||
@@ -172,13 +188,19 @@ export abstract class SegmentationTool implements Overlay {
     }
 
     startDraw(_viewerContext: ViewerContext) {
-        this.stroke = { mode: this.nextMode(), size: this.size };
+        this.stroke = this.newStroke();
         this.currentPoints = [this.lastPosition!];
         this.setDrawing(true);
     }
 
+    cancel(viewerContext: ViewerContext): boolean {
+        if (!this.stroke) return false;
+        this.dropStroke(viewerContext);
+        return true;
+    }
+
     /** Esc: the stroke is dropped and nothing is written. */
-    cancel(_viewerContext: ViewerContext) {
+    protected dropStroke(_viewerContext: ViewerContext) {
         this.currentPoints = undefined;
         this.stroke = undefined;
         this.setDrawing(false);
@@ -186,7 +208,7 @@ export abstract class SegmentationTool implements Overlay {
 
     endDraw(viewerContext: ViewerContext) {
         this.setDrawing(false);
-        if (this.currentPoints) {
+        if (this.currentPoints && this.stroke) {
             this.syncing = true;
             const ctx = this.segmentationContext.getCtx();
             this.executeDraw(ctx, viewerContext);
@@ -195,16 +217,18 @@ export abstract class SegmentationTool implements Overlay {
                 this.segmentationContext.segmentationItem?.segmentation.feature
                     .name ?? "the segmentation";
             this.segmentationContext
-                .draw(ctx, this.mode, viewerContext.index)
+                .draw(ctx, this.stroke, viewerContext.index)
                 .then(() => this.report(null))
-                .catch((error) => {
-                    console.error(error);
-                    this.report(`Couldn't draw on ${name}`);
-                })
+                .catch((error) => this.reportFailure(error, name))
                 .finally(() => (this.syncing = false));
             this.currentPoints = undefined;
         }
         this.stroke = undefined;
+    }
+
+    protected reportFailure(error: unknown, name: string) {
+        console.error(error);
+        this.report(`Couldn't draw on ${name}. Try the stroke again`);
     }
 
     repaint(viewerContext: ViewerContext, _renderTarget: RenderTarget) {

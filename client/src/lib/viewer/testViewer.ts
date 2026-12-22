@@ -1,6 +1,7 @@
 import { vi } from "vitest";
 import { Matrix } from "$lib/matrix";
 import type { AbstractImage } from "$lib/webgl/abstractImage";
+import { ImageHistory } from "$lib/webgl/imageHistory.svelte";
 import type { ViewerWindowContext } from "$lib/viewer-window/viewerWindowContext.svelte";
 import { Workspace } from "$lib/workspace/workspace.svelte";
 import { ViewerContext } from "./viewerContext.svelte";
@@ -23,6 +24,7 @@ function fakeImage(kind: ImageKind, imageId = `img-${kind}`): AbstractImage {
         resolution: { x: 10, y: 5, z: 30 },
         transform: Matrix.identity,
         webgl: { shaders: {} },
+        history: new ImageHistory(),
     } as unknown as AbstractImage;
 }
 

@@ -12,11 +12,12 @@ export type SaveKind =
     | "status"
     | "comments";
 
-/** The Layers item a Retry belongs to; grid and pointset have the shape of a Layers selection. */
+/** The Layers item a Retry belongs to; grid and pointset have the shape of a Layers selection. A New registration not created yet has no row. */
 export type RevealItem =
     | { kind: "segmentation"; segmentation: Segmentation }
     | { kind: "grid"; id: number }
-    | { kind: "pointset"; id: number };
+    | { kind: "pointset"; id: number }
+    | { kind: "new registration" };
 
 /** Where a saver's Retry is: a Layers item in a viewport that shows `imageId`, or something to focus. */
 export type RevealTarget =
@@ -25,10 +26,10 @@ export type RevealTarget =
           section: LayerSectionId;
           imageId: string;
           item: RevealItem;
+          /** The slice whose mask this saves, from 0. */
+          scan?: number;
       }
-    | { to: "focus"; focus: () => void }
-    /** In the Grading panel, which the frame shows first; with `footer`, only below md, where the footer holds it. */
-    | { to: "grading"; focus: () => void; footer?: boolean };
+    | { to: "focus"; focus: () => void };
 
 export interface Saver {
     readonly kind: SaveKind;
@@ -36,6 +37,8 @@ export interface Saver {
     readonly group: string;
     readonly target: RevealTarget;
     readonly state: SaveState;
+    /** From a failed save until a later one succeeds, so also while Retry runs. Stays false when the failure is shown where it happened, so the header and the toast don't repeat it. */
+    readonly failed: boolean;
     /** Sends what waits now, also after an error (Retry); resolves when nothing is in flight. */
     flush(): Promise<void>;
 }
@@ -60,7 +63,7 @@ export function worstState(savers: readonly Saver[]): SaveState {
 /** Every background save on the page; each set is a page load, so one per page. */
 export class SaveTracker {
     savers: Saver[] = $state.raw([]);
-    /** False until the first edit on the page; the header shows nothing before it. */
+    /** False until the first edit on the page, and again when that edit was lost with a deleted registration; the header shows nothing then. */
     edited = $state(false);
     /** A move that leaves on purpose, so the browser doesn't ask "Leave site?". */
     leaving = false;
@@ -68,21 +71,33 @@ export class SaveTracker {
     revealer:
         | ((target: Exclude<RevealTarget, { to: "focus" }>) => void)
         | null = null;
+    /** The failure Show or the header last went to. */
+    private shown: Saver | null = null;
     private installed = false;
 
-    readonly worst = $derived(worstState(this.savers));
-
-    readonly text = $derived.by(() => {
-        if (!this.edited) return "";
-        // One entry per group, so a segmentation's B-scans count once.
-        const failed = this.savers
-            .filter((saver) => saver.state === "error")
+    /** What couldn't save, one saver per group, so a segmentation's B-scans count once; each stays until it saves. */
+    readonly failed: readonly Saver[] = $derived(
+        this.savers
+            .filter((saver) => saver.failed)
             .filter(
                 (saver, i, all) =>
                     all.findIndex((other) => other.group === saver.group) === i,
-            );
-        if (failed.length === 0)
+            ),
+    );
+
+    /** A failure stays an error while it is sent again. */
+    readonly worst: SaveState = $derived(
+        this.failed.length > 0 ? "error" : worstState(this.savers),
+    );
+
+    readonly text = $derived.by(() => {
+        if (!this.edited) return "";
+        const failed = this.failed;
+        if (failed.length === 0) {
+            // An error that isn't in `failed` is shown elsewhere.
+            if (this.worst === "error") return "";
             return this.worst === "saving" ? "Saving…" : "Saved";
+        }
         const kinds = failed
             .map((saver) => saver.kind)
             .filter((kind, i, all) => all.indexOf(kind) === i);
@@ -110,6 +125,17 @@ export class SaveTracker {
     /** Resolves when every saver is saved or failed. */
     async flushAll(): Promise<void> {
         await Promise.all(this.savers.map((s) => s.flush()));
+    }
+
+    /** The next failure after the last one shown, then from the start; the toast and the header share the place. */
+    revealNext(among: readonly Saver[] = this.failed): void {
+        const last = this.shown ? this.savers.indexOf(this.shown) : -1;
+        const next =
+            among.find((saver) => this.savers.indexOf(saver) > last) ??
+            among[0];
+        if (!next) return;
+        this.shown = next;
+        this.reveal(next);
     }
 
     reveal(saver: Saver): void {

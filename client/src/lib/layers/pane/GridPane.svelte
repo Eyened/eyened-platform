@@ -1,29 +1,43 @@
 <!--
 @component
-The Selected pane for an ETDRS grid: creator, fovea and disc edge as text, and "This task". Edit with arms Place ETDRS grid (G).
+The Selected pane for an ETDRS grid: fovea and disc edge as text.
 -->
 <script lang="ts">
-    import EditWith from "./EditWith.svelte";
-    import { Tag } from "$lib/components/ui/tag/index.js";
     import { formAnnotations } from "$lib/data";
+    import type { GlobalContext } from "$lib/data/globalContext.svelte";
     import { formAnnotationSavers } from "$lib/saving/formAnnotationSavers";
-    import type { TaskContext } from "$lib/tasks/TaskContext.svelte";
     import type { Position2D } from "$lib/types";
-    import { getContext, type Snippet } from "svelte";
-    import { isThisTask } from "../gridLayers.svelte";
+    import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
+    import { authorName } from "$lib/viewer-window/panelSegmentation/segmentationUtils";
+    import { getContext } from "svelte";
+    import type { FormAnnotationGET } from "../../../types/openapi_types";
+    import { gridRowName } from "../gridLayers.svelte";
     import PaneFields from "./PaneFields.svelte";
     import PaneHeader from "./PaneHeader.svelte";
-    import SyncStatus from "../SyncStatus.svelte";
 
     let {
         id,
         gridId,
+        grids,
         remove,
-    }: { id: string; gridId: number; remove?: Snippet } = $props();
-    const taskContext = getContext<TaskContext | undefined>("taskContext");
+    }: {
+        id: string;
+        gridId: number;
+        /** Every grid in its list, which tells two of one grader apart. */
+        grids: FormAnnotationGET[];
+        remove: () => void;
+    } = $props();
+    const globalContext = getContext<GlobalContext>("globalContext");
+    const { instance } = getContext<ViewerContext>("viewerContext").image;
     // SelectedPane mounts this only while the grid exists.
     const grid = $derived(formAnnotations.get(gridId)!);
-    // A grid's saver exists once G is bound to it in a viewport on this page.
+    const owner = $derived(authorName(grid, globalContext.user.id));
+    const name = $derived(gridRowName(grid, grids, globalContext.user.id));
+    // A grid linked from another image is read-only here, also your own.
+    const readOnly = $derived(
+        grid.image_id != instance.id || !globalContext.canEdit(grid),
+    );
+    // A grid's saver exists once G is bound to it or the Cursor has moved it on this page.
     const saver = $derived(formAnnotationSavers.get(gridId));
     const data = $derived(
         (grid.form_data ?? {}) as Record<string, Position2D | undefined>,
@@ -31,7 +45,6 @@ The Selected pane for an ETDRS grid: creator, fovea and disc edge as text, and "
     const coords = (p: Position2D | undefined) =>
         p ? `${Math.round(p.x)}, ${Math.round(p.y)}` : "—";
     const rows = $derived<[string, string][]>([
-        ["Creator", grid.creator.name],
         ["Fovea", coords(data.fovea)],
         ["Disc edge", coords(data.disc_edge)],
     ]);
@@ -39,23 +52,16 @@ The Selected pane for an ETDRS grid: creator, fovea and disc edge as text, and "
 
 <PaneHeader
     {id}
-    name="ETDRS grid, {grid.creator.name}"
-    type="ETDRS grid"
+    name="ETDRS grid, {name}"
+    kind="ETDRS grid"
+    {owner}
+    {readOnly}
+    save={{
+        state: saver?.state ?? "synced",
+        retry: () => void saver?.flush(),
+    }}
     {remove}
->
-    {#snippet status()}
-        {#if isThisTask(grid, taskContext?.subTask?.id)}
-            <Tag>This task</Tag>
-        {/if}
-        {#if saver}
-            <SyncStatus
-                sync={saver.state}
-                onretry={() => void saver?.flush()}
-            />
-        {/if}
-    {/snippet}
-</PaneHeader>
+/>
 <div class="min-h-0 flex-1 overflow-y-auto py-2">
     <PaneFields {rows} />
 </div>
-{#if remove}<EditWith tool="etdrs" />{/if}

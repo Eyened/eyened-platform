@@ -1,22 +1,25 @@
 ---
-title: Rendering panel
-description: Window level, contrast, and display modes
+title: View bar
+description: Contrast, color mode, stretch and B-scan number below each image
 sidebar:
-  order: 3
+  order: 8
 ---
 
-The **Rendering** panel controls how the current image is displayed on the canvas — window/level, stretch, and enhancement modes (CLAHE, contrast, color channels, etc.). Changes are **view-only**; they do not modify stored pixels or annotations.
+The **view bar** below an image sets how that image looks. It never changes the stored image or
+your annotations.
 
-## Using the panel
+Only the selected viewport and the one under the pointer show the whole bar. In a small viewport,
+the first controls fold into one button.
 
-### Typical controls
+| Control | What it does |
+|---|---|
+| Color mode | **Original** or an enhanced version. Keys **1** to **0**; on gray images only **1** and **4**. |
+| W/L | Contrast. Drag the two ends of the slider or type the lowest and highest value. |
+| Stretch | Makes B-scans higher compared with their width, so that thin layers are easier to see. A B-scan that fits its frame gets narrower instead: zoom in to see the layers larger. |
+| B-scan | The number of the B-scan. Type a number and press **Enter**, or open the list to go to a B-scan with a segmentation. |
+| Lock | Holds the B-scan of this image. The mouse wheel, the up and down arrow keys and the cross-hair don't change it until you unlock it. |
+| Hide overlays | The eye at the right. Hides what is drawn on this image, except a blend, until you click it again. |
 
-- **Window / level** — adjust brightness and contrast for grayscale and OCT
-- **Stretch** — fit the intensity range to the viewport
-- **Render mode** — original, CLAHE, sharpened, single color channel, and other presets (modality-dependent)
-
-Rendering controls may also appear as overlays on the main canvas for some modalities. Adjust settings until structures you need to annotate are clearly visible, then switch to annotation panels.
-
-:::note
-This page is a stub — document each control and keyboard shortcuts from `PanelRendering.svelte` and `RenderingPanelHelp.svelte`.
-:::
+Color images have these modes: Original, Contrast enhanced, Color balanced, CLAHE, Sharpened,
+Histogram matched, Luminance, Red, Green and Blue. OCT and other gray images have Original and
+CLAHE.

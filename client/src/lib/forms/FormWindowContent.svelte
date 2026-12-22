@@ -24,11 +24,7 @@ The form window's page: the form, or Opening…, Grade, "Nothing to grade here" 
 
 <BitsConfig defaultPortalTo={portalTo}>
     {#if view.kind === "form"}
-        <FormWindowForm
-            form={view.form}
-            canEdit={view.canEdit}
-            viewerContext={view.viewerContext}
-        />
+        <FormWindowForm form={view.form} canEdit={view.canEdit} />
     {:else}
         <!-- Each view starts with an h1 (tabindex -1) that takes focus when the view changes under it. -->
         <div class="flex flex-col gap-2 p-4">

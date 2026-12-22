@@ -1,44 +1,68 @@
 ---
-title: Registration panel
+title: Registration and Blend
 description: Point-set registration between enface images
 sidebar:
-  order: 5
+  order: 9
 ---
 
-The **Registration** panel manages pairwise alignment between enface images from the **same patient and same laterality** (one eye). Color fundus, autofluorescence, infrared, and other enface modalities on that eye can be linked. Registered views share cursor position across linked images.
+**Registration** is a tool at the left of the viewer (`R`). It lines up enface images from the **same patient and same laterality** (one eye). Color fundus, autofluorescence, infrared, and other enface modalities on that eye can be linked. Registered views share cursor position across linked images.
 
-## Using the panel
+## Registration
 
 ### When it appears
 
-The panel is available for **2D enface** images. If it is missing, your deployment may not have registration form schemas configured.
+The tool works on **2D enface** images. If it is missing, the task may hide it, or your deployment may not have registration form schemas configured.
 
-Only images from the **same patient and same eye** can be linked. Open linked images side by side and activate the same registration item in each window.
+Only images from the **same patient and same eye** can be linked.
 
 ### Workflow
 
-1. Open a 2D enface image in the viewer.
-2. Expand the **Registration** panel.
-3. Click **Create new** to start a registration set, or select an existing one from the list (the active item is highlighted).
-4. Place matching landmark points on each image — at least **three pairs** before a transform is computed reliably.
-5. Repeat for additional image pairs as needed.
-
-It is recommended to open each image in a separate viewer window and activate the same registration item in each.
+1. Open two or more 2D enface images of one eye in the viewer, and select the viewport of the image to use as Fixed.
+2. Press **R** (Registration on the rail). Its list opens in the options bar with this eye's registrations; each names the images it links and their pairs with this image.
+3. Pick a registration, or **New registration** at the end of the list. The registration view opens: Fixed and Moving above, their blend below. A new registration opens with Moving empty: pick its image in Images or the strip. It is saved by its first complete pair; leave before that and nothing is stored.
+   The blend opens with Hide overlays pressed, so it shows the alignment and not the points; it
+   keeps your choice for the session. Points go only in Fixed and Moving: in the blend a drag pans
+   and a click is refused.
+4. Place matching landmark points in Fixed and Moving — at least **three pairs** before a transform is computed reliably. A click fills Fixed's or Moving's side of the pair the options bar shows ("Pair 3 of 4"); with that pair full it starts a new pair. A pair is saved once both its points are placed; until then Esc takes the first point back. A finished pair moves the options bar on to the next pair missing its Moving point.
+   If a pair doesn't save, a note on its cell says so, with Retry and Close; go on placing, as the next pair's save also sends it.
+5. To pair Fixed with another image, select the Moving cell and pick the image in Images or the strip.
+   Another grader's registration opens read only: step through its pairs with ‹ ›; placing is off.
+6. **Back to grid**, or Esc until nothing is left to take back, leaves the view. The registration comes back selected in the viewport showing Fixed, with its points shown. Page Up and Page Down do nothing in the view.
+   If a new registration couldn't be saved, leaving asks first: **Retry** saves it and leaves, **Discard** leaves without it, **Stay** keeps the view.
 
 ### Editing points
 
-- **Left click** on empty space — add a point
-- **Ctrl-click** — add a point even on top of an existing marker (does not cycle or drag)
-- **Left click** on a point, then drag — move it
-- **Del** — remove the point under the pointer
-- **`[` / `]`** — step to the previous or next point (the options bar also has a stepper and a Delete)
-- **Shift + click** — pan or zoom without editing
+- **Left click** on empty space — place this image's point of the current pair, or start a new pair
+- **Ctrl-click** — place a point even on top of an existing marker (does not drag)
+- **Left click** on a point — go to its pair; drag it to move it, or delete the pair and place it again
+- **Del** — delete the current pair, as the options bar's Delete pair does: its Moving point, and its Fixed point unless another image of the registration has it. With nothing to delete, the options bar says why
+- **`[` / `]`** — step to the previous or next pair, as the options bar's ‹ › do
+- **Ctrl-Z** — undo the last pair placed, point moved or pair deleted in the registration view (**Ctrl-Shift-Z** or **Ctrl-Y** redoes it). The view keeps its own history, which ends when you leave it
+- **Shift + drag** — move the image without editing; **Shift + wheel** — zoom
+- **Keyboard cursor** — Enter turns it on in Fixed; arrows move it and Space places the point. Tab then takes it to the same spot in Moving, where Space places the partner
+- **⌘ / Ctrl + Space** — with the keyboard cursor, place a point even on top of an existing marker
 
 Pick clearly identifiable structures (vessel crossings, bifurcations) that appear in both images.
 
-:::note
-This page is a stub — expand with linked scrolling behavior and multi-image layout tips from `PanelRegistration.svelte`.
-:::
+## Blend
+
+**Blend** draws another image of the same eye into the viewport. The two images need a registration
+with at least three pairs.
+
+1. Click **Blend** in the tools and choose the other image, or **Series** to step through all
+   registered images.
+2. The blend is selected. Its options are in **[Overlays](/eyened-platform/client/panels/overlays)**.
+
+| Mode | What you see |
+|---|---|
+| Overlay | Both images on top of each other |
+| Checker | The two images in alternating tiles |
+| Flicker | One image, then the other |
+| Series | One registered image at a time; **Page Up** and **Page Down** step through them |
+
+The eye on the blend's row hides the other image. **−** removes the blend. Showing
+another image in the viewport removes it too, and going back does not bring it back. The registration
+stays, so you can blend again.
 
 ## Implementation & analysis
 

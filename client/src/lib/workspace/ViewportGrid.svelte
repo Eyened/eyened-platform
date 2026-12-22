@@ -1,14 +1,12 @@
 <!--
 @component
-The viewport grid for the current preset and track sizes, its splitters, and its maximise mode:
-the same frame nodes restyled into one big viewport under a live strip, so no viewer is rebuilt.
-While the thumbnail strip is on, maximise hides the other viewports instead.
+The viewport grid for the current preset and track sizes, and its splitters.
+Maximise fills the grid with one viewport and hides the others; they stay mounted, so no viewer is rebuilt.
 While the registration view is open, its three viewers show instead and the grid's viewports stay mounted, hidden.
 -->
 <script lang="ts">
     import { getContext, setContext, type Snippet } from "svelte";
     import type { ViewportTitle } from "./imageMeta";
-    import { STRIP_PX } from "./magnifier";
     import RegistrationView from "./RegistrationView.svelte";
     import Splitter from "./Splitter.svelte";
     import ViewportFrame from "./ViewportFrame.svelte";
@@ -34,18 +32,12 @@ While the registration view is open, its three viewers show instead and the grid
 
     const workspace = getContext<Workspace>("workspace");
     const uid = $props.id();
-    const STRIP_TILE_WIDTH = 132;
-    const STRIP_TILE_HEIGHT = 92;
-    const STRIP_STEP = STRIP_TILE_WIDTH + GRID_GAP;
-
     let grid: HTMLDivElement | undefined = $state();
-    let scroller: HTMLDivElement | undefined = $state();
     let width = $state(0);
     let height = $state(0);
-    let stripX = $state(0);
     let dragStart: number[] | null = null;
 
-    // Viewer.svelte clips its WebGL drawing to this box, so a strip tile scrolled out of view draws nothing.
+    // Viewer.svelte clips its WebGL drawing to this box.
     setContext("viewportClip", () => grid?.getBoundingClientRect() ?? null);
 
     const preset = $derived(workspace.preset);
@@ -61,28 +53,16 @@ While the registration view is open, its three viewers show instead and the grid
         `gap: ${GRID_GAP}px; grid-template-columns: ${frs(workspace.colSizes)}; grid-template-rows: ${frs(workspace.rowSizes)};`,
     );
 
-    function modeOf(position: number): "grid" | "big" | "tile" | "hidden" {
-        if (viewOpen) return "hidden";
-        if (maximised === null) return "grid";
-        if (position === maximised) return "big";
-        return workspace.strip ? "hidden" : "tile";
-    }
-
     function cellStyle(position: number): string {
         if (viewOpen) return "display: none;";
         if (maximised === null) {
             const c = preset.cells[position];
             return `grid-column: ${c.col + 1} / span ${c.colSpan}; grid-row: ${c.row + 1};`;
         }
-        // The thumbnail strip stands in for the maximise strip; hidden viewports keep their views.
-        if (workspace.strip)
-            return position === maximised
-                ? "position: absolute; inset: 0;"
-                : "display: none;";
-        if (position === maximised)
-            return `position: absolute; inset: ${STRIP_PX}px 0 0 0;`;
-        const tile = position < maximised ? position : position - 1;
-        return `position: absolute; top: 0; width: ${STRIP_TILE_WIDTH}px; height: ${STRIP_TILE_HEIGHT}px; left: ${tile * STRIP_STEP - stripX}px;`;
+        // Hidden viewports keep their views.
+        return position === maximised
+            ? "position: absolute; inset: 0;"
+            : "display: none;";
     }
 
     /** The middle of the gap before track `line`, across the axis. */
@@ -174,17 +154,6 @@ While the registration view is open, its three viewers show instead and the grid
         sizes[seg.line] = initial[seg.line];
         workspace.setTracks(seg.axis, sizes);
     }
-
-    // Keyboard focus on a strip tile scrolls it into view (WCAG 2.4.11).
-    $effect(() => {
-        const m = workspace.maximised;
-        const s = workspace.selected;
-        if (m === null || s === m || !scroller || workspace.strip) return;
-        const left = (s < m ? s : s - 1) * STRIP_STEP;
-        if (left < scroller.scrollLeft) scroller.scrollLeft = left;
-        else if (left + STRIP_TILE_WIDTH > scroller.scrollLeft + width)
-            scroller.scrollLeft = left + STRIP_TILE_WIDTH - width;
-    });
 </script>
 
 <div
@@ -201,7 +170,6 @@ While the registration view is open, its three viewers show instead and the grid
             {position}
             {slot}
             title={slot.imageId ? titleFor(slot.imageId) : null}
-            mode={modeOf(position)}
             style={cellStyle(position)}
             {viewer}
             {onchooseimage}
@@ -255,26 +223,21 @@ While the registration view is open, its three viewers show instead and the grid
                 onreset={() => resetPair(seg)}
             />
         {/each}
-    {:else if !workspace.strip}
-        <div
-            bind:this={scroller}
-            class="strip-scroll"
-            style="top: {STRIP_TILE_HEIGHT}px; height: {STRIP_PX -
-                STRIP_TILE_HEIGHT}px;"
-            onscroll={() => (stripX = scroller?.scrollLeft ?? 0)}
-        >
-            <div
-                style="width: {(workspace.slots.length - 1) *
-                    STRIP_STEP}px; height: 1px;"
-            ></div>
-        </div>
     {/if}
 </div>
 <div class="sr-only" aria-live="polite">{workspace.announcement}</div>
 
 <style>
-    /* While no viewer (or a loading image's placeholder) has focus, keys reach no viewport: the selected frame turns grey. */
-    .grid:not(:has(:global(.viewer:focus, [data-image-placeholder]:focus)))
+    /* While no viewer, loading image's placeholder or empty viewport has focus, keys reach no viewport: the selected frame turns grey. */
+    .grid:not(
+            :has(
+                :global(
+                    .viewer:focus,
+                    [data-image-placeholder]:focus,
+                    [data-empty-viewport]:focus
+                )
+            )
+        )
         :global(.frame.selected:not(.drop-target))::after {
         box-shadow: inset 0 0 0 2px var(--color-border-strong-02);
     }
@@ -288,12 +251,5 @@ While the registration view is open, its three viewers show instead and the grid
     .grid.maximised {
         display: block;
         overflow: hidden;
-    }
-    .strip-scroll {
-        position: absolute;
-        left: 0;
-        right: 0;
-        overflow-x: auto;
-        overflow-y: hidden;
     }
 </style>

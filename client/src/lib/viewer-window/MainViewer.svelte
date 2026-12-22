@@ -5,6 +5,7 @@
     } from "$lib/config/clientDefaults";
     import { scaleOf } from "$lib/layers/imageScale";
     import { toHex } from "$lib/utils";
+    import { TEXT_FIELDS } from "$lib/utils/textFields";
     import type { GlobalContext } from "$lib/data/globalContext.svelte";
     import type { TaskContext } from "$lib/tasks/TaskContext.svelte";
     import SliceScrollbar from "$lib/viewer/SliceScrollbar.svelte";
@@ -14,30 +15,54 @@
     import type { AbstractImage } from "$lib/webgl/abstractImage";
     import { instances } from "$lib/data/stores.svelte";
     import { resolveEnfaceOverlaySources } from "$lib/registration/resolveEnfaceOverlaySources";
+    import { ETDRSGridItemOverlay } from "$lib/viewer/overlays/ETDRSGridItemOverlay.svelte";
     import { EtdrsCircleOverlay } from "$lib/viewer/overlays/EtdrsCircleOverlay";
     import { EnfaceProjectionOverlay } from "$lib/viewer/overlays/EnfaceProjectionOverlay";
     import { instanceIdFromImageId } from "./viewerViewState";
     import { getContext, onDestroy, setContext, untrack } from "svelte";
-    import { InlineNotification } from "$lib/components/ui/inline-notification/index.js";
+    import { toast } from "svelte-sonner";
     import { ViewerWindowContext } from "./viewerWindowContext.svelte";
 
     import { magnifierFeed } from "$lib/workspace/magnifier";
     import { MainViewerContext } from "$lib/viewer/overlays/MainViewerContext.svelte";
+    import { applyFeaturePipette } from "./panelSegmentation/featurePipette";
     import { FeaturePipetteOverlay } from "./panelSegmentation/FeaturePipetteOverlay";
     import { pointArming } from "$lib/forms/pointArming.svelte";
     import { PointTool } from "$lib/viewer/tools/PointTool.svelte";
+    import { SegmentationRegionTool } from "$lib/viewer/tools/SegmentationRegionTool";
+    import { saveTracker } from "$lib/saving/saveTracker.svelte";
+    import { GridDraft, PLACE_AGAIN } from "$lib/viewer/tools/GridDraft.svelte";
     import { MeasureTool } from "$lib/viewer/tools/Measure.svelte";
-    import { createViewTool, NoEditCursor } from "$lib/viewer/tools/viewTools";
+    import { canvasObjects } from "$lib/viewer/tools/canvasObjects";
+    import { startMove } from "$lib/viewer/tools/moveObject";
+    import {
+        createViewTool,
+        type CursorTarget,
+    } from "$lib/viewer/tools/viewTools";
     import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
     import { formAnnotations, formSchemasByName } from "$lib/data";
     import type { JSONSchema } from "$lib/forms/schemaType";
-    import { eyeKey, pointBinding } from "$lib/layers/pointsets";
+    import {
+        eyeKey,
+        loadedEyeImages,
+        pointBinding,
+    } from "$lib/layers/pointsets";
+    import { historyOf, recordRegistration } from "$lib/layers/objectHistory";
     import { drawBinding } from "$lib/layers/drawBinding";
-    import { bindRegistrationPointTool } from "./panelRegistration/bindRegistrationPointTool";
-    import { bindEtdrsTool } from "./panelETRDS/bindEtdrsTool";
+    import { cantMoveReason } from "$lib/layers/selectedObject";
+    import {
+        bindRegistrationPointTool,
+        createRegistration,
+        saveRegistration,
+    } from "./panelRegistration/bindRegistrationPointTool";
+    import { PairDraft } from "$lib/viewer/tools/PairDraft";
+    import { modalityField } from "$lib/workspace/imageMeta";
     import { bindDrawTool } from "./panelSegmentation/bindDrawTool";
-    import { toolById } from "$lib/workspace/tools/registry";
-    import { gridBinding, GridLayers } from "$lib/layers/gridLayers.svelte";
+    import CreateSegmentationDialog from "./panelSegmentation/CreateSegmentationDialog.svelte";
+    import RefusalNote from "$lib/workspace/RefusalNote.svelte";
+    import BarMessage from "$lib/workspace/tools/BarMessage.svelte";
+    import { GridLayers } from "$lib/layers/gridLayers.svelte";
+    import { createGrid } from "$lib/layers/savedGrid";
     import { ViewportBlend } from "$lib/layers/viewportBlend.svelte";
     import { LocalizerLines } from "$lib/layers/localizerLines.svelte";
     import { OCTLinesOverlay } from "$lib/viewer/overlays/OCTLinesOverlays";
@@ -59,6 +84,9 @@
 
     const viewerContext = new ViewerContext(image, viewerWindowContext);
     setContext("viewerContext", viewerContext);
+    viewerContext.hideToggle =
+        getContext<ViewerContext["hideToggle"] | undefined>("hideToggle") ??
+        viewerContext.hideToggle;
 
     const taskContext = getContext<TaskContext | undefined>("taskContext");
     const clientConfig = mergeClientConfig(
@@ -67,16 +95,22 @@
     );
     viewerContext.renderControls =
         !clientConfig.layout.hide.includes("Rendering");
-    // `layout.hide: ["Registration"]` hides Registration and Blend, so P cannot place here.
+    // `layout.hide: ["Registration"]` hides Registration and Blend, so R cannot place here.
     const registrationHidden =
         clientConfig.layout.hide.includes("Registration");
     const workspace = getContext<Workspace>("workspace");
+    const position = getContext<(() => number) | undefined>("viewportPosition");
     // In the registration view: which of its viewers this is; undefined in the grid.
     const viewRole = getContext<ViewRole | undefined>("registrationViewRole");
-    // The view's Blend takes no tool.
+    // The view's Blend takes only the Cursor; with R armed it pans as the Cursor would, and refuses a click.
     const armedTool = $derived(
-        viewRole === "blend" ? null : workspace.armedTool,
+        viewRole !== "blend" || workspace.armedTool === "cursor"
+            ? workspace.armedTool
+            : workspace.armedTool === "registration"
+              ? "cursor"
+              : null,
     );
+    viewerContext.pansWhenRefused = viewRole === "blend";
 
     const mainViewerContext = new MainViewerContext(
         viewerContext.instance.id,
@@ -85,15 +119,24 @@
         viewerContext.image,
     );
     setContext("mainViewerContext", mainViewerContext);
+    const { segmentationContext } = mainViewerContext;
+    // An armed form point field or a waiting region box takes the clicks, so the tool armed under it does nothing.
+    const actingTool = $derived(
+        pointArming.session || segmentationContext.regionToolActive
+            ? null
+            : armedTool,
+    );
     onDestroy(viewerContext.addOverlay(mainViewerContext));
     // This viewport's localizer lines: the B-scan positions of loaded OCTs on this 2D image.
-    // The live array, as the strip passed it: a later OCT's positions are pushed into it.
+    const isOpen = (octId: string) =>
+        viewerWindowContext.instanceIds.includes(instanceIdFromImageId(octId));
     const localizer = new LocalizerLines(() => {
-        // That push notifies nothing, so read the tracked list of loaded sets to see it.
+        // A later OCT's positions are pushed into the image's list, which notifies nothing, so read the tracked list of loaded sets to see it.
         void viewerWindowContext.photoLocatorSets.length;
-        return image.is2D
-            ? (viewerWindowContext.photoLocators.get(image.image_id) ?? [])
-            : [];
+        if (!image.is2D) return [];
+        const all = viewerWindowContext.photoLocators.get(image.image_id) ?? [];
+        // A removed OCT stays loaded, so its positions are still listed.
+        return all.filter((locator) => isOpen(locator.octImageId));
     });
     const gl = image.webgl.gl;
     // This viewport's blend: a swap keeps it; another image or a page turn remounts the viewer and resets it.
@@ -102,25 +145,26 @@
         viewerWindowContext,
         () => workspace.catalogue,
         gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) as number,
-        registrationHidden,
-        viewRole === "blend" ? () => workspace.registrationView?.id : undefined,
+        // The view's Blend has its own mode.
+        (mode) => {
+            if (viewRole !== "blend") workspace.blendMode = mode;
+        },
     );
     $effect(() => blend.apply(viewerContext));
     onDestroy(() => blend.dispose(viewerContext));
-    // The view's Blend follows the panel's mode and the view's Moving.
+    // The view's Blend follows its view: Moving, the registration and the mode. An empty Moving picks none, so the mode takes no image by itself.
+    $effect(() => {
+        const view = workspace.registrationView;
+        if (viewRole !== "blend" || !view) return;
+        const { moving, id } = view;
+        untrack(() => blend.setWith(moving, id));
+    });
     const viewMode = $derived(
         viewRole === "blend" ? workspace.registrationView?.mode : undefined,
-    );
-    const viewMoving = $derived(
-        viewRole === "blend" ? workspace.registrationView?.moving : undefined,
     );
     $effect(() => {
         const mode = viewMode;
         if (mode) untrack(() => blend.setMode(mode));
-    });
-    $effect(() => {
-        const id = viewMoving;
-        if (id) untrack(() => blend.setWith(id));
     });
     // One fraction for the viewer, so the rings, the circle and the scale agree.
     const grids = new GridLayers(
@@ -133,6 +177,132 @@
         },
         mainViewerContext.selection,
     );
+    // G places in the selected viewport only, so one grid is half placed at a time in the whole viewer.
+    const placing = $derived(
+        actingTool === "etdrs" && workspace.selected === (position?.() ?? 0),
+    );
+    // A save can end after this viewer has gone.
+    const gone = () => workspace.viewportOf(viewerContext) === null;
+    const stillPlacing = () => !gone() && placing;
+    /** This viewport's grids or, once the viewer has gone, those of the viewports that show the image now. */
+    const gridsHere = () =>
+        gone()
+            ? workspace.slots.flatMap(({ imageId }, i) =>
+                  imageId === image.image_id
+                      ? (workspace.handleAt(i)?.layers?.grids ?? [])
+                      : [],
+              )
+            : [grids];
+    const announce = (text: string) => workspace.announce(text);
+    // Why the blend can't draw. The view's Blend only says that it failed; its line asks for the missing pairs.
+    const blendNote = $derived(
+        viewRole !== "blend"
+            ? (blend.cause?.text ?? null)
+            : blend.cause?.kind === "shader"
+              ? "Couldn't blend these images"
+              : null,
+    );
+    let blendNoteClosed = $state(false);
+    let blendNoteUnsaid = $state(false);
+    // Another text, a cause that starts again or another failed try shows a closed note again, and is announced.
+    $effect(() => {
+        void blend.failures;
+        blendNoteUnsaid = blendNote !== null && viewRole !== "blend";
+        blendNoteClosed = false;
+    });
+    // Nothing is said while the blend's eye is closed.
+    $effect(() => {
+        if (!blendNoteUnsaid || blend.hidden) return;
+        blendNoteUnsaid = false;
+        untrack(
+            () =>
+                void announce(
+                    `Viewport ${(position?.() ?? 0) + 1}: ${blendNote}`,
+                ),
+        );
+    });
+    /** Whether the grader is typing in a field that stays when the Cursor comes back; those on the options bar go with G. */
+    function typing() {
+        const at = document.activeElement;
+        return (
+            !!at?.matches(TEXT_FIELDS) &&
+            !at.closest("[data-slot=tool-options]")
+        );
+    }
+    // The grid G places here; always mounted, so it works whichever panel is open.
+    const gridDraft = new GridDraft({
+        armed: () => actingTool === "etdrs",
+        placing: stillPlacing,
+        // The new grid shows alone here.
+        start: () => grids.hideAll(),
+        create(points) {
+            saveTracker.edited = true;
+            return createGrid(image.instance, taskContext?.subTask?.id, points);
+        },
+        saved(id) {
+            for (const eyes of gridsHere()) eyes.setShown(id, true);
+            const back = stillPlacing();
+            if (back) {
+                grids.setCurrent(id);
+                workspace.arm("cursor");
+                if (!typing()) viewerContext.focus();
+            }
+            void announce(back ? "Grid saved and selected" : "Grid saved");
+        },
+        lost() {
+            gridDraft.failed = PLACE_AGAIN;
+            // The note went with the viewer; the failure counts until its toast goes.
+            if (gone()) {
+                toast.error(PLACE_AGAIN, {
+                    onAutoClose: leaveTracker,
+                    onDismiss: leaveTracker,
+                });
+                return;
+            }
+            // The note has no live role, so it is read out here.
+            void announce(PLACE_AGAIN);
+        },
+    });
+    // Leaving the set waits for the new grid's save, and asks when it failed.
+    const leaveTracker = saveTracker.join({
+        kind: "ETDRS grid",
+        group: "new-grid",
+        target: {
+            to: "focus",
+            focus: () =>
+                void workspace.focusImages(
+                    gone()
+                        ? workspace.selectedViewport?.layers?.viewerContext
+                        : viewerContext,
+                ),
+        },
+        get state() {
+            return gridDraft.saveState;
+        },
+        // The note or the toast shows it.
+        failed: false,
+        flush: () => gridDraft.flush(),
+    });
+    onDestroy(async () => {
+        // A note goes with the viewer; a save that ends later sets its own failure.
+        gridDraft.failed = null;
+        await gridDraft.flush();
+        if (gridDraft.failed === null) leaveTracker();
+    });
+    onDestroy(viewerContext.addOverlay(gridDraft));
+    onDestroy(
+        viewerContext.addOverlay(
+            new ETDRSGridItemOverlay(
+                { kind: "draft", draft: gridDraft },
+                viewerWindowContext.registration,
+                grids,
+            ),
+        ),
+    );
+    // Leaving G, the viewport or the image drops a half-placed grid. A pre effect ends before the Viewer goes, whose keyboard cursor then releases a held press.
+    $effect.pre(() => {
+        if (placing) return () => gridDraft.drop();
+    });
     // Layers' state for this viewport lives here, because Layers remounts its sections when the selection moves.
     const distance = workspace.distanceLinesFor(image.image_id);
     const layers: LayersTarget = {
@@ -154,14 +324,17 @@
         get drawTarget() {
             return drawTarget;
         },
-        get etdrsTarget() {
-            return etdrsTarget;
-        },
-        get etdrsTool() {
-            return etdrsTool?.tool;
+        gridDraft,
+        get pairs() {
+            return pairDraft;
         },
         get pointTool() {
-            return pointTool?.tool;
+            return pointTarget.id === null
+                ? undefined
+                : pointTools.get(pointTarget.id);
+        },
+        get pointTools() {
+            return pointTools;
         },
         get formPointTool() {
             return formPointTool;
@@ -176,27 +349,32 @@
         return scaleOf({
             stored: image.resolution,
             grids: grids.scaleGrids(),
-            shown: grids.shownKeys(),
             pick: workspace.scalePicks.get(image.image_id),
             fraction: workspace.etdrsFraction,
         });
     });
 
-    // Distance lines always show; the tool draws, moves and deletes them only while Distance is armed.
+    // Distance lines always show; the tool draws, moves and deletes them only while Distance acts.
     onDestroy(
         viewerContext.addOverlay(
             new MeasureTool(
                 distance,
                 () => scale,
-                () => armedTool === "distance",
+                () => actingTool === "distance",
                 mainViewerContext.selection,
+                mainViewerContext.hidden,
+                () => {
+                    workspace.arm("cursor");
+                    viewerContext.focus();
+                },
             ),
         ),
     );
 
     // The ETDRS circle follows the shared pointer in every viewport, each sized with its own image's scale.
     $effect(() => {
-        if (armedTool !== "circle") return;
+        if (armedTool !== "circle" || segmentationContext.regionToolActive)
+            return;
         return untrack(() =>
             viewerContext.addOverlay(
                 new EtdrsCircleOverlay(
@@ -207,9 +385,6 @@
             ),
         );
     });
-
-    // While mounted, this viewport is a source for its OCT's projection; the newest one wins.
-    const position = getContext<(() => number) | undefined>("viewportPosition");
 
     onDestroy(
         viewerContext.addOverlay(
@@ -225,6 +400,7 @@
         if (workspace.magnifierSource?.viewerContext === viewerContext)
             workspace.magnifierSource = null;
     });
+    // While mounted, this viewport is a source for its OCT's projection; the newest one wins.
     if (image.is3D) {
         const enfaceManager = viewerWindowContext.enfaceProjectionManagers.get(
             image.instance.id,
@@ -238,11 +414,16 @@
             );
     }
 
-    onDestroy(
-        viewerContext.addOverlay(
-            new FeaturePipetteOverlay(mainViewerContext, globalContext.user.id),
-        ),
-    );
+    // I picks a mask with any tool, whichever right panel is open, unless the task hides Segmentation.
+    if (!clientConfig.layout.hide.includes("Segmentation"))
+        onDestroy(
+            viewerContext.addOverlay(
+                new FeaturePipetteOverlay(
+                    mainViewerContext,
+                    globalContext.user.id,
+                ),
+            ),
+        );
 
     // The OCT projections this image shows: its own `_proj`, or linked by registration; in strip order.
     // resolveEnfaceOverlaySources reads registration.revision, so this re-runs when registrations import.
@@ -268,16 +449,28 @@
                 const meta = instances.get(id);
                 return meta ? [meta.columns, meta.rows] : undefined;
             },
-            projMode: viewerContext.enfaceProjectionMode,
-            linkedModes: viewerContext.enfaceProjectionModesByOct,
+            modeOf: (oct) => viewerContext.projectionMode(oct),
         });
         const order = (oct: string) =>
             workspace.catalogue.findIndex(
                 (id) => instanceIdFromImageId(id) === oct,
             );
-        return sources.sort(
-            (a, b) => order(a.octPublicId) - order(b.octPublicId),
-        );
+        return sources
+            .filter((source) => isOpen(source.octPublicId))
+            .sort((a, b) => order(a.octPublicId) - order(b.octPublicId));
+    });
+
+    // A removed OCT's rows go, so nothing stays selected there.
+    $effect(() => {
+        const selected = mainViewerContext.selection.value;
+        const gone =
+            selected?.kind === "localizer"
+                ? !localizer.locators().length
+                : selected?.kind === "projection" &&
+                  !projectionSources.some(
+                      ({ octPublicId }) => octPublicId === selected.octId,
+                  );
+        if (gone) mainViewerContext.selection.select(null);
     });
 
     // Paints each projection that is on, from its OCT's newest viewport.
@@ -305,40 +498,108 @@
         );
     });
 
-    // The armed view tool acts in every viewport; strip tiles never take it.
+    // What the Cursor selects among and moves here.
+    const cursorTarget: CursorTarget = {
+        get selected() {
+            return layers.selection.value;
+        },
+        // In a cell of the registration view only its registration can be reached; lines and grids are only drawn.
+        objects: () =>
+            canvasObjects(layers).filter(
+                ({ selected }) =>
+                    !pairDraft ||
+                    (selected?.kind === "pointset" &&
+                        selected.id === viewPointset),
+            ),
+        select(selected, handle) {
+            // In the registration view the stepper's pair is the selection: a point goes to its pair.
+            if (pairDraft && selected?.kind === "pointset") {
+                if (handle) pairDraft.goTo(handle.index);
+                return;
+            }
+            mainViewerContext.highlightedSegmentationItem = undefined;
+            layers.selection.select(selected);
+        },
+        selectMask: (at) =>
+            applyFeaturePipette(
+                mainViewerContext,
+                viewerContext,
+                globalContext.user.id,
+                at,
+            ),
+        startMove(picked) {
+            const { selected } = picked.object;
+            cursorTarget.select(selected, picked.handle);
+            const reason = () =>
+                cantMoveReason(selected, layers, globalContext);
+            if (reason() === null) return startMove(picked, layers);
+            workspace.refuse(workspace.viewportOf(viewerContext), reason);
+            return null;
+        },
+    };
+
+    // The Cursor or the armed view tool acts in every viewport; strip tiles never take it.
+    // A waiting region box and a form's point field take the drags here, so nothing pans or zooms under them.
     $effect(() => {
-        const tool = createViewTool(armedTool);
+        // The view's Blend takes no form points, so its Cursor goes on panning.
+        const placing = pointArming.session && viewRole !== "blend";
+        if (segmentationContext.regionToolActive || placing) return;
+        const tool = createViewTool(
+            armedTool,
+            // The view's Blend shows a result; its Cursor only pans.
+            viewRole === "blend" ? undefined : cursorTarget,
+        );
         if (!tool) return;
         const remove = viewerContext.addOverlay(tool);
         return () => {
+            // Another tool or image takes over mid-drag: the object stays where it is, saved.
+            mainViewerContext.move?.commit();
             remove();
             viewerContext.resetCursor();
         };
     });
 
-    const selectedPointset = $derived.by(() => {
-        // In the registration view P edits the view's registration.
-        const id = viewRole
-            ? workspace.registrationView?.id
-            : mainViewerContext.selection.pointsetId();
-        return id === undefined ? null : (formAnnotations.get(id) ?? null);
+    // The region box mounts with the viewport, so it waits whichever right panel is open.
+    $effect(() => {
+        if (!segmentationContext.regionToolActive) return;
+        return untrack(() => {
+            // One thing takes the clicks at a time: an armed form point field saves and stops.
+            pointArming.disarm();
+            return viewerContext.addOverlay(
+                new SegmentationRegionTool(viewerContext, segmentationContext),
+            );
+        });
     });
-    // The selected pointset shows here, else the eye's registration in use; P edits the selected one while armed.
-    // An armed form point field takes the clicks, so the registration stays read-only then.
+
+    // R edits the registration view's registration; in the grid it places nothing.
+    const selectedPointset = $derived.by(() => {
+        const id = viewRole ? workspace.registrationView?.id : undefined;
+        return id == null ? null : (formAnnotations.get(id) ?? null);
+    });
+    // In the grid R needs another image of this eye to register with.
+    const lone = $derived(
+        !viewRole &&
+            !loadedEyeImages(
+                workspace.catalogue,
+                viewerWindowContext,
+                eyeKey(image.instance),
+            ).some((other) => other.id !== image.instance.id),
+    );
     const pointTarget = $derived(
         pointBinding({
-            armed: armedTool === "point" && !pointArming.session,
+            armed: actingTool === "registration",
             hidden: registrationHidden,
             is2D: image.is2D,
+            blend: viewRole === "blend",
+            lone,
+            unsaved:
+                (viewRole === "fixed" || viewRole === "moving") &&
+                workspace.registrationView?.id === null,
             selected: selectedPointset,
-            inUse: viewerWindowContext.pointsets.current(
-                eyeKey(image.instance),
-            ),
             canEdit: (annotation) => globalContext.canEdit(annotation),
         }),
     );
-    const { segmentationContext } = mainViewerContext;
-    // Built whatever tool is armed, so the options bar names the target as soon as a Draw tool is picked.
+    // Built whatever tool is armed, so the options bar names the target as soon as Segment is picked.
     const drawTarget = $derived.by(() => {
         const segmentation =
             segmentationContext.segmentationItem?.segmentation ?? null;
@@ -346,26 +607,24 @@
             ? mainViewerContext.assignedFeatureColor(segmentation)
             : undefined;
         return drawBinding({
+            viewport: (position?.() ?? 0) + 1,
             segmentation,
             color: color ? toHex(color) : null,
             activeIndices: segmentationContext.activeIndices,
-            toolId: armedTool,
+            method: workspace.method,
             canEdit: (segmentation) => globalContext.canEdit(segmentation),
+            creating: segmentationContext.creating,
         });
     });
     // A primitive, so a new class or a new editable target never rebuilds the tool mid-stroke.
-    const drawEditable = $derived(
-        drawTarget.reason === null && !segmentationContext.regionToolActive,
-    );
-    // The armed Draw tool acts in every viewport that can take it; the others show "can't edit".
+    const drawEditable = $derived(drawTarget.reason === null);
+    // Segment acts in every viewport that can take it.
     $effect(() => {
-        const id = armedTool;
-        const editable = drawEditable;
-        if (!id || toolById(id).group !== "Draw") return;
+        if (actingTool !== "segment" || !drawEditable) return;
+        const { method } = workspace;
         return untrack(() =>
             bindDrawTool({
-                toolId: id,
-                editable,
+                method,
                 viewerContext,
                 segmentationContext,
                 workspace,
@@ -373,106 +632,210 @@
             }),
         );
     });
-    // Primitives: a drag rewrites the registration, which must not remount the tool mid-drag.
-    const pointId = $derived(pointTarget.id ?? undefined);
-    const pointEditable = $derived(pointTarget.canEdit);
-    let pointTool = $state.raw<ReturnType<typeof bindRegistrationPointTool>>();
+    // In the registration view its cells show the view's registration, with its eye open there; null for a New registration.
+    const viewPointset = $derived(
+        viewRole ? workspace.registrationView?.id : undefined,
+    );
     $effect(() => {
-        const id = pointId;
-        const canEdit = pointEditable;
+        const id = viewPointset;
+        if (id != null) untrack(() => mainViewerContext.shownPointsets.add(id));
+    });
+    /** An image's short name by public ID, "IR". */
+    function shortName(id: string): string {
+        const meta =
+            [...viewerWindowContext.images.values()].find(
+                (i) => i.instance.id === id,
+            )?.instance ?? instances.get(id);
+        return (meta && modalityField(meta)) || id;
+    }
+    /** Saves the view's whole registration, finished in this cell; a New registration's is created first. */
+    function saveView(formData: unknown) {
+        const fixed = viewerWindowContext.images.get(
+            workspace.registrationView?.fixed ?? "",
+        );
+        if (viewPointset != null)
+            return saveRegistration(viewPointset, image.image_id, formData);
+        if (fixed)
+            return createRegistration(
+                workspace,
+                fixed.instance,
+                taskContext?.subTask?.id,
+                image.image_id,
+                formData,
+            );
+    }
+    // In the view's Fixed and Moving: the view's pairs, which a click there places.
+    const pairDraft =
+        viewRole === "fixed" || viewRole === "moving"
+            ? new PairDraft({
+                  role: viewRole,
+                  workspace,
+                  ids() {
+                      const view = workspace.registrationView;
+                      const idOf = (imageId: string | null) =>
+                          imageId
+                              ? (viewerWindowContext.images.get(imageId)
+                                    ?.instance.id ?? null)
+                              : null;
+                      const fixed = idOf(view?.fixed ?? null);
+                      return fixed
+                          ? { fixed, moving: idOf(view!.moving) }
+                          : null;
+                  },
+                  formData: () =>
+                      viewPointset === null
+                          ? workspace.registrationView?.unsaved
+                          : viewPointset === undefined
+                            ? undefined
+                            : formAnnotations.get(viewPointset)?.form_data,
+                  save: saveView,
+                  nameOf: shortName,
+                  marker: clientConfig.point_marker,
+              })
+            : null;
+    if (pairDraft) onDestroy(viewerContext.addOverlay(pairDraft));
+    // The registrations drawn here: each one whose eye is open, and the one R edits while armed.
+    const pointIds = $derived.by(() => {
+        if (registrationHidden || !image.is2D) return [];
+        const ids = [...mainViewerContext.shownPointsets].filter(
+            (id) => viewPointset === undefined || id === viewPointset,
+        );
+        const edited = actingTool === "registration" ? pointTarget.id : null;
+        if (edited !== null && !ids.includes(edited)) ids.push(edited);
+        return ids.filter((id) => formAnnotations.has(id));
+    });
+    const pointEditedId = $derived(pointTarget.canEdit ? pointTarget.id : null);
+    type PointBinding = ReturnType<typeof bindRegistrationPointTool> & {
+        id: number;
+        canEdit: boolean;
+    };
+    let pointBindings = $state.raw<PointBinding[]>([]);
+    // One tool per drawn registration. A drag rewrites the registration, so a tool is rebuilt only when its id or edit right changes.
+    $effect(() => {
+        const ids = pointIds;
+        const edited = pointEditedId;
         const schema = formSchemasByName.get(
             BUILTIN_VIEWER_FORM_SCHEMA_NAMES.POINTSET_REGISTRATION,
         )?.schema;
-        if (id === undefined || !schema) return;
-        const binding = untrack(() =>
-            bindRegistrationPointTool({
+        untrack(() => {
+            const wanted = schema ? ids : [];
+            const kept = pointBindings.filter(
+                (b) => wanted.includes(b.id) && b.canEdit === (b.id === edited),
+            );
+            const added = wanted
+                .filter((id) => !kept.some((b) => b.id === id))
+                .map((id) => ({
+                    id,
+                    canEdit: id === edited,
+                    ...bindRegistrationPointTool({
+                        viewerContext,
+                        annotationId: id,
+                        schema: schema as JSONSchema,
+                        canEdit: id === edited,
+                        pointMarker: clientConfig.point_marker,
+                        // A move of a point is a step on this image, or in the registration view on the view's history.
+                        record: (from, to) => {
+                            // A moved point of the view's registration is a step for its pair, and a pair that may not save.
+                            const pair = pairDraft?.current;
+                            if (id === viewPointset && pair != null) {
+                                pairDraft!.record(from, to, pair);
+                                pairDraft!.watch(pair);
+                                return;
+                            }
+                            recordRegistration(
+                                historyOf(layers),
+                                id,
+                                from,
+                                to,
+                                (data) =>
+                                    saveRegistration(
+                                        id,
+                                        viewerContext.image.image_id,
+                                        data,
+                                    ),
+                            );
+                        },
+                        ...(pairDraft && id === viewPointset
+                            ? {
+                                  place: (point) => pairDraft.place(point),
+                                  onPressPoint: (index) =>
+                                      pairDraft.goTo(index),
+                              }
+                            : {}),
+                    }),
+                }));
+            if (!added.length && kept.length === pointBindings.length) return;
+            for (const b of pointBindings) if (!kept.includes(b)) b.dispose();
+            pointBindings = [...kept, ...added];
+        });
+    });
+    onDestroy(() => {
+        for (const b of pointBindings) b.dispose();
+    });
+    // A New registration has nothing stored yet: one tool here draws its pairs from the view, whatever tool is armed, and takes R's clicks for them.
+    let unsaved = $state.raw<ReturnType<
+        typeof bindRegistrationPointTool
+    > | null>(null);
+    // Primitives, so a pair placed doesn't rebuild the tool.
+    const isNew = $derived(viewPointset === null);
+    const placesUnsaved = $derived(isNew && pointTarget.canEdit);
+    $effect(() => {
+        if (!pairDraft || !isNew) return;
+        const canEdit = placesUnsaved;
+        const schema = formSchemasByName.get(
+            BUILTIN_VIEWER_FORM_SCHEMA_NAMES.POINTSET_REGISTRATION,
+        )?.schema;
+        if (!schema) return;
+        return untrack(() => {
+            const binding = bindRegistrationPointTool({
                 viewerContext,
-                annotationId: id,
+                annotationId: null,
                 schema: schema as JSONSchema,
                 canEdit,
                 pointMarker: clientConfig.point_marker,
-            }),
-        );
-        pointTool = binding;
-        return () => {
-            binding.dispose();
-            if (pointTool === binding) pointTool = undefined;
-        };
-    });
-    // Another viewport's edit of this registration reaches this viewport's tool.
-    $effect(() => {
-        const formData =
-            pointId === undefined
-                ? undefined
-                : formAnnotations.get(pointId)?.form_data;
-        const binding = pointTool;
-        if (binding) untrack(() => binding.sync(formData));
-    });
-    // While P is armed, a viewport that cannot take points says so.
-    $effect(() => {
-        if (armedTool !== "point" || pointEditable) return;
-        const remove = viewerContext.addOverlay(new NoEditCursor());
-        return () => {
-            remove();
-            viewerContext.resetCursor();
-        };
-    });
-
-    // Built whatever tool is armed, so the options bar names the grid as soon as G is picked.
-    const etdrsTarget = $derived(
-        gridBinding({
-            grid:
-                grids.currentId === undefined
-                    ? undefined
-                    : formAnnotations.get(grids.currentId),
-            instanceId: image.instance.id,
-            is3D: image.is3D,
-            userId: globalContext.user.id,
-            canEdit: (grid) => globalContext.canEdit(grid),
-        }),
-    );
-    // A primitive, so a save of the grid never rebuilds the tool mid-drag.
-    const etdrsWritable = $derived(
-        etdrsTarget.reason === null ? grids.currentId : undefined,
-    );
-    let etdrsTool = $state.raw<ReturnType<typeof bindEtdrsTool>>();
-    // Place ETDRS acts in every viewport that can take it; the others show "can't edit".
-    $effect(() => {
-        if (armedTool !== "etdrs") return;
-        const id = etdrsWritable;
-        return untrack(() => {
-            if (id === undefined) {
-                const remove = viewerContext.addOverlay(new NoEditCursor());
-                return () => {
-                    remove();
-                    viewerContext.resetCursor();
-                };
-            }
-            const binding = bindEtdrsTool({
-                viewerContext,
-                gridId: id,
-                keepSize: () => workspace.keepGridSize,
+                place: (point) => pairDraft.place(point),
+                onPressPoint: (index) => pairDraft.goTo(index),
+                unsaved: {
+                    formData: () => workspace.registrationView?.unsaved,
+                    save(formData) {
+                        saveView(formData);
+                        const pair = pairDraft.current;
+                        if (pair !== null) pairDraft.watch(pair);
+                    },
+                },
             });
-            etdrsTool = binding;
+            unsaved = binding;
             return () => {
                 binding.dispose();
-                if (etdrsTool === binding) etdrsTool = undefined;
+                unsaved = null;
             };
         });
     });
-    // The bar's Fovea | Disc edge reaches this viewport's tool.
     $effect(() => {
-        const slot = workspace.etdrsSlot;
-        if (etdrsTool) etdrsTool.tool.placementIndex = slot;
+        const binding = unsaved;
+        const formData = workspace.registrationView?.unsaved;
+        untrack(() => binding?.sync(formData));
     });
-    // Another viewport's edit of the grid reaches this viewport's tool.
+    // Another viewport's edit of a registration reaches this viewport's tool.
     $effect(() => {
-        const formData =
-            etdrsWritable === undefined
-                ? undefined
-                : formAnnotations.get(etdrsWritable)?.form_data;
-        const binding = etdrsTool;
-        if (binding) untrack(() => binding.sync(formData));
+        for (const binding of pointBindings) {
+            const formData = formAnnotations.get(binding.id)?.form_data;
+            untrack(() => binding.sync(formData));
+        }
+    });
+    const pointTools = $derived(
+        new Map(
+            pointBindings.flatMap((b) =>
+                b.tool ? [[b.id, b.tool] as const] : [],
+            ),
+        ),
+    );
+    // The view's registration's current point here is the stepper's, so the bar's Delete acts on it.
+    $effect(() => {
+        const tool =
+            viewPointset == null ? undefined : pointTools.get(viewPointset);
+        const current = pairDraft?.current;
+        if (tool && current !== undefined) tool.current = current ?? undefined;
     });
 
     // Reset view and the options bar act on the selected viewport through this handle.
@@ -486,23 +849,29 @@
                 const { width, height } = viewerContext.viewerSize;
                 viewerContext.zoom(width / 2, height / 2, factor);
             },
-            reset: () => {
-                viewerContext.initTransform();
-                distance.clear();
-            },
+            reset: () => viewerContext.initTransform(),
             layers,
-            get titleSuffix() {
-                return blend.titleSuffix;
-            },
         });
     });
 
     let formPointTool = $state.raw<PointTool>();
-    // Form PointField: mount PointTool while a session is armed. Live SoT is
+    // A viewport that takes the question's click; any other draws none of its points.
+    const takesFormPoints = $derived(
+        position !== undefined &&
+            !!workspace.drawnPlaces?.positions.includes(position()),
+    );
+    $effect(() => {
+        if (!pointArming.session || viewRole === "blend") return;
+        segmentationContext.regionToolActive = false;
+        segmentationContext.createFailed = null;
+    });
+    // Form PointField: mount PointTool while a session is armed, and only its
+    // drawing once a one-point question has its point. Live SoT is
     // session.fieldValue — do not remount when it changes (only on session key).
     $effect(() => {
-        const session = pointArming.session;
-        if (!session || viewRole === "blend") return;
+        const session = pointArming.drawn;
+        if (!session || !takesFormPoints) return;
+        const placing = pointArming.session !== null;
         const sessionKey = session.key;
         const { analysis } = session;
         void sessionKey;
@@ -526,10 +895,18 @@
                 session.setPoints(publicId(), points);
                 session.persist();
             },
+            onPlaced: () => {
+                if (analysis.cardinality === "single")
+                    workspace.pointPlaced(publicId());
+            },
         });
 
-        const remove = viewerContext.addOverlay(tool);
-        formPointTool = tool;
+        const remove = viewerContext.addOverlay(
+            placing
+                ? tool
+                : { repaint: (viewer, target) => tool.repaint(viewer, target) },
+        );
+        if (placing) formPointTool = tool;
 
         // Keep tool.points in sync with session (PointField edits, other viewers).
         const stopSync = $effect.root(() => {
@@ -541,47 +918,75 @@
         return () => {
             if (formPointTool === tool) formPointTool = undefined;
             stopSync();
-            tool.destroy();
+            // No destroy(): the session holds a point in mid-drag, and disarming saves it.
             remove();
         };
     });
-    let section: HTMLElement | undefined = $state();
-    // Closing the notice unmounts its button; focus goes back to this viewport's image.
-    function closeDrawFailed() {
-        segmentationContext.drawFailed = null;
-        section?.querySelector<HTMLElement>(".viewer")?.focus();
-    }
+    const viewport = $derived(workspace.viewportOf(viewerContext));
 </script>
+
+<!-- Without a live role, as the text is announced elsewhere; screen readers can still read and close it. -->
+{#snippet failureNote(text: string, clear: () => void, onretry?: () => void)}
+    <div data-slot="failure-note" class="note">
+        <BarMessage
+            kind="warning"
+            {text}
+            {onretry}
+            onclose={() => {
+                clear();
+                // Closing the note unmounts its button; focus goes back to this viewport's image.
+                viewerContext.focus();
+            }}
+        />
+    </div>
+{/snippet}
 
 <div class="main">
     <!-- ASSUMPTION: the sidebar is removed, not hidden, so the panel header component can be deleted (plan decision 12). -->
-    <section
-        class="viewer-section"
-        bind:this={section}
-        class:has-bar={viewerContext.renderControls}
-    >
+    <section class="viewer-section">
         <Viewer />
-        {#if blend.viewportLine}
-            <p class="viewport-line text-helper-text-01">
-                {blend.viewportLine}
-            </p>
-        {/if}
-        {#if segmentationContext.drawFailed}
-            <!-- A failed stroke shows where it happened, whichever panel is open. -->
-            <div class="draw-failed" class:below-line={!!blend.viewportLine}>
-                <InlineNotification
-                    title={segmentationContext.drawFailed}
-                    subtitle="Try again."
-                    onclose={closeDrawFailed}
-                />
-            </div>
-        {/if}
-        {#if image.is3D && image.depth > 1}
+        <div class="notices">
+            {#if blend.viewportLine && !blend.hidden && (viewRole === "blend" || !blend.cause)}
+                <p class="viewport-line text-helper-text-01">
+                    {blend.viewportLine}
+                </p>
+            {/if}
+            {#if segmentationContext.drawFailed}
+                {@render failureNote(
+                    segmentationContext.drawFailed,
+                    () => (segmentationContext.drawFailed = null),
+                )}
+            {/if}
+            {#if pairDraft && workspace.registrationView?.failed?.role === viewRole && workspace.pairFailure}
+                {@render failureNote(
+                    workspace.pairFailure,
+                    () => workspace.endPairFailure(true),
+                    () => void workspace.viewSaver?.flush(),
+                )}
+            {/if}
+            {#if blendNote && !blendNoteClosed && !blend.hidden}
+                {@render failureNote(blendNote, () => (blendNoteClosed = true))}
+            {/if}
+            {#if gridDraft.failed}
+                {@render failureNote(
+                    gridDraft.failed,
+                    () => (gridDraft.failed = null),
+                )}
+            {/if}
+            <RefusalNote at={viewport} />
+        </div>
+        {#if viewerContext.hasSlices}
             <SliceScrollbar />
         {/if}
-        <ViewControls />
+        <!-- The registration view's own bar has its Blend's controls. -->
+        <ViewControls blend={viewRole === "blend" ? undefined : blend} />
     </section>
 </div>
+{#if segmentationContext.createDialog}
+    {#key segmentationContext.createDialog}
+        <CreateSegmentationDialog />
+    {/key}
+{/if}
 
 <style>
     /* Base layout styles */
@@ -597,31 +1002,28 @@
         display: flex;
         flex: 1;
         min-width: 0;
-    }
-    /* The bar sits below the image, so it never covers part of the retina. */
-    .viewer-section.has-bar {
+        /* The bar sits below the image, so it never covers part of the retina. */
         padding-bottom: 2rem;
     }
-    /* Says why the blend shows only this image; never takes the pointer. */
-    .viewport-line {
-        position: absolute;
-        top: 0.5rem;
-        left: 0.5rem;
-        z-index: 1;
-        pointer-events: none;
-        padding: 0.25rem 0.5rem;
-        background: var(--color-background);
-        color: var(--color-text-primary);
-    }
-    /* Covers the top of the image until closed or until a stroke works. */
-    .draw-failed {
+    /* The viewport's messages from its top left, one under the other; the image under them still takes the pointer. */
+    .notices {
         position: absolute;
         top: 0.5rem;
         inset-inline: 0.5rem;
         z-index: 2;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.5rem;
+        pointer-events: none;
     }
-    /* Below the blend line (0.5rem + its 24 px), so it hides neither. */
-    .draw-failed.below-line {
-        top: 2.5rem;
+    /* Says what the blend waits for. */
+    .viewport-line {
+        padding: 0.25rem 0.5rem;
+        background: var(--color-background);
+        color: var(--color-text-primary);
+    }
+    .note {
+        max-width: 100%;
     }
 </style>

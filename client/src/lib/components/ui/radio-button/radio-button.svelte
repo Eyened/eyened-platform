@@ -1,14 +1,10 @@
 <script lang="ts">
     import { cn } from "$lib/utils.js";
-    import type { Snippet } from "svelte";
 
     // Carbon radio button over a native input: 20 px circle, 8 px dot, 8 px to the label. Radios sharing a name are one tab stop.
-    // A `children` snippet replaces `labelText` and fills the rest of the row, so a click anywhere on it selects; `labelledBy` then names the radio.
     const uid = $props.id();
     let {
         labelText,
-        children,
-        labelledBy,
         hideLabel = false,
         name,
         value,
@@ -20,11 +16,7 @@
         invalid = false,
         class: className,
     }: {
-        labelText?: string;
-        /** A richer label that replaces `labelText`. */
-        children?: Snippet;
-        /** Ids of the parts of `children` that name the radio. */
-        labelledBy?: string;
+        labelText: string;
         hideLabel?: boolean;
         name: string;
         value: string;
@@ -48,7 +40,6 @@
         type="radio"
         data-slot="radio-button"
         data-modal-primary-focus={primaryFocus || undefined}
-        aria-labelledby={labelledBy}
         aria-describedby={describedBy}
         {name}
         {value}
@@ -73,9 +64,7 @@
         class={cn(
             "pt-0.5 text-body-compact-01 text-text-primary peer-disabled:cursor-not-allowed peer-disabled:text-text-disabled",
             readonly ? "cursor-default" : "cursor-pointer",
-            children && "min-w-0 flex-1",
             hideLabel && "sr-only",
-        )}
-        >{#if children}{@render children()}{:else}{labelText}{/if}</label
+        )}>{labelText}</label
     >
 </span>

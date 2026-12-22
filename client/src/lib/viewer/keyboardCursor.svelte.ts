@@ -19,7 +19,8 @@ export class KeyboardCursor {
     on = $state(false);
     position = { x: 0, y: 0 };
     host: KeyboardCursorHost | undefined;
-    private pressed = false;
+    /** True while it holds a press. */
+    pressed = false;
 
     keydown(event: KeyboardEvent): boolean {
         if (!this.host) return false;
@@ -27,13 +28,7 @@ export class KeyboardCursor {
             if (event.key !== "Enter" || event.repeat) return false;
             event.preventDefault();
             const { width, height } = this.host.size();
-            this.on = true;
-            this.position = {
-                x: Math.round(width / 2),
-                y: Math.round(height / 2),
-            };
-            this.host.changed(true);
-            this.send("pointermove");
+            this.enter({ x: Math.round(width / 2), y: Math.round(height / 2) });
             return true;
         }
         if (event.key === "Enter") {
@@ -62,11 +57,24 @@ export class KeyboardCursor {
             event.preventDefault();
             if (!event.repeat && !this.pressed) {
                 this.pressed = true;
-                this.send("pointerdown");
+                // ⌘/Ctrl+Space is a ⌘/Ctrl-click.
+                this.send("pointerdown", {
+                    ctrlKey: event.ctrlKey,
+                    metaKey: event.metaKey,
+                });
             }
             return true;
         }
         return false;
+    }
+
+    /** Turns the mode on at a spot, as Enter does in the middle. */
+    enter(position: { x: number; y: number }): void {
+        if (!this.host || this.on) return;
+        this.on = true;
+        this.position = { ...position };
+        this.host.changed(true);
+        this.send("pointermove");
     }
 
     /** Only a Space it pressed itself; a Space held for the mouse before Enter ends at the tool. */
@@ -74,6 +82,13 @@ export class KeyboardCursor {
         if (!this.on || !this.pressed || event.code !== "Space") return false;
         this.release();
         return true;
+    }
+
+    /** Esc: drops a held press without releasing it, so nothing is clicked; false when none was held. */
+    cancel(): boolean {
+        const held = this.pressed;
+        this.pressed = false;
+        return held;
     }
 
     /** Esc, blur and unmount end the mode; a held press is released first. */
@@ -95,10 +110,14 @@ export class KeyboardCursor {
         this.send("pointerup");
     }
 
-    private send(name: CursorEventName): void {
+    private send(
+        name: CursorEventName,
+        modifiers: PointerEventInit = {},
+    ): void {
         this.host?.send(
             name,
             new PointerEvent(name, {
+                ...modifiers,
                 button: name === "pointermove" ? -1 : 0,
                 buttons: this.pressed ? 1 : 0,
                 pointerId: 1,

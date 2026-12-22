@@ -5,6 +5,7 @@ const flat = {
     is2D: true,
     hasEtdrsSchema: true,
     hasRegistrationSchema: true,
+    blend: false,
     projection: false,
     localizer: false,
     angio: false,
@@ -17,7 +18,6 @@ describe("layerSections", () => {
             "segmentations",
             "etdrs",
             "registration",
-            "blend",
             "distance",
         ]);
         expect(layerSections({ ...flat, is2D: false })).toEqual([
@@ -39,7 +39,7 @@ describe("layerSections", () => {
         ).toEqual(["etdrs", "distance"]);
         expect(
             layerSections({ ...flat, hide: ["ETDRS", "Measure", "Form"] }),
-        ).toEqual(["segmentations", "registration", "blend"]);
+        ).toEqual(["segmentations", "registration"]);
     });
 
     it("adds En-face projection after Distance lines; layout.hide Segmentation hides it too", () => {
@@ -47,7 +47,6 @@ describe("layerSections", () => {
             "segmentations",
             "etdrs",
             "registration",
-            "blend",
             "distance",
             "projection",
         ]);
@@ -57,7 +56,7 @@ describe("layerSections", () => {
                 projection: true,
                 hide: ["Segmentation"],
             }),
-        ).toEqual(["etdrs", "registration", "blend", "distance"]);
+        ).toEqual(["etdrs", "registration", "distance"]);
     });
 
     it("adds Localizer lines last, which no layout.hide name hides", () => {
@@ -85,11 +84,12 @@ describe("layerSections", () => {
         ]);
     });
 
-    it("puts Blend after Registration on 2D images with the registration schema, and hides both with Registration", () => {
+    it("puts a blend after Registration while there is one, and hides both with Registration", () => {
         const input = {
             is2D: true,
             hasEtdrsSchema: false,
             hasRegistrationSchema: true,
+            blend: true,
             projection: false,
             localizer: false,
             angio: false,

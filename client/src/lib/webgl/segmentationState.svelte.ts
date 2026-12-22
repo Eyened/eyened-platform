@@ -48,14 +48,18 @@ export class SegmentationState {
     public readonly mask: Mask;
 
     private isDrawing = Promise.resolve();
+    private restoring = Promise.resolve();
     private hasInitialCheckpoint = false;
     /** The mask as it was at dispose, for a save that goes out after the mask is gone. */
     private finalData?: DrawingArray;
     /** Sends the mask 2 s after the last change; the mask is exported when it is sent. */
     public readonly saver: DebouncedSaver<void>;
     public isEmptyForSlice = $state(false);
-    /** Settles when this slice's first fetch is done; resolved at once when it started with data. */
-    public readonly loaded: Promise<void>;
+    /** Settles when this slice's latest fetch is done; resolved at once when it started with data. */
+    public loaded: Promise<void> = Promise.resolve();
+    private loadFailed = false;
+    /** Whether a save went out since the last finished change; it may hold part of a stroke that writes live. */
+    private sentSinceCheckpoint = false;
 
     constructor(
         readonly image: AbstractImage,
@@ -79,9 +83,8 @@ export class SegmentationState {
         if (initialData) {
             this.mask.importData(initialData);
         } else {
-            this.isDrawing = this.initialize();
+            this.load();
         }
-        this.loaded = this.isDrawing;
         this.saver = new DebouncedSaver<void>({
             kind: "segmentation",
             group: `${segmentation.annotation_type}_${segmentation.id}`,
@@ -90,6 +93,7 @@ export class SegmentationState {
                 section: "segmentations",
                 imageId: image.image_id,
                 item: { kind: "segmentation", segmentation },
+                scan: scanNr,
             },
             delay: 2000,
             send: () => this.send(),
@@ -106,6 +110,19 @@ export class SegmentationState {
 
     private notifySliceChanged(): void {
         this.segmentationItem?.notifySliceChanged(this.scanNr);
+    }
+
+    private load() {
+        this.loadFailed = false;
+        this.loaded = this.isDrawing = this.initialize().catch((error) => {
+            this.loadFailed = true;
+            throw error;
+        });
+    }
+
+    /** Fetches the slice again if that failed, so a new stroke isn't lost to the old failure. */
+    retryLoad() {
+        if (this.loadFailed) this.load();
     }
 
     private async initialize() {
@@ -135,7 +152,10 @@ export class SegmentationState {
     }
 
     async draw(drawing: HTMLCanvasElement, settings: PaintSettings) {
+        // Enhance passes no drawing: it wrote while held, and tried the load when it started.
+        if (drawing) this.retryLoad();
         await this.isDrawing; // wait for previous drawing to finish
+        await this.restoring;
         this.ensureInitialCheckpoint();
         this.mask.draw(drawing, settings);
         // The slice now has user content, whatever the server said on load.
@@ -144,8 +164,18 @@ export class SegmentationState {
         this.isDrawing = this.checkpoint();
     }
 
+    /** Puts back the mask as it was before a stroke that writes live; no history step, and a save only when one went out that may hold part of the stroke. */
+    async dropStroke() {
+        await this.isDrawing;
+        const data = await this.history.current();
+        if (data) this.mask.importData(data);
+        this.notifySliceChanged();
+        if (this.sentSinceCheckpoint) this.saver.edit();
+    }
+
     async importOther(other: Mask) {
         await this.isDrawing; // wait for previous drawing to finish
+        await this.restoring;
         this.ensureInitialCheckpoint();
 
         const data = prepareImportedMask({
@@ -178,6 +208,7 @@ export class SegmentationState {
 
     async checkpoint() {
         const data = this.mask.exportData();
+        this.sentSinceCheckpoint = false;
         this.saver.edit();
         this.history.checkpoint(data);
     }
@@ -190,27 +221,29 @@ export class SegmentationState {
         return this.history.canRedo;
     }
 
-    async undo() {
-        await this.isDrawing; // the stroke's own checkpoint must land before it is undone
-        const data = await this.history.undo();
-        if (data) {
-            this.mask.importData(data);
-            this.notifySliceChanged();
-            this.saver.edit();
-        }
+    undo() {
+        return this.restore(this.history.undo());
     }
 
-    async redo() {
-        const data = await this.history.redo();
-        if (data) {
+    redo() {
+        return this.restore(this.history.redo());
+    }
+
+    /** Puts an earlier mask back once it is decoded; the next stroke waits for it. */
+    private restore(mask: Promise<DrawingArray | undefined>): Promise<void> {
+        this.restoring = this.restoring.then(async () => {
+            const data = await mask;
+            if (!data) return;
             this.mask.importData(data);
             this.notifySliceChanged();
             this.saver.edit();
-        }
+        });
+        return this.restoring;
     }
 
     private async send(): Promise<void> {
         const data = this.finalData ?? this.mask.exportData();
+        this.sentSinceCheckpoint = true;
         const { planeHeight, planeWidth } = this.mask;
         const expectedLen = planeHeight * planeWidth;
         if (data.length !== expectedLen && data.length !== expectedLen * 4) {

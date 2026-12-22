@@ -11,10 +11,9 @@ import {
     type ImageMeta,
     type ImageName,
 } from "$lib/workspace/imageMeta";
-import { SvelteMap } from "svelte/reactivity";
 import type { FormAnnotationGET } from "../../types/openapi_types";
 
-/** "patient:eye", the key of one eye's current registration. */
+/** "patient:eye", the key that groups one eye's images and registrations. */
 export function eyeKey(instance: {
     patient: { id: number };
     laterality?: string | null;
@@ -40,6 +39,9 @@ function pointLists(formData: unknown): [string, unknown[]][] {
 
 const placed = (list: unknown[] | undefined, i: number) => list?.[i] != null;
 
+/** Pairs an affine alignment needs. */
+export const MIN_PAIRS = 3;
+
 /** Point numbers both images have: the pairs that line them up. */
 export function pairCount(formData: unknown, a: string, b: string): number {
     const data = Object.fromEntries(pointLists(formData));
@@ -48,6 +50,21 @@ export function pairCount(formData: unknown, a: string, b: string): number {
     for (let i = 0; i < length; i++)
         if (placed(data[a], i) && placed(data[b], i)) pairs++;
     return pairs;
+}
+
+/** The registrations with a placed point on both images, newest first. */
+export function linkingRegistrations(
+    registrations: Iterable<FormAnnotationGET>,
+    a: string,
+    b: string,
+): FormAnnotationGET[] {
+    const linking = [...registrations].filter((r) => {
+        const data = Object.fromEntries(pointLists(r.form_data));
+        const on = (id: string) => data[id]?.some((p) => p != null) ?? false;
+        return on(a) && on(b);
+    });
+    // ASSUMPTION: the highest id is the newest registration.
+    return linking.sort((x, y) => y.id - x.id);
 }
 
 /** The registration view's Moving: the image with the most pairs with Fixed, the first in strip order on a tie; null when none has a pair. */
@@ -69,18 +86,70 @@ export function defaultMoving(
     return best;
 }
 
+/** What R's list says under a registration's name: each other image with a point, by modality with the year only where a modality repeats, and its pairs with this image. "CF F2 2021 (5), IR (3)", or empty with no other image. */
+export function linkedImagesLine(
+    formData: unknown,
+    thisId: string,
+    nameOf: (instanceId: string) => { modality: string; date: string } | null,
+): string {
+    const linked = pointLists(formData)
+        .filter(([id, list]) => id !== thisId && list.some((p) => p != null))
+        .map(([id]) => ({ id, name: nameOf(id) }));
+    const modalities = [nameOf(thisId), ...linked.map((l) => l.name)].map(
+        (name) => name?.modality,
+    );
+    const repeats = (modality: string) =>
+        modalities.filter((m) => m === modality).length > 1;
+    return linked
+        .map(({ id, name }) => {
+            // ASSUMPTION: the year tells a repeated modality apart, as the signed-off storyboard shows.
+            const text = !name
+                ? id
+                : repeats(name.modality)
+                  ? `${name.modality} ${name.date.slice(0, 4)}`
+                  : name.modality;
+            return `${text} (${pairCount(formData, thisId, id)})`;
+        })
+        .join(", ");
+}
+
+/** Which images the registration view opens on: this image and the one with the most pairs with it; with no point on this image, the open pair with the most pairs (the earlier one as Fixed); with no pair there either, this image and an empty Moving. */
+export function openingPair(
+    formData: unknown,
+    here: { imageId: string; instanceId: string },
+    open: readonly { imageId: string; instanceId: string }[],
+): { fixed: string; moving: string | null } {
+    const data = Object.fromEntries(pointLists(formData));
+    if (data[here.instanceId]?.some((p) => p != null))
+        return {
+            fixed: here.imageId,
+            moving: defaultMoving(formData, here.instanceId, open),
+        };
+    // ASSUMPTION: "best pair" is the pair of open images with the most pairs.
+    let best = { fixed: here.imageId, moving: null as string | null };
+    let most = 0;
+    open.forEach((a, i) => {
+        for (const b of open.slice(i + 1)) {
+            const n = pairCount(formData, a.instanceId, b.instanceId);
+            if (n > most) {
+                best = { fixed: a.imageId, moving: b.imageId };
+                most = n;
+            }
+        }
+    });
+    return best;
+}
+
 export interface RowsWhere {
     schemaId: number;
     /** This image's public ID. */
     instanceId: string;
     patientId: number;
     laterality: EyeLaterality;
-    /** The eye's current registration, listed even with no points here. */
-    currentId: number | undefined;
     imageLaterality: (imageId: string) => EyeLaterality | undefined;
 }
 
-/** This eye's registrations with points on this image, created on it, or current; oldest first, authors mixed. */
+/** This eye's registrations with points on this image, or created on it; oldest first, authors mixed. */
 export function registrationRows(
     annotations: Iterable<FormAnnotationGET>,
     where: RowsWhere,
@@ -96,7 +165,6 @@ export function registrationRows(
         );
         if (!eye) continue;
         const here =
-            a.id === where.currentId ||
             a.image_id === where.instanceId ||
             pointLists(a.form_data).some(
                 ([id, list]) =>
@@ -115,14 +183,11 @@ export function registrationSchemaId(): number | undefined {
 }
 
 /** The image's eye's registrations to list, reading the stores; none while the registration schema is missing. */
-export function eyeRegistrationRows(
-    instance: {
-        id: string;
-        patient: { id: number };
-        laterality?: string | null;
-    },
-    inUseId: number | undefined,
-): FormAnnotationGET[] {
+export function eyeRegistrationRows(instance: {
+    id: string;
+    patient: { id: number };
+    laterality?: string | null;
+}): FormAnnotationGET[] {
     const schemaId = registrationSchemaId();
     return schemaId === undefined
         ? []
@@ -131,10 +196,30 @@ export function eyeRegistrationRows(
               instanceId: instance.id,
               patientId: instance.patient.id,
               laterality: (instance.laterality ?? null) as EyeLaterality,
-              currentId: inUseId,
               imageLaterality: (id) =>
                   (instances.get(id)?.laterality ?? null) as EyeLaterality,
           });
+}
+
+/** Every registration of the image's eye, oldest first: what R's list holds. None while the registration schema is missing. */
+export function eyeRegistrations(instance: {
+    patient: { id: number };
+    laterality?: string | null;
+}): FormAnnotationGET[] {
+    const schemaId = registrationSchemaId();
+    if (schemaId === undefined) return [];
+    return [...formAnnotations.values()]
+        .filter((a) =>
+            annotationMatchesEye(
+                a as Parameters<typeof annotationMatchesEye>[0],
+                schemaId,
+                instance.patient.id,
+                (instance.laterality ?? null) as EyeLaterality,
+                (id) =>
+                    (instances.get(id)?.laterality ?? null) as EyeLaterality,
+            ),
+        )
+        .sort((x, y) => x.id - y.id);
 }
 
 /** This eye's loaded 2D images, in strip order. */
@@ -230,60 +315,56 @@ export function imageLines(
     return [thisId, ...loadedHere, ...unloaded].map(line);
 }
 
-/** What P binds in a viewport. */
+/** What R binds in a viewport. */
 export interface PointTarget {
-    /** The registration this viewport shows and P binds; null when none. */
+    /** The registration R edits here: the registration view's; null in the grid. */
     id: number | null;
-    /** P may move its points. */
+    /** R may place and move its points. */
     canEdit: boolean;
-    /** Why P can't place here; null when it can, or when P does not apply. */
+    /** Why R can't act here; null when it can, or when the task hides R. */
     reason: string | null;
 }
 
-/** A viewport shows the selected pointset, else the eye's registration in use; P edits the selected one while armed. */
+/** R's reason in the grid while no other image of the eye is open. Its list still opens on this eye's registrations. */
+export const LONE_IMAGE = "Open a second image of this eye to register";
+
+/** R edits the registration view's registration while armed; in the grid it places nothing, as its list opens the view, and neither does it in the view's Blend. */
 export function pointBinding(input: {
     armed: boolean;
     hidden: boolean;
     is2D: boolean;
+    /** The registration view's Blend. */
+    blend: boolean;
+    /** In the grid: no other 2D image of this eye is open. */
+    lone: boolean;
+    /** The view's New registration, not saved yet: the grader's own. */
+    unsaved: boolean;
     selected: FormAnnotationGET | null;
-    inUse: FormAnnotationGET | null;
     canEdit: (annotation: FormAnnotationGET) => boolean;
 }): PointTarget {
-    if (input.hidden || !input.is2D)
-        return { id: null, canEdit: false, reason: null };
-    const shown = input.selected ?? input.inUse;
+    if (input.hidden) return { id: null, canEdit: false, reason: null };
+    if (input.blend)
+        return {
+            id: null,
+            canEdit: false,
+            reason: "Registration places points in Fixed and Moving, not in Blend",
+        };
+    if (!input.is2D)
+        return {
+            id: null,
+            canEdit: false,
+            reason: "Registration works on a fundus or en-face image. Select one.",
+        };
+    if (input.unsaved) return { id: null, canEdit: input.armed, reason: null };
+    if (input.lone) return { id: null, canEdit: false, reason: LONE_IMAGE };
+    const { selected } = input;
+    const editable = selected !== null && input.canEdit(selected);
     return {
-        id: shown?.id ?? null,
-        canEdit:
-            input.armed &&
-            input.selected !== null &&
-            input.canEdit(input.selected),
-        reason: !input.selected
-            ? "Select a pointset to add points"
-            : input.canEdit(input.selected)
-              ? null
-              : "Another grader's pointset can't be edited.",
+        id: selected?.id ?? null,
+        canEdit: input.armed && editable,
+        reason:
+            selected === null || editable
+                ? null
+                : `Read only: ${selected.creator.name}'s registration. Step through its pairs; placing is off`,
     };
-}
-
-/** Window-wide: each eye's registration in use (Display › Registration). */
-export class PointsetState {
-    private readonly currentIds = new SvelteMap<string, number>();
-
-    /** The id of the eye's registration in use; undefined when unset or deleted. */
-    currentId(eye: string): number | undefined {
-        const id = this.currentIds.get(eye);
-        return id !== undefined && formAnnotations.has(id) ? id : undefined;
-    }
-
-    /** The eye's registration in use; null when unset or deleted. */
-    current(eye: string): FormAnnotationGET | null {
-        const id = this.currentIds.get(eye);
-        return id === undefined ? null : (formAnnotations.get(id) ?? null);
-    }
-
-    setCurrent(eye: string, id: number | undefined): void {
-        if (id === undefined) this.currentIds.delete(eye);
-        else this.currentIds.set(eye, id);
-    }
 }

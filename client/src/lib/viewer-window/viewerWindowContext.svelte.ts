@@ -11,7 +11,6 @@ import {
     type PhotoLocator,
 } from "$lib/registration/photoLocators";
 import { BlendStyles } from "$lib/layers/blendStyles";
-import { PointsetState } from "$lib/layers/pointsets";
 import type { Registration } from "$lib/registration/registration.svelte";
 import { ViewerContext } from "$lib/viewer/viewerContext.svelte";
 import { AbstractImage } from "$lib/webgl/abstractImage";
@@ -27,30 +26,37 @@ import type { ImageGET } from "../../types/openapi_types";
 import { EnfaceProjectionManager } from "./enfaceProjectionManager.svelte";
 import { instanceIdFromImageId } from "./viewerViewState";
 
-/** What a ViewerContext reads from the workspace: the remembered slice, Lock, strip tracking, the armed tool, the selected viewport, the Magnifier and the paint settings. */
+/** What a ViewerContext reads from the workspace: the remembered slice, Lock, strip tracking, the armed tool and what refuses it, the selected viewport, the open "Paint into" list, the Magnifier, the paint settings and what Del and [ ] press. */
 export type WorkspaceView = Pick<
     Workspace,
     | "peekIndex"
     | "recordIndex"
     | "isLocked"
     | "setLocked"
-    | "distanceLinesFor"
+    | "escape"
     | "stripTracking"
     | "arm"
     | "toggleTool"
+    | "toggleMethod"
     | "armedTool"
+    | "method"
+    | "hiddenTools"
+    | "cantArmReason"
+    | "cantActReason"
+    | "cantEnhanceReason"
+    | "refuse"
+    | "viewportOf"
     | "selectedViewport"
+    | "paintInto"
     | "magnifier"
     | "setMagnifier"
     | "paint"
     | "setPaint"
     | "setSize"
     | "remove"
-    | "questionable"
-    | "dilateErode"
     | "resetDrawToggles"
-    | "stepCircle"
-    | "etdrsSlot"
+    | "segmentationPicked"
+    | "barKeys"
 >;
 
 export class ViewerWindowContext {
@@ -81,8 +87,6 @@ export class ViewerWindowContext {
 
     photoLocators = new SvelteMap<string, PhotoLocator[]>();
     photoLocatorSets: PhotoLocator[][] = $state([]);
-    /** Each eye's current registration and point save states, for every viewport of the window. */
-    public readonly pointsets = new PointsetState();
     /** Blend looks per image and role, kept for the page session. */
     public readonly blendStyles = new BlendStyles();
     /** "#2", "#3"… by image id for same-titled images of another instance, in strip order; the strip, the viewports and Layers all read this one map. */
@@ -117,7 +121,7 @@ export class ViewerWindowContext {
         };
         loop();
 
-        void this.setInstanceIDs(instanceIDs).catch(() => {
+        void this.addInstances(instanceIDs).catch(() => {
             console.error("[workspace] opening the images failed");
             if (!this.hydrated) this.hydrate([]);
         });
@@ -156,10 +160,8 @@ export class ViewerWindowContext {
             );
     }
 
-    /** Loads the instances and returns their catalogue entries, in opened order. */
-    async setInstanceIDs(ids: string[]): Promise<CatalogueEntry[]> {
-        this.workspace.prune(ids);
-
+    /** Opens the instances that aren't open yet and returns their catalogue entries, in opened order. It closes none. */
+    async addInstances(ids: string[]): Promise<CatalogueEntry[]> {
         // ensure metadata of all instances is loaded
         const fetchOptions = {
             with_segmentations: true,
@@ -178,13 +180,14 @@ export class ViewerWindowContext {
             // Data is automatically ingested into global stores by fetchInstance
         }
 
-        const before = this.instanceIds;
-        this.instanceIds = ids;
+        // After the fetch: an image removed while it ran stays out.
+        const fresh = ids.filter((id) => !this.instanceIds.includes(id));
+        this.instanceIds = [...this.instanceIds, ...fresh];
 
         // Fetch all form annotations for the involved patient(s)
         const patientIds = Array.from(
             new Set(
-                ids
+                fresh
                     .map((id) => instances.get(id)?.patient?.id)
                     .filter((pid): pid is number => typeof pid === "number"),
             ),
@@ -206,8 +209,7 @@ export class ViewerWindowContext {
         // The catalogue comes from metadata; each image then loads on its own.
         const entries: CatalogueEntry[] = [];
         const toLoad: ImageGET[] = [];
-        for (const id of ids) {
-            if (before.includes(id)) continue;
+        for (const id of fresh) {
             const instance = instances.get(id);
             if (!instance) {
                 console.warn(`Instance with id ${id} not found after fetch`);
@@ -222,6 +224,13 @@ export class ViewerWindowContext {
         else this.hydrate(entries);
         for (const instance of toLoad) void this.show(instance);
         return entries;
+    }
+
+    /** Takes an instance out of the window, an OCT with its en face, and empties the viewports showing it. Returns what stays open. */
+    removeInstance(id: string): string[] {
+        this.instanceIds = this.instanceIds.filter((open) => open !== id);
+        this.workspace.prune(this.instanceIds);
+        return this.instanceIds;
     }
 
     // ASSUMPTION: the loader makes an en face for an axial OCT volume with more B-scans than this. A square IR stack tagged OCT may still guess wrong, and then its viewport empties.
@@ -239,7 +248,9 @@ export class ViewerWindowContext {
         const reserved = this.reservesEnface(instance);
         try {
             const loaded = await this.loadImage(instance);
-            if (this.destroyed) return;
+            // Closed, or removed while it loaded.
+            if (this.destroyed || !this.instanceIds.includes(instance.id))
+                return;
             const made = loaded.some((image) => image.image_id === enface);
             if (reserved && !made) this.workspace.removeImage(enface);
             if (!reserved && made)

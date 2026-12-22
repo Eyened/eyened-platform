@@ -4,6 +4,7 @@ An object question: a folding section, open at first; folded, it says how many a
 -->
 <script lang="ts">
     import * as Accordion from "$lib/components/ui/accordion/index.js";
+    import { LabelText } from "$lib/components/ui/label/index.js";
     import { untrack } from "svelte";
     import FieldList from "../FieldList.svelte";
     import { formContext } from "../formContext";
@@ -50,7 +51,7 @@ An object question: a folding section, open at first; folded, it says how many a
             {level}
             summary={!open.includes(path) && missing > 0
                 ? `${missing} not answered`
-                : undefined}>{label}</Accordion.Trigger
+                : undefined}><LabelText text={label} /></Accordion.Trigger
         >
         <Accordion.Content>
             {#if invalidText}

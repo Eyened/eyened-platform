@@ -61,18 +61,32 @@ export async function expectNoAxeViolations(container: Element): Promise<void> {
     ).toEqual([]);
 }
 
-/** Makes svelte's MediaQuery see a window at least `md` and/or `xlg` wide; `resize` changes it and fires `change`. */
-export function mockWidth(widths: { md: boolean; lg?: boolean; xlg: boolean }) {
-    const current = { ...widths };
+interface WindowSize {
+    md: boolean;
+    lg?: boolean;
+    xlg: boolean;
+    /** At least cds-max (99rem) wide; narrower when missing. */
+    max?: boolean;
+    /** Under 736 px tall; taller when missing. */
+    short?: boolean;
+}
+
+/** Makes svelte's MediaQuery see a window at least `md` and/or `xlg` wide, and `short` or not; `resize` changes it and fires `change`. */
+export function mockWidth(size: WindowSize) {
+    const current = { ...size };
     const listeners = new Set<(e: Event) => void>();
     const matches = (query: string) =>
-        query.includes("82rem")
-            ? current.xlg
-            : query.includes("66rem")
-              ? (current.lg ?? current.xlg)
-              : query.includes("42rem")
-                ? current.md
-                : false;
+        query.includes("99rem")
+            ? (current.max ?? false)
+            : query.includes("82rem")
+              ? current.xlg
+              : query.includes("66rem")
+                ? (current.lg ?? current.xlg)
+                : query.includes("42rem")
+                  ? current.md
+                  : query.includes("46rem")
+                    ? (current.short ?? false)
+                    : false;
     const spy = vi.spyOn(window, "matchMedia").mockImplementation(
         (query: string) =>
             ({
@@ -95,7 +109,7 @@ export function mockWidth(widths: { md: boolean; lg?: boolean; xlg: boolean }) {
             }) as unknown as MediaQueryList,
     );
     return Object.assign(spy, {
-        resize(next: { md: boolean; lg?: boolean; xlg: boolean }) {
+        resize(next: WindowSize) {
             Object.assign(current, next);
             // Svelte's event wrapper reads event.type, so pass a real Event.
             for (const listener of listeners) listener(new Event("change"));
@@ -116,4 +130,22 @@ export function instance(id: string, over: Partial<ImageGET> = {}): ImageGET {
         scan: { mode: "" },
         ...over,
     } as ImageGET;
+}
+
+/** jsdom has no `inert`, and Svelte sets it as a property: reflects it, and lets nothing inside it take focus, as in a browser. */
+export function mockInert() {
+    if (Object.hasOwn(HTMLElement.prototype, "inert")) return;
+    Object.defineProperty(HTMLElement.prototype, "inert", {
+        configurable: true,
+        get() {
+            return this.hasAttribute("inert");
+        },
+        set(on: boolean) {
+            this.toggleAttribute("inert", on);
+        },
+    });
+    const { focus } = HTMLElement.prototype;
+    HTMLElement.prototype.focus = function (options) {
+        if (!this.closest("[inert]")) focus.call(this, options);
+    };
 }

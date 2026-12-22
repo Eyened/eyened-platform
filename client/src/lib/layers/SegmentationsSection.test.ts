@@ -5,12 +5,9 @@ import {
     screen,
     within,
 } from "@testing-library/svelte";
+import { tick } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-    features,
-    modelSegmentations,
-    segmentations,
-} from "$lib/data/stores.svelte";
+import { modelSegmentations, segmentations } from "$lib/data/stores.svelte";
 import { expectNoAxeViolations } from "$lib/workspace/testUtils";
 import { BinaryMask } from "$lib/webgl/mask.svelte";
 import {
@@ -20,11 +17,6 @@ import {
     modelSegmentation,
 } from "./testContexts";
 
-// The region tool adds overlays to a real viewer, which jsdom cannot run.
-vi.mock(
-    "$lib/viewer-window/panelSegmentation/NewSegmentationRegion.svelte",
-    () => ({ default: () => {} }),
-);
 vi.mock("$lib/data/api", async (original) => ({
     ...(await original<typeof import("$lib/data/api")>()),
     deleteSegmentation: vi.fn(async (id: number) => {
@@ -32,22 +24,6 @@ vi.mock("$lib/data/api", async (original) => ({
     }),
 }));
 
-// A slow save, so the header shows its progress in New's place while it runs.
-vi.mock(
-    "$lib/viewer-window/panelSegmentation/createSegmentationHelpers",
-    async (original) => ({
-        ...(await original<
-            typeof import("$lib/viewer-window/panelSegmentation/createSegmentationHelpers")
-        >()),
-        createQuestionableSegmentation: vi.fn(async () => {
-            await new Promise((r) => setTimeout(r, 20));
-        }),
-    }),
-);
-
-const { createQuestionableSegmentation } = await import(
-    "$lib/viewer-window/panelSegmentation/createSegmentationHelpers"
-);
 const { default: SegmentationsSection } = await import(
     "./SegmentationsSection.svelte"
 );
@@ -57,7 +33,6 @@ afterEach(() => {
     segmentations.clear();
     modelSegmentations.clear();
     localStorage.clear();
-    features.clear();
 });
 
 function seed() {
@@ -68,20 +43,20 @@ function seed() {
 }
 
 function renderSection(
-    shown = true,
     over: Parameters<typeof layersContexts>[1] = {},
+    open = true,
 ) {
     const ctx = layersContexts("inst-1", over);
     const ontoggle = vi.fn();
     const view = render(SegmentationsSection, {
-        props: { open: true, ontoggle, shown },
+        props: { open, ontoggle },
         context: ctx.context,
     });
     return { ...ctx, ontoggle, view };
 }
 
 describe("SegmentationsSection", () => {
-    it("groups rows AI, Mine, then colleagues by name; AI and Mine start open", async () => {
+    it("groups rows AI, Yours, then colleagues by name; AI and Yours start open", async () => {
         seed();
         const { view } = renderSection();
         expect(
@@ -90,7 +65,7 @@ describe("SegmentationsSection", () => {
         const groups = screen
             .getAllByRole("heading", { level: 4 })
             .map((h) => h.textContent?.replace(/\s+/g, " ").trim());
-        expect(groups).toEqual(["AI 1", "Mine 2", "Grader 9 1"]);
+        expect(groups).toEqual(["AI 1", "Yours 2", "Grader 9 1"]);
         expect(
             screen.getByRole("button", { name: "Drusen AI v2" }),
         ).toBeInTheDocument();
@@ -107,7 +82,7 @@ describe("SegmentationsSection", () => {
         await expectNoAxeViolations(view.container);
     });
 
-    it("while shown, open or collapsed, the viewport's segmentation tools are active, and Area hides the area lines", async () => {
+    it("Area hides the area lines", async () => {
         seed();
         // The BinaryMask constructor only reads the image's size and webgl shaders, so a minimal fake image will do.
         const fakeImage = {
@@ -121,24 +96,16 @@ describe("SegmentationsSection", () => {
             graderSegmentation(1, ME, "x"),
         );
         mask.pixelArea = 1_000_000;
-        const { viewerContext, view } = renderSection(true, {
+        renderSection({
             resolution: { x: 1, y: 1, z: 1 },
             getMask: () => mask,
         });
-        expect(viewerContext.activePanels.has("Segmentation")).toBe(true);
         expect((await screen.findAllByText(/Area this slice/)).length).toBe(3);
         const area = screen.getByRole("switch", { name: "Area" });
         expect(area).toHaveAttribute("aria-checked", "true");
         await fireEvent.click(area);
         expect(screen.queryByText(/Area this slice/)).toBeNull();
         expect(localStorage.getItem("eyened:viewer:layerArea")).toBe("false");
-        await view.rerender({ shown: false });
-        expect(viewerContext.activePanels.has("Segmentation")).toBe(false);
-        await view.rerender({ shown: true });
-        expect(viewerContext.activePanels.has("Segmentation")).toBe(true);
-        await view.rerender({ open: false });
-        expect(viewerContext.activePanels.has("Segmentation")).toBe(true);
-        view.unmount();
     });
 
     it("Delete asks first and removes the row on confirm", async () => {
@@ -165,114 +132,52 @@ describe("SegmentationsSection", () => {
         );
     });
 
-    it("an image without segmentations says to use +, which opens New with focus in the feature combo box", async () => {
+    it("deleting the last segmentation puts focus on the section's header", async () => {
+        segmentations.set(1, graderSegmentation(1, ME, "Drusen v2"));
         renderSection();
-        expect(
-            screen.getByText("Use + to draw on this image."),
-        ).toBeInTheDocument();
-        expect(screen.queryByRole("switch", { name: "Area" })).toBeNull();
+        await fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+        const dialog = await screen.findByRole("dialog");
         await fireEvent.click(
-            screen.getByRole("button", { name: "New segmentation" }),
+            within(dialog).getByRole("button", { name: "Delete" }),
         );
-        const search = await screen.findByRole("combobox", {
-            name: "Feature",
-        });
-        await vi.waitFor(() => expect(search).toHaveFocus());
-        expect(
-            screen.getByRole("button", { name: "Advanced…" }),
-        ).toBeInTheDocument();
-        expect(
-            screen.getByRole("button", { name: "Region box…" }),
-        ).toBeInTheDocument();
+        await vi.waitFor(
+            () =>
+                expect(
+                    screen.getByRole("button", { name: /^Segmentations/ }),
+                ).toHaveFocus(),
+            { timeout: 4000 },
+        );
     });
 
-    it("Advanced: Multi-class drops a feature without subfeatures, offers only those with, and locks Placement to Full image", async () => {
-        features.set(1, {
-            id: 1,
-            name: "Artery / vein",
-            subfeatures: [{ id: 2, name: "Artery" }],
-        } as never);
-        features.set(3, { id: 3, name: "Drusen" } as never);
-        renderSection();
-        await fireEvent.click(
-            screen.getByRole("button", { name: "New segmentation" }),
-        );
-        await fireEvent.click(
-            await screen.findByRole("button", { name: "Advanced…" }),
-        );
-        const dialog = await screen.findByRole("dialog", {
-            name: "New segmentation",
-        });
-        const feature = within(dialog).getByRole("combobox", {
-            name: "Feature",
-        });
-        await fireEvent.input(feature, { target: { value: "Dru" } });
-        await screen.findByRole("option", { name: "Drusen" });
-        await fireEvent.keyDown(feature, { key: "ArrowDown" });
-        await fireEvent.keyDown(feature, { key: "Enter" });
-        expect(feature).toHaveValue("Drusen");
-        await fireEvent.click(
-            within(dialog).getByRole("radio", { name: "Region box" }),
-        );
-
-        await fireEvent.click(
-            within(dialog).getByRole("radio", { name: "Multi-class" }),
-        );
-
-        expect(feature).toHaveValue("");
-        const full = within(dialog).getByRole("radio", { name: "Full image" });
-        expect(full).toBeChecked();
-        expect(full).toBeDisabled();
+    it("makes nothing itself, and leaves a create and its failure to the options bar", async () => {
+        const { segmentationContext, ontoggle, view } = renderSection();
         expect(
-            within(dialog).getByRole("radio", { name: "Region box" }),
-        ).toBeDisabled();
-        await fireEvent.input(feature, { target: { value: "r" } });
+            screen.queryByRole("button", { name: "New segmentation" }),
+        ).toBeNull();
+        segmentationContext.creating = "Drusen";
+        segmentationContext.createFailed = "Drusen";
+        await tick();
+        expect(view.container).not.toHaveTextContent(/Creating|Couldn't/);
+        expect(ontoggle).not.toHaveBeenCalled();
+    });
+
+    it("shows a running duplicate, then its failure, which opens the collapsed section", async () => {
+        const { segmentationContext, ontoggle, view } = renderSection(
+            {},
+            false,
+        );
+        segmentationContext.duplicating = true;
+        expect(await screen.findByText("Duplicating…")).toBeInTheDocument();
+        expect(ontoggle).not.toHaveBeenCalled();
+        segmentationContext.duplicating = false;
+        segmentationContext.duplicateFailed = true;
+        await tick();
+        expect(screen.queryByText("Duplicating…")).toBeNull();
+        expect(ontoggle).toHaveBeenCalledOnce();
+        await view.rerender({ open: true });
         expect(
-            await screen.findByRole("option", { name: "Artery / vein" }),
+            screen.getByText("Couldn't duplicate the segmentation"),
         ).toBeInTheDocument();
-        expect(screen.queryByRole("option", { name: "Drusen" })).toBeNull();
-    });
-
-    it("closing the popover returns focus to New", async () => {
-        renderSection();
-        await fireEvent.click(
-            screen.getByRole("button", { name: "New segmentation" }),
-        );
-        const search = await screen.findByRole("combobox", {
-            name: "Feature",
-        });
-        await vi.waitFor(() => expect(search).toHaveFocus());
-        await fireEvent.keyDown(search, { key: "Escape" });
-        await vi.waitFor(() =>
-            expect(
-                screen.queryByRole("combobox", {
-                    name: "Feature",
-                }),
-            ).toBeNull(),
-        );
-        const header = screen.getByRole("button", { name: "New segmentation" });
-        await vi.waitFor(() => expect(header).toHaveFocus());
-    });
-
-    it("picking a feature leaves focus on New", async () => {
-        features.set(5, { id: 5, name: "Drusen" } as never);
-        renderSection();
-        await fireEvent.click(
-            screen.getByRole("button", { name: "New segmentation" }),
-        );
-        const search = await screen.findByRole("combobox", {
-            name: "Feature",
-        });
-        await fireEvent.input(search, { target: { value: "Dru" } });
-        await screen.findByRole("option", { name: "Drusen" });
-        await fireEvent.keyDown(search, { key: "ArrowDown" });
-        await fireEvent.keyDown(search, { key: "Enter" });
-        await vi.mocked(createQuestionableSegmentation).mock.results[0]!.value;
-        // New is replaced by the progress while the save runs, so look the button up again.
-        await vi.waitFor(() =>
-            expect(
-                screen.getByRole("button", { name: "New segmentation" }),
-            ).toHaveFocus(),
-        );
+        await expectNoAxeViolations(view.container);
     });
 });

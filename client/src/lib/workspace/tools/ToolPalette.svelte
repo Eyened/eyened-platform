@@ -1,87 +1,50 @@
 <!--
 @component
-The tool palette: one toolbar, flat while every slot fits, else one slot per job with a list of its tools. Outside All tools, ⋯ More tools holds the rest.
-On /view the All tools button ends the toolbar and switches Browse and All tools.
+The tool palette: one toolbar in the rail's bands, then the Magnifier. In a short window View and Measure each fold into one slot with a list of their tools.
 -->
 <script lang="ts">
-    import { Button } from "$lib/components/ui/button/index.js";
+    import { pointArming } from "$lib/forms/pointArming.svelte";
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
-    import ChevronDown from "carbon-icons-svelte/lib/ChevronDown.svelte";
-    import ChevronUp from "carbon-icons-svelte/lib/ChevronUp.svelte";
-    import OverflowMenuHorizontal from "carbon-icons-svelte/lib/OverflowMenuHorizontal.svelte";
     import WatsonHealthMagnify from "carbon-icons-svelte/lib/WatsonHealthMagnify.svelte";
     import { getContext } from "svelte";
-    import OverflowMenu from "../OverflowMenu.svelte";
+    import { MediaQuery } from "svelte/reactivity";
     import { rovingIndex } from "../rovingIndex";
     import type { Workspace } from "../workspace.svelte";
-    import { writeToolMode } from "../workspacePrefs";
-    import {
-        GAP_PX,
-        paletteLayout,
-        paletteSections,
-        type Section,
-        SLOT_PX,
-    } from "./paletteLayout";
-    import {
-        GROUPS,
-        offered,
-        TOOLS,
-        type ToolDef,
-        type ToolGroup,
-    } from "./registry";
+    import { GROUPS, TOOLS, type ToolDef, type ToolGroup } from "./registry";
     import ToolSlot from "./ToolSlot.svelte";
 
     let {
-        available,
-        orientation = "vertical",
-        modeToggle = false,
+        onarm = () => {},
     }: {
-        /** Rail height left for the palette, in px. */
-        available: number;
-        /** Horizontal in the narrow menu, which is always flat. */
-        orientation?: "vertical" | "horizontal";
-        /** The All tools button; a task is always All tools and has none. */
-        modeToggle?: boolean;
+        /** After a press here armed a tool; not for Reset view or a tool that is off. */
+        onarm?: () => void;
     } = $props();
 
     const workspace = getContext<Workspace>("workspace");
-    // In the rail, tooltips open beside the column so they never cover the next button.
-    const tooltipSide = $derived(
-        orientation === "vertical" ? "right" : undefined,
-    );
-    const sections = $derived(
-        paletteSections(workspace.toolMode, workspace.hiddenTools),
-    );
-    const toolSections = $derived(
-        sections.filter(
-            (s): s is Section & { group: ToolGroup } => s.group !== "More",
-        ),
-    );
-    const hasMore = $derived(toolSections.length < sections.length);
-    // The Magnifier and the All tools button keep their own slots, so the tools get the rest. The button joins ⋯'s group, so it needs no gap there.
-    const ownPx = $derived(
-        SLOT_PX + GAP_PX + (modeToggle ? SLOT_PX + (hasMore ? 0 : GAP_PX) : 0),
-    );
-    const flat = $derived(
-        orientation === "horizontal" ||
-            paletteLayout(available - ownPx, sections) === "flat",
-    );
-    // A tool the task hides is in neither the rail nor ⋯.
-    const leftOut = $derived(
-        TOOLS.filter(
-            (t) =>
-                !offered(t.id, workspace.toolMode) &&
-                !workspace.hiddenTools.includes(t.id),
-        ),
-    );
-    const armedOut = $derived(
-        leftOut.find((t) => t.id === workspace.armedTool) ?? null,
-    );
+    // 736 px at the default font size: the unfolded rail needs 735 px, so a lower limit hides Help.
+    const short = new MediaQuery("height < 46rem");
+    const FOLDING: readonly ToolGroup[] = ["View", "Measure"];
+
     const modal = (tools: ToolDef[]) => tools.filter((t) => t.kind === "modal");
     const actions = (tools: ToolDef[]) =>
         tools.filter((t) => t.kind === "action");
 
-    /** A job's slot shows its armed tool, else its last pick, else its first tool. */
+    /** The bands with a tool this task shows, and whether each is folded. */
+    const bands = $derived(
+        GROUPS.map((group) => {
+            const tools = TOOLS.filter(
+                (t) =>
+                    t.group === group && !workspace.hiddenTools.includes(t.id),
+            );
+            const folded =
+                short.current &&
+                FOLDING.includes(group) &&
+                modal(tools).length > 1;
+            return { group, tools, folded };
+        }).filter((b) => b.tools.length > 0),
+    );
+
+    /** A folded band's slot shows its armed tool, else its last pick, else its first tool. */
     function shown(group: ToolGroup, tools: ToolDef[]): ToolDef {
         return (
             tools.find((t) => t.id === workspace.armedTool) ??
@@ -90,19 +53,22 @@ On /view the All tools button ends the toolbar and switches Browse and All tools
         );
     }
 
+    /** An armed form point field takes the clicks, so no tool is pressed meanwhile. */
+    const pressed = (tool: ToolDef) =>
+        workspace.armedTool === tool.id && !pointArming.session;
+
     /** One Tab stop; arrow keys move between slots in markup order. */
     const stops = $derived([
-        ...toolSections.flatMap((s) => {
-            const m = modal(s.tools);
-            const slots =
-                !flat && m.length > 1
-                    ? [s.group, `${s.group}-list`]
-                    : m.map((t) => t.id);
-            return [...slots, ...actions(s.tools).map((t) => t.id)];
-        }),
+        ...bands.flatMap((b) =>
+            b.folded
+                ? [
+                      b.group,
+                      `${b.group}-list`,
+                      ...actions(b.tools).map((t) => t.id),
+                  ]
+                : b.tools.map((t) => t.id),
+        ),
         "magnifier",
-        ...(hasMore ? ["more"] : []),
-        ...(modeToggle ? ["mode"] : []),
     ]);
     let current = $state("");
     const active = $derived(stops.includes(current) ? current : stops[0]);
@@ -116,16 +82,10 @@ On /view the All tools button ends the toolbar and switches Browse and All tools
     function onkeydown(e: KeyboardEvent) {
         if ((e.target as Element).closest('[data-slot="overflow-menu"]'))
             return;
-        const keys =
-            orientation === "vertical"
-                ? { prev: ["ArrowUp"], next: ["ArrowDown"] }
-                : { prev: ["ArrowLeft"], next: ["ArrowRight"] };
-        const next = rovingIndex(
-            e.key,
-            stops.indexOf(active),
-            stops.length,
-            keys,
-        );
+        const next = rovingIndex(e.key, stops.indexOf(active), stops.length, {
+            prev: ["ArrowUp"],
+            next: ["ArrowDown"],
+        });
         if (next === null) return;
         e.preventDefault();
         current = stops[next];
@@ -140,44 +100,48 @@ On /view the All tools button ends the toolbar and switches Browse and All tools
     }
 
     const tab = (key: string) => (key === active ? 0 : -1);
-
-    function toggleMode() {
-        workspace.toolMode = workspace.toolMode === "all" ? "browse" : "all";
-        writeToolMode(workspace.toolMode);
-    }
 </script>
 
-{#snippet toolButton(tool: ToolDef)}
+<!-- A tool that can't be armed stays focusable, so its tooltip can say why. -->
+{#snippet toolButton(tool: ToolDef, stop: string)}
+    {@const off = workspace.cantArmReason(tool.id)}
+    <!-- Tooltips open beside the rail, so they never cover the next button. -->
     <IconButton
         label={tool.name}
         shortcut={tool.key ?? undefined}
-        description={tool.does}
-        side={tooltipSide}
-        aria-keyshortcuts={tool.key === "Esc"
-            ? "Escape"
-            : (tool.key ?? undefined)}
-        aria-pressed={tool.kind === "modal"
-            ? workspace.armedTool === tool.id
-            : undefined}
+        description={off ?? tool.does}
+        side="right"
+        aria-keyshortcuts={tool.key ?? undefined}
+        aria-pressed={tool.kind === "modal" ? pressed(tool) : undefined}
+        aria-disabled={off ? true : undefined}
         class="aria-pressed:selected-look aria-pressed:hover:bg-layer-selected-hover-01"
-        data-stop={tool.id}
-        tabindex={tab(tool.id)}
-        onclick={() => workspace.toggleTool(tool.id)}
+        data-stop={stop}
+        tabindex={tab(stop)}
+        onclick={() => {
+            workspace.toggleTool(tool.id);
+            if (tool.kind === "modal" && !off) onarm();
+        }}
     >
         <tool.icon />
     </IconButton>
 {/snippet}
 
 {#snippet menuRow(tool: ToolDef, close: () => void)}
-    <Button
-        variant="ghost"
-        size="sm"
-        class="w-full justify-between gap-8 pe-4"
+    {@const off = workspace.cantArmReason(tool.id)}
+    <IconButton
+        label={tool.name}
+        shortcut={tool.key ?? undefined}
+        description={off ?? tool.does}
+        side="right"
+        class="h-8 w-full justify-between gap-8 px-4"
         aria-keyshortcuts={tool.key ?? undefined}
-        aria-pressed={workspace.armedTool === tool.id}
+        aria-pressed={pressed(tool)}
+        aria-disabled={off ? true : undefined}
         onclick={() => {
+            if (off) return;
             workspace.arm(tool.id);
             close();
+            onarm();
         }}
     >
         <span class="flex items-center gap-2"
@@ -185,9 +149,10 @@ On /view the All tools button ends the toolbar and switches Browse and All tools
         >
         {#if tool.key}<kbd
                 aria-hidden="true"
-                class="font-sans text-text-secondary">{tool.key}</kbd
+                class="font-sans {off ? '' : 'text-text-secondary'}"
+                >{tool.key}</kbd
             >{/if}
-    </Button>
+    </IconButton>
 {/snippet}
 
 <!-- svelte-ignore a11y_interactive_supports_focus -->
@@ -195,121 +160,59 @@ On /view the All tools button ends the toolbar and switches Browse and All tools
     bind:this={toolbar}
     role="toolbar"
     aria-label="Tools"
-    aria-orientation={orientation}
-    class={orientation === "vertical"
-        ? "flex flex-col items-center gap-3"
-        : "flex flex-wrap gap-3 px-4 py-2"}
+    aria-orientation="vertical"
+    class="flex flex-col items-center gap-3"
     {onkeydown}
     {onfocusin}
 >
-    {#each toolSections as section (section.group)}
-        <div class={orientation === "vertical" ? "flex flex-col" : "flex"}>
-            {#if !flat && modal(section.tools).length > 1}
-                {@const tools = modal(section.tools)}
-                {@const group = section.group}
+    {#each bands as band (band.group)}
+        <div class="flex flex-col">
+            {#if band.folded}
+                {@const tools = modal(band.tools)}
                 <ToolSlot
-                    {group}
-                    tool={shown(group, tools)}
-                    tabindex={tab(group)}
-                    listTabindex={tab(`${group}-list`)}
+                    group={band.group}
+                    listTabindex={tab(`${band.group}-list`)}
                 >
-                    {#snippet children(close)}
-                        {#each tools as t (t.id)}
-                            {@render menuRow(t, close)}
+                    {#snippet button()}
+                        {@render toolButton(
+                            shown(band.group, tools),
+                            band.group,
+                        )}
+                    {/snippet}
+                    {#snippet list(close)}
+                        {#each tools as tool (tool.id)}
+                            {@render menuRow(tool, close)}
                         {/each}
                     {/snippet}
                 </ToolSlot>
-                {#each actions(section.tools) as action (action.id)}
-                    {@render toolButton(action)}
+                {#each actions(band.tools) as action (action.id)}
+                    {@render toolButton(action, action.id)}
                 {/each}
             {:else}
-                {#each section.tools as tool (tool.id)}
-                    {@render toolButton(tool)}
+                {#each band.tools as tool (tool.id)}
+                    {@render toolButton(tool, tool.id)}
                 {/each}
             {/if}
         </div>
     {/each}
-    <!-- Not a tool: it shows a panel and leaves the armed tool alone. -->
-    <IconButton
-        label="Magnifier"
-        shortcut="M"
-        description="Shows the area under the pointer magnified in a floating panel"
-        side={tooltipSide}
-        aria-keyshortcuts="M"
-        aria-pressed={workspace.magnifier.on}
-        class="aria-pressed:selected-look aria-pressed:hover:bg-layer-selected-hover-01"
-        data-stop="magnifier"
-        tabindex={tab("magnifier")}
-        onclick={() => workspace.setMagnifier({ on: !workspace.magnifier.on })}
+    <!-- Not a tool: a toggle that shows a panel and leaves the armed tool alone, so it gets a fill and no blue bar. -->
+    <div
+        class="flex justify-center self-stretch border-t border-border-subtle-01 pt-3"
     >
-        <WatsonHealthMagnify />
-    </IconButton>
-    <!-- ⋯ and the All tools button are one group at the end, the button last. -->
-    {#if hasMore || modeToggle}
-        <div class={orientation === "vertical" ? "flex flex-col" : "flex"}>
-            {#if hasMore}
-                <OverflowMenu
-                    label={armedOut
-                        ? `${armedOut.name} (More tools)`
-                        : "More tools"}
-                    side={orientation === "vertical" ? "end" : "bottom"}
-                    active={armedOut !== null}
-                    stop="more"
-                    tabindex={tab("more")}
-                >
-                    {#snippet icon()}
-                        {#if armedOut}
-                            <armedOut.icon />
-                            <span class="flyout-mark" aria-hidden="true"></span>
-                        {:else}
-                            <OverflowMenuHorizontal />
-                        {/if}
-                    {/snippet}
-                    {#snippet children(close)}
-                        {#each GROUPS as group (group)}
-                            {@const tools = leftOut.filter(
-                                (t) => t.group === group,
-                            )}
-                            {#if tools.length}
-                                <p
-                                    class="px-4 pt-2 text-label-01 text-text-secondary"
-                                >
-                                    {group}
-                                </p>
-                                {#each tools as tool (tool.id)}
-                                    {@render menuRow(tool, close)}
-                                {/each}
-                            {/if}
-                        {/each}
-                    {/snippet}
-                </OverflowMenu>
-            {/if}
-            {#if modeToggle}
-                <!-- ASSUMPTION: the last stop, after the Magnifier, as "last stop of the toolbar" says. -->
-                <!-- A disclosure button, not a toggle: no pressed look, so it never reads as an armed tool. -->
-                <IconButton
-                    label="All tools"
-                    side={tooltipSide}
-                    aria-expanded={workspace.toolMode === "all"}
-                    data-stop="mode"
-                    tabindex={tab("mode")}
-                    onclick={toggleMode}
-                >
-                    {#if workspace.toolMode === "all"}<ChevronUp
-                        />{:else}<ChevronDown />{/if}
-                </IconButton>
-            {/if}
-        </div>
-    {/if}
+        <IconButton
+            label="Magnifier"
+            shortcut="M"
+            description="Shows the area under the pointer magnified in a floating panel"
+            side="right"
+            aria-keyshortcuts="M"
+            aria-pressed={workspace.magnifier.on}
+            class="aria-pressed:bg-layer-selected-01 aria-pressed:hover:bg-layer-selected-hover-01"
+            data-stop="magnifier"
+            tabindex={tab("magnifier")}
+            onclick={() =>
+                workspace.setMagnifier({ on: !workspace.magnifier.on })}
+        >
+            <WatsonHealthMagnify />
+        </IconButton>
+    </div>
 </div>
-
-<style>
-    /* The corner mark on ⋯ while it shows a tool armed from its list. */
-    .flyout-mark {
-        position: absolute;
-        right: 2px;
-        bottom: 2px;
-        border-left: 5px solid transparent;
-        border-bottom: 5px solid var(--color-icon-secondary);
-    }
-</style>

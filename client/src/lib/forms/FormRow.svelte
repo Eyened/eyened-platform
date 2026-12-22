@@ -7,6 +7,7 @@ The blue bar, tint and Document icon mark the form open in the window; the grey 
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
     import { Tag } from "$lib/components/ui/tag/index.js";
     import LayerRow from "$lib/layers/LayerRow.svelte";
+    import SaveFailedIcon from "$lib/layers/SaveFailedIcon.svelte";
     import { formAnnotationSavers } from "$lib/saving/formAnnotationSavers";
     import type { Workspace } from "$lib/workspace/workspace.svelte";
     import CheckmarkFilled from "carbon-icons-svelte/lib/CheckmarkFilled.svelte";
@@ -45,7 +46,7 @@ The blue bar, tint and Document icon mark the form open in the window; the grey 
         /** The target holds the selected viewport's image. */
         current: boolean;
         depth: 1 | 2 | 3;
-        /** Someone else's form: their name as a tag. */
+        /** Someone else's form: their name as a tag. Left out on my own. */
         creator?: string;
         /** Other forms rows add the date, so two forms of one schema read apart. */
         dated?: boolean;
@@ -89,7 +90,7 @@ The blue bar, tint and Document icon mark the form open in the window; the grey 
         [
             target.full,
             state.charAt(0).toUpperCase() + state.slice(1),
-            form ? `#${form.id} · ${form.creator.name} · ${date}` : null,
+            form ? `#${form.id} · ${creator ?? "Yours"} · ${date}` : null,
             form?.form_annotation_reference_id
                 ? `copy of #${form.form_annotation_reference_id}`
                 : null,
@@ -142,7 +143,7 @@ The blue bar, tint and Document icon mark the form open in the window; the grey 
         {:else}
             <Incomplete aria-hidden="true" class="shrink-0 text-status-blue" />
         {/if}
-        {#if failed}<Tag type="red">Couldn't save</Tag>{/if}
+        {#if failed}<SaveFailedIcon />{/if}
     {/snippet}
     {#snippet icons()}
         {#if form}

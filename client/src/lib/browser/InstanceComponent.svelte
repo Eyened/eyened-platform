@@ -1,5 +1,6 @@
 <script lang="ts">
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
+    import { Tag } from "$lib/components/ui/tag/index.js";
     import { getThumbUrl } from "$lib/data-loading/utils";
     import { cn } from "$lib/utils.js";
     import { copyToClipboard } from "$lib/utils/copyToClipboard";
@@ -28,8 +29,12 @@
     let copied = $state(false);
     const label = $derived(instanceLabel(instance));
     const size = $derived(browserContext.thumbnailSize);
+    const open = $derived(
+        selectable && browserContext.openIds.includes(instance.id),
+    );
     const selected = $derived(
-        selectable && browserContext.selectedIds.includes(instance.id),
+        selectable &&
+            (open || browserContext.selectedIds.includes(instance.id)),
     );
 
     function onkeydown(e: KeyboardEvent) {
@@ -49,6 +54,7 @@
     class={cn(
         "relative flex flex-col border border-transparent bg-layer-01 in-dialog:bg-layer-02 in-study:bg-layer-02 in-dialog:in-study:bg-layer-03",
         selectable &&
+            !open &&
             "hover:bg-layer-hover-01 in-dialog:hover:bg-layer-hover-02 in-study:hover:bg-layer-hover-02 in-dialog:in-study:hover:bg-layer-hover-03",
         selected && "border-layer-selected-inverse",
     )}
@@ -57,9 +63,10 @@
         <div
             role="checkbox"
             aria-checked={selected}
-            aria-label="{label} {instance.id}"
+            aria-label="{label} {instance.id}{open ? ', Open' : ''}"
+            aria-disabled={open || undefined}
             tabindex="0"
-            class="absolute inset-0 cursor-pointer"
+            class="absolute inset-0 cursor-pointer aria-disabled:cursor-not-allowed"
             onclick={() => browserContext.toggleInstance(instance)}
             {onkeydown}
         ></div>
@@ -81,12 +88,15 @@
             {#if selected}
                 <CheckboxCheckedFilled
                     aria-hidden="true"
-                    class="text-icon-primary"
+                    class={open ? "text-icon-disabled" : "text-icon-primary"}
                 />
             {:else}
                 <Checkbox aria-hidden="true" class="text-icon-secondary" />
             {/if}
         </span>
+    {/if}
+    {#if open}
+        <Tag class="pointer-events-none absolute top-2 right-2">Open</Tag>
     {/if}
     <div
         class="flex items-center justify-between gap-2 py-1 ps-2 pe-1"

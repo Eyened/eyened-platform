@@ -21,7 +21,6 @@ const scale = (over: Partial<Parameters<typeof scaleOf>[0]>) =>
     scaleOf({
         stored: NONE,
         grids: GRIDS,
-        shown: [],
         pick: undefined,
         fraction: 1,
         ...over,
@@ -29,25 +28,30 @@ const scale = (over: Partial<Parameters<typeof scaleOf>[0]>) =>
 const value = (s: ReturnType<typeof scaleOf>) => s && [s.x, s.source];
 
 describe("scaleOf", () => {
-    it("takes the stored resolution, else the only grid shown, else none", () => {
+    it("takes the stored resolution, else none: a grid gives the scale only when it is picked", () => {
         expect(value(scale({ stored: STORED }))).toEqual([11.2, "stored"]);
-        expect(value(scale({ shown: [2] }))).toEqual([15, "from grid 2"]);
-        expect(value(scale({ shown: [AI_GRID] }))).toEqual([10, "AI grid"]);
-        expect(scale({ shown: [1, 2] })).toBeNull();
+        expect(scale({ grids: [grid(2, 200)] })).toBeNull();
+        expect(value(scale({ pick: { kind: "grid", key: 2 } }))).toEqual([
+            15,
+            "from grid 2",
+        ]);
+        expect(value(scale({ pick: { kind: "grid", key: AI_GRID } }))).toEqual([
+            10,
+            "AI grid",
+        ]);
     });
 
-    it("skips a grid missing a point or with both points on one spot, so a scale is never Infinity", () => {
-        expect(scale({ shown: [3] })).toBeNull();
-        expect(scale({ shown: [4] })).toBeNull();
+    it("a picked grid missing a point, with both points on one spot or deleted gives no scale, not the stored resolution", () => {
+        for (const key of [3, 4, 99])
+            expect(
+                scale({ stored: STORED, pick: { kind: "grid", key } }),
+            ).toBeNull();
     });
 
-    it("a pick overrides the default and sticks: a picked grid missing a point gives no scale, not the default", () => {
+    it("a pick overrides the stored resolution", () => {
         expect(
             value(scale({ stored: STORED, pick: { kind: "grid", key: 2 } })),
         ).toEqual([15, "from grid 2"]);
-        expect(
-            scale({ stored: STORED, pick: { kind: "grid", key: 3 } }),
-        ).toBeNull();
         expect(
             scale({ stored: STORED, pick: { kind: "typed", x: 9.84, y: 9.7 } }),
         ).toMatchObject({ x: 9.84, y: 9.7, source: "typed" });

@@ -15,7 +15,13 @@ describe("LinePane", () => {
         // The viewer has scrolled to B-scan 1; the selection stays on the line.
         viewerContext.index = 1;
         render(LinePane, {
-            props: { id: "pane-name", line, lines: distance, scale: null },
+            props: {
+                id: "pane-name",
+                line,
+                lines: distance,
+                scale: null,
+                remove: () => {},
+            },
             context,
         });
         expect(

@@ -4,6 +4,7 @@ import type {
     SegmentationGET,
 } from "../../types/openapi_types";
 import { getSegmentationData, getModelSegmentationData } from "../data/helpers";
+import { segmentations } from "../data/stores.svelte";
 import type { NPYArray } from "../utils/npy_loader";
 import type { Saver } from "$lib/saving/saveTracker.svelte";
 import type { AbstractImage } from "./abstractImage";
@@ -197,7 +198,11 @@ export class SegmentationItem {
 
     async importOther(scanNr: number, mask: Mask) {
         const segmentationState = this.getSegmentationState(scanNr, true)!;
-        segmentationState.importOther(mask);
+        await this.record(
+            scanNr,
+            segmentationState,
+            segmentationState.importOther(mask),
+        );
     }
 
     async draw(
@@ -206,31 +211,32 @@ export class SegmentationItem {
         settings: PaintSettings,
     ) {
         const segmentationState = this.getSegmentationState(scanNr, true)!;
-        await segmentationState.draw(drawing, settings);
+        await this.record(
+            scanNr,
+            segmentationState,
+            segmentationState.draw(drawing, settings),
+        );
     }
 
-    async undo(scanNr: number) {
-        const segmentationState = this.segmentationStates.get(scanNr);
-        if (segmentationState) {
-            await segmentationState.undo();
-        } else {
-            console.warn(
-                "SegmentationItem.undo: segmentationState not found",
-                scanNr,
-            );
-        }
+    /** Records a stroke or import once it is in the mask. Each B-scan keeps only its last few masks, so an older change can't be taken back. */
+    private record(
+        scanNr: number,
+        state: SegmentationState,
+        written: Promise<void>,
+    ): Promise<void> {
+        return this.image.history.recordAfter(written, {
+            index: scanNr,
+            segmentation: this.segmentation,
+            undo: () => void state.undo(),
+            redo: () => void state.redo(),
+            can: (way) =>
+                segmentations.has(this.segmentation.id) &&
+                (way === "undo" ? state.canUndo : state.canRedo),
+        });
     }
 
-    async redo(scanNr: number) {
-        const segmentationState = this.segmentationStates.get(scanNr);
-        if (segmentationState) {
-            await segmentationState.redo();
-        } else {
-            console.warn(
-                "SegmentationItem.redo: segmentationState not found",
-                scanNr,
-            );
-        }
+    async dropStroke(scanNr: number) {
+        await this.segmentationStates.get(scanNr)?.dropStroke();
     }
 
     notifySliceChanged(scanNr: number): void {

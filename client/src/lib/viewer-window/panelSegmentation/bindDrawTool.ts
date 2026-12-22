@@ -3,28 +3,19 @@ import { EnhanceTool } from "$lib/viewer/tools/Enhance.svelte";
 import { PolygonTool } from "$lib/viewer/tools/Polygon";
 import type { PaintView } from "$lib/viewer/tools/segmentation";
 import { SetBrushRadiusTool } from "$lib/viewer/tools/setBrushRadius";
-import { NoEditCursor } from "$lib/viewer/tools/viewTools";
 import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
-import type { ToolId } from "$lib/workspace/tools/registry";
+import type { SegmentMethod } from "$lib/workspace/tools/registry";
 import type { SegmentationContext } from "./segmentationContext.svelte";
 
-/** Mounts the armed Draw tool on one viewer, or the "can't edit" cursor. The returned function writes any stroke in progress and removes them. */
+/** Mounts Segment's method on one viewer. The returned function writes any stroke in progress and removes them. */
 export function bindDrawTool(input: {
-    toolId: ToolId;
-    editable: boolean;
+    method: SegmentMethod;
     viewerContext: ViewerContext;
     segmentationContext: SegmentationContext;
     workspace: PaintView;
     report: (message: string | null) => void;
 }): () => void {
-    const { toolId, viewerContext, workspace } = input;
-    if (!input.editable) {
-        const remove = viewerContext.addOverlay(new NoEditCursor());
-        return () => {
-            remove();
-            viewerContext.resetCursor();
-        };
-    }
+    const { method, viewerContext, workspace } = input;
     const deps = {
         viewerContext,
         segmentationContext: input.segmentationContext,
@@ -32,13 +23,13 @@ export function bindDrawTool(input: {
         report: input.report,
     };
     const tool =
-        toolId === "polygon"
+        method === "polygon"
             ? new PolygonTool(deps)
-            : toolId === "enhance"
+            : method === "enhance"
               ? new EnhanceTool(deps)
               : new BrushTool(deps);
     const removers = [viewerContext.addOverlay(tool)];
-    if (toolId !== "polygon")
+    if (method !== "polygon")
         removers.push(
             viewerContext.addOverlay(
                 new SetBrushRadiusTool(

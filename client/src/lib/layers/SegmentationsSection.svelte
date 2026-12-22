@@ -1,6 +1,6 @@
 <!--
 @component
-Layers › Segmentations for the selected viewport: opacity and Area, and rows grouped AI, Mine, then other graders.
+Layers › Segmentations for the selected viewport: opacity and Area, and rows grouped AI, Yours, then other graders.
 -->
 <script lang="ts">
     import * as Field from "$lib/components/ui/field/index.js";
@@ -10,10 +10,6 @@ Layers › Segmentations for the selected viewport: opacity and Area, and rows g
     import { Toggle } from "$lib/components/ui/toggle/index.js";
     import type { GlobalContext } from "$lib/data/globalContext.svelte";
     import type { MainViewerContext } from "$lib/viewer/overlays/MainViewerContext.svelte";
-    import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
-    import NewSegmentation from "$lib/viewer-window/panelSegmentation/NewSegmentation.svelte";
-    import NewSegmentationRegion from "$lib/viewer-window/panelSegmentation/NewSegmentationRegion.svelte";
-    import CreateSegmentationDialog from "$lib/viewer-window/panelSegmentation/CreateSegmentationDialog.svelte";
     import SegmentationItem from "$lib/viewer-window/panelSegmentation/SegmentationItem.svelte";
     import {
         getSegmentationKey,
@@ -29,17 +25,13 @@ Layers › Segmentations for the selected viewport: opacity and Area, and rows g
     let {
         open,
         ontoggle,
-        shown,
     }: {
         open: boolean;
         ontoggle: () => void;
-        /** True while Layers is on screen. */
-        shown: boolean;
     } = $props();
 
     const uid = $props.id();
     const globalContext = getContext<GlobalContext>("globalContext");
-    const viewerContext = getContext<ViewerContext>("viewerContext");
     const mainViewerContext =
         getContext<MainViewerContext>("mainViewerContext");
     const { segmentationContext } = mainViewerContext;
@@ -57,36 +49,14 @@ Layers › Segmentations for the selected viewport: opacity and Area, and rows g
     const workspace = getContext<Workspace>("workspace");
     const percent = $derived(Math.round(mainViewerContext.alpha * 100));
 
-    // The pipette acts while the Layers tab is on screen, even with this section collapsed.
-    $effect(() => {
-        if (!shown) return;
-        viewerContext.activePanels.add("Segmentation");
-        return () => viewerContext.activePanels.delete("Segmentation");
-    });
-
     let deleting: Segmentation | null = $state(null);
     let deleteOpen = $state(false);
     let header: HTMLElement | undefined = $state();
 
-    // Looked up each time: New unmounts while a create or duplicate saves.
-    function focusNew() {
-        header
-            ?.querySelector<HTMLElement>('[aria-label="New segmentation"]')
-            ?.focus();
-    }
-
-    // If New took focus with it when it unmounted, focus goes back to it once the save ends.
-    let wasBusy = false;
-    $effect(() => {
-        const busy = segmentationContext.busy !== null;
-        if (wasBusy && !busy && document.activeElement === document.body)
-            focusNew();
-        wasBusy = busy;
-    });
-
     // The notice is in the body, so a collapsed section opens to show it; collapsing again is up to the user.
     $effect(() => {
-        if (segmentationContext.failed) untrack(() => !open && ontoggle());
+        if (segmentationContext.duplicateFailed)
+            untrack(() => !open && ontoggle());
     });
     let fallback = () => {};
     function askDelete(segmentation: Segmentation, event: MouseEvent) {
@@ -105,26 +75,26 @@ Layers › Segmentations for the selected viewport: opacity and Area, and rows g
         {count}
         {open}
         {ontoggle}
-        empty="Use + to draw on this image."
+        empty={workspace.isArmed("segment")
+            ? undefined
+            : "Use Segment (S) to draw on this image."}
     >
         {#snippet action()}
             <!-- Stays mounted so the progress text is announced. -->
             <div role="status">
-                {#if segmentationContext.busy}
+                {#if segmentationContext.duplicating}
                     <InlineLoading
                         class="w-auto"
                         status="active"
-                        description={segmentationContext.busy}
+                        description="Duplicating…"
                     />
-                {:else}
-                    <NewSegmentation />
                 {/if}
             </div>
         {/snippet}
-        {#if segmentationContext.failed}
+        {#if segmentationContext.duplicateFailed}
             <div class="py-2 ps-8 pe-4">
                 <InlineNotification
-                    title={segmentationContext.failed}
+                    title="Couldn't duplicate the segmentation"
                     subtitle="Try again."
                     role="status"
                 />
@@ -188,15 +158,9 @@ Layers › Segmentations for the selected viewport: opacity and Area, and rows g
         {/if}
     </LayerSection>
 </div>
-<NewSegmentationRegion />
 <SegmentationDeleteModal
     segmentation={deleting}
     {segmentationContext}
     bind:open={deleteOpen}
     onfallback={() => fallback()}
 />
-{#if segmentationContext.createDialog}
-    {#key segmentationContext.createDialog}
-        <CreateSegmentationDialog onfocusnew={focusNew} />
-    {/key}
-{/if}

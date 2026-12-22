@@ -1,6 +1,7 @@
 <script lang="ts">
     import { Button } from "$lib/components/ui/button/index.js";
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
+    import { LabelText } from "$lib/components/ui/label/index.js";
     import { Modal } from "$lib/components/ui/modal/index.js";
     import Close from "carbon-icons-svelte/lib/Close.svelte";
     import Location from "carbon-icons-svelte/lib/Location.svelte";
@@ -9,6 +10,7 @@
         mergeClientConfig,
     } from "$lib/config/clientDefaults";
     import { formAnnotations, instances } from "$lib/data";
+    import { openFormTarget } from "$lib/forms/openFormTarget";
     import { eyeLabel, modalityField } from "$lib/workspace/imageMeta";
     import { formSchemas } from "$lib/data/stores.svelte";
     import { schemaName } from "$lib/forms/formTargets";
@@ -34,8 +36,10 @@
     import type { JSONSchema } from "$lib/forms/schemaType";
     import type { TaskContext } from "$lib/tasks/TaskContext.svelte";
     import { goToPoint } from "$lib/viewer/tools/PointTool.svelte";
-    import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
-    import type { Workspace } from "$lib/workspace/workspace.svelte";
+    import type {
+        LayersTarget,
+        Workspace,
+    } from "$lib/workspace/workspace.svelte";
     import { getContext, onDestroy } from "svelte";
     import { viewportForImage } from "./formViewer";
 
@@ -72,9 +76,6 @@
     let removeAllOpen = $state(false);
     let placeButton = $state<HTMLElement | null>(null);
 
-    const seedViewerContext = getContext<ViewerContext | undefined>(
-        "viewerContext",
-    );
     const formAnnotationId = getContext<number | undefined>(
         "pointFormAnnotationId",
     );
@@ -86,8 +87,8 @@
         const schema = annotation && formSchemas.get(annotation.form_schema_id);
         return `${schema ? schemaName(schema) : "Form"} #${formAnnotationId}`;
     });
-    const boundImageId = getContext<string | undefined>("pointBoundImageId");
     const taskContext = getContext<TaskContext | undefined>("taskContext");
+    // Undefined on /browse, where nothing can be placed.
     const workspace = getContext<Workspace | undefined>("workspace");
 
     const pointMarker = $derived(
@@ -101,25 +102,21 @@
     const armKey = $derived(
         `form:${formAnnotationId ?? "unknown"}:${fieldPath}`,
     );
+    /** This question is placing. */
     const armed = $derived(pointArming.session?.key === armKey);
     const liveSession = $derived(armed ? pointArming.session : null);
-
-    const publicId = $derived(
-        seedViewerContext?.image.instance.id ?? boundImageId ?? "",
-    );
 
     /** Prefer live session value while armed so chips/labels track the tool. */
     const displayValue = $derived(liveSession ? liveSession.fieldValue : value);
 
+    // A question that stores no image has rows without an image's ID.
     // Null slots stay, so numbers line up across the images of a matched-landmark list.
     const pointRows = $derived.by((): PointSlot[] => {
         if (!analysis) return [];
         if (analysis.addressing === "bare") {
-            const pid = publicId || boundImageId || "";
-            if (!pid) return [];
-            return getPointsForImage(displayValue, pid, analysis).map(
+            return getPointsForImage(displayValue, "", analysis).map(
                 (pt, index) => ({
-                    publicId: pid,
+                    publicId: "",
                     index,
                     pt,
                 }),
@@ -137,7 +134,6 @@
                 if (!ids.includes(key)) ids.push(key);
             }
         }
-        if (publicId && !ids.includes(publicId)) ids.push(publicId);
         const rows: PointSlot[] = [];
         for (const id of ids.sort()) {
             for (const [index, pt] of getPointsForImage(
@@ -166,8 +162,13 @@
             .map(([pid, rows]) => ({ publicId: pid, rows }));
     });
 
-    /** The image in viewer words; its public ID when the viewer doesn't know it. */
+    /** The image in viewer words; its public ID when the viewer doesn't know it. Points stored without an image are headed by what the form is about. */
     function imageHeading(pid: string): string {
+        if (!pid)
+            return (
+                openFormTarget(formAnnotationId, workspace?.catalogue ?? [])
+                    ?.name ?? ""
+            );
         const meta = instances.get(pid);
         if (!meta) return pid;
         return (
@@ -262,16 +263,33 @@
 
     let hint = $state<string | null>(null);
 
+    /** The viewport to show a point in: one with its image or, when it is stored without one, one that takes this question's click. The selected one first; for a point on a B-scan, a volume viewport. */
+    function viewportFor(
+        { publicId, pt }: PointRow,
+        workspace: Workspace,
+    ): LayersTarget | undefined {
+        const volume = typeof pt.index === "number";
+        if (publicId) return viewportForImage(workspace, publicId, volume);
+        const { positions } = workspace.pointPlaces({
+            formId: formAnnotationId,
+            coordinateSpace: analysis!.coordinateSpace,
+        });
+        const layersAt = (position: number) =>
+            workspace.handleAt(position)?.layers;
+        const position = workspace.selectedOrFirst(
+            positions.filter(
+                (p) => !volume || layersAt(p)?.viewerContext.image.is3D,
+            ),
+        );
+        return position === undefined ? undefined : layersAt(position);
+    }
+
     /** A row opens its editor and goes to the point in the viewport showing its image. */
     function goTo(row: PointRow) {
         expandedKey = rowKey(row);
         // On /browse there is no viewer to go to, so no hint either.
         if (!workspace) return;
-        const layers = viewportForImage(
-            workspace,
-            row.publicId,
-            typeof row.pt.index === "number",
-        );
+        const layers = viewportFor(row, workspace);
         hint = layers ? null : "Open this image in the viewer first.";
         if (!layers) return;
         goToPoint(row.pt, layers.viewerContext);
@@ -280,13 +298,16 @@
             layers.formPointTool.current = row.index;
     }
 
-    const canActivate = $derived(!!(canEdit && analysis && seedViewerContext));
-
-    function toggleActivate() {
-        if (!analysis || !seedViewerContext) return;
-        pointArming.arm(
+    function togglePlacing() {
+        if (armed) {
+            pointArming.disarm(armKey);
+            return;
+        }
+        if (!analysis) return;
+        workspace?.place(
             new FormPointSession({
                 key: armKey,
+                formId: formAnnotationId,
                 canEdit,
                 pointStyle: pointMarker.style,
                 radius: pointMarker.radius,
@@ -313,12 +334,11 @@
                 onchange({});
             }
         } else {
-            const pid = publicId || boundImageId || "";
             if (liveSession) {
-                liveSession.setPoints(pid, []);
+                liveSession.setPoints("", []);
                 liveSession.persist();
             } else {
-                onchange(setPointsForImage(value, pid, [], analysis));
+                onchange(setPointsForImage(value, "", [], analysis));
             }
         }
         expandedKey = null;
@@ -338,6 +358,12 @@
     }
 
     const fieldPresent = $derived(displayValue !== undefined);
+
+    // A placed point that is still drawn follows its answer.
+    $effect(() => {
+        const { placed } = pointArming;
+        if (placed?.key === armKey) placed.fieldValue = value;
+    });
 
     // Unmount MainViewer PointTools when this annotation is deleted or the field unmounts.
     $effect(() => {
@@ -425,7 +451,9 @@
     <div class="flex items-start gap-2">
         <div class="min-w-0 flex-1">
             <p id="{uid}-legend" class="text-label-01 text-text-secondary">
-                {required ? `${question} (required)` : question}
+                <LabelText
+                    text={required ? `${question} (required)` : question}
+                />
             </p>
             {#if note}
                 <p
@@ -456,14 +484,13 @@
         {@const single = analysis.cardinality === "single"}
         {#if canEdit}
             <div class="flex flex-wrap items-center gap-2">
-                {#if seedViewerContext}
+                {#if workspace}
                     <Button
                         bind:ref={placeButton}
                         size="sm"
                         variant={armed ? "default" : "outline"}
                         aria-pressed={armed}
-                        disabled={!canActivate}
-                        onclick={toggleActivate}
+                        onclick={togglePlacing}
                         >{armed
                             ? "Stop placing"
                             : single

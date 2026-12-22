@@ -1,7 +1,9 @@
 import {
+    ANY_TOOL_KEYS,
+    FORM_POINT_KEYS,
     GROUPS,
     KEYBOARD_CURSOR_KEYS,
-    NO_TOOL_KEYS,
+    toolById,
     TOOLS,
     type KeyRow,
     type ToolGroup,
@@ -22,16 +24,33 @@ export interface HelpSection {
     rows: readonly KeyRow[];
 }
 
-/** Keys the registry doesn't list: the viewport's other keys, the strip's and the Images list's, F1 and Esc. */
-const PANEL_KEYS: readonly KeyRow[] = [
-    { keys: "1 … 0", action: "Render mode: Original … Blue" },
+/** The Magnifier's key, the keys that work with any tool, and the viewport's other keys and gestures. */
+const VIEWPORT_KEYS: readonly KeyRow[] = [
     { keys: "M", action: "Magnifier on / off" },
-    { keys: "⌘ / Ctrl+Z", action: "Undo" },
-    { keys: "⌘ / Ctrl+Shift+Z, Ctrl+Y", action: "Redo" },
+    ...ANY_TOOL_KEYS,
+    {
+        keys: "Hide overlays",
+        action: "Keeps a blend; its eye hides the other image",
+    },
+    { keys: "1 … 0", action: "Render mode: Original … Blue" },
     {
         keys: "Page Up / Down",
-        action: "Previous / next image in this viewport",
+        action: "Previous / next image of the visit · not in the registration view",
     },
+    {
+        keys: "Page Up / Down",
+        action: "While a blend is in Series: previous / next image of the series",
+    },
+    {
+        keys: "Drag a title bar",
+        action: "Onto another viewport: swap the two",
+    },
+    { keys: "⌘ / Ctrl+Z", action: "Undo" },
+    { keys: "⌘ / Ctrl+Shift+Z, Ctrl+Y", action: "Redo" },
+];
+
+/** The strip's and the Images list's keys, F1 and Esc. */
+const PANEL_KEYS: readonly KeyRow[] = [
     { keys: "Shift+Page Up / Down", action: "Previous / next page" },
     { keys: "← / →", action: "Move between thumbnails in the strip" },
     { keys: "↑ / ↓", action: "Move in the Images list" },
@@ -40,25 +59,35 @@ const PANEL_KEYS: readonly KeyRow[] = [
     { keys: "Esc", action: "Close Images, Info or Help" },
 ];
 
-/** In the palette's order, then the keys that need no tool. */
-export const HELP_SECTIONS: readonly HelpSection[] = [
-    ...GROUPS.map((group) => ({
-        title: group,
-        tools: TOOLS.filter((t) => t.group === group).map((t) => ({
-            name: t.name,
-            key: t.key,
-            does: t.does,
-            rows: t.keys,
+/** In the rail's order, then the keys that aren't a tool's; without the tools the task hides. */
+export function helpSections(hidden: readonly ToolId[] = []): HelpSection[] {
+    return [
+        ...GROUPS.map((group) => ({
+            title: group,
+            tools: TOOLS.filter(
+                (t) => t.group === group && !hidden.includes(t.id),
+            ).map((t) => ({
+                name: t.name,
+                key: t.key,
+                does: t.does,
+                rows: t.keys,
+            })),
+            rows: [],
         })),
-        rows: [],
-    })),
-    { title: "Viewport", tools: [], rows: NO_TOOL_KEYS },
-    { title: "Images, layout and panels", tools: [], rows: PANEL_KEYS },
-    { title: "Keyboard cursor", tools: [], rows: KEYBOARD_CURSOR_KEYS },
-];
+        { title: "Magnifier and viewport", tools: [], rows: VIEWPORT_KEYS },
+        { title: "Images, layout and panels", tools: [], rows: PANEL_KEYS },
+        { title: "Keyboard cursor", tools: [], rows: KEYBOARD_CURSOR_KEYS },
+        { title: "Form points", tools: [], rows: FORM_POINT_KEYS },
+    ];
+}
+
+export const HELP_SECTIONS: readonly HelpSection[] = helpSections();
 
 /** The sections with a match, keeping only matching rows, and how many key rows match. A tool's own key is a row; a tool's name and `does` match each of its rows. */
-export function searchHelp(query: string): {
+export function searchHelp(
+    query: string,
+    hidden: readonly ToolId[] = [],
+): {
     sections: HelpSection[];
     count: number;
 } {
@@ -67,7 +96,7 @@ export function searchHelp(query: string): {
         texts.join(" ").toLowerCase().includes(q);
     let count = 0;
     const sections: HelpSection[] = [];
-    for (const section of HELP_SECTIONS) {
+    for (const section of helpSections(hidden)) {
         const tools: HelpTool[] = [];
         for (const tool of section.tools) {
             const own = has(tool.name, tool.does, tool.key ?? "no key");
@@ -86,11 +115,10 @@ export function searchHelp(query: string): {
     return { sections, count };
 }
 
-/** The section Help opens on: the armed tool's group; an armed form point field counts as Place. */
+/** The section Help opens on: the armed tool's band; an armed form point field counts as Make. */
 export function armedSection(
-    armed: ToolId | null,
+    armed: ToolId,
     pointFieldArmed: boolean,
-): ToolGroup | null {
-    if (pointFieldArmed) return "Place";
-    return armed ? (TOOLS.find((t) => t.id === armed)?.group ?? null) : null;
+): ToolGroup {
+    return pointFieldArmed ? "Make" : toolById(armed).group;
 }

@@ -55,7 +55,6 @@ function shownMultiClass() {
         visibleGraderSegmentations: [segmentation],
         visibleModelSegmentations: [],
         activeIndices: 2 as number | number[],
-        multiClassActiveAlpha: 1,
         multiClassInactiveAlpha: 0.2,
         isDrawing: false,
         getSegmentationItem: () => item,

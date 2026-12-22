@@ -1,14 +1,39 @@
 import type { RenderMode, WindowLevel } from "./viewer-utils";
 
-export type BarState = "full" | "compact" | "folded";
+export type BarState = "full" | "compact" | "folded" | "icon";
 
 /** Content widths in px. `full` is null for types without stretch, which have no full state. */
-export type BarWidths = { full: number | null; compact: number };
+export type BarWidths = {
+    full: number | null;
+    compact: number;
+    folded: number;
+};
 
 /** The largest bar state that fits. */
 export function barState(widths: BarWidths, available: number): BarState {
     if (widths.full !== null && available >= widths.full) return "full";
-    return available >= widths.compact ? "compact" : "folded";
+    if (available >= widths.compact) return "compact";
+    return available >= widths.folded ? "folded" : "icon";
+}
+
+/** What a series needs beside the settings and its date, in px: the divider, ‹ ›, the slider at 160 px and Hide overlays, with their gaps. */
+const SERIES_ROOM = 268;
+/** The same with the settings folded to View's icon and the slider at its shortest, 48 px. */
+const SERIES_LEAST = 180;
+
+/** The settings' state while a series is on the bar, from the whole bar's width: the slider grows into the room they leave, so that room can't decide it. They fold to the icon alone. */
+export function seriesBarState(
+    widths: BarWidths,
+    bar: number,
+    date: number,
+): BarState {
+    const state = barState(widths, bar - SERIES_ROOM - date);
+    return state === "folded" ? "icon" : state;
+}
+
+/** There is room for the date beside the folded settings and the shortest slider. */
+export function seriesDateFits(bar: number, date: number): boolean {
+    return bar >= SERIES_LEAST + date;
 }
 
 export const STRETCH_PRESETS = [1, 2, 4, 8, 16];
@@ -61,24 +86,4 @@ export function nonDefaultLabel(view: {
     )
         parts.push(shortStretch(view.stretch));
     return parts.join(" · ");
-}
-
-/** Widths in px of the parts of the readout line. */
-export type ReadoutWidths = {
-    numbers: number;
-    count: number;
-    word: number;
-    readout: number;
-};
-
-/** What the readout line shows: the count and the word drop first, then the number line. */
-export function readoutParts(
-    w: ReadoutWidths,
-    available: number,
-): { numbers: boolean; count: boolean; word: boolean } {
-    const base = w.numbers + w.readout;
-    if (base + w.word + w.count <= available)
-        return { numbers: true, count: true, word: true };
-    if (base <= available) return { numbers: true, count: false, word: false };
-    return { numbers: false, count: false, word: true };
 }

@@ -10,7 +10,7 @@ vi.mock("dicom-parser", () => ({}));
 vi.mock("$lib/data/helpers", () => ({
     getSegmentationData: vi.fn().mockResolvedValue(null),
     getModelSegmentationData: vi.fn().mockResolvedValue(null),
-    updateSegmentationData: vi.fn(),
+    updateSegmentationData: vi.fn(async () => ({ json: async () => ({}) })),
 }));
 vi.mock("$lib/webgl/imageEncoder", () => ({
     Base64Serializer: class {
@@ -23,7 +23,7 @@ vi.mock("$lib/webgl/imageEncoder", () => ({
     },
 }));
 
-import { getSegmentationData } from "$lib/data/helpers";
+import { getSegmentationData, updateSegmentationData } from "$lib/data/helpers";
 import { segmentations } from "$lib/data/stores.svelte";
 import { LayerSelection } from "$lib/layers/layerSelection.svelte";
 import { viewerOf, type ImageKind } from "$lib/viewer/testViewer";
@@ -34,6 +34,7 @@ import {
     constructors,
     SegmentationState,
 } from "$lib/webgl/segmentationState.svelte";
+import type { SegmentMethod } from "$lib/workspace/tools/registry";
 import { Workspace } from "$lib/workspace/workspace.svelte";
 import { bindDrawTool } from "./bindDrawTool";
 import { SegmentationContext } from "./segmentationContext.svelte";
@@ -47,9 +48,11 @@ const fake2d = new Proxy(
     },
 );
 
-type DrawId = "brush" | "polygon" | "enhance";
-
-function setup(toolId: DrawId, editable = true, kind: ImageKind = "colour") {
+function setup(
+    method: SegmentMethod,
+    editable = true,
+    kind: ImageKind = "colour",
+) {
     const workspace = new Workspace();
     const viewerContext = viewerOf(kind, { workspace });
     vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(
@@ -71,12 +74,15 @@ function setup(toolId: DrawId, editable = true, kind: ImageKind = "colour") {
         layers: {
             viewerContext,
             mainViewerContext: { segmentationContext },
+            drawTarget: {
+                representation: "Probability",
+                reason: editable ? null : "Select a segmentation to draw",
+            },
         } as never,
     });
-    workspace.arm(toolId);
+    workspace.arm("segment", method);
     bindDrawTool({
-        toolId,
-        editable,
+        method,
         viewerContext,
         segmentationContext,
         workspace,
@@ -146,7 +152,7 @@ describe("bindDrawTool", () => {
         stroke(open.viewerContext);
         expect(open.draw).toHaveBeenCalledWith(
             expect.anything(),
-            "paint",
+            expect.objectContaining({ mode: "paint" }),
             open.viewerContext.index,
         );
     });
@@ -159,60 +165,32 @@ describe("bindDrawTool", () => {
         stroke(viewerContext);
         workspace.remove = true;
         stroke(viewerContext);
-        expect(draw.mock.calls.map((call) => call[1])).toEqual([
+        expect(draw.mock.calls.map((call) => call[1].mode)).toEqual([
             "paint",
             "erase",
         ]);
     });
 
-    it("Esc drops a stroke and keeps the view; losing focus writes the stroke", () => {
-        const { viewerContext, draw } = setup("brush");
-        viewerContext.zoom(10, 10, 3);
-        const view = viewerContext.transform;
-        send(viewerContext, "pointerdown");
-        send(viewerContext, "pointermove");
-        send(viewerContext, "keydown", ESC);
-        send(viewerContext, "pointerup");
-        expect(draw).not.toHaveBeenCalled();
-        expect(viewerContext.transform).toEqual(view);
-        send(viewerContext, "pointerdown");
-        send(viewerContext, "blur");
-        expect(draw).toHaveBeenCalledTimes(1);
-    });
+    it.each(["brush", "polygon"] as const)(
+        "Esc drops a %s stroke and keeps the view and the tool; losing focus writes the stroke",
+        (method) => {
+            const { workspace, viewerContext, draw } = setup(method);
+            viewerContext.zoom(10, 10, 3);
+            const view = viewerContext.transform;
+            send(viewerContext, "pointerdown");
+            send(viewerContext, "pointermove");
+            send(viewerContext, "keydown", ESC);
+            send(viewerContext, "pointerup");
+            expect(draw).not.toHaveBeenCalled();
+            expect(viewerContext.transform).toEqual(view);
+            expect(workspace.armedTool).toBe("segment");
+            send(viewerContext, "pointerdown");
+            send(viewerContext, "blur");
+            expect(draw).toHaveBeenCalledTimes(1);
+        },
+    );
 
-    it("Esc ends an Enhance stroke and takes it back", async () => {
-        const { viewerContext, segmentationContext } = setup("enhance");
-        const mask = Object.assign(Object.create(ProbabilityMask.prototype), {
-            drawEnhance: vi.fn(),
-        });
-        const item = {
-            segmentation: {
-                id: 901,
-                annotation_type: "grader_segmentation",
-                image_projection_matrix: null,
-            },
-            getSegmentationState: () => ({
-                mask,
-                loaded: Promise.resolve(),
-                ensureInitialCheckpoint: vi.fn(),
-            }),
-            draw: vi.fn().mockResolvedValue(undefined),
-            undo: vi.fn().mockResolvedValue(undefined),
-        };
-        segmentations.set(901, { id: 901 } as never);
-        segmentationContext.segmentationItem = item as never;
-        send(viewerContext, "pointerdown");
-        send(viewerContext, "keydown", ESC);
-        await vi.waitFor(() =>
-            expect(item.undo).toHaveBeenCalledWith(viewerContext.index),
-        );
-        expect(item.draw).toHaveBeenCalledTimes(1);
-        expect(item.draw.mock.invocationCallOrder[0]).toBeLessThan(
-            item.undo.mock.invocationCallOrder[0],
-        );
-    });
-
-    it("Esc on the first Enhance stroke of a slice restores the pre-stroke pixels", async () => {
+    it("Esc on an Enhance stroke restores the pre-stroke pixels, leaves no undo or redo step, and saves only when a save went out during it", async () => {
         const realProbability = constructors.Probability;
         vi.useFakeTimers();
         try {
@@ -239,7 +217,7 @@ describe("bindDrawTool", () => {
                 return mask;
             } as never;
             const state = new SegmentationState(
-                { width: 2, height: 2, depth: 1 } as never,
+                { image_id: "img", width: 2, height: 2, depth: 1 } as never,
                 {
                     id: 1,
                     annotation_type: "segmentation",
@@ -260,7 +238,7 @@ describe("bindDrawTool", () => {
                 },
                 getSegmentationState: () => state,
                 draw: () => state.draw(null as never, {} as never),
-                undo: () => state.undo(),
+                dropStroke: () => state.dropStroke(),
             } as never;
             send(viewerContext, "pointermove");
             send(viewerContext, "pointerdown");
@@ -269,80 +247,124 @@ describe("bindDrawTool", () => {
             send(viewerContext, "keydown", ESC);
             await vi.advanceTimersByTimeAsync(100);
             expect(Array.from(mask.data)).toEqual([1, 2, 3, 4]);
+            expect(state.canUndo).toBe(false);
+            expect(state.canRedo).toBe(false);
+            await vi.advanceTimersByTimeAsync(3000);
+            expect(updateSegmentationData).not.toHaveBeenCalled();
+
+            // Esc after a finished stroke takes back only its own.
+            const enhance = async (end: Parameters<typeof send>) => {
+                send(viewerContext, "pointerdown");
+                await vi.advanceTimersByTimeAsync(100);
+                send(...end);
+                await vi.advanceTimersByTimeAsync(100);
+            };
+            await enhance([viewerContext, "pointerup"]);
+            const kept = Array.from(mask.data);
+            expect(kept).not.toEqual([1, 2, 3, 4]);
+            await enhance([viewerContext, "keydown", ESC]);
+            expect(Array.from(mask.data)).toEqual(kept);
+            expect(state.canRedo).toBe(false);
+
+            // A finished stroke's save that goes out during the next one holds part of it, so Esc saves again.
+            await enhance([viewerContext, "pointerup"]);
+            const finished = Array.from(mask.data);
+            send(viewerContext, "pointerdown");
+            await vi.advanceTimersByTimeAsync(2500);
+            const pixelsSent = () => {
+                const [, npy] = vi.mocked(updateSegmentationData).mock
+                    .lastCall!;
+                return Array.from(new Uint8Array(npy as ArrayBuffer).slice(-4));
+            };
+            expect(pixelsSent()).not.toEqual(finished);
+            send(viewerContext, "keydown", ESC);
+            await vi.advanceTimersByTimeAsync(2500);
+            expect(pixelsSent()).toEqual(finished);
         } finally {
             constructors.Probability = realProbability;
             vi.useRealTimers();
         }
     });
 
-    it("Esc on an Enhance stroke begun while the slice loads restores the loaded pixels", async () => {
-        const realProbability = constructors.Probability;
-        vi.useFakeTimers();
-        try {
-            const { viewerContext, segmentationContext } = setup("enhance");
-            const mask = Object.assign(
-                Object.create(ProbabilityMask.prototype),
-                {
-                    planeWidth: 2,
-                    planeHeight: 2,
-                    data: new Uint8Array([0, 0, 0, 0]),
-                    exportData() {
-                        return this.data.slice();
+    it.each([
+        [
+            "with a segmentation",
+            { data: new Uint8Array([5, 6, 7, 8]) },
+            [5, 6, 7, 8],
+        ],
+        ["without one", null, [0, 0, 0, 0]],
+    ])(
+        "Esc on an Enhance stroke begun while a slice %s loads restores the loaded pixels",
+        async (_, reply, pixels) => {
+            const realProbability = constructors.Probability;
+            vi.useFakeTimers();
+            try {
+                const { viewerContext, segmentationContext } = setup("enhance");
+                const mask = Object.assign(
+                    Object.create(ProbabilityMask.prototype),
+                    {
+                        planeWidth: 2,
+                        planeHeight: 2,
+                        data: new Uint8Array([0, 0, 0, 0]),
+                        exportData() {
+                            return this.data.slice();
+                        },
+                        importData(data: Uint8Array) {
+                            this.data = data.slice();
+                        },
+                        drawEnhance() {
+                            this.data = this.data.map((v: number) => v + 10);
+                        },
+                        draw() {},
                     },
-                    importData(data: Uint8Array) {
-                        this.data = data.slice();
+                );
+                constructors.Probability = function () {
+                    return mask;
+                } as never;
+                let release!: (value: unknown) => void;
+                vi.mocked(getSegmentationData).mockReturnValueOnce(
+                    new Promise((resolve) => {
+                        release = resolve;
+                    }) as never,
+                );
+                const state = new SegmentationState(
+                    { image_id: "img", width: 2, height: 2, depth: 1 } as never,
+                    {
+                        id: 1,
+                        annotation_type: "segmentation",
+                        data_representation: "Probability",
+                        data_type: "R8",
+                        width: 2,
+                        height: 2,
+                    } as never,
+                    0,
+                );
+                segmentations.set(901, { id: 901 } as never);
+                segmentationContext.segmentationItem = {
+                    segmentation: {
+                        id: 901,
+                        annotation_type: "grader_segmentation",
+                        image_projection_matrix: null,
                     },
-                    drawEnhance() {
-                        this.data = this.data.map((v: number) => v + 10);
-                    },
-                    draw() {},
-                },
-            );
-            constructors.Probability = function () {
-                return mask;
-            } as never;
-            let release!: (value: unknown) => void;
-            vi.mocked(getSegmentationData).mockReturnValueOnce(
-                new Promise((resolve) => {
-                    release = resolve;
-                }) as never,
-            );
-            const state = new SegmentationState(
-                { width: 2, height: 2, depth: 1 } as never,
-                {
-                    id: 1,
-                    annotation_type: "segmentation",
-                    data_representation: "Probability",
-                    data_type: "R8",
-                    width: 2,
-                    height: 2,
-                } as never,
-                0,
-            );
-            segmentations.set(901, { id: 901 } as never);
-            segmentationContext.segmentationItem = {
-                segmentation: {
-                    id: 901,
-                    annotation_type: "grader_segmentation",
-                    image_projection_matrix: null,
-                },
-                getSegmentationState: () => state,
-                draw: () => state.draw(null as never, {} as never),
-                undo: () => state.undo(),
-            } as never;
-            send(viewerContext, "pointermove");
-            send(viewerContext, "pointerdown");
-            release({ data: new Uint8Array([5, 6, 7, 8]) });
-            await vi.advanceTimersByTimeAsync(100);
-            expect(Array.from(mask.data)).not.toEqual([5, 6, 7, 8]);
-            send(viewerContext, "keydown", ESC);
-            await vi.advanceTimersByTimeAsync(100);
-            expect(Array.from(mask.data)).toEqual([5, 6, 7, 8]);
-        } finally {
-            constructors.Probability = realProbability;
-            vi.useRealTimers();
-        }
-    });
+                    getSegmentationState: () => state,
+                    draw: () => state.draw(null as never, {} as never),
+                    dropStroke: () => state.dropStroke(),
+                } as never;
+                send(viewerContext, "pointermove");
+                send(viewerContext, "pointerdown");
+                await vi.advanceTimersByTimeAsync(100);
+                release(reply);
+                await vi.advanceTimersByTimeAsync(100);
+                expect(Array.from(mask.data)).not.toEqual(pixels);
+                send(viewerContext, "keydown", ESC);
+                await vi.advanceTimersByTimeAsync(100);
+                expect(Array.from(mask.data)).toEqual(pixels);
+            } finally {
+                constructors.Probability = realProbability;
+                vi.useRealTimers();
+            }
+        },
+    );
 
     it("holding Space paints only while the pointer is over the viewport", () => {
         const { viewerContext, draw } = setup("brush");

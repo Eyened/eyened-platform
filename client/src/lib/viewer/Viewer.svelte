@@ -295,11 +295,12 @@
     }
 
     function onblur(e: FocusEvent) {
-        keyboardCursor.leave();
         resetModifierState();
         // The H keyup never arrives once focus has left, so end the hold here.
-        viewerContext.hideOverlays = false;
+        viewerContext.hideHeld = false;
+        // Before the keyboard cursor releases its press, so a tool can drop it.
         forwardEvent("blur", e);
+        keyboardCursor.leave();
     }
 </script>
 

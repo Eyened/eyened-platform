@@ -48,7 +48,7 @@ function renderPane(
     const item = ctx.segmentationContext.getSegmentationItem(segmentation);
     ctx.segmentationContext.segmentationItem = item;
     render(SegmentationPane, {
-        props: { id: "pane-name", item },
+        props: { id: "pane-name", item, remove: () => {} },
         context: ctx.context,
     });
     return { ...ctx, item };
@@ -59,7 +59,7 @@ describe("SegmentationPane", () => {
         const { sync, item } = renderPane(
             graderSegmentation(1, ME, "Drusen v2"),
         );
-        expect(screen.getByText("Segmentation · Mine")).toBeInTheDocument();
+        expect(screen.getByText("Segmentation · Yours")).toBeInTheDocument();
         expect(screen.getByText("Saved")).toBeInTheDocument();
         sync.get(1)!.set("error");
         await fireEvent.click(
@@ -68,7 +68,9 @@ describe("SegmentationPane", () => {
         expect(vi.mocked(item.savers[0].flush)).toHaveBeenCalled();
         cleanup();
         renderPane(modelSegmentation(11, "Drusen AI"));
-        expect(screen.getByText("Segmentation · AI")).toBeInTheDocument();
+        expect(
+            screen.getByText("Segmentation · AI · read only"),
+        ).toBeInTheDocument();
         expect(screen.queryByText("Saved")).toBeNull();
     });
 
@@ -92,7 +94,7 @@ describe("SegmentationPane", () => {
         expect(screen.queryByRole("button", { name: "Tags" })).toBeNull();
     });
 
-    it("an editable Binary segmentation offers Import in the header and Reference image folded; the Connected components switch sits under Appearance and toggles them", async () => {
+    it("an editable Binary segmentation offers Import in the header and Reference image folded; the Color separate areas switch sits under Appearance and toggles them", async () => {
         const { mainViewerContext, item } = renderPane(
             graderSegmentation(1, ME, "Drusen v2", {
                 data_representation: "Binary",
@@ -111,9 +113,11 @@ describe("SegmentationPane", () => {
             screen.getByRole("button", { name: "Set reference…" }),
         ).toBeInTheDocument();
         const cc = screen.getByRole("switch", {
-            name: "Connected components",
+            name: "Color separate areas",
         });
+        expect(cc.parentElement).toHaveTextContent("Off");
         await fireEvent.click(cc);
+        expect(cc.parentElement).toHaveTextContent("On");
         expect(mainViewerContext.applyConnectedComponents.has(item)).toBe(true);
     });
 
@@ -169,7 +173,7 @@ describe("SegmentationPane", () => {
         ).toBeInTheDocument();
     });
 
-    it("Reference image's title says whose reference it is: Drusen · Mine for yours, a colleague's name for theirs", () => {
+    it("Reference image's title says whose reference it is: Drusen · Yours for your own, a colleague's name for theirs", () => {
         segmentations.set(2, graderSegmentation(2, ME, "Drusen"));
         renderPane(
             graderSegmentation(1, ME, "Drusen v2", {
@@ -178,7 +182,7 @@ describe("SegmentationPane", () => {
         );
         expect(
             screen.getByRole("button", {
-                name: "Reference image Drusen · Mine",
+                name: "Reference image Drusen · Yours",
             }),
         ).toBeInTheDocument();
         cleanup();

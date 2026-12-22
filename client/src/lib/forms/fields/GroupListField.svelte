@@ -5,6 +5,7 @@ A list of objects: a folding entry each ("Naevus 2"), Delete inside it, Add belo
 <script lang="ts">
     import * as Accordion from "$lib/components/ui/accordion/index.js";
     import { Button } from "$lib/components/ui/button/index.js";
+    import { LabelText } from "$lib/components/ui/label/index.js";
     import { Modal } from "$lib/components/ui/modal/index.js";
     import TrashCan from "carbon-icons-svelte/lib/TrashCan.svelte";
     import { tick, untrack } from "svelte";
@@ -92,7 +93,7 @@ A list of objects: a folding entry each ("Naevus 2"), Delete inside it, Add belo
 </script>
 
 <div class="flex flex-col gap-2">
-    <p class="text-label-01 text-text-secondary">{label}</p>
+    <p class="text-label-01 text-text-secondary"><LabelText text={label} /></p>
     <Accordion.Root bind:value={open}>
         {#each entries as entry, i (i)}
             <Accordion.Item value={String(i)}>

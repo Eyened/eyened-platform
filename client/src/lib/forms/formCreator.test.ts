@@ -38,7 +38,6 @@ const request = {
     schemaName: "Image quality grading",
     message: "Added Image quality grading for OD · OCT · 2024-05-02",
     payload: { form_schema_id: 1, patient_id: 1, form_data: {} },
-    imageIds: ["img-a"],
 };
 
 function deferred<T>() {
@@ -84,7 +83,6 @@ describe("FormCreator", () => {
         formWindow.open({ id: 9100, form_schema_id: 1 } as never, {
             source: "panel",
             canEdit: true,
-            imageIds: [],
             from: "viewer",
             contexts: new Map(),
         });

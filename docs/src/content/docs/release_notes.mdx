@@ -18,15 +18,15 @@ The viewer's keys changed with the new tool palette. Character keys act while an
 | R L E B H S M render modes | Digits 1–0; M toggles the Magnifier |
 | Hold Q / W paint / erase | Hold Space; X swaps (brush ↔ eraser; add ↔ remove for Polygon and Enhance) |
 | A pipette | I |
-| f / d ETDRS fovea / disc | G, then `[` `]` |
+| f / d ETDRS fovea / disc | G, then click the fovea and the disc edge |
 | C point grade | Click on the point |
 | Digits 1–9 brush radius and point jump | `[` `]` |
 | + / − brush radius | `[` `]` |
 | Space hides overlays | Hold H |
 | Right-click erase / delete | Fill \| Erase, Del |
-| Only a second click returns to No tool | The armed tool's key again too |
+| Only a second click puts a tool away | V, the armed tool's key again, or a second click returns to the Cursor |
 | No keyboard route for pointer tools | Enter keyboard cursor: arrows move, Space clicks, hold Space + arrows drags, Esc leaves |
-| Esc resets the view while a region box waits | Esc cancels the region box |
+| Esc resets the view and clears the image's distance lines | Esc takes back one step; Reset view is a button only |
 
 ### Deployment
 
@@ -201,54 +201,316 @@ database.
 
 - **Images, Info and Help panels.** Images lists every open image with a thumbnail, its name and
   device, and the viewport showing it; an OCT is two rows, "OCT en-face" and "OCT B-scans", named
-  the same in the strip, the viewport titles and Layers. "Add images…" opens the image picker:
+  the same in the strip, the viewport titles and Layers. The patient's heading stays at the top
+  while that patient's rows scroll. "Add images…" opens the image picker:
   Cancel, the close button and Esc leave the images as they were, a failed save stays open with the
   error, and "Save to the set's images" replaces "Update task image links". Info shows the selected
   image's details with a copy button on each, View all properties…, and the patient's visits with their
-  data sources. Help (F1) lists every key and can be searched. Viewport titles show sex and age at
-  the visit after the patient ID; the header says "2 patients open" when more than one patient is
-  open. Esc inside a left panel closes it at every width.
-- **Creating a segmentation shows its progress in the Segmentations header**, not in a box
-  over the page; so does duplicating one. A failure shows a notice at the top of the section.
-  New › Advanced… is a modal: Type, then one Feature combo box, then Placement. Create stays
+  data sources. Help (F1) lists every key and can be searched. The header says "2 patients open"
+  ("2 pts" when there is no room) when more than one patient is open. Esc inside a left panel
+  closes it at every width.
+- **Show or remove an image from the Images panel with one click.** The row under the pointer or
+  focus has "Show in 5", which shows the image in the selected viewport, and − Remove, which takes
+  it out of the window. When the task saves the set's images (`update_subtask_image_links`),
+  Remove also takes the image out of the set, and its tooltip says so. Remove saves your changes
+  on the image first; if that fails, the image stays open and a notice says why. A removed OCT's
+  localizer lines and en-face projection go from the other images. Double-click, Enter and
+  dragging still show an image. "Add images…" now only adds: images already open are ticked, can't
+  be unticked and are tagged "Open", and the button counts the new ones ("Add 1 image").
+- **A viewport's title starts with its number, the eye and the modality**, then the patient ID,
+  the visit date, sex and age at the visit, and the device. The selected viewport's number is
+  blue. As a viewport narrows, the device, then sex and age, then the date go, and the patient ID
+  is cut from the front, so its last characters stay; point at the title for all of it.
+- **Maximise always hides the other viewports**, also with the thumbnail strip off. To show
+  another one, press it again and maximise that one.
+- **Dropping an image on a viewport always shows it there.** To blend it in, use Blend on
+  the left rail.
+- **Creating a segmentation shows its progress in the options bar**, not in a box over the page:
+  in the Paint into field and on the second row. Until it is done that viewport takes no strokes
+  and no other pick; other viewports do. If it fails, the second row says so; pick the feature
+  again to retry. Duplicating shows its progress in the Segmentations header, and a failure at the
+  top of that section.
+- **The New segmentation dialog asks for Type, then Feature, then Placement.** Create stays
   unavailable until a feature is picked and, for a region box, a box is drawn.
+- **Draw a region box by dragging or with two clicks**, one on a corner and one on the opposite
+  corner. Picking a tool or selecting another viewport cancels it, as Esc does; the press that
+  selects the other viewport paints and places nothing. The box, the New segmentation dialog and I
+  work whichever right panel is open, or none.
 - **The viewer says when it can't run.** Without WebGL 2 it shows a message instead of a blank
   page. When the browser drops the graphics context, it shows "The viewer stopped" with a Reload
   page button; before, that message never appeared.
-- **The right column shows Layers or Grading, one at a time.** The grade route opens on
-  Grading, `/view` on Layers; the shown panel's icon folds the column. Layers has two tabs:
-  Layers (segmentations, ETDRS grids, pointsets, distance lines) and Display (Blend, En-face
-  projection, Localizer lines).
-- **Layers rows show colour and name; eye and Delete appear on hover or focus.** A hidden
-  layer keeps its crossed eye. Long names keep to one line, with the full name in a tooltip.
-- **The ETDRS radius fraction is in the Place ETDRS and ETDRS circle options bar**, no longer
-  in ETDRS grids. Arming a tool no longer opens its Layers section.
+- **The right column shows one panel at a time**: Segmentations, Overlays (what else is drawn on
+  the image, registrations and a blend too), or, below a divider, Grading (Forms on `/view`). The
+  grade route opens on Grading, `/view` on Segmentations; the shown panel's icon folds the column. Each
+  title says what its panel follows, such as "Segmentations · Viewport 5" or "Grading · Set 12
+  of 240"; point at it for the image.
+- **Fields in the left and right panels are easier to see**: they are a different grey from the
+  panel, in the dark and the light theme.
+- **Localizer lines, En-face projection and Angio flow are rows in Overlays**, each with an eye in
+  place of Off; with Angio flow's eye closed you see the structural OCT. Select a row to choose
+  Current or All, Mask or Thickness, or Angio flow or Flow overlay under the list. The choice stays
+  while the eye is closed. O opens and closes the localizer lines' eye. Hide overlays and holding H
+  hide the angio flow too.
+- **Your own work is called Yours** in every list and pane, ETDRS grids and forms included.
+  Segmentation and class colours are small squares with a ring, so dark ones stay visible. A grid
+  linked from a registered image can be selected, but not changed there.
+- **The viewer always has a tool armed: the Cursor (V), unless you pick another.** Dragging the
+  image with it pans that viewport, so the Pan tool is gone. A click with Zoom armed centres the
+  clicked point. `/view` and the grading route show the same tools, without the Browse / All tools
+  switch or the ⋯ menu. Tool keys also work while a thumbnail has focus. Picking a tool stops
+  placing a form's points.
+- **Click a line, grid, point or mask with the Cursor to select it**, whoever made it, the AI's
+  and linked grids included. The options bar then names it with Hide, Delete (if you can change
+  it) and Options, which opens its Selected pane. Pointing at a line or grid shows its handles,
+  and a click on empty image selects nothing. Enter, the arrow keys and Space do the same from
+  the keyboard. A click on a mask, as I does, now also picks the class of a
+  multi-class or multi-label one that wasn't selected.
+- **Drag a line, grid or registration point with the Cursor to move it**, without picking its tool.
+  Drag a line's end, or a grid's fovea or disc edge, to move that point only; drag inside a
+  selected grid to move all of it at the same size, so Keep grid size is gone. A grid or point is
+  saved when you drop it. A drag on empty image or a mask pans, as does one on an object you can't
+  change, and the options bar says why that one doesn't move. With the keyboard cursor, hold Space
+  and press the arrows.
+- **Each Esc takes back one step and never loses finished work.** It closes a tooltip or popover,
+  else cancels what is half done (a line's first point, an outline, a region box, a drag, which
+  puts things back and saves nothing), else leaves the keyboard cursor, goes back to the Cursor,
+  deselects, or leaves the registration view (where it never deselects). So what you selected before picking up a tool is still
+  selected when you put it down. While a form question places points in the registration view, Esc
+  stops placing first and keeps a point that waits for its partner. After the last step it does nothing. Esc works from
+  anywhere in the viewer, also after a click beside the image; a field you type in keeps its own.
+  Reset view has no key any more: its button resets the selected viewport's zoom and pan, and keeps the distance lines.
+- **Picking another tool leaves nothing half done**: a distance line without its end goes, and a
+  point you were dragging is saved where it is.
+- **Distance draws one line, then goes back to the Cursor** with the line selected, ready to adjust.
+- **ETDRS grid (G) makes a new grid in two clicks**: the fovea, then the disc edge. The options bar
+  shows which one is next. The grid is saved whole on the second click, and the Cursor comes back
+  with it selected, ready to adjust. Nothing has to be selected first, and G never changes a grid you
+  already have. The first click hides the other grids in that viewport; their eyes bring them back.
+  Drag the fovea's mark to move it before the second click. Esc, another tool, another viewport or
+  another image before the second click cancels the grid, and nothing is saved. After it you don't
+  have to wait: pick up another tool or go to another viewport, and the grid is still saved. If it
+  couldn't be saved, the options bar and a note on the image say so, and a click on the disc edge
+  tries again; if you had left G, the grid goes and the note asks you to place it again. With
+  the keyboard cursor, the arrow keys and Space place both points, and the options bar says so.
+  The + on the ETDRS grids header, and the Fovea and Disc edge buttons with their `[` and `]` keys,
+  are gone.
+- **Each image has one undo history**: strokes, imports, distance lines and grid changes, in the order
+  you made them. Ctrl+Z takes back the last change to the image in the selected viewport, whatever is
+  selected, and Ctrl+Shift+Z or Ctrl+Y (⌘ on a Mac) does it again. Undo and Redo are also in the
+  options bar, just before Keys, with every tool. A change on another B-scan takes you to that
+  B-scan, and a change to a hidden segmentation or grid opens its eye. Undoing a grid's change saves
+  it; placing a grid can't be undone. Of the strokes on one B-scan, the last nine can be taken back.
+- **A deleted distance line can be brought back** with Undo. It goes from the image and the list at
+  once. Segmentations, grids and registrations still ask before they are deleted, and can't be
+  brought back.
+- **Distance lines and registrations have an eye** in their rows. With several ETDRS
+  grids by one person, each row adds the grid's number.
+- **Points are easier to hit**: at least 24 px wide however small they are drawn. The cross-hair
+  and region boxes have a dark edge, so they show on bright images.
+- **Layers rows show colour, name and eye; Delete appears on hover or focus.** A hidden
+  layer has a crossed eye. Long names keep to one line, with the full name in a tooltip.
+- **The ETDRS radius fraction is in the ETDRS grid and ETDRS circle options bar**, no longer
+  in ETDRS grids. Enter applies the number and stays in the field; Esc puts back what isn't applied
+  and returns to the image, with the tool still armed. Arming a tool no longer opens its Layers
+  section.
 - **Layers has one selection per viewport, and a Selected pane under the list.** Clicking a
   row selects it; the pane shows its options, everyday ones open and rare ones folded, with
   Duplicate, Import and Delete in its header. Drag, arrow keys or click-to-place resize the
   pane; the height is kept per browser. Each row shows only color, name and tags.
-- **Tools act on the selection and say what they need.** With a grid selected, Brush says
-  "Select a segmentation to draw" and paints nothing; Place ETDRS and Point say the same for
-  grids and pointsets.
+- **Brush, Polygon and Enhance are one tool, Segment (S).** Pick how it draws in the options
+  bar, or with B, L and E as before; S goes back to the one you used last. Enhance works on
+  probability segmentations only: for any other it is greyed out and says why, E changes nothing,
+  and picking or creating one while on Enhance switches to Brush.
+- **What a Segment stroke writes stays in sight.** Paint / Erase (Increase / Decrease for Enhance)
+  is a switch of two icons right after the method, with Questionable beside it, and neither moves
+  into More. On a short bar the target's name is cut first, then Dilate / Erode and Size move into
+  More. The bar's second row says what a drag does now: paint or erase, and on which B-scan.
+  Questionable and Dilate / Erode also turn off when you select a viewport with another target.
+- **Pick the class to paint in the options bar.** For a multi-class or multi-label segmentation,
+  Class follows the target's name: one class from a list, or the labels you tick, starting with the
+  first. With no label ticked a stroke paints nothing and says why. The Selected pane keeps each
+  class's eye and the opacity of the other classes; the class you paint always shows in full, so
+  its opacity slider is gone.
+- **Pick what to paint into, or start a segmentation, in the options bar.** Segment's target is a
+  field that opens the Paint into list: type a feature to start a segmentation, draw a region box,
+  open the full dialog, or pick one of your own on this image. The list opens by itself when you
+  arm Segment with nothing to paint into. The + on the Segmentations header is gone.
+- **Tools act on the selection and say what they need.** With nothing to paint into, Segment says
+  so, with the viewport's number, and paints nothing.
 - **Scale and registration no longer follow the selection.** The scale comes from the Scale
-  picker (or the stored resolution, or the only grid shown); the grid that gives it is tagged
-  Scale. Display › Registration · OD / OS picks the registration Blend and the shown points
-  use; it is tagged In use.
+  picker, or the stored resolution. Showing a grid no longer gives an image a scale: without a
+  stored resolution, distance lines are in pixels and the ETDRS circle doesn't show until you pick
+  a grid, or type a number, in Scale. The grid that gives the scale is tagged Scale.
+- **Registrations are rows in Overlays**, under Registrations · OD / OS, each with an eye and
+  Delete. Each eye shows that registration's points on its own viewport, closed at first, so
+  several registrations can show at once and the Cursor picks among their points.
+  Use for OD / OS, the In use tag and the + on the header are gone.
+- **Blend is a tool on the left rail.** It opens a list of the images registered with
+  this one, each with the registration that lines it up; one with fewer than 3 pairs can't be
+  picked and says so. A pick draws the image into the selected viewport, in the two-image mode you
+  used last, and the Cursor comes back. The viewport's title says what is blended in.
+- **A blend is a row in Overlays**, with an eye and Remove. Select it to change its mode (Overlay,
+  Checker, Flicker or Series), the image, the registration that lines it up and how each image
+  looks. It keeps the registration you picked: a newer one doesn't change it. When it can't be
+  drawn, the viewport shows only its own image, with a note that says why. In Flicker, the bar
+  under the image has Pause and Swap. Hide overlays (H) leaves a blend on; its eye hides it. Del
+  removes the selected blend.
+- **Series, the last entry in Blend's list, walks the images lined up with this one, from oldest to
+  newest.** The bar under the image has a slider that fades from one image to the next, ‹ › and the
+  date shown. Page Up and Page Down do the same as ‹ ›, and don't change the viewport's image while
+  a series is on. In the Selected pane, tick the images to include.
+- **Registration (R) replaces Point (P) on the rail.** Arming R opens its list in the options
+  bar, headed by the eye: each of this eye's registrations names the images it links, with
+  their pairs with this image. A pick opens the registration view on this image and the one
+  with the most pairs with it, or, with no points here, on the registration's best pair. The
+  header reads "EyeNED / Registration view" while it is open. In the view the same list
+  switches the registration and keeps Fixed. Points are placed only in the view. The › on a
+  registration row is gone.
+- **New registration is the last entry in R's list.** It opens the registration view at once
+  on this image, with Moving empty and selected, and saves nothing until the first pair is
+  complete: that pair creates the registration. Leave before then and nothing is stored. With
+  only one image of the eye open it is off, and says to open a second image.
+- **A pair that doesn't save never stops you.** A note with Retry and Close sits on the cell
+  where you finished the pair ("Couldn't save pair 3 · it saves with the next pair, or Retry"),
+  the options bar says the same, and you go on placing: each save sends the whole registration,
+  so the next pair's save carries it. A New registration's first pair that can't be created works
+  the same way. Show, or the header's "Couldn't save", for the registration open in the view
+  stays in the view and goes to that pair. Pairs placed or points moved while a New registration
+  is being created are saved after it, also when you leave the view meanwhile. Leaving the view
+  while a New registration couldn't be created asks first: Retry saves it and leaves, Discard
+  leaves without it, Stay keeps the view.
+- **The registration view's blend shows the alignment, not the points.** If the images can't be
+  blended, a note on the blend says so. Its Hide overlays is
+  pressed the first time the view opens and then keeps your choice for the session. With
+  Registration armed, a drag there pans and a click is refused with its reason, as points go only
+  in Fixed and Moving.
 - **The Layers list is compact.** Rows and headers are 24 px; each level steps in with its own
-  chevron and a guide line under the open one. An empty type shows one hint, and the
-  grey + on the Segmentations, ETDRS grids and Pointsets headers is how you create one.
+  chevron and a guide line under the open one. An empty type shows one hint that
+  names its tool, gone while that tool is armed.
 - **The options bar starts at the window's left edge with the armed tool's icon**, under the
-  tool column. Dividers split the tool, its target (or why it can't act) and its options; a
-  **Keys** button at the end lists the armed tool's keys and those that work without a tool,
-  in place of the one-line hint. Dilate / Erode, Questionable and Keep grid size are named
-  checkboxes. An armed tool, and the Magnifier while on, show the selected Layers row's look;
-  tool tooltips add a line saying what the tool does.
+  tool column, and has two rows. The first holds the tool's name, its target (the viewport's
+  number, then the name) and its options; a **Keys** button at the end lists the armed tool's
+  keys and those that work with any tool. The second says in one line what the tool can do,
+  what it waits for, or why it can't act, as a yellow warning from the moment you pick the
+  tool. Dilate / Erode and Questionable are named checkboxes.
+- **A tool that can't act says so on the image.** The pointer over the image is "not allowed",
+  and a refused click or stroke shows the reason in a note at that viewport's top left for about
+  4 seconds; the options bar keeps it. So does the key of a tool that is greyed out in the
+  registration view. Over another viewport the tool can't act in, the options bar says which one.
+- **A stroke that fails leaves a small note at its viewport's top left**, no longer a message across
+  the image. The note stays until a stroke works or you close it, and the options bar says the same.
+  When the B-scan's masks couldn't be loaded, the next stroke loads them again.
+- **Segment shows whose segmentation you can't paint into.** For another grader's or an AI model's,
+  the Paint into field shows the owner and a lock, and the second row points to Duplicate in the
+  Selected pane, to paint on a copy.
+- **Hide overlays is a button on each viewport's bottom bar.** It hides everything drawn over that
+  viewport's image until you press it again, also when the viewport shows another image. Holding H
+  still hides the overlays only while held. Either way, tools keep working.
+- **The bar under each image has two parts**: how the image is drawn (render mode, W/L and, on
+  B-scans, Stretch), then what is switched on (Hide overlays, the B-scan number and Lock). Only
+  the selected viewport and the one under the pointer show the whole bar; the others keep the
+  B-scan number and whatever is on. On a short bar the first part folds into **View**, and the
+  second part always stays. W/L now has number fields for low and high.
+- **The options bar's controls have one look per kind**: lists, bordered buttons and switches.
+  The ETDRS circle's size is a list, and tags say that Scale is for this image and Radius
+  fraction for every grid. Distance's Delete is gone from the bar: delete a line from its row,
+  its pane, or with Del over it. On a short bar, the target's name is cut first, with the whole
+  name in its tooltip, then options move into **More**, last first. Tab reaches the bar once, and
+  ←/→ move between its controls.
+- **In a window narrower than 672 px both rails stay**, so a tool is one press. A panel opens
+  from its rail button over the images, one at a time; Esc, the same button, a press on the images
+  or arming a tool closes it, and so does showing an image, opening a form, Place in the form window
+  or picking a segmentation, registration or blend in the options bar. The images keep their colours
+  meanwhile. Segmentations and Overlays name their image under the title, and Layout
+  is in the header with the Thumbnail strip switch. The set's arrows, Comment and "Mark ready and
+  next" are in the header too, which wraps when they don't fit, and no longer at the bottom of
+  Grading. The menu button at the header's start shows the set's number, status, holder and Task
+  overview.
+- **On the left rail only the armed tool has the blue bar.** The Magnifier is filled while on,
+  and an open panel's button joins its panel, on both rails. Tooltips say what each tool does.
+  In a window under 736 px tall, View and Measure fold into one button each with a chevron
+  that opens the list. In the registration view, the tools that don't work there are greyed out,
+  and their tooltips say so. Help's sections follow the rail.
+- **Del and `[` `]` mean the same in every tool.** Del presses Delete on the options bar, and `[` `]`
+  press its ‹ › or step its size: the size with Segment and the ETDRS circle, the point while
+  placing points. With neither on the bar the key does nothing, and Help lists both keys once.
+  With the Cursor, Del deletes the selection as the bar's Delete does. While placing a form's
+  points, the bar has a Delete for the current point, and Del no longer removes the point under the
+  pointer. Distance's Del still removes the line under the pointer. The point stepper reads
+  "Point 2 of 3".
+- **Thumbnails are only the picture**, so the viewports get more room. Each viewport that shows the
+  image has its number on the thumbnail, the selected viewport's in blue. Point at a thumbnail for
+  its full title, its public ID and Copy. As before, double-click it, press Enter or drag it to show
+  the image; a drag can now start anywhere on the picture. Shift with the wheel or a drag no longer
+  zooms or moves the picture in a thumbnail.
+- **In the registration view, a pick goes into the selected cell**, Fixed or Moving. Click or Tab
+  to a cell to select it, also while it is empty or loading. The Images panel says which
+  image is Fixed or Moving and how many pairs each other image has with Fixed. Images that can't go
+  into the cell (the other eye, another patient, the other cell's image, an OCT volume) have a
+  dimmed picture and say why, and a pick on them is refused.
+- **The registration view has its own bar** across its top: the view's name, the patient, eye, Fixed
+  and Moving, the blend modes as icons (Play and Swap while Flicker is on), Appearance, and Back to
+  grid. Appearance holds Tint, Tint colour, Opacity,
+  Invert and Reset for Fixed and for Moving, each kept for every blend with that image. On a
+  narrow bar the patient and images go first, then the view's name keeps only its icon; Back to
+  grid always shows.
+- **In the registration view, a click fills the pair the options bar is on.** Row 1 reads
+  "Pair 3 of 4", with "Moving missing" when Moving has no point there and "also IR" when Fixed's
+  point is shared with another image. ‹ › or `[` `]` step through the pairs and centre both cells
+  on the pair; clicking a point, with R or the Cursor, goes to its pair. In the view the Cursor
+  reaches only the registration: lines and grids are drawn but can't be picked. Finishing a pair
+  moves on to the next pair missing its Moving point, named on row 2. With the pair full, a
+  click starts a new pair numbered past every point the registration has, so it never joins
+  another image's point. A new Moving starts at the first pair missing its Moving point. The
+  first point of a pair waits, with a dashed ring, until its partner lands, and only then is the
+  registration saved; Esc or another image in Fixed or Moving takes it back. The current pair has
+  a blue ring on both images. Row 2 counts toward three pairs.
+- **In the registration view, row 2 says the most urgent thing first**: a refused click, then a
+  pair that didn't save, then what the view waits for (Moving, the second point, three pairs, or
+  a pick in the open list), then why you can't place (a colleague's registration is read only).
+  From three pairs it gives a tip with the count. ‹ › put the pair they go to, "Pair 3 of 4", on
+  row 2, and row 2 is the only part of the view a screen reader announces.
+- **A colleague's registration can be walked in the registration view.** The ‹ › stay on its bar,
+  without Delete pair; row 2 names its owner and says placing is off, and a click in Fixed or
+  Moving is refused.
+- **In the registration view, a pair can be placed with the keyboard cursor.** Space places the
+  point in Fixed; Tab then takes the cursor to the same spot in Moving, where Space places its
+  partner. ⌘/Ctrl+Space places a point on top of a marker. The options bar says how, and Keys
+  and Help list R's keys.
+- **Delete pair deletes the registration view's current pair at once**, and Del does the same. It
+  takes Moving's point, and Fixed's point too unless another image of the registration has it, so
+  that image's pair stays; row 2 says what stayed. With nothing to delete, Delete pair is greyed
+  out with the reason. It replaces Delete, which took one point.
+- **The registration view has its own undo history.** Ctrl+Z, or Undo in the options bar, takes
+  back the last pair placed, point moved or pair deleted in the view, from Fixed or Moving, and
+  Redo does it again; each saves the registration. Undo waits while a pair has only its first
+  point. These changes aren't on the images' own histories, and the history ends with the view.
+  In the grid, moving a registration point with the Cursor is now a step on that image's history.
+- **Every way out of the registration view ends the same way**: Back to grid, Esc's last step,
+  Show on another item's save failure, or Fixed or Moving taken out of the set. A pair with only
+  its first point goes, the Cursor comes back, and the registration is selected in the grid's
+  viewport showing Fixed, with its Overlays eye open and the keys on that viewport. The options bar
+  names it "Registration · Yours · 12 · OD". When no viewport shows Fixed, it loads into the
+  selected one. Page Up and Page Down no longer leave the view; they do nothing there. When the
+  open registration is deleted elsewhere, the view closes and the options bar says so.
+- **The B-scan number and Lock are on the bar under the image**, no longer over it. Type a number
+  and press Enter to go there. The chevron or ↓ lists the B-scans with segmentation, in place of
+  the number links, so you can jump to one with the keyboard. The list and the ticks on the scrollbar
+  are the selected segmentation's, or those of every segmentation shown while none is selected. Lock
+  now has its word, and its tooltip says that it holds the B-scan in every viewport showing the image.
 - **The Selected pane's header matches its row**: the selected row's fill and blue bar, a
-  one-class segmentation's colour, and its group (AI, Mine or a colleague) in the type line.
+  one-class segmentation's colour, and its group (AI, Yours or a colleague) in the type line.
   A segmentation's fields have their labels above them, with Color, Threshold and Mask with
   reference under Appearance; folded sections say what they hold (Tags 2, the reference, or
-  None). Your own grid and pointset panes, and line panes, end with **Edit with** and the tool
-  that changes them.
+  None).
+- **With nothing selected, the Selected pane says how to select**: click a row in the list, or the
+  object on the image with the Cursor. It is hidden while the list has nothing to select.
+- **The Selected pane reads the same for every kind of item**: its name; its kind, owner and save
+  state, with Retry beside "Couldn't save"; then one row of icons in a fixed order,
+  Duplicate, Import, with Delete at the far end. An AI model's or another grader's item says
+  "read only" and leaves out what you can't do. Every on/off setting in the pane shows On or Off
+  under its label, and screen readers announce Saving, Saved and Couldn't save. Right-click on a
+  segmentation's eye no longer hides the other segmentations.
 - **Sets count from 1**, in the viewer header, the Task overview and the address:
   `/tasks/<id>/set/<n>`. Old `/tasks/<id>/grade/<i>` links open the same set.
 - **The header shows whether your work is saved**, the set's status beside its number, and
@@ -257,17 +519,30 @@ database.
   ◀ ▶ and "Mark ready and next" save first; if something couldn't save, they ask before
   leaving, and a set left that way keeps its status. Ready is set only when everything saved.
   The next set opens with the same viewport selected and focus on the same button.
+  A failed save stays red until it has saved, also while it is sent again; in a narrower window
+  its icon counts what failed. "Mark ready and next" comes before a divider, and the window's
+  controls after it: patients open, the save state, Thumbnail strip and Layout.
 - **The Selected pane shows whether an item saved, with Retry**: segmentations (all B-scans
-  together), Threshold, registrations and ETDRS grids. A Layers row that couldn't save is tagged
-  "Couldn't save". Saves no longer overtake each other, and a mask saved as the tab is hidden is
+  together), Threshold, registrations and ETDRS grids. A row that couldn't save has a
+  red icon. Saves no longer overtake each other, and a mask saved as the tab is hidden is
   no longer lost.
+- **A message at the bottom right of the images names what couldn't save**: segmentations, ETDRS
+  grids and registrations, each with its viewport's number. It stays until you close it or
+  everything in it has saved, and you can keep working meanwhile. **Show** goes to the item, its
+  unsaved B-scan and its Retry, and each press goes to the next one; if no viewport shows its
+  image, the selected one shows it.
+- **The end of the patient ID is readable in very narrow viewports.** Below 160 px, Maximise and
+  Close are in **⋯**, and the number of B-scans is in the B-scan field's tooltip.
 - **A drawing error shows at the top of its viewport**, not as a toast, until you close it or
   draw again.
-- Viewer: Grading and Forms list the forms of the open images by image, visit or eye; a row opens its form, "Grade" and Add form make one. The set's comments are back in Grading, "Mark ready" warns about forms that aren't complete, and on a narrow screen the set's status and button sit at the bottom of Grading. `layout.prepend` (quick-form panels) is removed and Grading replaces it; task configs that still set it load, and the key is ignored. `layout.hide` now names Layers sections (`hide: ["Form"]` does nothing), and `task_panel.expanded` has no effect.
-- Viewer: the form window stays open from set to set: it shows "Loading set 13…", then your form for the selected viewport's image, or Grade. Its header names the image, visit or eye; a blue button on each viewport of that image brings the window to the front, and clicking a point in a form goes to it. While a form's point field is armed the tool bar shows it. A blocked pop-up shows a notice instead of an alert; /browse uses the same window.
-- Viewer: the header shows who holds the set ("Yours", "Unclaimed" or "Held by ‹name›") with Claim or Give back; on someone else's set a notice says so, and when you may not change a set its status menu is gone and its comments are read-only. "Mark ready and next" and "Go to next set" skip sets someone else holds and sets already Ready; ◀ ▶ still step by one. From 672 to 1055 px wide the header hides the product name and shows Task overview and Layout as icons.
+- Viewer: Grading and Forms list the forms of the open images by image, visit or eye; a row opens its form, "Grade" and Add form make one. Grading starts with the task form, which never folds and shows the form's whole name; Other forms is below it, folded unless it holds a form you made in this set; Add form names the viewport it is for. The set's comments open from a Comment button in the header, beside "Mark ready and next", with a dot when there is a comment. "Mark ready" warns about forms that aren't complete. `layout.prepend` (quick-form panels) is removed and Grading replaces it; task configs that still set it load, and the key is ignored. `layout.hide` now names Layers sections (`hide: ["Form"]` does nothing), and `task_panel.expanded` has no effect.
+- Viewer: the form window stays open from set to set: it shows "Loading set 13…", then your form for the selected viewport's image, or Grade. Its header names the image, visit or eye; a blue button on each viewport of that image brings the window to the front, and clicking a point in a form goes to it. A blocked pop-up shows a notice instead of an alert; /browse uses the same window.
+- **A form's points go only on the form's own images.** The options bar says which image to click, and a click on another image places nothing and says where the points go. **Place** is offered on every form you may edit while the viewer is open, also when its image isn't in a viewport yet; it selects a viewport that shows the image and arms the Cursor, so stopping never brings back a brush. Esc in the form window stops placing too. The stepper and Delete stay on the options bar, also when another viewport is selected.
+- **A question for one point ends placing once the point is placed.** The point stays drawn, and a later click or drag can't change the answer. **Move** in the form window, then a click or a drag, corrects it. Lists of points go on placing. Letting go of the mouse with Shift held no longer leaves a point on the pointer, and a pen or touch press that is interrupted puts the point back.
+- **A point's grade list shows the whole grade names**, and Esc in it closes only the list, not the point's editor. Stopping placing no longer saves a form that hasn't changed. In the form window, Esc in Edit tags gives the focus back to its button.
+- Viewer: the header shows who holds the set ("Yours", "Unclaimed" or "Held by ‹name›") with Claim or Give back; on someone else's set a notice says so, and when you may not change a set its status menu is gone and its comments are read-only. "Mark ready and next" and "Go to next set" skip sets someone else holds and sets already Ready; ◀ ▶ still step by one. Below 1312 px wide the header shows Task overview, Comment and the save state as icons, and below 1056 px it hides the status tag; "EyeNED" stays down to 672 px.
 - Only a set's holder or a project admin can change its status and comments; anyone else now gets a 403 from `PATCH /subtasks/{id}`. A set nobody holds still goes to the first Grader who changes it.
-- Viewer: forms use Carbon controls. Up to five options are radio buttons, more a Dropdown; yes/no questions have Yes and No; "pick several" questions are checkboxes or a filterable multi-select; sections fold; repeating groups and lists add and delete entries. Required questions say "(required)". A question's error shows once you leave it, and after "Go back" in "n forms aren't complete" the form lists every missing answer with a link. Answers are checked against the whole schema (ranges, patterns, item counts), so a few forms graded before may now show as not complete. The Collapse checkbox is gone; × clears an answer. Point fields list their points as rows under each image.
+- Viewer: forms use Carbon controls. Up to five options are radio buttons, more a Dropdown; yes/no questions have Yes and No; "pick several" questions are checkboxes or a filterable multi-select; sections fold; repeating groups and lists add and delete entries. Required questions say "(required)", in bold. A question's error shows once you leave it, and after "Go back" in "n forms aren't complete" the form lists every missing answer with a link. Answers are checked against the whole schema (ranges, patterns, item counts), so a few forms graded before may now show as not complete. The Collapse checkbox is gone; × clears an answer. Point fields list their points as rows under each image.
 
 ## v2026.09.1
 

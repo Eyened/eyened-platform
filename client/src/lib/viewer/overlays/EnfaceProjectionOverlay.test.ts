@@ -160,7 +160,6 @@ describe("EnfaceProjectionOverlay", () => {
                     kind: "classMap",
                     texture: "map",
                     active: 2,
-                    activeAlpha: 1,
                     inactiveAlpha: 0.2,
                 },
             ],
@@ -177,6 +176,7 @@ describe("EnfaceProjectionOverlay", () => {
                 u_nearest_sample: 1,
                 u_alpha: 0.5,
                 u_active_class: 2,
+                u_multi_active_alpha: 1,
             }),
         );
     });
@@ -197,7 +197,6 @@ describe("EnfaceProjectionOverlay", () => {
                     kind: "classMap",
                     texture: "map",
                     active: 2,
-                    activeAlpha: 1,
                     inactiveAlpha: 0.2,
                 },
             ],

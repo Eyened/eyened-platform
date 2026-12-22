@@ -1,4 +1,4 @@
-/** Layers sections, in panel order. En-face projection and Localizer lines come with their own inputs. */
+/** Layers sections. */
 export type LayerSectionId =
     | "segmentations"
     | "etdrs"
@@ -28,8 +28,8 @@ const ORDER: readonly LayerSectionId[] = [
     "registration",
     "blend",
     "distance",
-    "projection",
     "localizer",
+    "projection",
     "angio",
 ];
 
@@ -37,6 +37,8 @@ export interface LayerSectionsInput {
     is2D: boolean;
     hasEtdrsSchema: boolean;
     hasRegistrationSchema: boolean;
+    /** The viewport has a blend. */
+    blend: boolean;
     /** The image is an OCT's `_proj` or links to a loaded OCT. */
     projection: boolean;
     /** The image is a loaded OCT's localizer. */
@@ -53,7 +55,7 @@ export function layerSections(input: LayerSectionsInput): LayerSectionId[] {
         segmentations: true,
         etdrs: input.is2D && input.hasEtdrsSchema,
         registration: input.is2D && input.hasRegistrationSchema,
-        blend: input.is2D && input.hasRegistrationSchema,
+        blend: input.blend,
         distance: true,
         projection: input.projection,
         localizer: input.localizer,
@@ -66,11 +68,9 @@ export function layerSections(input: LayerSectionsInput): LayerSectionId[] {
 }
 
 /** The right-rail panels that hold layer sections. */
-export type LayerPanel = "segmentations" | "overlays" | "display";
+export type LayerPanel = "segmentations" | "overlays";
 
-/** The panel a section sits in: segmentations, objects drawn over the image, or view settings. */
+/** The panel a section sits in: segmentations, or what else is drawn over the image. */
 export function panelOf(id: LayerSectionId): LayerPanel {
-    if (id === "segmentations") return "segmentations";
-    if (id === "etdrs" || id === "distance") return "overlays";
-    return "display";
+    return id === "segmentations" ? "segmentations" : "overlays";
 }

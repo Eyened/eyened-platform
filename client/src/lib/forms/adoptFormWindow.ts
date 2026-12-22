@@ -5,13 +5,7 @@ import type { Workspace } from "$lib/workspace/workspace.svelte";
 import type { FormAnnotationGET } from "../../types/openapi_types";
 import { followSet } from "./followSet";
 import { formWindow } from "./formWindow.svelte";
-import {
-    schemaName,
-    targetOf,
-    type FormTarget,
-    type OpenImage,
-} from "./formTargets";
-import { viewerFor } from "./formViewer";
+import { schemaName, type OpenImage } from "./formTargets";
 
 /** A page load handed the window to this viewer page: in a task it follows the set; on /view it shows the same form again. */
 export function adoptFormWindow(
@@ -28,15 +22,9 @@ export function adoptFormWindow(
 ): void {
     const { workspace, images, contexts, subTaskId } = deps;
     const memory = formWindow.adopt(win);
-    const show = (
-        form: FormAnnotationGET,
-        target: FormTarget | null,
-        focus = false,
-    ) =>
+    const show = (form: FormAnnotationGET, focus = false) =>
         formWindow.showForm(win, form, {
             canEdit: deps.canEdit(form),
-            viewerContext: target ? viewerFor(workspace, target) : undefined,
-            imageIds: target?.imageIds ?? [],
             from: "viewer",
             contexts,
             // Arriving after a page load must not take the keyboard from the viewer.
@@ -56,7 +44,7 @@ export function adoptFormWindow(
                 ? undefined
                 : formAnnotations.get(memory.formId);
         const schema = form && formSchemas.get(form.form_schema_id);
-        if (form && schema) show(form, targetOf(form, schema, images));
+        if (form && schema) show(form);
         else closed();
         return;
     }
@@ -71,7 +59,7 @@ export function adoptFormWindow(
         userId: deps.userId,
         subTaskId,
     });
-    if (arrival.kind === "form") return show(arrival.form, arrival.target);
+    if (arrival.kind === "form") return show(arrival.form);
     if (arrival.kind === "nothing")
         return formWindow.showView(win, { kind: "nothing" }, contexts);
     const { target, image } = arrival;
@@ -102,7 +90,7 @@ export function adoptFormWindow(
                 }),
             );
             // Grade was pressed in the window, so the form takes the keyboard.
-            show(form, target, true);
+            show(form, true);
         } catch {
             ask(true);
         }

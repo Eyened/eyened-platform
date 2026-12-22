@@ -78,6 +78,23 @@ describe("Workspace edits", () => {
         expect(ids(ws)).toEqual(["img01", null, "img03"]);
     });
 
+    it("the page stays within the pages that are left when images go", () => {
+        const ws = workspaceWith(5, { layout: "2x1" });
+        ws.turnPage(3);
+        ws.prune(["img01", "img02", "img03", "img04"]);
+        expect(ws.pagerText).toBe("Images 3–4 of 4");
+    });
+
+    it("a removed Fixed image leaves the registration view with the Cursor armed, and doesn't come back into a viewport", () => {
+        const ws = workspaceWith(3);
+        ws.openRegistrationView(7, "img01", "img02");
+        ws.arm("registration");
+        ws.prune(["img02", "img03"]);
+        expect(ws.registrationView).toBeNull();
+        expect(ws.armedTool).toBe("cursor");
+        expect(ws.slots.map((slot) => slot.imageId)).not.toContain("img01");
+    });
+
     it("writes a recorded slice index into v= for a shown image", () => {
         const writeUrl = vi.fn();
         const ws = workspaceWith(2, {}, writeUrl);
@@ -106,59 +123,100 @@ describe("Workspace edits", () => {
 });
 
 describe("Workspace tools", () => {
-    it("a click on the armed tool returns to No tool; Reset view resets the selected viewport and never arms", () => {
+    it("starts on the Cursor; a click on the armed tool returns to it, and Reset view resets the selected viewport and never arms", () => {
         const ws = workspaceWith(2);
         const reset = vi.fn();
         ws.attachViewport(0, { zoomPercent: 100, zoomBy: vi.fn(), reset });
-        ws.toggleTool("pan");
-        expect(ws.armedTool).toBe("pan");
-        ws.toggleTool("pan");
-        expect(ws.armedTool).toBeNull();
-        ws.arm("brush");
+        expect(ws.armedTool).toBe("cursor");
+        ws.toggleTool("zoom");
+        expect(ws.armedTool).toBe("zoom");
+        ws.toggleTool("zoom");
+        expect(ws.armedTool).toBe("cursor");
+        ws.toggleTool("cursor");
+        expect(ws.armedTool).toBe("cursor");
+        ws.arm("segment");
         ws.toggleTool("reset");
         expect(reset).toHaveBeenCalledOnce();
-        expect(ws.armedTool).toBe("brush");
-        expect(ws.lastPick.Draw).toBe("brush");
+        expect(ws.armedTool).toBe("segment");
     });
 });
 
 describe("Workspace.arm", () => {
+    it.each(["distance", "circle", "segment", "etdrs"] as const)(
+        "the registration view refuses %s, by button or key, and gives the reason; the grid takes it",
+        (tool) => {
+            const ws = workspaceWith(2);
+            ws.openRegistrationView(12, "img01", "img02");
+            ws.arm(tool);
+            expect(ws.armedTool).toBe("cursor");
+            ws.toggleTool(tool);
+            expect(ws.armedTool).toBe("cursor");
+            expect(ws.cantArmReason(tool)).toBe(
+                "Not available in the registration view",
+            );
+
+            ws.closeRegistrationView();
+            expect(ws.cantArmReason(tool)).toBeNull();
+            ws.arm(tool);
+            expect(ws.armedTool).toBe(tool);
+        },
+    );
+
+    it("a refused tool leaves an armed form point field armed", () => {
+        const persist = vi.fn();
+        const ws = workspaceWith(2);
+        ws.openRegistrationView(12, "img01", "img02");
+        pointArming.arm({
+            key: "form-point",
+            persistChanges: persist,
+        } as never);
+        ws.toggleTool("distance");
+        expect(pointArming.isArmed("form-point")).toBe(true);
+        pointArming.disarm();
+    });
+
     it("a tool the task hides never arms, from a key, the palette or Layers", () => {
         const ws = new Workspace({ hiddenTools: hiddenTools(["Measure"]) });
         ws.arm("distance");
         ws.toggleTool("circle");
-        expect(ws.armedTool).toBeNull();
+        expect(ws.armedTool).toBe("cursor");
         ws.arm("zoom");
         expect(ws.armedTool).toBe("zoom");
     });
-    it("arming P drops an armed form point field, so one click never places two points", () => {
-        const persist = vi.fn();
-        pointArming.arm({ key: "form-point", persist } as never);
-        workspaceWith(1).arm("point");
-        expect(pointArming.session).toBeNull();
-        expect(persist).toHaveBeenCalled();
-    });
+    it.each(["cursor", "registration"] as const)(
+        "arming %s saves and drops an armed form point field, so a click only ever does one thing",
+        (tool) => {
+            const persist = vi.fn();
+            pointArming.arm({
+                key: "form-point",
+                persistChanges: persist,
+            } as never);
+            workspaceWith(1).toggleTool(tool);
+            expect(pointArming.session).toBeNull();
+            expect(persist).toHaveBeenCalled();
+        },
+    );
 });
 
 describe("Draw toggles", () => {
-    it("stay on between Draw tools and turn off when a tool outside Draw is armed", () => {
+    it("stay on between Segment's methods and turn off when another tool is armed", () => {
         const ws = new Workspace();
-        ws.arm("brush");
+        ws.arm("segment");
         ws.questionable = true;
         ws.dilateErode = true;
-        ws.arm("polygon");
+        ws.arm("segment", "polygon");
         expect([ws.questionable, ws.dilateErode]).toEqual([true, true]);
-        ws.arm("zoom");
+        ws.arm("registration");
         expect([ws.questionable, ws.dilateErode]).toEqual([false, false]);
     });
 
-    it("turn off when the armed Draw tool is toggled back to No tool", () => {
+    it("turn off when Segment is toggled back to the Cursor", () => {
         const ws = new Workspace();
-        ws.arm("brush");
+        ws.arm("segment");
         ws.questionable = true;
         ws.dilateErode = true;
-        ws.toggleTool("brush");
-        expect(ws.armedTool).toBeNull();
+        ws.toggleTool("segment");
+        expect(ws.armedTool).toBe("cursor");
         expect([ws.questionable, ws.dilateErode]).toEqual([false, false]);
     });
 });

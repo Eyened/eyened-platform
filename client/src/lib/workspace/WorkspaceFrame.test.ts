@@ -6,7 +6,7 @@ import {
     waitFor,
     within,
 } from "@testing-library/svelte";
-import { createRawSnippet } from "svelte";
+import { createRawSnippet, tick } from "svelte";
 import {
     afterEach,
     beforeAll,
@@ -16,11 +16,25 @@ import {
     it,
     vi,
 } from "vitest";
-import { DebouncedSaver } from "$lib/saving/debouncedSaver.svelte";
-import { saveTracker } from "$lib/saving/saveTracker.svelte";
+import { Line } from "$lib/layers/distanceLines.svelte";
+import { recordLineDrawn } from "$lib/layers/objectHistory";
+import {
+    fakeImage,
+    graderSegmentation,
+    layersContexts,
+    ME,
+    reg,
+} from "$lib/layers/testContexts";
+import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
+import {
+    formAnnotations,
+    formSchemasByName,
+    segmentations,
+} from "$lib/data/stores.svelte";
 import {
     expectNoAxeViolations,
     instance,
+    mockInert,
     mockWidth,
     workspaceContext,
     workspaceWith,
@@ -45,8 +59,10 @@ const tile = createRawSnippet((imageId: () => string) => ({
     render: () => `<div data-testid="tile-${imageId()}"></div>`,
 }));
 const titleFor = (imageId: string) => ({
+    eye: "OD",
+    modality: "CF F1",
     patient: "P-000417",
-    rest: `OD · CF F1 · ${imageId}`,
+    device: imageId,
 });
 
 function taskHeader(): TaskHeader {
@@ -66,6 +82,7 @@ function renderFrame(
     ws: Workspace,
     task: TaskHeader | null = null,
     extra: Record<string, unknown> = {},
+    context = workspaceContext(ws),
 ) {
     return render(WorkspaceFrame, {
         props: {
@@ -74,36 +91,33 @@ function renderFrame(
             titleFor,
             instanceFor: (id: string) => instance(id),
             onaddimages: vi.fn(),
+            onremoveimage: vi.fn(async (id: string) => ws.removeImage(id)),
+            unlinksFrom: () => null,
             emptyMessage: null,
             task,
             ...extra,
         },
-        context: workspaceContext(ws),
+        context,
     });
 }
 
-/** The regions an open overlay must make inert. */
-function underOverlay(container: HTMLElement): Element[] {
-    return [
-        container.querySelector(".tool-options")!,
-        screen.getByRole("main"),
-        container.querySelector(".pager")!,
-    ];
-}
+// A stand-in for Viewer.svelte's focusable `.viewer`.
+const focusable = createRawSnippet((imageId: () => string) => ({
+    render: () =>
+        `<div class="viewer" tabindex="0" data-testid="viewer-${imageId()}"></div>`,
+}));
+const selectedViewer = () =>
+    document.querySelector<HTMLElement>('[aria-current="true"] .viewer');
 
-// jsdom has no `inert` property, and Svelte sets it as a property; reflect it so the attribute is observable.
-beforeAll(() => {
-    if ("inert" in HTMLElement.prototype) return;
-    Object.defineProperty(HTMLElement.prototype, "inert", {
-        configurable: true,
-        get() {
-            return this.hasAttribute("inert");
-        },
-        set(on: boolean) {
-            this.toggleAttribute("inert", on);
-        },
-    });
-});
+/** The outermost parts of the viewer that are off. */
+function off(container: HTMLElement): Element[] {
+    return [...container.querySelectorAll("[inert]")];
+}
+/** The see-through layer that takes a press on the images while a panel is open. */
+const pressImages = (container: HTMLElement) =>
+    fireEvent.click(container.querySelector(".scrim")!, { detail: 1 });
+
+beforeAll(mockInert);
 
 beforeEach(() => {
     localStorage.clear();
@@ -120,8 +134,38 @@ describe("WorkspaceFrame", () => {
         ).toBeInTheDocument();
         expect(
             screen.getByRole("button", { name: "Segmentations" }),
-        ).toHaveAttribute("aria-pressed", "false");
+        ).toHaveAttribute("aria-expanded", "false");
         await expectNoAxeViolations(container);
+    });
+
+    it("Remove on an Images row empties the viewport showing the image", async () => {
+        mockWidth({ md: true, xlg: true });
+        const ws = workspaceWith(2, { layout: "2x1" });
+        ws.strip = false;
+        renderFrame(ws);
+        const images = screen.getByRole("region", { name: "Images" });
+        await fireEvent.click(
+            within(images).getAllByRole("button", { name: /^Remove/ })[1],
+            { detail: 1 },
+        );
+        expect(
+            await screen.findByRole("button", { name: "Choose an image" }),
+        ).toBeInTheDocument();
+    });
+
+    it("Choose an image opens Images with focus on a row", async () => {
+        mockWidth({ md: true, xlg: true });
+        const ws = workspaceWith(2);
+        ws.close(0);
+        renderFrame(ws);
+        await fireEvent.click(
+            screen.getByRole("button", { name: "Choose an image" }),
+        );
+        await waitFor(() =>
+            expect(
+                screen.getAllByRole("button", { name: /Not in view$/ })[0],
+            ).toHaveFocus(),
+        );
     });
 
     it("with the strip on, shows the strip and starts with Images closed", async () => {
@@ -143,7 +187,7 @@ describe("WorkspaceFrame", () => {
         );
         expect(
             screen.getByRole("button", { name: "Segmentations" }),
-        ).toHaveAttribute("aria-pressed", "true");
+        ).toHaveAttribute("aria-expanded", "true");
         cleanup();
         renderFrame(workspaceWith(3));
         expect(
@@ -151,143 +195,7 @@ describe("WorkspaceFrame", () => {
         ).toBeInTheDocument();
         expect(
             screen.getByRole("button", { name: "Segmentations" }),
-        ).toHaveAttribute("aria-pressed", "true");
-    });
-
-    it("below md starts with the right column closed even when stored open, and has no icon columns", () => {
-        localStorage.setItem("eyened:viewer:rightOpen", "true");
-        mockWidth({ md: false, xlg: true });
-        renderFrame(workspaceWith(3));
-        expect(
-            screen.queryByRole("navigation", { name: "Tools and panels" }),
-        ).toBeNull();
-        expect(
-            screen.queryByRole("button", { name: "Segmentations" }),
-        ).toBeNull();
-        expect(
-            screen.queryByRole("region", { name: "Segmentations" }),
-        ).toBeNull();
-        expect(screen.getByRole("main")).not.toHaveAttribute("inert");
-    });
-
-    it("below md the header button opens the right panel over inert regions; Esc returns focus; nothing is stored", async () => {
-        mockWidth({ md: false, xlg: false });
-        const { container } = renderFrame(workspaceWith(3), taskHeader());
-        const button = screen.getByRole("button", {
-            name: "Show Layers and Grading",
-        });
-        await fireEvent.click(button);
-        expect(
-            screen.getByRole("region", { name: "Grading" }),
-        ).toBeInTheDocument();
-        await waitFor(() =>
-            expect(
-                screen.getByRole("heading", { name: "Grading" }),
-            ).toHaveFocus(),
-        );
-        for (const el of underOverlay(container))
-            expect(el).toHaveAttribute("inert");
-        expect(button).toHaveAccessibleName("Hide Layers and Grading");
-        const panels = screen.getByRole("group", { name: "Panels" });
-        const toLayers = within(panels).getByRole("button", {
-            name: "Segmentations",
-        });
-        await fireEvent.click(toLayers);
-        expect(
-            screen.getByRole("region", { name: "Segmentations" }),
-        ).toBeInTheDocument();
-        expect(screen.queryByRole("region", { name: "Grading" })).toBeNull();
-        await fireEvent.keyDown(toLayers, { key: "Escape" });
-        await waitFor(() => expect(button).toHaveFocus());
-        for (const el of underOverlay(container))
-            expect(el).not.toHaveAttribute("inert");
-        expect(localStorage.getItem("eyened:viewer:rightOpen")).toBeNull();
-    });
-
-    it("below md the menu holds Task overview, Layout…, the tools and Images; Esc closes it; nothing is stored", async () => {
-        mockWidth({ md: false, xlg: false });
-        const task = taskHeader();
-        const { container } = renderFrame(workspaceWith(3), task);
-        const menu = screen.getByRole("button", { name: "Show menu" });
-        await fireEvent.click(menu);
-        await waitFor(() =>
-            expect(
-                screen.getByRole("link", {
-                    name: "Task overview, opens in a new tab",
-                }),
-            ).toHaveFocus(),
-        );
-        expect(menu).toHaveAccessibleName("Hide menu");
-        expect(
-            screen.getByRole("button", { name: "Layout…" }),
-        ).toBeInTheDocument();
-        expect(
-            screen.getByRole("toolbar", { name: "Tools" }),
-        ).toBeInTheDocument();
-        expect(screen.getByRole("tab", { name: "Images" })).toHaveAttribute(
-            "aria-selected",
-            "true",
-        );
-        expect(
-            screen.getByRole("region", { name: "Images" }),
-        ).toBeInTheDocument();
-        await fireEvent.click(screen.getByRole("tab", { name: "Info" }));
-        expect(
-            screen.getByRole("region", { name: "Info" }),
-        ).toBeInTheDocument();
-        for (const el of underOverlay(container))
-            expect(el).toHaveAttribute("inert");
-        await expectNoAxeViolations(container);
-        await fireEvent.keyDown(screen.getByRole("tab", { name: "Info" }), {
-            key: "Escape",
-        });
-        await waitFor(() => expect(menu).toHaveFocus());
-        expect(screen.queryByRole("region", { name: "Info" })).toBeNull();
-        expect(localStorage.getItem("eyened:viewer:leftPanel")).toBeNull();
-        await fireEvent.click(menu);
-        const overview = await screen.findByRole("link", {
-            name: "Task overview, opens in a new tab",
-        });
-        // jsdom can't open a tab; the menu still closes.
-        overview.addEventListener("click", (e) => e.preventDefault());
-        await fireEvent.click(overview);
-        expect(screen.queryByRole("region", { name: "Images" })).toBeNull();
-    });
-
-    it("below md Layout… closes the menu and opens the Layout popover; Esc returns focus to the menu button", async () => {
-        mockWidth({ md: false, xlg: false });
-        renderFrame(workspaceWith(3));
-        const menu = screen.getByRole("button", { name: "Show menu" });
-        await fireEvent.click(menu);
-        await fireEvent.click(
-            await screen.findByRole("button", { name: "Layout…" }),
-        );
-        const one = await screen.findByRole("button", { name: "One viewport" });
-        expect(screen.queryByRole("button", { name: "Layout…" })).toBeNull();
-        expect(screen.getByRole("main")).not.toHaveAttribute("inert");
-        await fireEvent.keyDown(one, { key: "Escape" });
-        await waitFor(() => expect(menu).toHaveFocus());
-    });
-
-    it("below md loading an image into an empty viewport returns focus to the selected viewport", async () => {
-        mockWidth({ md: false, xlg: false });
-        const ws = workspaceWith(3, { layout: "2x1" });
-        ws.close(1);
-        ws.select(1);
-        renderFrame(ws);
-        const choose = screen.getByRole("button", { name: "Choose an image" });
-        choose.focus();
-        await fireEvent.click(choose);
-        const panel = await screen.findByRole("region", { name: "Images" });
-        await fireEvent.dblClick(panel.querySelectorAll('[role="option"]')[2]);
-        await waitFor(() =>
-            expect(screen.getByRole("main")).not.toHaveAttribute("inert"),
-        );
-        await waitFor(() =>
-            expect(
-                document.querySelector('[aria-current="true"]'),
-            ).toContainElement(document.activeElement as HTMLElement),
-        );
+        ).toHaveAttribute("aria-expanded", "true");
     });
 
     it("closing the set notice returns focus to where it was before", async () => {
@@ -317,42 +225,6 @@ describe("WorkspaceFrame", () => {
         expect(overview).toHaveFocus();
     });
 
-    it("crossing md closes an open overlay and moves focus to the button that now controls it", async () => {
-        const width = mockWidth({ md: false, xlg: false });
-        renderFrame(workspaceWith(3));
-        await fireEvent.click(
-            screen.getByRole("button", { name: "Show Layers and Forms" }),
-        );
-        await waitFor(() =>
-            expect(
-                screen.getByRole("heading", { name: "Segmentations" }),
-            ).toHaveFocus(),
-        );
-        width.resize({ md: true, xlg: false });
-        await waitFor(() =>
-            expect(
-                screen.getByRole("button", { name: "Segmentations" }),
-            ).toHaveFocus(),
-        );
-        expect(screen.getByRole("main")).not.toHaveAttribute("inert");
-        expect(
-            screen.queryByRole("region", { name: "Segmentations" }),
-        ).toBeNull();
-
-        await fireEvent.click(screen.getByRole("button", { name: "Info" }));
-        await waitFor(() =>
-            expect(screen.getByRole("heading", { name: "Info" })).toHaveFocus(),
-        );
-        width.resize({ md: false, xlg: false });
-        await waitFor(() =>
-            expect(
-                screen.getByRole("button", { name: "Show menu" }),
-            ).toHaveFocus(),
-        );
-        expect(screen.queryByRole("region", { name: "Info" })).toBeNull();
-        expect(localStorage.getItem("eyened:viewer:leftPanel")).toBe("info");
-    });
-
     it("F1 opens Help, but not from a text field", async () => {
         mockWidth({ md: true, xlg: true });
         renderFrame(workspaceWith(2));
@@ -368,22 +240,10 @@ describe("WorkspaceFrame", () => {
         ).toBeInTheDocument();
     });
 
-    it("a second F1 keeps the first opener, so Esc returns focus there", async () => {
-        mockWidth({ md: false, xlg: false });
-        renderFrame(workspaceWith(3));
-        const menu = screen.getByRole("button", { name: "Show menu" });
-        menu.focus();
-        await fireEvent.keyDown(document.body, { key: "F1" });
-        const help = await screen.findByRole("region", { name: "Help" });
-        await fireEvent.keyDown(document.body, { key: "F1" });
-        await fireEvent.keyDown(help, { key: "Escape" });
-        await waitFor(() => expect(menu).toHaveFocus());
-    });
-
     it("F1 with a tool armed scrolls to its Help group after focusing the heading, so the focus doesn't scroll back up", async () => {
         mockWidth({ md: true, xlg: true });
         const ws = workspaceWith(2);
-        ws.arm("brush");
+        ws.arm("segment");
         renderFrame(ws);
         const focusedAtScroll: (Element | null)[] = [];
         const original = Element.prototype.scrollIntoView;
@@ -402,13 +262,14 @@ describe("WorkspaceFrame", () => {
         }
     });
 
-    it("at md, F1 from an Images option then Esc returns focus to the Help icon, not the Images one", async () => {
+    it("at md, F1 from an Images row then Esc returns focus to the Help icon, not the Images one", async () => {
         mockWidth({ md: true, xlg: true });
         renderFrame(workspaceWith(2));
         await fireEvent.click(screen.getByRole("button", { name: "Images" }));
-        const option = (await screen.findAllByRole("option")).find(
-            (o) => o.tabIndex === 0,
-        )!;
+        const images = await screen.findByRole("region", { name: "Images" });
+        const option = within(images).getByRole("button", {
+            name: /in viewport 1$/,
+        });
         option.focus();
         await fireEvent.keyDown(option, { key: "F1" });
         const heading = await screen.findByRole("heading", { name: "Help" });
@@ -416,6 +277,53 @@ describe("WorkspaceFrame", () => {
         await waitFor(() =>
             expect(screen.getByRole("button", { name: "Help" })).toHaveFocus(),
         );
+    });
+
+    it("Esc takes back one step from anywhere in the viewer, but not while typing or when something open takes it", async () => {
+        mockWidth({ md: true, xlg: true });
+        const ws = workspaceWith(2);
+        renderFrame(ws);
+        const esc = (from: Element) =>
+            fireEvent.keyDown(from, { key: "Escape" });
+
+        // A click on an empty part of the page leaves the focus on <body>.
+        ws.arm("zoom");
+        await esc(document.body);
+        expect(ws.armedTool).toBe("cursor");
+
+        // The Esc that closes Keys does only that; the next one, on its button, counts.
+        ws.arm("zoom");
+        const keys = screen.getByRole("button", { name: "Keys" });
+        await fireEvent.click(keys);
+        await screen.findByRole("dialog", { name: "Keys" });
+        await esc(keys);
+        await waitFor(() =>
+            expect(screen.queryByRole("dialog", { name: "Keys" })).toBeNull(),
+        );
+        expect(ws.armedTool).toBe("zoom");
+        await esc(keys);
+        expect(ws.armedTool).toBe("cursor");
+
+        // One press takes one step: with a tool armed and a line selected, only the tool goes.
+        ws.arm("zoom");
+        const escape = vi.spyOn(ws, "escape");
+        await esc(document.querySelector('[aria-current="true"] .body *')!);
+        expect(escape).toHaveBeenCalledTimes(1);
+
+        // A field, and a left panel with the focus in it, take it first.
+        ws.arm("zoom");
+        const field = document.body.appendChild(
+            document.createElement("input"),
+        );
+        await esc(field);
+        field.remove();
+        expect(ws.armedTool).toBe("zoom");
+        await fireEvent.keyDown(document.body, { key: "F1" });
+        await esc(await screen.findByRole("heading", { name: "Help" }));
+        await waitFor(() =>
+            expect(screen.queryByRole("region", { name: "Help" })).toBeNull(),
+        );
+        expect(ws.armedTool).toBe("zoom");
     });
 
     it("at md, Esc inside a left panel closes it and returns focus to where it was; Esc in a viewport leaves the panel open", async () => {
@@ -460,21 +368,254 @@ describe("WorkspaceFrame", () => {
     });
 });
 
+describe("below md", () => {
+    beforeEach(() => mockWidth({ md: false, xlg: false }));
+
+    const railButton = (name: string) => screen.getByRole("button", { name });
+    const region = (name: string) => screen.queryByRole("region", { name });
+    /** Opens a panel from its rail button, with the button focused as a real press does. */
+    async function openPanel(name: string) {
+        railButton(name).focus();
+        await fireEvent.click(railButton(name));
+        await waitFor(() =>
+            expect(region(name)).toContainElement(
+                document.activeElement as HTMLElement,
+            ),
+        );
+    }
+
+    it("starts with every panel closed, also when stored open; both rails are there and one press arms a tool", async () => {
+        localStorage.setItem("eyened:viewer:rightOpen", "true");
+        localStorage.setItem("eyened:viewer:leftPanel", "info");
+        const ws = workspaceWith(3);
+        const { container } = renderFrame(ws);
+        for (const name of ["Images", "Info", "Help"])
+            expect(railButton(name)).toHaveAttribute("aria-expanded", "false");
+        for (const name of ["Segmentations", "Overlays", "Forms"])
+            expect(railButton(name)).toHaveAttribute("aria-expanded", "false");
+        expect(off(container)).toEqual([]);
+        await fireEvent.click(railButton("Distance"));
+        expect(ws.armedTool).toBe("distance");
+    });
+
+    it("a panel opens with only the images and the pager off; the other side swaps; Esc returns focus to its button; nothing is stored", async () => {
+        const { container } = renderFrame(workspaceWith(3), taskHeader());
+        const images = [
+            screen.getByRole("main"),
+            container.querySelector(".pager")!,
+        ];
+        await openPanel("Images");
+        expect(off(container)).toEqual(images);
+        expect(screen.queryByRole("dialog")).toBeNull();
+        await expectNoAxeViolations(container);
+
+        await openPanel("Segmentations");
+        expect(region("Images")).toBeNull();
+        expect(railButton("Images")).toHaveAttribute("aria-expanded", "false");
+        expect(off(container)).toEqual(images);
+
+        await fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+        await waitFor(() => expect(railButton("Segmentations")).toHaveFocus());
+        expect(region("Segmentations")).toBeNull();
+        expect(off(container)).toEqual([]);
+        expect(localStorage.getItem("eyened:viewer:rightOpen")).toBeNull();
+        expect(localStorage.getItem("eyened:viewer:leftPanel")).toBeNull();
+    });
+
+    it.each(["Images", "Overlays"])(
+        "a press on the images or on its button closes %s and gives the keys to the selected viewport",
+        async (name) => {
+            const { container } = renderFrame(workspaceWith(3), null, {
+                viewer: focusable,
+            });
+            await openPanel(name);
+            await pressImages(container);
+            expect(region(name)).toBeNull();
+            await waitFor(() => expect(selectedViewer()).toHaveFocus());
+
+            await openPanel(name);
+            railButton(name).focus();
+            await fireEvent.click(railButton(name), { detail: 1 });
+            expect(region(name)).toBeNull();
+            await waitFor(() => expect(selectedViewer()).toHaveFocus());
+        },
+    );
+
+    it("Esc closes the panel also when nothing has the focus, but a list or an edited field takes it first", async () => {
+        renderFrame(workspaceWith(3));
+        await openPanel("Help");
+        const box = screen.getByRole("searchbox", { name: "Search keys" });
+        box.focus();
+        await fireEvent.input(box, { target: { value: "space" } });
+        await fireEvent.keyDown(box, { key: "Escape" });
+        expect(box).toHaveValue("");
+        expect(region("Help")).toBeInTheDocument();
+
+        const keys = railButton("Keys");
+        keys.focus();
+        await fireEvent.click(keys);
+        await screen.findByRole("dialog", { name: "Keys" });
+        await fireEvent.keyDown(keys, { key: "Escape" });
+        await waitFor(() =>
+            expect(screen.queryByRole("dialog", { name: "Keys" })).toBeNull(),
+        );
+        expect(region("Help")).toBeInTheDocument();
+
+        keys.blur();
+        await fireEvent.keyDown(document.body, { key: "Escape" });
+        expect(region("Help")).toBeNull();
+    });
+
+    it("arming a tool closes the panel, also the Cursor again; Reset view and the Magnifier leave it open", async () => {
+        const ws = workspaceWith(3);
+        renderFrame(ws);
+        for (const name of ["Cursor", "Distance"]) {
+            await openPanel("Info");
+            await fireEvent.click(railButton("Reset view"));
+            await fireEvent.click(railButton("Magnifier"));
+            expect(region("Info")).toBeInTheDocument();
+            await fireEvent.click(railButton(name));
+            expect(region("Info")).toBeNull();
+        }
+        expect(ws.armedTool).toBe("distance");
+    });
+
+    it("Choose an image opens Images, and showing one closes it with the keys on that image; Esc goes back to Choose an image", async () => {
+        const ws = workspaceWith(3, { layout: "2x1" });
+        ws.close(1);
+        ws.select(1);
+        renderFrame(ws, null, { viewer: focusable });
+        const choose = railButton("Choose an image");
+        choose.focus();
+        await fireEvent.click(choose);
+        await waitFor(() => expect(choose).not.toHaveFocus());
+        await fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+        await waitFor(() => expect(choose).toHaveFocus());
+
+        await fireEvent.click(choose);
+        await fireEvent.dblClick(
+            within(region("Images")!).getAllByRole("button", {
+                name: /Not in view$/,
+            })[0],
+        );
+        expect(region("Images")).toBeNull();
+        await waitFor(() => expect(selectedViewer()).toHaveFocus());
+        expect(ws.slots[1].imageId).not.toBeNull();
+    });
+
+    it("F1 opens Help, also from another panel; Esc then goes to the selected viewport", async () => {
+        renderFrame(workspaceWith(3), null, { viewer: focusable });
+        await openPanel("Overlays");
+        await fireEvent.keyDown(document.activeElement!, { key: "F1" });
+        await waitFor(() =>
+            expect(screen.getByRole("heading", { name: "Help" })).toHaveFocus(),
+        );
+        expect(region("Overlays")).toBeNull();
+        await fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+        await waitFor(() => expect(selectedViewer()).toHaveFocus());
+    });
+
+    it("a form shown in its window closes Grading, but not a panel opened meanwhile", async () => {
+        const forms = createRawSnippet((shown: () => () => void) => ({
+            render: () => `<button>Grade</button>`,
+            setup: (el) => el.addEventListener("click", () => shown()()),
+        }));
+        renderFrame(workspaceWith(3), taskHeader(), {
+            forms,
+            viewer: focusable,
+        });
+        await openPanel("Grading");
+        const grade = railButton("Grade");
+        await fireEvent.click(grade);
+        expect(region("Grading")).toBeNull();
+        await waitFor(() => expect(selectedViewer()).toHaveFocus());
+
+        await openPanel("Overlays");
+        await fireEvent.click(grade);
+        expect(region("Overlays")).toBeInTheDocument();
+    });
+
+    it("Segmentations and Overlays name the eye, the modality and the end of the patient ID under their title; wider they don't", async () => {
+        const width = mockWidth({ md: false, xlg: false });
+        const ws = workspaceWith(1, { layout: "1x2" });
+        renderFrame(ws);
+        for (const name of ["Segmentations", "Overlays"]) {
+            await openPanel(name);
+            expect(
+                within(region(name)!).getByText("OD · CF F1 · …0417"),
+            ).toBeVisible();
+        }
+        width.resize({ md: true, xlg: true });
+        await waitFor(() =>
+            expect(screen.queryByText("OD · CF F1 · …0417")).toBeNull(),
+        );
+        expect(region("Overlays")).toBeInTheDocument();
+    });
+
+    it("/view keeps EyeNED, and the strip's toggle is in Layout", async () => {
+        const ws = workspaceWith(3);
+        renderFrame(ws);
+        expect(screen.getByText("EyeNED")).toBeInTheDocument();
+        expect(
+            screen.queryByRole("button", { name: "Thumbnail strip" }),
+        ).toBeNull();
+        const strip = ws.strip;
+        await fireEvent.click(railButton("Layout"));
+        await fireEvent.click(
+            await screen.findByRole("switch", { name: "Thumbnail strip" }),
+        );
+        expect(ws.strip).toBe(!strip);
+    });
+
+    it("crossing md closes the panel, moves focus to its button and reads the stored choices again", async () => {
+        localStorage.setItem("eyened:viewer:leftPanel", "info");
+        const width = mockWidth({ md: false, xlg: false });
+        const { container } = renderFrame(workspaceWith(3), taskHeader(), {
+            viewer: focusable,
+        });
+        await openPanel("Help");
+        width.resize({ md: true, xlg: false });
+        await waitFor(() => expect(railButton("Help")).toHaveFocus());
+        expect(region("Help")).toBeNull();
+        expect(region("Info")).toBeInTheDocument();
+        expect(off(container)).toEqual([]);
+
+        screen.getByRole("heading", { name: "Info" }).focus();
+        width.resize({ md: false, xlg: false });
+        await waitFor(() => expect(railButton("Info")).toHaveFocus());
+        expect(region("Info")).toBeNull();
+
+        // ☰ is only there below md.
+        railButton("Set details").focus();
+        await fireEvent.click(railButton("Set details"));
+        width.resize({ md: true, xlg: false });
+        await waitFor(() => expect(selectedViewer()).toHaveFocus());
+        width.resize({ md: false, xlg: false });
+
+        // A control the other width doesn't have.
+        width.resize({ md: true, xlg: false });
+        await tick();
+        railButton("Thumbnail strip").focus();
+        width.resize({ md: false, xlg: false });
+        await waitFor(() => expect(selectedViewer()).toHaveFocus());
+    });
+});
+
 describe("Right panels", () => {
     it("/view opens on Layers; Forms swaps it in; the shown panel's icon folds the column", async () => {
         mockWidth({ md: true, xlg: true });
         renderFrame(workspaceWith(3));
         const layers = screen.getByRole("button", { name: "Segmentations" });
         const forms = screen.getByRole("button", { name: "Forms" });
-        expect(layers).toHaveAttribute("aria-pressed", "true");
+        expect(layers).toHaveAttribute("aria-expanded", "true");
         expect(
             screen.getByRole("region", { name: "Segmentations" }),
         ).toBeInTheDocument();
         expect(screen.queryByRole("region", { name: "Forms" })).toBeNull();
 
         await fireEvent.click(forms);
-        expect(forms).toHaveAttribute("aria-pressed", "true");
-        expect(layers).toHaveAttribute("aria-pressed", "false");
+        expect(forms).toHaveAttribute("aria-expanded", "true");
+        expect(layers).toHaveAttribute("aria-expanded", "false");
         expect(
             screen.getByRole("region", { name: "Forms" }),
         ).toBeInTheDocument();
@@ -483,7 +624,7 @@ describe("Right panels", () => {
         ).toBeNull();
 
         await fireEvent.click(forms);
-        expect(forms).toHaveAttribute("aria-pressed", "false");
+        expect(forms).toHaveAttribute("aria-expanded", "false");
         expect(screen.queryByRole("region", { name: "Forms" })).toBeNull();
         expect(localStorage.getItem("eyened:viewer:rightOpen")).toBe("false");
     });
@@ -492,7 +633,7 @@ describe("Right panels", () => {
         mockWidth({ md: true, xlg: true });
         renderFrame(workspaceWith(3), taskHeader());
         expect(screen.getByRole("button", { name: "Grading" })).toHaveAttribute(
-            "aria-pressed",
+            "aria-expanded",
             "true",
         );
         expect(
@@ -534,7 +675,7 @@ describe("Right panels", () => {
 
     it("stops widening where the viewport grid keeps 320 px beside the rail and left panel", async () => {
         mockWidth({ md: true, xlg: true });
-        // 1100 - 48 rail - 256 Images - 320 grid leaves the panel 476.
+        // 1100 - 48 rail - 288 Images - 320 grid leaves the panel 444.
         vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(
             1100,
         );
@@ -545,36 +686,49 @@ describe("Right panels", () => {
             name: "Right panel width",
         });
         await fireEvent.keyDown(edge, { key: "End" });
-        expect(edge).toHaveAttribute("aria-valuenow", "476");
+        expect(edge).toHaveAttribute("aria-valuenow", "444");
     });
 });
 
-describe("All tools button", () => {
-    it("on /view it ends the tools, switches Browse and All tools with aria-expanded, and remembers the choice", async () => {
+describe("The rail's tools", () => {
+    it("are the same on /view and the grading route", () => {
         mockWidth({ md: true, xlg: true });
-        const ws = workspaceWith(1);
-        ws.toolMode = "browse";
-        renderFrame(ws);
-        const tools = screen.getByRole("toolbar", { name: "Tools" });
-        const button = within(tools).getAllByRole("button").at(-1);
-        expect(button).toHaveAccessibleName("All tools");
-        expect(button).toHaveAttribute("aria-expanded", "false");
-
-        await fireEvent.click(button!);
-        expect(ws.toolMode).toBe("all");
-        expect(button).toHaveAttribute("aria-expanded", "true");
-        expect(button).toHaveAccessibleName("All tools");
-        expect(localStorage.getItem("eyened:viewer:toolMode")).toBe("all");
-
-        await fireEvent.click(button!);
-        expect(ws.toolMode).toBe("browse");
-        expect(localStorage.getItem("eyened:viewer:toolMode")).toBe("browse");
-    });
-
-    it("isn't there in a task", () => {
-        mockWidth({ md: true, xlg: true });
+        const tools = () =>
+            within(screen.getByRole("toolbar", { name: "Tools" }))
+                .getAllByRole("button")
+                .map((b) => b.getAttribute("aria-label"));
+        renderFrame(workspaceWith(1));
+        const onView = tools();
+        cleanup();
         renderFrame(workspaceWith(1), taskHeader());
-        expect(screen.queryByRole("button", { name: "All tools" })).toBeNull();
+        expect(onView).toEqual(tools());
+    });
+});
+
+describe("The rails' panel buttons", () => {
+    it("say which panel is open and what they control, and only the armed tool is pressed", async () => {
+        mockWidth({ md: true, xlg: true });
+        renderFrame(workspaceWith(3));
+        const rail = within(
+            screen.getByRole("navigation", { name: "Tools and panels" }),
+        );
+        const info = rail.getByRole("button", { name: "Info" });
+        expect(info).toHaveAttribute("aria-expanded", "false");
+        await fireEvent.click(info);
+        expect(info).toHaveAttribute("aria-expanded", "true");
+        expect(info).toHaveAttribute(
+            "aria-controls",
+            screen.getByRole("region", { name: "Info" }).id,
+        );
+        expect(rail.getByRole("button", { name: "Images" })).toHaveAttribute(
+            "aria-expanded",
+            "false",
+        );
+        expect(
+            rail
+                .getAllByRole("button", { pressed: true })
+                .map((b) => b.getAttribute("aria-label")),
+        ).toEqual(["Cursor"]);
     });
 });
 
@@ -618,13 +772,6 @@ describe("Header strip toggle and Layout", () => {
 });
 
 describe("Focus after a mouse click", () => {
-    // A stand-in for Viewer.svelte's focusable `.viewer`.
-    const focusable = createRawSnippet((imageId: () => string) => ({
-        render: () =>
-            `<div class="viewer" tabindex="0" data-testid="viewer-${imageId()}"></div>`,
-    }));
-    const selectedViewer = () =>
-        document.querySelector<HTMLElement>('[aria-current="true"] .viewer');
     const nextFrame = () => new Promise((r) => requestAnimationFrame(r));
 
     it("a mouse click on a plain button gives keys back to the selected viewport; a key press keeps focus on it", async () => {
@@ -665,11 +812,29 @@ describe("Focus after a mouse click", () => {
         ).toHaveFocus();
     });
 
+    it("closing an image and picking a tool with the mouse give keys to the empty viewport, so Esc puts the tool down", async () => {
+        mockWidth({ md: true, xlg: true });
+        const ws = workspaceWith(1);
+        renderFrame(ws, null, { viewer: focusable });
+        for (const name of ["Close", "Distance"]) {
+            const button = screen.getByRole("button", { name });
+            button.focus();
+            await fireEvent.click(button, { detail: 1 });
+            await nextFrame();
+            expect(
+                document.querySelector("[data-empty-viewport]"),
+            ).toHaveFocus();
+        }
+        expect(ws.armedTool).toBe("distance");
+        await fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+        expect(ws.armedTool).toBe("cursor");
+    });
+
     it("a mouse-opened ⋯ list or tool list stays open; a strip tile title and a Copy button keep focus", async () => {
         Object.assign(navigator, {
             clipboard: { writeText: vi.fn(() => Promise.resolve()) },
         });
-        mockWidth({ md: true, xlg: true });
+        mockWidth({ md: true, xlg: true, short: true });
         renderFrame(workspaceWith(3), null, { viewer: focusable });
         for (const opener of [
             screen.getAllByRole("button", { name: "More" })[0],
@@ -692,6 +857,16 @@ describe("Focus after a mouse click", () => {
         }
     });
 
+    it("a mouse click on a right rail's panel button gives keys back to the selected viewport", async () => {
+        mockWidth({ md: true, xlg: true });
+        renderFrame(workspaceWith(3), null, { viewer: focusable });
+        const forms = screen.getByRole("button", { name: "Forms" });
+        forms.focus();
+        await fireEvent.click(forms, { detail: 1 });
+        await nextFrame();
+        expect(selectedViewer()).toHaveFocus();
+    });
+
     it("a button that moves focus itself keeps it there", async () => {
         mockWidth({ md: true, xlg: true });
         renderFrame(workspaceWith(3), null, { viewer: focusable });
@@ -704,13 +879,32 @@ describe("Focus after a mouse click", () => {
 });
 
 describe("right rail", () => {
+    it.each([
+        ["/view", null, "Forms"],
+        ["the grading route", taskHeader(), "Grading"],
+    ] as const)(
+        "on %s holds the image's panels, a divider, then the set's or window's panel",
+        (_route, task, last) => {
+            mockWidth({ md: true, xlg: true });
+            const { container } = renderFrame(workspaceWith(1), task);
+            const rail = container.querySelector<HTMLElement>(".right-rail")!;
+            expect(
+                [...rail.querySelectorAll("button, hr")].map((el) =>
+                    el.tagName === "HR"
+                        ? "divider"
+                        : el.getAttribute("aria-label"),
+                ),
+            ).toEqual(["Segmentations", "Overlays", "divider", last]);
+        },
+    );
+
     it("gives no rail button to a panel the task's layout.hide leaves empty", () => {
         mockWidth({ md: true, xlg: true });
         const context = workspaceContext(workspaceWith(1));
         context.set("taskContext", {
             task: {
                 task_definition: {
-                    config: { layout: { hide: ["ETDRS", "Measure"] } },
+                    config: { layout: { hide: ["Segmentation"] } },
                 },
             },
         });
@@ -721,134 +915,903 @@ describe("right rail", () => {
                 titleFor,
                 instanceFor: (id: string) => instance(id),
                 onaddimages: vi.fn(),
+                onremoveimage: vi.fn(),
+                unlinksFrom: () => null,
                 emptyMessage: null,
                 task: null,
             },
             context,
         });
-        expect(screen.queryByRole("button", { name: "Overlays" })).toBeNull();
         expect(
-            screen.getByRole("button", { name: "Display" }),
+            screen.queryByRole("button", { name: "Segmentations" }),
+        ).toBeNull();
+        expect(
+            screen.getByRole("button", { name: "Overlays" }),
         ).toBeInTheDocument();
     });
 });
 
-describe("Layers", () => {
-    it("names the selected viewport under the heading", async () => {
+describe("Panel titles", () => {
+    it("name the panel and its viewport, with the image in the heading's accessible name and tooltip, and no line under it", async () => {
         mockWidth({ md: true, xlg: true });
         const ws = workspaceWith(2, { layout: "1x2" });
         renderFrame(ws);
-        // Info repeats the line in its hidden section.
-        const layers = within(
-            screen.getByRole("region", { name: "Segmentations" }),
-        );
+        const title = screen.getByRole("heading", {
+            name: "Segmentations · Viewport 1 · OD · CF F1 · P-000417 · img01",
+        });
+        expect(title).toHaveTextContent(/^Segmentations · Viewport 1$/);
         expect(
-            layers.getByText("Viewport 1 · P-000417 OD · CF F1 · img01"),
-        ).toBeInTheDocument();
+            within(
+                screen.getByRole("region", { name: "Segmentations" }),
+            ).queryByText(/img01/),
+        ).toBeNull();
+
         ws.select(1);
+        await waitFor(() =>
+            expect(title).toHaveTextContent(/^Segmentations · Viewport 2$/),
+        );
+        await fireEvent.pointerMove(title);
+        await waitFor(() =>
+            expect(
+                document.querySelector('[data-slot="tooltip-content"]'),
+            ).toHaveTextContent("Viewport 2 · OD · CF F1 · P-000417 · img02"),
+        );
+
+        await fireEvent.click(screen.getByRole("button", { name: "Overlays" }));
         expect(
-            await layers.findByText("Viewport 2 · P-000417 OD · CF F1 · img02"),
+            screen.getByRole("heading", { name: /^Overlays · Viewport 2 · / }),
+        ).toHaveTextContent(/^Overlays · Viewport 2$/);
+    });
+
+    it("name Fixed or Moving in the registration view", async () => {
+        mockWidth({ md: true, xlg: true });
+        const ws = workspaceWith(2);
+        renderFrame(ws);
+        ws.openRegistrationView(20, "img01", "img02");
+        expect(
+            await screen.findByRole("heading", {
+                name: "Segmentations · Fixed · OD · CF F1 · P-000417 · img01",
+            }),
+        ).toHaveTextContent(/^Segmentations · Fixed$/);
+    });
+
+    it("name the set in Grading, unless the task hides the set's number", () => {
+        mockWidth({ md: true, xlg: true });
+        const task = taskHeader();
+        const { unmount } = renderFrame(workspaceWith(1), task);
+        expect(
+            screen.getByRole("heading", { name: "Grading · Set 1234 of 5000" }),
+        ).toBeInTheDocument();
+        unmount();
+
+        renderFrame(workspaceWith(1), {
+            ...task,
+            show: { ...task.show, title: false },
+        });
+        expect(
+            screen.getByRole("heading", { name: "Grading" }),
         ).toBeInTheDocument();
     });
 });
 
-const footerTag = createRawSnippet(() => ({
-    render: () => `<span>In progress</span>`,
-}));
-const footerStatus = createRawSnippet((layout: () => string) => ({
-    render: () =>
-        `<button data-set-control="primary" data-layout="${layout()}">Mark ready and next</button>`,
-}));
-
-describe("below md, the Grading footer", () => {
-    // The tracker is page-wide; a saver left behind by a failing test would leak into the next.
-    let failing: DebouncedSaver<number> | null = null;
-    afterEach(() => {
-        failing?.discard();
-        failing?.dispose();
-        failing = null;
-        saveTracker.edited = false;
-    });
-
-    it("holds the status tag, the save state and the stacked combo button", async () => {
-        mockWidth({ md: false, xlg: false });
-        renderFrame(workspaceWith(1), {
-            ...taskHeader(),
-            tag: footerTag,
-            status: footerStatus,
-        });
-        await fireEvent.click(
-            screen.getByRole("button", { name: "Show Layers and Grading" }),
-        );
-        const footer = document.querySelector("[data-set-footer]")!;
-        expect(
-            within(footer as HTMLElement).getByText("In progress"),
-        ).toBeInTheDocument();
-        expect(footer.querySelector('[data-layout="stacked"]')).not.toBeNull();
-    });
-
-    it("isn't there when the task shows neither status nor move", async () => {
-        mockWidth({ md: false, xlg: false });
-        renderFrame(workspaceWith(1), taskHeader());
-        expect(document.querySelector("[data-set-footer]")).toBeNull();
-    });
-
-    it("a save that failed puts a dot on the panels button and says what failed", async () => {
-        mockWidth({ md: false, xlg: false });
-        failing = new DebouncedSaver<number>({
-            kind: "form",
-            group: "form-annotation-1",
-            target: { to: "focus", focus: () => {} },
-            delay: 0,
-            send: () => Promise.reject(new Error("offline")),
-        });
-        failing.edit(1);
-        await failing.flush();
-        renderFrame(workspaceWith(1), taskHeader());
-        expect(
-            screen.getByRole("button", {
-                name: "Show Layers and Grading, 1 form couldn't save",
+it("the header counts every open patient, in view or not", () => {
+    mockWidth({ md: true, xlg: true });
+    renderFrame(workspaceWith(3, { layout: "1x1" }), null, {
+        instanceFor: (id: string) =>
+            instance(id, {
+                patient:
+                    id === "img03"
+                        ? { id: 2, identifier: "P-000502" }
+                        : { id: 1, identifier: "P-000417" },
             }),
+    });
+    expect(screen.getByText("2 patients open")).toBeInTheDocument();
+});
+
+describe("the Cursor's bar, Options", () => {
+    /** The viewer on Grading, with a distance line selected in viewport 1. */
+    async function withLine() {
+        const ws = workspaceWith(1);
+        const layers = Object.assign(layersContexts("img01"), {
+            localizer: { locators: () => [] },
+            projectionSources: [],
+            scale: null,
+        });
+        Object.assign(layers.viewerContext, {
+            keyboardCursor: { on: false },
+            returnFocus: vi.fn(),
+        });
+        const line = new Line({ x: 0, y: 0 }, { x: 30, y: 40 }, 0);
+        layers.distance.add(line);
+        const context = workspaceContext(ws);
+        context.set("globalContext", layers.globalContext);
+        ws.attachViewport(0, {
+            zoomPercent: 100,
+            zoomBy: vi.fn(),
+            reset: vi.fn(),
+            layers: layers as never,
+        });
+        renderFrame(ws, taskHeader(), {}, context);
+        layers.selection.select({ kind: "line", line, lines: layers.distance });
+        await tick();
+        return ws;
+    }
+
+    it("selecting leaves the right panel as it is; Options shows the object's pane and opens its section", async () => {
+        mockWidth({ md: true, xlg: true });
+        const ws = await withLine();
+        ws.setLayerSection("distance", false);
+        expect(screen.getByRole("region", { name: "Grading" })).toBeVisible();
+
+        const options = screen.getByRole("button", { name: "Options" });
+        options.focus();
+        await fireEvent.keyDown(options, { key: "Enter" });
+        await fireEvent.click(options);
+        const panel = screen.getByRole("region", { name: "Overlays" });
+        expect(panel).toBeVisible();
+        expect(screen.getByRole("heading", { name: "Line 1" })).toBeVisible();
+        expect(
+            within(panel).getByRole("group", { name: "Line 1" }),
+        ).toBeVisible();
+        // A keyboard user lands in the pane.
+        await waitFor(() =>
+            expect(
+                document
+                    .querySelector("[data-slot=selected-pane]")!
+                    .contains(document.activeElement),
+            ).toBe(true),
+        );
+        // Never on Delete, where a second Enter would delete the line.
+        expect(
+            within(panel).getByRole("button", { name: "Delete" }),
+        ).not.toHaveFocus();
+    });
+
+    it("below md it opens the right column over the canvas; Esc goes back to Options", async () => {
+        mockWidth({ md: false, xlg: false });
+        await withLine();
+        const options = screen.getByRole("button", { name: "Options" });
+        options.focus();
+        await fireEvent.click(options);
+        expect(screen.getByRole("heading", { name: "Line 1" })).toBeVisible();
+        await waitFor(() => expect(document.activeElement).not.toBe(options));
+        await fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+        await waitFor(() => expect(options).toHaveFocus());
+    });
+});
+
+describe("a deleted line", () => {
+    /** Overlays open on viewport 1 of 2, with three distance lines, the second selected. */
+    async function withLines(width = { md: true, xlg: true }) {
+        mockWidth(width);
+        const ws = workspaceWith(2, { layout: "2x1" });
+        ws.setLayerSection("distance", true);
+        const layers = layersContexts("img01");
+        Object.assign(layers, {
+            localizer: { locators: () => [] },
+            projectionSources: [],
+            scale: null,
+        });
+        Object.assign(layers.viewerContext, {
+            keyboardCursor: { on: false },
+            focus: vi.fn(),
+        });
+        const lines = [30, 60, 90].map(
+            (x) => new Line({ x: 0, y: 0 }, { x, y: 0 }, 0),
+        );
+        for (const line of lines) layers.distance.add(line);
+        const context = workspaceContext(ws);
+        context.set("globalContext", layers.globalContext);
+        ws.attachViewport(0, {
+            zoomPercent: 100,
+            zoomBy: vi.fn(),
+            reset: vi.fn(),
+            layers: layers as never,
+        });
+        const { container } = renderFrame(ws, null, {}, context);
+        await fireEvent.click(screen.getByRole("button", { name: "Overlays" }));
+        layers.selection.select({
+            kind: "line",
+            line: lines[1],
+            lines: layers.distance,
+        });
+        await tick();
+        const places = () => lines.map((l) => layers.distance.lines.indexOf(l));
+        return { ws, container, layers, places };
+    }
+    const row = (name: string) => screen.getByRole("group", { name });
+    const overlays = () => screen.getByRole("region", { name: "Overlays" });
+    const pane = () =>
+        overlays().querySelector<HTMLElement>("[data-slot=selected-pane]")!;
+    const bar = () =>
+        document.querySelector<HTMLElement>("[data-slot=tool-options]")!;
+    /** Presses a button as the keyboard does. */
+    async function press(button: HTMLElement) {
+        button.focus();
+        await fireEvent.keyDown(button, { key: "Enter" });
+        await fireEvent.click(button);
+    }
+
+    const nameOf = (line: string) =>
+        within(row(line)).getByRole("button", { name: line });
+
+    it.each([
+        ["its row", () => row("Line 2"), "Delete line 2"],
+        ["the pane", pane, "Delete"],
+        ["the Cursor's bar", bar, "Delete"],
+    ])(
+        "goes at once from %s with its row, and the lines after it are numbered again",
+        async (_, where, name) => {
+            const { container, places } = await withLines();
+            await press(within(where()).getByRole("button", { name }));
+            expect(screen.queryByRole("dialog")).toBeNull();
+            expect(places()).toEqual([0, -1, 1]);
+            expect(nameOf("Line 1")).toBeVisible();
+            expect(nameOf("Line 2")).toBeVisible();
+            expect(screen.queryByRole("group", { name: /^Line 3/ })).toBeNull();
+            await expectNoAxeViolations(container);
+        },
+    );
+
+    it("leaves another selected line selected", async () => {
+        const { layers } = await withLines();
+        const selected = layers.distance.lines[1];
+        await press(screen.getByRole("button", { name: "Delete line 1" }));
+        expect(layers.selection.line()).toBe(selected);
+        expect(nameOf("Line 1")).toHaveAttribute("aria-pressed", "true");
+    });
+
+    it.each([
+        ["its row", () => row("Line 2"), "Delete line 2"],
+        ["the pane", pane, "Delete"],
+    ])(
+        "deleted from %s with the keyboard, focus goes to the next line's row; with the mouse, to the image",
+        async (_, where, name) => {
+            await withLines();
+            const next = nameOf("Line 3");
+            await press(within(where()).getByRole("button", { name }));
+            expect(next).toHaveFocus();
+            cleanup();
+
+            const { layers } = await withLines();
+            const button = within(where()).getByRole("button", { name });
+            await fireEvent.pointerDown(button);
+            await fireEvent.click(button);
+            expect(layers.viewerContext.returnFocus).toHaveBeenCalled();
+            await tick();
+            expect(document.activeElement).toBe(document.body);
+        },
+    );
+
+    it.each([
+        ["its row", () => row("Line 2"), "Delete line 2"],
+        ["the pane", pane, "Delete"],
+    ])(
+        "below md, deleted from %s with the mouse, the panel stays open and focus goes to the next line's row",
+        async (_, where, name) => {
+            await withLines({ md: false, xlg: false });
+            const next = nameOf("Line 3");
+            const button = within(where()).getByRole("button", { name });
+            await fireEvent.pointerDown(button);
+            await fireEvent.click(button);
+            expect(next).toHaveFocus();
+            expect(overlays()).toBeVisible();
+        },
+    );
+
+    it.each([
+        ["its row", () => row("Line 2"), "Delete line 2"],
+        ["the pane", pane, "Delete"],
+    ])(
+        "deleted from %s with the keyboard comes back with Ctrl+Z, and goes again with Ctrl+Y, without moving focus first",
+        async (_, where, name) => {
+            const { places } = await withLines();
+            await press(within(where()).getByRole("button", { name }));
+            const keys = (key: string) =>
+                fireEvent.keyDown(document.activeElement!, {
+                    key,
+                    ctrlKey: true,
+                });
+            expect(await keys("z")).toBe(false);
+            expect(places()).toEqual([0, 1, 2]);
+            await keys("y");
+            expect(places()).toEqual([0, -1, 1]);
+        },
+    );
+
+    it("keeps the keys in the panel when Ctrl+Z takes away the row that has focus", async () => {
+        const { layers, places } = await withLines();
+        const line = new Line({ x: 0, y: 0 }, { x: 120, y: 0 }, 0);
+        layers.distance.add(line);
+        recordLineDrawn(
+            layers.viewerContext.image.history,
+            line,
+            layers.distance,
+        );
+        await tick();
+        nameOf("Line 4").focus();
+        const keys = (key: string) =>
+            fireEvent.keyDown(document.activeElement!, { key, ctrlKey: true });
+        await keys("z");
+        expect(layers.distance.lines).not.toContain(line);
+        await keys("y");
+        expect(layers.distance.lines).toContain(line);
+        expect(places()).toEqual([0, 1, 2]);
+    });
+
+    it("leaves Ctrl+Z in a text field to the browser", async () => {
+        const { places } = await withLines();
+        await press(screen.getByRole("button", { name: "Delete line 2" }));
+        const field = document.createElement("input");
+        pane().append(field);
+        expect(
+            await fireEvent.keyDown(field, { key: "z", ctrlKey: true }),
+        ).toBe(true);
+        expect(places()).toEqual([0, -1, 1]);
+    });
+});
+
+describe("deleting saved work", () => {
+    const { ETDRS_GRID, POINTSET_REGISTRATION } =
+        BUILTIN_VIEWER_FORM_SCHEMA_NAMES;
+    afterEach(() => {
+        segmentations.clear();
+        formAnnotations.clear();
+        formSchemasByName.clear();
+    });
+
+    it.each([
+        ["segmentation", "Segmentations", /^Drusen segmentation/],
+        ["grid", "Overlays", /^ETDRS grid/],
+        ["registration", "Overlays", /^Registration \[21\]/],
+    ] as const)(
+        "a %s asks first, on Cancel, from each place that deletes it",
+        async (kind, panel, rowName) => {
+            mockWidth({ md: true, xlg: true });
+            formSchemasByName.set(ETDRS_GRID, { id: 3 } as never);
+            formSchemasByName.set(POINTSET_REGISTRATION, { id: 4 } as never);
+            const segmentation = graderSegmentation(1, ME, "Drusen", {
+                image_id: "img01",
+            });
+            segmentations.set(1, segmentation);
+            reg(11, ME, {}, { form_schema_id: 3, image_id: "img01" });
+            reg(21, ME, { img01: [{ x: 1, y: 1 }] });
+            const ws = workspaceWith(1);
+            for (const id of [
+                "segmentations",
+                "etdrs",
+                "registration",
+            ] as const)
+                ws.setLayerSection(id, true);
+            const layers = layersContexts("img01");
+            Object.assign(layers, {
+                localizer: { locators: () => [] },
+                projectionSources: [],
+                scale: null,
+                blend: {},
+                pointTarget: { id: null },
+            });
+            Object.assign(layers.viewerContext, {
+                keyboardCursor: { on: false },
+                focus: vi.fn(),
+            });
+            const context = workspaceContext(ws);
+            context.set("globalContext", layers.globalContext);
+            ws.attachViewport(0, {
+                zoomPercent: 100,
+                zoomBy: vi.fn(),
+                reset: vi.fn(),
+                layers: layers as never,
+            });
+            renderFrame(ws, null, {}, context);
+            if (panel !== "Segmentations")
+                await fireEvent.click(
+                    screen.getByRole("button", { name: panel }),
+                );
+            layers.selection.select(
+                kind === "segmentation"
+                    ? {
+                          kind,
+                          item: layers.segmentationContext.getSegmentationItem(
+                              segmentation,
+                          ),
+                      }
+                    : kind === "grid"
+                      ? { kind, id: 11 }
+                      : { kind: "pointset", id: 21 },
+            );
+            await tick();
+            for (const place of [
+                document.querySelector<HTMLElement>(
+                    "[data-slot=selected-pane]",
+                )!,
+                ...(rowName
+                    ? [screen.getByRole("group", { name: rowName })]
+                    : []),
+                document.querySelector<HTMLElement>(
+                    "[data-slot=tool-options]",
+                )!,
+            ]) {
+                await fireEvent.click(
+                    within(place).getByRole("button", { name: /^Delete/ }),
+                );
+                const dialog = await screen.findByRole("dialog");
+                const cancel = within(dialog).getByRole("button", {
+                    name: "Cancel",
+                });
+                await waitFor(() => expect(cancel).toHaveFocus());
+                await fireEvent.click(cancel);
+                await waitFor(() =>
+                    expect(screen.queryByRole("dialog")).toBeNull(),
+                );
+            }
+            expect(segmentations.size + formAnnotations.size).toBe(3);
+        },
+    );
+});
+
+describe("Segment on the rail", () => {
+    it("opens the Paint into list, whose Feature box keeps the focus a mouse click would give the image", async () => {
+        mockWidth({ md: true, xlg: true });
+        const ws = workspaceWith(1);
+        const layers = layersContexts("img01");
+        Object.assign(layers, {
+            localizer: { locators: () => [] },
+            projectionSources: [],
+            drawTarget: { name: null, representation: null, reason: "None" },
+        });
+        Object.assign(layers.viewerContext, { keyboardCursor: { on: false } });
+        const context = workspaceContext(ws);
+        context.set("globalContext", layers.globalContext);
+        ws.attachViewport(0, {
+            zoomPercent: 100,
+            zoomBy: vi.fn(),
+            reset: vi.fn(),
+            layers: layers as never,
+        });
+        renderFrame(ws, null, {}, context);
+        const segment = screen.getByRole("button", { name: "Segment" });
+        segment.focus();
+        await fireEvent.click(segment, { detail: 1 });
+        await new Promise((done) => requestAnimationFrame(done));
+        expect(screen.getByRole("combobox", { name: "Feature" })).toHaveFocus();
+        expect(
+            screen.getByRole("listbox", { name: "Paint into" }),
         ).toBeInTheDocument();
     });
+});
 
-    it("arriving from the footer opens Grading and focuses its button", async () => {
-        mockWidth({ md: false, xlg: false });
-        renderFrame(
-            workspaceWith(1),
-            { ...taskHeader(), tag: footerTag, status: footerStatus },
-            { startOnGrading: true },
-        );
-        await waitFor(() =>
-            expect(document.activeElement).toBe(
-                document.querySelector(
-                    '[data-set-footer] [data-set-control="primary"]',
+describe("Paint into's list with a panel open below md", () => {
+    it.each([
+        [
+            "a pick",
+            () =>
+                fireEvent.pointerUp(
+                    screen.getByRole("option", { name: /region box/ }),
                 ),
-            ),
-        );
-    });
+        ],
+        [
+            "Esc",
+            () => fireEvent.keyDown(document.activeElement!, { key: "Escape" }),
+        ],
+    ])(
+        "%s closes the panel and gives the keys to the image",
+        async (_, end) => {
+            mockWidth({ md: false, xlg: false });
+            const ws = workspaceWith(1);
+            const layers = layersContexts("img01");
+            Object.assign(layers, {
+                localizer: { locators: () => [] },
+                projectionSources: [],
+                drawTarget: {
+                    name: null,
+                    representation: null,
+                    reason: "None",
+                },
+            });
+            Object.assign(layers.viewerContext, {
+                keyboardCursor: { on: false },
+                focus: () => selectedViewer()?.focus(),
+            });
+            const context = workspaceContext(ws);
+            context.set("globalContext", layers.globalContext);
+            ws.attachViewport(0, {
+                zoomPercent: 100,
+                zoomBy: vi.fn(),
+                reset: vi.fn(),
+                layers: layers as never,
+            });
+            renderFrame(ws, null, { viewer: focusable }, context);
+            await fireEvent.click(
+                screen.getByRole("button", { name: "Segment" }),
+            );
+            ws.paintInto = null;
+            await fireEvent.click(screen.getByRole("button", { name: "Info" }));
+            await fireEvent.click(
+                screen.getByRole("button", { name: /^Paint into/ }),
+            );
+            await tick();
+            expect(
+                screen.getByRole("region", { name: "Info" }),
+            ).toBeInTheDocument();
+            await end();
+            await waitFor(() => expect(selectedViewer()).toHaveFocus());
+            expect(screen.queryByRole("region", { name: "Info" })).toBeNull();
+            expect(ws.armedTool).toBe("segment");
+        },
+    );
+});
 
-    it("arriving with no footer button focuses the Grading heading", async () => {
-        mockWidth({ md: false, xlg: false });
-        renderFrame(workspaceWith(1), taskHeader(), { startOnGrading: true });
-        await waitFor(() =>
-            expect(document.activeElement).toBe(
-                screen.getByRole("heading", { name: "Grading" }),
-            ),
-        );
-    });
+describe("Fixed and Moving in the registration view", () => {
+    const bar = () =>
+        document.querySelector<HTMLElement>("[data-slot=tool-options]")!;
 
-    it("the header counts every open patient, in view or not", () => {
+    it("an empty or loading cell takes focus, which selects it; the empty one says what to pick and takes Esc and the tool letters", async () => {
         mockWidth({ md: true, xlg: true });
-        renderFrame(workspaceWith(3, { layout: "1x1" }), null, {
-            instanceFor: (id: string) =>
-                instance(id, {
-                    patient:
-                        id === "img03"
-                            ? { id: 2, identifier: "P-000502" }
-                            : { id: 1, identifier: "P-000417" },
-                }),
+        const ws = workspaceWith(2);
+        renderFrame(ws);
+        ws.openRegistrationView(20, "img01", null);
+        const moving = await screen.findByRole("group", {
+            name: "Moving, empty",
         });
-        expect(screen.getByText("2 patients open")).toBeInTheDocument();
+        expect(moving).toHaveTextContent(
+            "Pick an image of OD in Images or the strip",
+        );
+        // The stand-in viewer has no handle, as while the image loads.
+        const fixed = screen.getByRole("group", { name: /^Fixed/ });
+        fixed.focus();
+        expect(ws.registrationView?.target).toBe("fixed");
+        moving.focus();
+        expect(ws.registrationView?.target).toBe("moving");
+
+        await fireEvent.keyDown(moving, { key: "z" });
+        expect(ws.armedTool).toBe("zoom");
+        await fireEvent.keyDown(moving, { key: "Escape" });
+        expect(ws.armedTool).toBe("cursor");
+        await fireEvent.keyDown(moving, { key: "Escape" });
+        expect(ws.registrationView).toBeNull();
+    });
+
+    it("a mouse click on a button gives the keys back to an empty Moving", async () => {
+        mockWidth({ md: true, xlg: true });
+        const ws = workspaceWith(2);
+        renderFrame(ws);
+        ws.openRegistrationView(20, "img01", null);
+        ws.setViewTarget("moving");
+        const moving = await screen.findByRole("group", {
+            name: "Moving, empty",
+        });
+        const reset = screen.getByRole("button", { name: "Reset view" });
+        reset.focus();
+        await fireEvent.click(reset, { detail: 1 });
+        await waitFor(() => expect(moving).toHaveFocus());
+    });
+
+    it("row 2 asks for Moving while it is empty", async () => {
+        mockWidth({ md: true, xlg: true });
+        const ws = workspaceWith(2);
+        renderFrame(ws);
+        ws.openRegistrationView(20, "img01", null);
+        await tick();
+        expect(bar()).toHaveTextContent(
+            "Pick an image of OD in Images or the strip to make it Moving",
+        );
+        ws.loadSelected("img02");
+        await tick();
+        expect(bar()).not.toHaveTextContent("to make it Moving");
+    });
+
+    it("a refused pick shows its reason on row 2 and in the selected cell", async () => {
+        mockWidth({ md: true, xlg: true });
+        const ws = workspaceWith(2);
+        renderFrame(ws, null, {
+            instanceFor: (id: string) =>
+                instance(id, { laterality: id === "img02" ? "L" : "R" }),
+        });
+        ws.openRegistrationView(20, "img01", null);
+        await fireEvent.dblClick(await screen.findByTestId("tile-img02"));
+        const moving = screen.getByRole("group", { name: "Moving, empty" });
+        expect(within(moving).getByText("Other eye")).toBeInTheDocument();
+        expect(bar()).toHaveTextContent("Other eye");
+    });
+});
+
+describe("R's list", () => {
+    const { POINTSET_REGISTRATION } = BUILTIN_VIEWER_FORM_SCHEMA_NAMES;
+    const pt = { x: 1, y: 2 };
+    const bar = () =>
+        document.querySelector<HTMLElement>("[data-slot=tool-options]")!;
+    const field = () => screen.getByRole("combobox", { name: /^Registration/ });
+    // This eye's images: img01 a CF of 2022 (the selected viewport), img02 an IR, img03 a CF of 2021.
+    const images = () => [
+        fakeImage("img02", { modality: "InfraredReflectance" }),
+        fakeImage("img03", { modality: "ColorFundus", date: "2021-06-03" }),
+    ];
+
+    beforeEach(() => {
+        mockWidth({ md: true, xlg: true });
+        formSchemasByName.set(POINTSET_REGISTRATION, {
+            id: 4,
+            name: POINTSET_REGISTRATION,
+        } as never);
+    });
+    afterEach(() => {
+        formAnnotations.clear();
+        formSchemasByName.clear();
+    });
+
+    /** Viewport 1 shows img01 with a real Workspace around stand-in viewers. */
+    function renderWithLayers(
+        over: Parameters<typeof layersContexts>[1] = {},
+        task: TaskHeader | null = null,
+    ) {
+        const ws = workspaceWith(3);
+        const layers = layersContexts("img01", { images: images(), ...over });
+        Object.assign(layers, {
+            localizer: { locators: () => [] },
+            projectionSources: [],
+            drawTarget: { name: null, representation: null, reason: null },
+            pointTarget: {
+                id: null,
+                canEdit: false,
+                // As MainViewer's R binding: an OCT volume, or no other image of this eye.
+                reason: over.is3D
+                    ? "Registration works on a fundus or en-face image. Select one."
+                    : over.images?.length === 0
+                      ? "Open a second image of this eye to register"
+                      : null,
+            },
+        });
+        Object.assign(layers.viewerContext, { keyboardCursor: { on: false } });
+        const context = workspaceContext(ws);
+        context.set("globalContext", layers.globalContext);
+        ws.attachViewport(0, {
+            zoomPercent: 100,
+            zoomBy: vi.fn(),
+            reset: vi.fn(),
+            layers: layers as never,
+        });
+        const view = renderFrame(ws, task, {}, context);
+        return { ws, layers, ...view };
+    }
+
+    const armR = () =>
+        fireEvent.click(screen.getByRole("button", { name: "Registration" }));
+
+    it("opens at once with focus in it, headed by this eye; each option names the images it links with their pairs, New last", async () => {
+        reg(12, ME, {
+            img01: [pt, pt, pt],
+            img02: [pt, pt, null],
+            img03: [pt, pt, pt],
+        });
+        reg(14, 7, { img02: [pt] });
+        reg(15, ME, { img01: [pt] }, { laterality: "L" }); // the other eye
+        const { container } = renderWithLayers();
+        await armR();
+        await tick();
+        expect(field()).toHaveFocus();
+        expect(field()).toHaveAttribute("aria-expanded", "true");
+        expect(field()).toHaveTextContent("Choose a registration");
+        const list = screen.getByRole("listbox");
+        expect(within(list).getByText("This eye · OD")).toBeInTheDocument();
+        const options = within(list).getAllByRole("option");
+        expect(options).toHaveLength(3);
+        expect(options[0]).toHaveAccessibleName("Registration 12 · OD");
+        expect(options[0]).toHaveAccessibleDescription("IR (2), CF 2021 (3)");
+        expect(options[1]).toHaveAccessibleName("Registration 14 · OD");
+        expect(options[1]).toHaveAccessibleDescription(
+            "Grader 7 · read only · IR (0)",
+        );
+        expect(options[2]).toHaveAccessibleName("New registration");
+        const advice =
+            "Pick a registration of OD to open it in the registration view, or start a new one";
+        expect(bar()).toHaveTextContent(advice);
+        expect(field()).toHaveAccessibleDescription(advice);
+        await expectNoAxeViolations(container);
+    });
+
+    it("with no registration of this eye, row 2 says to start one from viewport 1's image", async () => {
+        renderWithLayers();
+        await armR();
+        await tick();
+        expect(bar()).toHaveTextContent(
+            "Start a new registration · Fixed is viewport 1's image",
+        );
+    });
+
+    it("on an OCT volume stays closed and greyed, and row 2 says why", async () => {
+        renderWithLayers({ is3D: true });
+        await armR();
+        await tick();
+        expect(field()).toHaveAttribute("aria-expanded", "false");
+        expect(field()).toBeDisabled();
+        expect(bar()).toHaveTextContent(
+            "Registration works on a fundus or en-face image. Select one.",
+        );
+    });
+
+    it("a pick opens the view on this image and the one with the most pairs, names it in the header and the view, and focuses Fixed", async () => {
+        reg(12, ME, {
+            img01: [pt, pt, pt],
+            img02: [pt, null, null],
+            img03: [pt, pt, pt],
+        });
+        const { ws, container } = renderWithLayers({}, taskHeader());
+        await armR();
+        await tick();
+        await fireEvent.pointerUp(
+            screen.getByRole("option", { name: "Registration 12 · OD" }),
+        );
+        await tick();
+        expect(ws.registrationView).toMatchObject({
+            id: 12,
+            fixed: "img01",
+            moving: "img03",
+        });
+        const header = screen.getByRole("banner");
+        expect(header).toHaveTextContent(
+            /EyeNED.*Set 1234 of 5000\s*\/\s*Registration view/,
+        );
+        expect(
+            screen.getByRole("main").querySelector("[data-slot=view-name]"),
+        ).toHaveTextContent("Registration view");
+        expect(document.activeElement).toBe(
+            screen.getByRole("group", { name: /^Fixed/ }),
+        );
+        await expectNoAxeViolations(container);
+    });
+
+    it("below md, with a panel open, Esc in the list leaves the panel open and a pick closes it, with the keys on the view's cell", async () => {
+        mockWidth({ md: false, xlg: false });
+        reg(12, ME, { img01: [pt], img03: [pt] });
+        renderWithLayers();
+        await armR();
+        await tick();
+        await fireEvent.keyDown(field(), { key: "Escape" });
+        await fireEvent.click(screen.getByRole("button", { name: "Info" }));
+        const info = () => screen.queryByRole("region", { name: "Info" });
+        const openList = async () => {
+            field().focus();
+            await fireEvent.keyDown(field(), { key: "ArrowDown" });
+            await screen.findByRole("listbox");
+        };
+        await openList();
+        await fireEvent.keyDown(field(), { key: "Escape" });
+        await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+        expect(info()).toBeInTheDocument();
+        expect(field()).toHaveFocus();
+
+        await openList();
+        await fireEvent.pointerUp(
+            screen.getByRole("option", { name: "Registration 12 · OD" }),
+        );
+        await waitFor(() =>
+            expect(screen.getByRole("group", { name: /^Fixed/ })).toHaveFocus(),
+        );
+        expect(info()).toBeNull();
+    });
+
+    it("with no points on this image the view opens on the registration's best pair among the open images", async () => {
+        reg(12, ME, { img02: [pt, pt], img03: [pt, pt] });
+        const { ws } = renderWithLayers();
+        await armR();
+        await tick();
+        await fireEvent.pointerUp(
+            screen.getByRole("option", { name: "Registration 12 · OD" }),
+        );
+        expect(ws.registrationView).toMatchObject({
+            fixed: "img02",
+            moving: "img03",
+        });
+    });
+
+    it("another grader's registration opens the same way, read only", async () => {
+        reg(14, 7, { img01: [pt], img02: [pt] });
+        const { ws } = renderWithLayers();
+        await armR();
+        await tick();
+        await fireEvent.pointerUp(
+            screen.getByRole("option", { name: "Registration 14 · OD" }),
+        );
+        await tick();
+        expect(ws.registrationView).toMatchObject({
+            id: 14,
+            fixed: "img01",
+            moving: "img02",
+        });
+        expect(field()).toHaveTextContent("Registration 14 · OD · read only");
+    });
+
+    it("in the view R opens no list; its list switches the registration, keeping Fixed", async () => {
+        reg(12, ME, { img01: [pt], img02: [pt] });
+        reg(13, ME, { img01: [pt, pt], img03: [pt, pt] });
+        const { ws } = renderWithLayers();
+        await armR();
+        await tick();
+        await fireEvent.pointerUp(
+            screen.getByRole("option", { name: "Registration 12 · OD" }),
+        );
+        await tick();
+        // R again in the view: back to the Cursor, then R, and no list opens.
+        await armR();
+        await armR();
+        await tick();
+        expect(ws.armedTool).toBe("registration");
+        expect(field()).toHaveAttribute("aria-expanded", "false");
+        expect(field()).toHaveTextContent("Registration 12 · OD");
+        // Carbon's keys: ArrowDown opens the list, arrows move, Enter picks.
+        field().focus();
+        await fireEvent.keyDown(field(), { key: "ArrowDown" });
+        await fireEvent.pointerUp(
+            await screen.findByRole("option", { name: "Registration 13 · OD" }),
+        );
+        expect(ws.registrationView).toMatchObject({
+            id: 13,
+            fixed: "img01",
+            moving: "img03",
+        });
+    });
+
+    it("with only one image of this eye open, New registration is off with its reason, and row 2 warns the same", async () => {
+        reg(12, ME, { img01: [pt] });
+        const { ws } = renderWithLayers({ images: [] });
+        await armR();
+        await tick();
+        // The list still opens: this eye's registrations can be picked.
+        expect(field()).toHaveAttribute("aria-expanded", "true");
+        const reason = "Open a second image of this eye to register";
+        const option = screen.getByRole("option", { name: "New registration" });
+        expect(option).toHaveAttribute("aria-disabled", "true");
+        expect(option).toHaveAccessibleDescription(reason);
+        expect(bar()).toHaveTextContent(reason);
+        expect(ws.warning).toBe(reason);
+    });
+
+    it("New registration opens the view at once on this image, Moving empty and focused, named New registration, with nothing saved", async () => {
+        const { ws, container } = renderWithLayers();
+        await armR();
+        await tick();
+        await fireEvent.pointerUp(
+            screen.getByRole("option", { name: "New registration" }),
+        );
+        await tick();
+        expect(ws.registrationView).toMatchObject({
+            id: null,
+            fixed: "img01",
+            moving: null,
+            target: "moving",
+        });
+        expect(document.activeElement).toBe(
+            screen.getByRole("group", { name: "Moving, empty" }),
+        );
+        expect(field()).toHaveTextContent("New registration");
+        expect(formAnnotations.size).toBe(0);
+        await expectNoAxeViolations(container);
+    });
+
+    it("in the view, New registration starts one from this Fixed", async () => {
+        reg(12, ME, { img01: [pt], img02: [pt] });
+        const { ws } = renderWithLayers();
+        await armR();
+        await tick();
+        await fireEvent.pointerUp(
+            screen.getByRole("option", { name: "Registration 12 · OD" }),
+        );
+        await tick();
+        field().focus();
+        await fireEvent.keyDown(field(), { key: "ArrowDown" });
+        await fireEvent.pointerUp(
+            await screen.findByRole("option", { name: "New registration" }),
+        );
+        await tick();
+        expect(ws.registrationView).toMatchObject({
+            id: null,
+            fixed: "img01",
+            moving: null,
+            target: "moving",
+        });
+        expect(document.activeElement).toBe(
+            screen.getByRole("group", { name: "Moving, empty" }),
+        );
     });
 });

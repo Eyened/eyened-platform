@@ -48,6 +48,7 @@ deploy/snapshots/
 
 # Agent / superpowers working docs (local only)
 .agents/
+.scratch/
 
 server/extensions/*
 !server/extensions/.gitkeep

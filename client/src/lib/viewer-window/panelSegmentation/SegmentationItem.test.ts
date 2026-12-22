@@ -5,6 +5,7 @@ import {
     screen,
     waitFor,
 } from "@testing-library/svelte";
+import { tick } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { segmentations } from "$lib/data/stores.svelte";
 import { expectNoAxeViolations } from "$lib/workspace/testUtils";
@@ -45,16 +46,32 @@ describe("SegmentationItem", () => {
         expect(name).toHaveAttribute("aria-pressed", "false");
     });
 
-    it("right-click on the eye shows only this segmentation", async () => {
+    it("with something else selected, a click on the segmentation Segment paints into selects it and keeps its class", async () => {
+        const { segmentationContext, selection } = renderRow();
+        const name = screen.getByRole("button", { name: "Drusen v2" });
+        await fireEvent.click(name);
+        segmentationContext.activeIndices = 3;
+        selection.select({ kind: "aiGrid" });
+        await tick();
+        expect(name).toHaveAttribute("aria-pressed", "false");
+        await fireEvent.click(name);
+        expect(name).toHaveAttribute("aria-pressed", "true");
+        expect(segmentationContext.segmentationItem?.segmentation.id).toBe(1);
+        expect(segmentationContext.activeIndices).toBe(3);
+    });
+
+    it("right-click on the eye changes nothing; a click shows and hides", async () => {
         const { segmentationContext } = renderRow();
+        const shown = () => [...segmentationContext.shownSegmentations];
+        const before = shown();
         await fireEvent.contextMenu(
             screen.getByRole("button", { name: "Show" }),
         );
-        expect([...segmentationContext.shownSegmentations]).toEqual([
-            "grader_segmentation_1",
-        ]);
+        expect(shown()).toEqual(before);
+        await fireEvent.click(screen.getByRole("button", { name: "Show" }));
+        expect(shown()).toContain("grader_segmentation_1");
         await fireEvent.click(screen.getByRole("button", { name: "Hide" }));
-        expect(segmentationContext.shownSegmentations.size).toBe(0);
+        expect(shown()).toEqual(before);
     });
 
     it("Delete hands the segmentation to the section, and the row passes axe", async () => {
@@ -64,14 +81,18 @@ describe("SegmentationItem", () => {
         await expectNoAxeViolations(view.container);
     });
 
-    it("a failed save marks the row Couldn't save until it saves", async () => {
+    it("a failed save marks the row with a red icon, named Couldn't save, until it saves", async () => {
         const { sync } = renderRow();
-        expect(screen.queryByText("Couldn't save")).toBeNull();
+        expect(screen.queryByRole("img", { name: "Couldn't save" })).toBeNull();
         sync.get(1)!.set("error");
-        expect(await screen.findByText("Couldn't save")).toBeInTheDocument();
+        expect(
+            await screen.findByRole("img", { name: "Couldn't save" }),
+        ).toBeInTheDocument();
         sync.get(1)!.set("synced");
         await waitFor(() =>
-            expect(screen.queryByText("Couldn't save")).toBeNull(),
+            expect(
+                screen.queryByRole("img", { name: "Couldn't save" }),
+            ).toBeNull(),
         );
     });
 });

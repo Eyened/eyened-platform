@@ -7,7 +7,7 @@ Provides the selected viewport's viewer and segmentation contexts to the section
     import { setContext, untrack } from "svelte";
     import type { LayerPanel, LayerSectionId } from "./layerSections";
     import AngioSection from "./AngioSection.svelte";
-    import BlendSection from "./BlendSection.svelte";
+    import BlendRowSection from "./BlendRowSection.svelte";
     import DistanceSection from "./DistanceSection.svelte";
     import EtdrsSection from "./EtdrsSection.svelte";
     import LocalizerSection from "./LocalizerSection.svelte";
@@ -19,18 +19,16 @@ Provides the selected viewport's viewer and segmentation contexts to the section
     let {
         target,
         sections,
-        shown,
         open,
         ontoggle,
-        pane = null,
+        panel,
     }: {
         target: LayersTarget;
         sections: LayerSectionId[];
-        shown: boolean;
         open: Record<LayerSectionId, boolean>;
         ontoggle: (id: LayerSectionId) => void;
-        /** The panel whose Selected pane sits under the list; null for none. */
-        pane?: LayerPanel | null;
+        /** The panel whose Selected pane sits under the list. */
+        panel: LayerPanel;
     } = $props();
 
     // The panel keys this component on the target, so the first value is the only one.
@@ -39,12 +37,11 @@ Provides the selected viewport's viewer and segmentation contexts to the section
     setContext("mainViewerContext", mainViewerContext);
 </script>
 
-{#snippet list()}
+<PaneLayout {target} {panel} {sections}>
     {#if sections.includes("segmentations")}
         <SegmentationsSection
             open={open.segmentations}
             ontoggle={() => ontoggle("segmentations")}
-            {shown}
         />
     {/if}
     {#if sections.includes("etdrs")}
@@ -62,8 +59,8 @@ Provides the selected viewport's viewer and segmentation contexts to the section
         />
     {/if}
     {#if sections.includes("blend")}
-        <BlendSection
-            blend={target.blend}
+        <BlendRowSection
+            layers={target}
             open={open.blend}
             ontoggle={() => ontoggle("blend")}
         />
@@ -76,18 +73,18 @@ Provides the selected viewport's viewer and segmentation contexts to the section
             ontoggle={() => ontoggle("distance")}
         />
     {/if}
-    {#if sections.includes("projection")}
-        <ProjectionSection
-            sources={target.projectionSources}
-            open={open.projection}
-            ontoggle={() => ontoggle("projection")}
-        />
-    {/if}
     {#if sections.includes("localizer")}
         <LocalizerSection
             localizer={target.localizer}
             open={open.localizer}
             ontoggle={() => ontoggle("localizer")}
+        />
+    {/if}
+    {#if sections.includes("projection")}
+        <ProjectionSection
+            sources={target.projectionSources}
+            open={open.projection}
+            ontoggle={() => ontoggle("projection")}
         />
     {/if}
     {#if sections.includes("angio")}
@@ -97,10 +94,4 @@ Provides the selected viewport's viewer and segmentation contexts to the section
             ontoggle={() => ontoggle("angio")}
         />
     {/if}
-{/snippet}
-
-{#if pane}
-    <PaneLayout {target} panel={pane}>{@render list()}</PaneLayout>
-{:else}
-    {@render list()}
-{/if}
+</PaneLayout>

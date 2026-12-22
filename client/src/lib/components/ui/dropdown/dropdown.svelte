@@ -1,10 +1,10 @@
 <script lang="ts">
-    import { Label } from "$lib/components/ui/label/index.js";
+    import { Label, LabelText } from "$lib/components/ui/label/index.js";
     import * as Select from "$lib/components/ui/select/index.js";
     import { cn } from "$lib/utils.js";
     import WarningFilled from "carbon-icons-svelte/lib/WarningFilled.svelte";
 
-    // Carbon Dropdown (carbon-components-svelte prop names) over ui/select, size lg (48 px), md (40 px) or sm (32 px);
+    // Carbon Dropdown (carbon-components-svelte prop names) over ui/select, size lg (48 px), md (40 px), sm (32 px) or xs (24 px);
     // menu items match the field height and the menu shows 5.5 items (@carbon/styles 1.117.0 list-box).
     // An item's optional `hint` (a shortcut key) follows its text in the menu.
     // `onselect` fires only when the user picks a different item; the optional `onclose` fires whenever the menu closes.
@@ -16,6 +16,7 @@
         type = "default",
         size = "lg",
         hideLabel = false,
+        portal = true,
         direction = "bottom",
         id = uid,
         onselect,
@@ -28,8 +29,10 @@
         selectedId?: string;
         labelText: string;
         type?: "default" | "inline";
-        size?: "sm" | "md" | "lg";
+        size?: "xs" | "sm" | "md" | "lg";
         hideLabel?: boolean;
+        /** False keeps the menu inside the parent, so a popover around it sees focus in the menu as its own. */
+        portal?: boolean;
         direction?: "top" | "bottom";
         id?: string;
         onselect?: (selectedId: string) => void;
@@ -44,7 +47,13 @@
     const noteId = $derived(`${id}-note`);
     const note = $derived(invalidText ?? helperText);
 
-    const heights = { sm: "h-8", md: "h-10", lg: undefined };
+    const heights = { xs: "h-6", sm: "h-8", md: "h-10", lg: undefined };
+    const menuHeights = {
+        xs: "max-h-33",
+        sm: "max-h-44",
+        md: "max-h-55",
+        lg: undefined,
+    };
     const selectedText = $derived(
         items.find((i) => i.id === selectedId)?.text ?? "",
     );
@@ -64,7 +73,7 @@
               ? "text-body-compact-01"
               : undefined}
     >
-        {labelText}
+        <LabelText text={labelText} />
     </Label>
     <Select.Root
         type="single"
@@ -95,7 +104,7 @@
             )}
         >
             {#if selectedText}{selectedText}{:else if placeholder}<span
-                    class="text-text-placeholder">{placeholder}</span
+                    class="text-text-helper">{placeholder}</span
                 >{/if}
             {#if invalidText}
                 <!-- Carbon puts the warning icon just before the chevron. -->
@@ -108,11 +117,8 @@
         <Select.Content
             variant={type}
             side={direction}
-            class={size === "md"
-                ? "max-h-55"
-                : size === "sm"
-                  ? "max-h-44"
-                  : undefined}
+            portalProps={{ disabled: !portal }}
+            class={menuHeights[size]}
         >
             {#each items as item (item.id)}
                 <Select.Item

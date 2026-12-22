@@ -3,22 +3,47 @@ import {
     barState,
     nonDefaultLabel,
     notchToStretch,
-    readoutParts,
+    seriesBarState,
+    seriesDateFits,
     stretchToNotch,
 } from "./viewControlsFit";
 
 describe("barState", () => {
-    const bscan = { full: 620, compact: 380 };
+    const bscan = { full: 620, compact: 380, folded: 100 };
 
     it("picks the largest state that fits, at each boundary", () => {
         expect(barState(bscan, 620)).toBe("full");
         expect(barState(bscan, 619)).toBe("compact");
         expect(barState(bscan, 380)).toBe("compact");
         expect(barState(bscan, 379)).toBe("folded");
+        expect(barState(bscan, 100)).toBe("folded");
+        expect(barState(bscan, 99)).toBe("icon");
     });
 
     it("never gives a type without stretch the full state", () => {
-        expect(barState({ full: null, compact: 300 }, 5000)).toBe("compact");
+        expect(barState({ full: null, compact: 300, folded: 100 }, 5000)).toBe(
+            "compact",
+        );
+    });
+});
+
+describe("seriesBarState", () => {
+    const colour = { full: null, compact: 460, folded: 100 };
+
+    it("takes the series' room and date off the whole bar, and folds straight to the icon", () => {
+        // 460 for the settings; the divider 9, ‹ › 48, the slider 176, Hide overlays 32 and 3 spare; 92 for the date.
+        expect(seriesBarState(colour, 820, 92)).toBe("compact");
+        expect(seriesBarState(colour, 819, 92)).toBe("icon");
+        expect(seriesBarState(colour, 460, 92)).toBe("icon");
+    });
+});
+
+describe("seriesDateFits", () => {
+    it("keeps the date in a 300 px bar and drops it in the narrowest one", () => {
+        expect(seriesDateFits(300, 84)).toBe(true);
+        expect(seriesDateFits(170, 84)).toBe(false);
+        // "CF F1 · 2024-03-12"
+        expect(seriesDateFits(300, 132)).toBe(false);
     });
 });
 
@@ -70,27 +95,5 @@ describe("nonDefaultLabel", () => {
                 defaultStretch: 2.7,
             }),
         ).toBe("");
-    });
-});
-
-describe("readoutParts", () => {
-    const w = { numbers: 200, count: 60, word: 50, readout: 60 };
-
-    it("drops the count and the word first, then the number line", () => {
-        expect(readoutParts(w, 370)).toEqual({
-            numbers: true,
-            count: true,
-            word: true,
-        });
-        expect(readoutParts(w, 369)).toEqual({
-            numbers: true,
-            count: false,
-            word: false,
-        });
-        expect(readoutParts(w, 259)).toEqual({
-            numbers: false,
-            count: false,
-            word: true,
-        });
     });
 });

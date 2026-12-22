@@ -7,7 +7,6 @@ import {
 } from "@testing-library/svelte";
 import { createRawSnippet } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { formWindow } from "$lib/forms/formWindow.svelte";
 import { IMAGE_MIME, SLOT_MIME } from "./dragTypes";
 import {
     expectNoAxeViolations,
@@ -22,8 +21,13 @@ const viewer = createRawSnippet((imageId: () => string) => ({
     render: () => `<div tabindex="0" data-testid="viewer-${imageId()}"></div>`,
 }));
 const titleFor = (imageId: string) => ({
+    eye: "OD",
+    modality: "CF F1",
+    twin: "#2",
     patient: "P-000417",
-    rest: `OD · CF F1 · 2023-05-04 · ${imageId}`,
+    date: "2023-05-04",
+    demographics: "F · 72 y",
+    device: imageId,
 });
 
 function renderGrid(ws: Workspace) {
@@ -36,24 +40,6 @@ function renderGrid(ws: Workspace) {
 }
 
 describe("ViewportGrid", () => {
-    describe("with a form in the window", () => {
-        afterEach(() => {
-            formWindow.imageIds = [];
-            formWindow.label = "";
-        });
-
-        it("puts the form window's chip only on the viewports of the open form's target", () => {
-            formWindow.imageIds = ["img01", "img03"];
-            formWindow.label = "Image quality grading #9188";
-            renderGrid(workspaceWith(3, { layout: "2x2" }));
-            expect(
-                screen.getAllByRole("button", {
-                    name: "Show form window: Image quality grading #9188",
-                }),
-            ).toHaveLength(2);
-        });
-    });
-
     it("says Loading… with no Choose button until the workspace has hydrated", async () => {
         const ws = new Workspace();
         renderGrid(ws);
@@ -78,7 +64,7 @@ describe("ViewportGrid", () => {
         const ws = workspaceWith(3, { layout: "2x2" });
         const { container } = renderGrid(ws);
         const first = screen.getByRole("group", {
-            name: "Viewport 1: P-000417 OD · CF F1 · 2023-05-04 · img01",
+            name: "Viewport 1: OD · CF F1 #2 · P-000417 · 2023-05-04 · F · 72 y · img01",
         });
         expect(first).toHaveAttribute("aria-current", "true");
         expect(
@@ -89,6 +75,65 @@ describe("ViewportGrid", () => {
         expect(screen.getAllByRole("separator")).toHaveLength(2);
         await expectNoAxeViolations(container);
     });
+
+    it("starts each title bar with the viewport's number, then eye, modality, patient ID, date, sex and age, and device; the tooltip has the full title", async () => {
+        renderGrid(workspaceWith(2, { layout: "2x1" }));
+        const second = screen.getByRole("group", { name: /^Viewport 2:/ });
+        const title = within(second).getByText("OD").closest(".title-text")!;
+        expect(title).toHaveTextContent(
+            /^2 ?OD · CF F1 #2 · P-000417 · 2023-05-04 · F · 72 y · img02$/,
+        );
+        await fireEvent.pointerMove(title);
+        await waitFor(() =>
+            expect(
+                document.querySelector('[data-slot="tooltip-content"]'),
+            ).toHaveTextContent(
+                "OD · CF F1 #2 · P-000417 · 2023-05-04 · F · 72 y · img02",
+            ),
+        );
+    });
+
+    it.each([
+        ["another segmentation", { id: 2 }, false],
+        ["no segmentation", undefined, false],
+        ["the same segmentation", "same", true],
+    ])(
+        "a press in a viewport with %s as its target: Questionable and Dilate / Erode are already right when the stroke starts",
+        (_, other, kept) => {
+            const ws = workspaceWith(2, { layout: "1x2" });
+            const target = { id: 1 };
+            const items = [target, other === "same" ? target : other];
+            items.forEach((segmentationItem, position) =>
+                ws.attachViewport(position, {
+                    zoomPercent: 100,
+                    zoomBy: vi.fn(),
+                    reset: vi.fn(),
+                    layers: {
+                        mainViewerContext: {
+                            segmentationContext: { segmentationItem },
+                        },
+                        drawTarget: { reason: null },
+                    } as never,
+                }),
+            );
+            renderGrid(ws);
+            ws.arm("segment");
+            ws.questionable = true;
+            ws.dilateErode = true;
+            const atStroke: boolean[] = [];
+            for (const id of ["viewer-img01", "viewer-img02"]) {
+                const image = screen.getByTestId(id);
+                image.addEventListener("pointerdown", () =>
+                    atStroke.push(ws.questionable, ws.dilateErode),
+                );
+                image.dispatchEvent(
+                    new PointerEvent("pointerdown", { bubbles: true }),
+                );
+            }
+            // The first press is in the viewport that is selected already.
+            expect(atStroke).toEqual([true, true, kept, kept]);
+        },
+    );
 
     it("empties a viewport on close and offers to choose an image", async () => {
         const ws = workspaceWith(2, { layout: "2x1" });
@@ -138,6 +183,28 @@ describe("ViewportGrid", () => {
         );
     });
 
+    it("takes the tool keys and Esc where there is no viewer: in an empty viewport and one whose image is loading", async () => {
+        const ws = workspaceWith(1, { layout: "2x1" });
+        renderGrid(ws);
+        const frame = screen.getByRole("group", { name: "Viewport 2: Empty" });
+        const empty = frame.querySelector<HTMLElement>(
+            "[data-empty-viewport]",
+        )!;
+        // The grid's viewer here never hands over its layers, as while an image loads.
+        for (const el of [empty, screen.getByTestId("viewer-img01")]) {
+            el.focus();
+            expect(el).toHaveFocus();
+            await fireEvent.keyDown(el, { key: "d" });
+            expect(ws.armedTool).toBe("distance");
+            await fireEvent.keyDown(el, { key: "c", ctrlKey: true });
+            expect(ws.armedTool).toBe("distance");
+            await fireEvent.keyDown(el, { key: "Escape" });
+            expect(ws.armedTool).toBe("cursor");
+        }
+        ws.arm("distance");
+        expect(ws.warning).toBeNull();
+    });
+
     it("moves focus to Choose an image when a page turn empties the focused viewport", async () => {
         const ws = workspaceWith(6, { layout: "2x2" });
         renderGrid(ws);
@@ -156,48 +223,112 @@ describe("ViewportGrid", () => {
         ).toContainElement(document.activeElement as HTMLElement);
     });
 
-    it("maximises into a strip on the same frame nodes, without splitters", async () => {
-        const ws = workspaceWith(4, { layout: "2x2" });
-        ws.strip = false;
-        renderGrid(ws);
-        const second = screen.getByRole("group", { name: /^Viewport 2:/ });
-        await fireEvent.click(
-            screen.getAllByRole("button", { name: "Maximise" })[0],
-        );
-        expect(screen.getByRole("group", { name: /^Viewport 2:/ })).toBe(
-            second,
-        );
-        expect(second).toHaveAttribute("data-mode", "tile");
-        expect(screen.queryAllByRole("separator")).toHaveLength(0);
-        await fireEvent.click(second);
-        expect(ws.maximised).toBe(1);
+    it.each([true, false])(
+        "maximise hides the other viewports and the splitters without rebuilding a viewer, thumbnail strip on: %s",
+        async (strip) => {
+            const ws = workspaceWith(4, { layout: "2x2" });
+            ws.strip = strip;
+            renderGrid(ws);
+            const viewers = ["img01", "img02", "img03", "img04"].map((id) =>
+                screen.getByTestId(`viewer-${id}`),
+            );
+            await fireEvent.click(
+                screen.getAllByRole("button", { name: "Maximise" })[0],
+            );
+            expect(viewers.every((v) => v.isConnected)).toBe(true);
+            expect(viewers[0]).toBeVisible();
+            for (const other of viewers.slice(1))
+                expect(other).not.toBeVisible();
+            expect(screen.queryAllByRole("separator")).toHaveLength(0);
+
+            await fireEvent.click(
+                screen.getByRole("button", { name: "Maximise" }),
+            );
+            for (const v of viewers) expect(v).toBeVisible();
+        },
+    );
+
+    it("Tab into a viewport opens its title tooltip; focus given back by a list or dialog doesn't, as it would cover the options bar", async () => {
+        renderGrid(workspaceWith(1));
+        // Maximise has a tooltip of its own.
+        const titleShown = () =>
+            [
+                ...document.querySelectorAll('[data-slot="tooltip-content"]'),
+            ].some((el) => el.textContent?.includes("P-000417"));
+        const control = screen.getByRole("button", { name: "Maximise" });
+        control.focus();
+        await new Promise((done) => setTimeout(done, 150));
+        expect(titleShown()).toBe(false);
+        await fireEvent.keyUp(control, { key: "Tab" });
+        await waitFor(() => expect(titleShown()).toBe(true));
     });
 
-    it("with the thumbnail strip on, maximise hides the other viewports without rebuilding them", async () => {
-        const ws = workspaceWith(4, { layout: "2x2" });
+    it("Esc closes a viewport's title tooltip before it does anything else", async () => {
+        const ws = workspaceWith(1);
+        ws.arm("zoom");
         renderGrid(ws);
-        const second = screen.getByRole("group", { name: /^Viewport 2:/ });
-        await fireEvent.click(
-            screen.getAllByRole("button", { name: "Maximise" })[0],
+        const tooltip = () =>
+            document.querySelector('[data-slot="tooltip-content"]');
+        await fireEvent.pointerMove(
+            screen.getByText("OD").closest(".title-text")!,
         );
-        expect(second.isConnected).toBe(true);
-        expect(second).toHaveAttribute("data-mode", "hidden");
-        expect(
-            screen.getByRole("group", { name: /^Viewport 1:/ }),
-        ).toHaveAttribute("data-mode", "big");
+        await waitFor(() => expect(tooltip()).not.toBeNull());
+        // As the real viewer's keymap does.
+        const esc = () => {
+            ws.escape();
+            return fireEvent.keyDown(document.body, { key: "Escape" });
+        };
+        await esc();
+        await waitFor(() => expect(tooltip()).toBeNull());
+        expect(ws.armedTool).toBe("zoom");
+        await esc();
+        expect(ws.armedTool).toBe("cursor");
     });
 
-    it("Page Down leaves the registration view; Esc does not", async () => {
+    it("Page Up and Page Down do nothing in the registration view; Esc's last step leaves it, and the keys go to Fixed's viewport in the grid", async () => {
         const ws = workspaceWith(2);
-        ws.openRegistrationView(20, "img01", "img02");
         renderGrid(ws);
+        const inGrid = screen.getByTestId("viewer-img01");
+        ws.attachViewport(0, {
+            zoomPercent: 100,
+            zoomBy: vi.fn(),
+            reset: vi.fn(),
+            layers: {
+                selection: { value: null, select: vi.fn() },
+                mainViewerContext: {
+                    segmentationContext: {},
+                    shownPointsets: new Set(),
+                },
+                viewerContext: {
+                    image: { image_id: "img01" },
+                    cancel: () => false,
+                    keyboardCursor: { on: false },
+                    focus: () => inGrid.focus(),
+                },
+            } as never,
+        });
+        ws.openRegistrationView(20, "img01", "img02");
+        // As a pick in R's list does.
+        ws.arm("registration");
         const fixed = within(
-            screen.getByRole("group", { name: /^Fixed/ }),
+            await screen.findByRole("group", { name: /^Fixed/ }),
         ).getByTestId("viewer-img01");
+        // As the real viewer's keymap does.
+        fixed.addEventListener("keydown", (e) => {
+            if (e.key === "Escape") ws.escape();
+        });
+        fixed.focus();
+        for (const key of ["PageDown", "PageUp"]) {
+            await fireEvent.keyDown(fixed, { key });
+            expect(ws.registrationView).not.toBeNull();
+        }
+
         await fireEvent.keyDown(fixed, { key: "Escape" });
-        expect(ws.registrationView).not.toBeNull();
-        await fireEvent.keyDown(fixed, { key: "PageDown" });
+        expect(ws.armedTool).toBe("cursor");
+        expect(fixed).toHaveFocus();
+        await fireEvent.keyDown(fixed, { key: "Escape" });
         expect(ws.registrationView).toBeNull();
+        await waitFor(() => expect(inGrid).toHaveFocus());
     });
 
     describe("drag and drop", () => {

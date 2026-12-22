@@ -1,6 +1,7 @@
 <script lang="ts">
     import { Modal } from "$lib/components/ui/modal/index.js";
     import { deleteFormAnnotation, formAnnotations } from "$lib/data";
+    import { dropFormAnnotationSaver } from "$lib/saving/formAnnotationSavers";
     import type { FormAnnotationGET } from "../../types/openapi_types";
 
     // Carbon danger modal. It lives in the section, because a delete unmounts the row.
@@ -14,6 +15,11 @@
         /** Moves focus somewhere that still exists after the row is gone. */
         onfallback: () => void;
     } = $props();
+
+    async function remove(id: number) {
+        await deleteFormAnnotation(id);
+        dropFormAnnotationSaver(id);
+    }
 
     function focusFallbackIfDeleted(event: Event) {
         if (registration && !formAnnotations.has(registration.id)) {
@@ -33,8 +39,7 @@
     primaryButtonLoadingDescription="Deleting…"
     successDescription="Deleted"
     errorTitle="Registration could not be deleted"
-    onsubmit={() =>
-        registration ? deleteFormAnnotation(registration.id) : false}
+    onsubmit={() => (registration ? remove(registration.id) : false)}
     onCloseAutoFocus={focusFallbackIfDeleted}
 >
     <!-- ASSUMPTION: the spec gives no consequence line. -->

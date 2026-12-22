@@ -6,10 +6,16 @@ import {
     within,
     waitFor,
 } from "@testing-library/svelte";
+import {
+    formAnnotations,
+    formSchemas,
+    instances,
+} from "$lib/data/stores.svelte";
 import PointField from "./PointField.svelte";
 import { pointArming } from "./pointArming.svelte";
 import type { JSONSchema } from "./schemaType";
-import { workspaceWith } from "$lib/workspace/testUtils";
+import { storeFormOf } from "./testForms";
+import { workspaceContext, workspaceWith } from "$lib/workspace/testUtils";
 
 vi.mock("svelte-sonner", () => ({
     toast: { warning: vi.fn(), success: vi.fn(), error: vi.fn() },
@@ -31,15 +37,6 @@ const pointObject: JSONSchema = {
     required: ["x", "y"],
 };
 
-const viewerContext = {
-    image: {
-        instance: { id: "img1" },
-        is3D: false,
-        image_id: "img1",
-        width: 100,
-    },
-};
-
 const volumeSchema = {
     "x-eyened-widget": "keypoint",
     title: "Volume",
@@ -56,7 +53,12 @@ const volumeSchema = {
 function workspaceShowing(instanceId: string) {
     const ws = workspaceWith(1);
     const viewer = {
-        image: { instance: { id: instanceId }, is3D: true, width: 100 },
+        image: {
+            instance: { id: instanceId },
+            image_id: instanceId,
+            is3D: true,
+            width: 100,
+        },
         viewerSize: { width: 100 },
         setIndex: vi.fn(),
         focusPoint: vi.fn(),
@@ -72,7 +74,7 @@ function workspaceShowing(instanceId: string) {
 
 function renderField(
     props: Record<string, unknown>,
-    context: Map<string, unknown> = new Map([["viewerContext", viewerContext]]),
+    context: Map<string, unknown> = workspaceContext(workspaceWith(1)),
 ) {
     return render(PointField, {
         props,
@@ -83,6 +85,9 @@ function renderField(
 describe("PointField", () => {
     beforeEach(() => {
         pointArming.session = null;
+        formAnnotations.clear();
+        formSchemas.clear();
+        instances.clear();
         vi.mocked(toast.warning).mockClear();
     });
 
@@ -114,6 +119,27 @@ describe("PointField", () => {
             screen.getByText("No viewer — tool unavailable"),
         ).toBeInTheDocument();
         expect(screen.getByText("Not placed")).toBeInTheDocument();
+    });
+
+    it("arms for the form it is in, whose images are the only ones that take its points", async () => {
+        formAnnotations.set(9101, { id: 9101, form_schema_id: 91 } as never);
+        renderField(
+            {
+                schema: {
+                    "x-eyened-widget": "keypoint",
+                    title: "Fovea",
+                    ...pointObject,
+                },
+                value: undefined,
+                onchange: vi.fn(),
+            },
+            new Map<string, unknown>([
+                ["workspace", workspaceWith(1)],
+                ["pointFormAnnotationId", 9101],
+            ]),
+        );
+        await fireEvent.click(screen.getByRole("button", { name: "Place" }));
+        expect(pointArming.session?.formId).toBe(9101);
     });
 
     it("arms, edits, clears, and removes a single point", async () => {
@@ -273,7 +299,8 @@ describe("PointField", () => {
     });
 
     it("a row click goes to its point in the viewport showing its image and opens the editor", async () => {
-        const { ws, viewer } = workspaceShowing("img1");
+        const { ws, viewer } = workspaceShowing("img01");
+        storeFormOf("img01");
         renderField(
             {
                 schema: volumeSchema,
@@ -281,8 +308,8 @@ describe("PointField", () => {
                 onchange: vi.fn(),
             },
             new Map<string, unknown>([
-                ["viewerContext", viewerContext],
                 ["workspace", ws],
+                ["pointFormAnnotationId", 9101],
             ]),
         );
         const chip = screen.getByRole("button", {
@@ -303,10 +330,7 @@ describe("PointField", () => {
                 value: { x: 30, y: 20, index: 4 },
                 onchange: vi.fn(),
             },
-            new Map<string, unknown>([
-                ["viewerContext", viewerContext],
-                ["workspace", ws],
-            ]),
+            new Map<string, unknown>([["workspace", ws]]),
         );
         await fireEvent.click(
             screen.getByRole("button", { name: "30, 20 · B-scan 5" }),
@@ -320,6 +344,45 @@ describe("PointField", () => {
             "Open this image in the viewer first.",
         );
         expect(screen.getByLabelText(/^B-scan/)).toBeInTheDocument();
+    });
+
+    it("a question that stores no image lists its points under what the form is about while no viewport shows its image; Clear answer and Remove all work", async () => {
+        storeFormOf("img01");
+        const onchange = vi.fn();
+        renderField(
+            {
+                schema: {
+                    "x-eyened-widget": "keypoint",
+                    title: "Landmarks",
+                    type: "array",
+                    items: pointObject,
+                },
+                value: [
+                    { x: 1, y: 2 },
+                    { x: 3, y: 4 },
+                ],
+                onchange,
+            },
+            new Map<string, unknown>([
+                ["workspace", workspaceWith(1)],
+                ["pointFormAnnotationId", 9101],
+            ]),
+        );
+        expect(screen.getByText("OD · 2024-03-12")).toBeInTheDocument();
+        expect(screen.getByText("2 points")).toBeInTheDocument();
+        await fireEvent.click(
+            screen.getByRole("button", { name: "Clear answer: Landmarks" }),
+        );
+        expect(onchange).toHaveBeenLastCalledWith(undefined);
+        await fireEvent.click(
+            screen.getByRole("button", { name: "Remove all" }),
+        );
+        await fireEvent.click(
+            within(await screen.findByRole("dialog")).getByRole("button", {
+                name: "Remove all",
+            }),
+        );
+        await waitFor(() => expect(onchange).toHaveBeenLastCalledWith([]));
     });
 
     it("draws a deleted slot of a sparse list as a muted numbered row", () => {

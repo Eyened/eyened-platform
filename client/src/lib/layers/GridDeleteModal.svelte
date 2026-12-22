@@ -1,8 +1,13 @@
 <script lang="ts">
     import { Modal } from "$lib/components/ui/modal/index.js";
     import { deleteFormAnnotation, formAnnotations } from "$lib/data";
+    import type { GlobalContext } from "$lib/data/globalContext.svelte";
+    import { dropFormAnnotationSaver } from "$lib/saving/formAnnotationSavers";
+    import { getContext } from "svelte";
     import type { FormAnnotationGET } from "../../types/openapi_types";
-    import type { GridLayers } from "./gridLayers.svelte";
+    import { gridRowName, type GridLayers } from "./gridLayers.svelte";
+
+    const globalContext = getContext<GlobalContext>("globalContext");
 
     // Carbon danger modal. It lives in the section, because a delete unmounts the row.
     let {
@@ -18,8 +23,15 @@
         onfallback: () => void;
     } = $props();
 
+    /** The grid's name as on its row. The grid counts itself, so the name stays while the dialog says "Deleted". */
+    function nameOf(target: FormAnnotationGET): string {
+        const others = grids.list().filter((g) => g.id !== target.id);
+        return gridRowName(target, [...others, target], globalContext.user.id);
+    }
+
     async function remove(target: FormAnnotationGET) {
         await deleteFormAnnotation(target.id);
+        dropFormAnnotationSaver(target.id);
         grids.forget(target.id);
     }
 
@@ -36,9 +48,7 @@
     danger
     size="xs"
     modalHeading="Delete grid"
-    modalLabel={grid
-        ? `ETDRS grid · ${grid.creator.name} [${grid.id}]`
-        : undefined}
+    modalLabel={grid ? `ETDRS grid · ${nameOf(grid)}` : undefined}
     primaryButtonText="Delete"
     primaryButtonLoadingDescription="Deleting…"
     successDescription="Deleted"

@@ -3,7 +3,7 @@ title: Grading and Forms
 description: Grade a task's images and manage the forms of the open images
 sidebar:
   label: Grading and Forms
-  order: 7
+  order: 4
 ---
 
 The right-hand panel lists the **forms** of the images open in the viewer. In a grading task it is called **Grading**; when you open images from the browser (`/view`) it is called **Forms**. Each form is driven by a **FormSchema** that defines the fields and validates your input.
@@ -16,12 +16,13 @@ Forms attach to a **target**: an image, an eye at a visit, a visit, an eye, or a
 
 ### In a grading task (Grading)
 
-1. The task's form (`form_schema_name`) is listed first, one row per target of the open images. A row shows whether your form is **complete** or incomplete; "n of m complete" is in the section header.
+1. **Task form** is always in view at the top: the name of the task's form (`form_schema_name`), "n of m complete", and one row per target of the open images. A row shows whether your form is **complete** or incomplete.
 2. Press **Grade** on a row with no form yet to create it and open it. Click a row with a form to open it again.
 3. **Copy** on a row makes a new form with the same answers (for example to start from a colleague's grading); it joins this set. **Delete form** removes your own forms.
-4. **Other forms** lists the remaining forms of these images, grouped by target.
-5. The set's **comments** are at the top of Grading.
-6. **Add form** at the bottom creates a form of any other schema for the selected viewport's image; it starts on the task form.
+4. **Other forms** lists the remaining forms of these images, grouped by target. It starts folded, unless it holds a form you made in this set, and stays as you leave it until the next set.
+5. **Add form** at the bottom creates a form of any other schema for the selected viewport's image; it starts on the task form. The line under it names the image and the viewport.
+
+The set's comments are behind the **Comment** button in the header, just before **Mark ready and next**; a dot on it means the set has a comment. The text is saved as you type, and writing one claims an unclaimed set. Esc or a click outside closes the box. When you may not change the set, you can still read the comment.
 
 If the task names a form that does not exist, Grading says so; ask the task owner.
 
@@ -29,22 +30,40 @@ When images of more than one patient are open, Grading puts a heading per patien
 
 **Mark ready** warns when forms are not complete: a task row with no form ("not graded") or an incomplete one, and your other incomplete forms in this set. For each target only the newest of your task forms counts. **Go back** changes nothing; **Mark ready** (or **Mark ready and next**) goes on anyway.
 
-Below the `md` breakpoint (42 rem) the set's status, save state and the combo button sit in a footer at the bottom of Grading.
+In a window narrower than the `md` breakpoint (42 rem) these controls stay in the header, which wraps to more lines when they don't fit. The menu button at its start (**Set details**) shows the set's number, its status, who holds it and **Task overview**.
 
 ### On /view (Forms)
 
 **Add form** is at the top; below it the forms are grouped by target, under a heading per patient when images of more than one patient are open. Rows have the same Copy and Delete form actions, and a form is opened by clicking its row.
 
+### Required questions (in the form window)
+
+A question you have to answer has **(required)** in bold after its words.
+
 ### Points (in the form window)
 
-Activate a point field, then left-click empty image to place a point. Drag a point to move it. Del removes the point under the pointer.
+Press **Place** (or **Place points**) at the question. The viewer selects a viewport that shows one of the form's images, and the options bar says where to click: "Click on OD · CF · 2024-03-12 (viewport 1)". If that image isn't in a viewport, it says to open it first.
+
+Only the form's own images take the click. A click on another image places nothing, and a note there says which image the points go on.
+
+- **A question for one point** ends placing once the point is placed: the Cursor is back and the point stays drawn, so a later click can't change the answer. To correct it, press **Move**, then click the new place or drag the point.
+- **A question for a list of points** goes on placing: each click adds a point.
+
+**Stop placing**, Esc (in the viewer or in the form window) or another tool ends placing too, and the points are no longer drawn. A placed point also goes when you pick another tool, place another question, open the registration view or close the form.
+
+While placing:
 
 | Action | How |
 |--------|-----|
-| Cycle the point's grade | Click without dragging |
-| Place another point on top of one | Ctrl-click on a list (does not cycle or drag) |
+| Move a point | Drag it; Esc during the drag, or a pen or touch press that is interrupted, puts it back |
+| Cycle a point's grade | Click it without dragging |
+| Go to the previous or next point | `[` / `]`, or ‹ › on the options bar |
+| Remove the current point (the last placed, clicked or stepped to) | Del, or Delete on the options bar |
+| Place a point on top of another | Ctrl-click (⌘-click on a Mac), on a list |
 
-A **required** grade starts on the first value when the point is placed. An **optional** grade stays unset until the first click, and the form keeps a blank choice for it. Further clicks walk the values and wrap. A single landmark stays one point.
+Ctrl+Z doesn't undo form points.
+
+A **required** grade starts on the first value when the point is placed. An **optional** grade stays unset until the first click, and the form keeps a blank choice for it. Further clicks walk the values and wrap. Once a single point is placed, change its grade in the form, or press **Move** first.
 
 ## Implementation & analysis
 

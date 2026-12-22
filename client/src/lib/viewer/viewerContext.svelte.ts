@@ -7,10 +7,10 @@ import {
 } from "$lib/webgl/imageRenderer";
 import type { Shaders } from "$lib/webgl/shaders";
 import type { RenderBounds } from "$lib/webgl/types";
-import { SvelteSet } from "svelte/reactivity";
 import type { ImageGET } from "../../types/openapi_types";
 import type { Registration } from "../registration/registration.svelte";
 import type { ViewerWindowContext } from "../viewer-window/viewerWindowContext.svelte";
+import { pointArming } from "$lib/forms/pointArming.svelte";
 import { Keymap } from "$lib/workspace/tools/keymap";
 import { ScrollOCT } from "./controls/scrollOCT";
 import { UpdatePosition } from "./controls/updatePosition";
@@ -25,7 +25,6 @@ import type {
     EventName,
     EnfaceProjectionMode,
     Overlay,
-    PanelName,
     RenderMode,
     ViewerEvent,
     ViewerEventListener,
@@ -79,33 +78,46 @@ export const CursorPriority = {
 export type CursorPriorityLevel =
     (typeof CursorPriority)[keyof typeof CursorPriority];
 
+/** An en-face projection's eye, and its mode, which stays while the eye is closed. */
+export interface ProjectionState {
+    shown: boolean;
+    mode: Exclude<EnfaceProjectionMode, "off">;
+}
+
 export class ViewerContext {
     // perhaps the typing should be improved here
     // using the same interface for repaint (Overlay) and controls (ViewerEventListener)
     private overlays = new Map<symbol, ViewerEventListener | Overlay>();
 
-    hideOverlays: boolean = $state(false);
+    private readonly zoomPan = new ZoomPan();
+
+    /** The view bar's Hide overlays toggle; a viewport passes its own, which outlasts this viewer. */
+    hideToggle: { on: boolean } = $state({ on: false });
+    /** True while H is held. */
+    hideHeld = $state(false);
     renderMode: RenderMode = $state("Original");
-    enfaceProjectionMode: EnfaceProjectionMode = $state("off");
-    /** Per-OCT enface overlay mode for non-_proj top-row images. */
-    enfaceProjectionModesByOct: Map<string, EnfaceProjectionMode> = $state(
-        // eslint-disable-next-line svelte/prefer-svelte-reactivity -- Replace the Map to notify $state consumers.
-        new Map(),
-    );
-    /** OCTA B-scan display; ignored when ``image.hasFlow`` is false. */
-    angioDisplayMode: AngioDisplayMode = $state("structural");
+    /** The en-face projections the user changed here, by OCT. */
+    private projections: Record<string, ProjectionState> = $state.raw({});
+    /** The angio flow's eye; closed shows the structural OCT. */
+    angioShown: boolean = $state(false);
+    /** How the angio flow shows while its eye is open. */
+    angioMode: Exclude<AngioDisplayMode, "structural"> = $state("flow");
     lockScroll: boolean = $state(false);
     windowLevel: WindowLevel = $state({ min: 0, max: 1 });
     /** The image's starting W/L and stretch; the folded view bar names only what differs from them. */
     readonly defaultWindowLevel: WindowLevel;
     readonly defaultStretch: number;
-    /** False under `layout.hide: ["Rendering"]`: no view bar and no render-mode keys. */
+    /** False under `layout.hide: ["Rendering"]`: the view bar keeps only its states, and there are no render-mode keys. */
     renderControls = true;
+    /** True in the registration view's Blend: where the armed tool can't act, a drag still pans and only a click is refused. */
+    pansWhenRefused = false;
     cursorStyle: cursorStyle = $state("default");
     private cursorClaimPriority = 0;
     active: boolean = $state(false);
     /** The viewport's keyboard cursor; the viewer drives it. */
     readonly keyboardCursor = new KeyboardCursor();
+    /** True from a press to its release, by the pointer or the keyboard cursor. */
+    pressed = false;
     updatePosition: boolean = $state(true);
     axis: 0 | 1 | 2 = $state(0);
 
@@ -153,8 +165,6 @@ export class ViewerContext {
 
     measureTool: MeasureTool | undefined;
 
-    activePanels = new SvelteSet<PanelName>();
-
     shaders: Shaders;
 
     canvas2D: HTMLCanvasElement;
@@ -177,8 +187,6 @@ export class ViewerContext {
         if (image.image_id.endsWith("proj")) {
             // TODO: cleaner implementation of this
             this.axis = 1;
-            // An OCT's own projection starts in Mask; projections onto linked images start Off.
-            this.enfaceProjectionMode = "binary";
         }
 
         this.shaders = image.webgl.shaders;
@@ -215,7 +223,7 @@ export class ViewerContext {
             this.addOverlay(new ScrollOCT());
         }
         this.addOverlay(new UpdatePosition());
-        this.addOverlay(new ZoomPan());
+        this.addOverlay(this.zoomPan);
         this.addOverlay(new CursorOverlay());
         this.addOverlay(new Keymap());
 
@@ -258,6 +266,11 @@ export class ViewerContext {
         }
     }
 
+    /** True for a volume of more than one slice. */
+    get hasSlices(): boolean {
+        return this.image.is3D && this.image.depth > 1;
+    }
+
     /** True for a thumbnail strip tile. */
     get isStripTile(): boolean {
         return this.viewerWindowContext.topViewers.get(this.image) === this;
@@ -287,15 +300,34 @@ export class ViewerContext {
         if (p) this.index = p.index;
     }
 
-    /** Sets this viewport's projection mode for an OCT linked to its image. */
-    setEnfaceProjectionModeForOct(
-        octPublicId: string,
-        mode: EnfaceProjectionMode,
-    ): void {
-        // eslint-disable-next-line svelte/prefer-svelte-reactivity -- Replace the Map to notify $state consumers.
-        const map = new Map(this.enfaceProjectionModesByOct);
-        map.set(octPublicId, mode);
-        this.enfaceProjectionModesByOct = map;
+    /** An OCT's en-face projection on this image: an OCT's own starts shown, one onto a linked image hidden. */
+    projectionOf(octPublicId: string): ProjectionState {
+        return (
+            this.projections[octPublicId] ?? {
+                shown: this.image.image_id.endsWith("proj"),
+                mode: "binary",
+            }
+        );
+    }
+
+    setProjection(octPublicId: string, change: Partial<ProjectionState>): void {
+        this.projections = {
+            ...this.projections,
+            [octPublicId]: { ...this.projectionOf(octPublicId), ...change },
+        };
+    }
+
+    /** What this viewport paints of an OCT's projection. */
+    projectionMode(octPublicId: string): EnfaceProjectionMode {
+        const { shown, mode } = this.projectionOf(octPublicId);
+        return shown ? mode : "off";
+    }
+
+    /** What an OCT with an angio flow shows; structural while the flow's eye is closed or overlays are hidden. */
+    get angioDisplayMode(): AngioDisplayMode {
+        return this.angioShown && !this.hideOverlays
+            ? this.angioMode
+            : "structural";
     }
 
     initTransform() {
@@ -400,6 +432,11 @@ export class ViewerContext {
             .zoom(centre.x, centre.y, factor);
     }
 
+    /** No overlay draws here: the toggle is on or H is held. */
+    get hideOverlays(): boolean {
+        return this.hideToggle.on || this.hideHeld;
+    }
+
     get aspectRatio() {
         return this.imageViewerTransform.aspectRatio;
     }
@@ -438,6 +475,11 @@ export class ViewerContext {
             document.activeElement?.closest("[role=dialog]")
         )
             return;
+        this.focus();
+    }
+
+    /** Moves focus to this viewport's image. */
+    focus() {
         this.canvas2D.parentElement?.focus();
     }
 
@@ -451,12 +493,75 @@ export class ViewerContext {
         return this.imageViewerTransform.inverse.apply(cursor);
     }
 
+    /** Why the armed tool can't act in this viewport; null when it can, and always for a strip tile. */
+    private get cantActReason(): string | null {
+        const view = this.viewerWindowContext.viewState;
+        const viewport = view?.viewportOf(this);
+        return viewport ? view!.cantActReason(viewport) : null;
+    }
+
+    /** True for a press or a Space the armed tool can't take here; tells the grader why when the tool would have acted on it. */
+    private refuses(
+        eventName: EventName,
+        { event, modifiers }: ViewerEvent<PointerEvent | KeyboardEvent>,
+    ): boolean {
+        const { button } = event as PointerEvent;
+        const { code, repeat } = event as KeyboardEvent;
+        // Shift+drag pans.
+        const press =
+            eventName === "pointerdown" && button === 0 && !modifiers.shift;
+        const space = eventName === "keydown" && code === "Space";
+        if ((!press && !space) || this.cantActReason === null) return false;
+        // The Cursor takes the press, and refuses it once it turns out a click.
+        if (press && this.pansWhenRefused) return false;
+        const view = this.viewerWindowContext.viewState!;
+        // An armed form point field takes the tool's place, and has no use for Space or Alt.
+        const tool = pointArming.session ? null : view.armedTool;
+        const draws = tool === "segment";
+        const acts = press
+            ? // Alt sizes the brush.
+              !(draws && modifiers.alt)
+            : // A held Space works at the pointer.
+              (draws || tool === "etdrs") &&
+              this.active &&
+              !repeat &&
+              !event.ctrlKey &&
+              !event.metaKey &&
+              !event.altKey;
+        if (acts) view.refuse(view.viewportOf(this), () => this.cantActReason);
+        return true;
+    }
+
+    /** Refuses a click the armed tool can't take here, as a refused press is; false when it can. */
+    refuseClick(): boolean {
+        if (this.cantActReason === null) return false;
+        const view = this.viewerWindowContext.viewState!;
+        view.refuse(view.viewportOf(this), () => this.cantActReason);
+        return true;
+    }
+
     forwardEvent(eventName: EventName, event: ViewerEvent<any>) {
+        if (eventName === "pointerdown") this.pressed = true;
+        else if (eventName === "pointerup" || eventName === "pointercancel")
+            this.pressed = false;
+        const refused = this.refuses(eventName, event);
         for (const overlay of this.overlays.values()) {
+            // Shift pressed during a refused drag still pans.
+            if (refused && overlay !== this.zoomPan) continue;
             if (eventName in overlay) {
                 overlay[eventName]!.bind(overlay)(event);
             }
         }
+    }
+
+    /** Esc: every tool and the keyboard cursor's held Space drop what is half done here; false when nothing was. */
+    cancel(): boolean {
+        let cancelled = this.keyboardCursor.cancel();
+        // No pointerup follows a Space that Esc dropped.
+        if (cancelled) this.pressed = false;
+        for (const overlay of this.overlays.values())
+            if (overlay.cancel?.(this)) cancelled = true;
+        return cancelled;
     }
 
     /**
@@ -533,6 +638,12 @@ export class ViewerContext {
                 overlay.repaint?.(this, renderTarget);
             }
         }
+        // Last, so it also wins from a brush outline that hides the pointer; a pan where only clicks are refused keeps its own.
+        if (
+            this.cantActReason !== null &&
+            !(this.pansWhenRefused && this.pressed)
+        )
+            this.claimCursor("not-allowed", CursorPriority.Hide);
         this.applyCursor(this.cursorStyle);
     }
 }

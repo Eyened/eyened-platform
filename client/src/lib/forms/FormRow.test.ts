@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/svelte";
+import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import { workspaceContext, workspaceWith } from "$lib/workspace/testUtils";
 import type { FormAnnotationGET } from "../../types/openapi_types";
@@ -80,6 +80,18 @@ describe("FormRow", () => {
                 name: "DR severity, 2026-05-02, complete",
             }),
         ).toBeInTheDocument();
+    });
+
+    it("the tooltip calls my own form Yours", async () => {
+        renderRow({});
+        await fireEvent.pointerMove(
+            screen.getByRole("button", { name: /^OD · OCT/ }),
+        );
+        await waitFor(() =>
+            expect(
+                document.querySelector('[data-slot="tooltip-content"]'),
+            ).toHaveTextContent("#9134 · Yours · 2026-05-02"),
+        );
     });
 
     it("hover and focus outline the target's images; leaving clears them", async () => {

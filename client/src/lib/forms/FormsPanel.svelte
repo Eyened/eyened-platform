@@ -1,6 +1,6 @@
 <!--
 @component
-Grading (a task) or Forms (/view): the open images' forms by target. In a task, the task form's rows, then Other forms; on /view the groups. With more than one patient open, each part sits under a heading per patient.
+Grading (a task) or Forms (/view): the open images' forms by target. In a task, the task form's block, Other forms, then Add form; on /view Add form, then the groups. With more than one patient open, each part sits under a heading per patient.
 Rows open their form in the window; "Grade" and Copy make one and open it.
 -->
 <script lang="ts">
@@ -9,7 +9,6 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
         formAnnotations,
         formSchemas,
         formSchemasByName,
-        subtasks,
     } from "$lib/data/stores.svelte";
     import type { GlobalContext } from "$lib/data/globalContext.svelte";
     import LayerSection from "$lib/layers/LayerSection.svelte";
@@ -24,9 +23,7 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
         FormAnnotationGET,
         FormSchemaGET,
     } from "../../types/openapi_types";
-    import type { DebouncedSaver } from "$lib/saving/debouncedSaver.svelte";
     import AddForm from "./AddForm.svelte";
-    import CommentsField from "./CommentsField.svelte";
     import { focusAfterFormDelete } from "./focusAfterFormDelete";
     import { FormCreator } from "./formCreator.svelte";
     import { formWindow } from "./formWindow.svelte";
@@ -35,7 +32,6 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
     import {
         completeText,
         completion,
-        foldKeys,
         matchForms,
         openImages,
         schemaName,
@@ -44,11 +40,14 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
         type FormTarget,
         type TaskRow,
     } from "./formTargets";
-    import { viewerFor } from "./formViewer";
     import { copyPayload, taskFormName } from "./taskForm";
 
-    let { comments = null }: { comments?: DebouncedSaver<string> | null } =
-        $props();
+    let {
+        onshown = () => {},
+    }: {
+        /** A form opened from here shows in its window. */
+        onshown?: () => void;
+    } = $props();
 
     const workspace = getContext<Workspace>("workspace");
     const viewerWindowContext = getContext<ViewerWindowContext>(
@@ -102,17 +101,29 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
             byPatient.get(group.target.patientId)?.groups.push(group);
         return [...byPatient.entries()];
     });
-    const selectedImageId = $derived(
-        workspace.slots[workspace.selected]?.imageId ?? null,
-    );
+    // In the registration view, the image of the viewer picked there.
+    const selectedImageId = $derived(workspace.showTarget.imageId);
     const selectedImage = $derived(
         images.find((image) => image.imageId === selectedImageId) ?? null,
     );
 
     const contexts = getAllContexts();
     const creator = new FormCreator(contexts);
-    // Every header starts open; folds last for this page only.
+    // Every header but Other forms starts open; folds last for this page only.
     const folded = new SvelteSet<string>();
+    /** Whether I unfolded or folded Other forms; null until I do. */
+    let otherChoice: boolean | null = $state(null);
+    // Others' forms start folded away; a form I made in this set is never hidden at the start.
+    const otherOpen = $derived(
+        otherChoice ??
+            matched.other.some((group) =>
+                group.forms.some(
+                    (form) =>
+                        form.creator.id === userId &&
+                        form.sub_task_id === subTaskId,
+                ),
+            ),
+    );
     let failure: HTMLElement | null = $state(null);
     // In a task Add form sits at the end of a long panel, so the notice at the top scrolls into view.
     $effect(() => {
@@ -124,20 +135,33 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
         else folded.add(key);
     }
 
-    /** A new form opens in the window; any fold that would hide its row opens too. */
-    function unfold(created: FormAnnotationGET | null, target: FormTarget) {
-        if (created) for (const key of foldKeys(target)) folded.delete(key);
+    /** Opens the folds that would hide a new form's row, in the part it landed in, and says whether its window shows it. */
+    function afterCreate(
+        created: FormAnnotationGET | null,
+        target: FormTarget,
+    ) {
+        if (!created) return;
+        if (formWindow.formId === created.id) onshown();
+        const id = target.patientId;
+        if (matched.taskRows?.some((row) => row.form?.id === created.id)) {
+            folded.delete(`task:patient:${id}`);
+            return;
+        }
+        otherChoice = true;
+        folded.delete(`other:patient:${id}`);
+        folded.delete(`patient:${id}`);
+        folded.delete(target.key);
     }
 
-    function open(form: FormAnnotationGET, target: FormTarget) {
+    function open(form: FormAnnotationGET) {
         formWindow.open(form, {
             source: "panel",
             canEdit: globalContext.canEdit(form),
-            viewerContext: viewerFor(workspace, target),
-            imageIds: target.imageIds,
             from: "viewer",
             contexts,
         });
+        // Not when the window was blocked.
+        if (formWindow.formId === form.id) onshown();
     }
 
     async function grade(target: FormTarget) {
@@ -145,7 +169,6 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
         const name = schemaName(taskSchema);
         const created = await creator.create({
             key: `grade:${target.key}`,
-            imageIds: target.imageIds,
             schemaName: name,
             message: `Added ${name} for ${targetText(target, matched.multiPatient)}`,
             payload: buildFormAnnotationCreatePayload({
@@ -154,9 +177,8 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
                 ctx: target.ctx,
                 subTaskId,
             }),
-            viewerContext: viewerFor(workspace, target),
         });
-        unfold(created, target);
+        afterCreate(created, target);
     }
 
     // In a task the new form joins the set, as Grade's does.
@@ -164,7 +186,6 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
         const name = schemaName(schema);
         const created = await creator.create({
             key: "add",
-            imageIds: target.imageIds,
             schemaName: name,
             message: `Added ${name} for ${targetText(target, matched.multiPatient)}`,
             payload: buildFormAnnotationCreatePayload({
@@ -173,9 +194,8 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
                 ctx: target.ctx,
                 subTaskId,
             }),
-            viewerContext: viewerFor(workspace, target),
         });
-        unfold(created, target);
+        afterCreate(created, target);
     }
 
     async function copy(form: FormAnnotationGET, target: FormTarget) {
@@ -185,13 +205,11 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
             : `Form ${form.form_schema_id}`;
         const created = await creator.create({
             key: `copy:${form.id}`,
-            imageIds: target.imageIds,
             schemaName: name,
             message: `Copied ${name}`,
             payload: copyPayload(form, subTaskId),
-            viewerContext: viewerFor(workspace, target),
         });
-        unfold(created, target);
+        afterCreate(created, target);
     }
 
     let deleting: FormAnnotationGET | null = $state(null);
@@ -232,7 +250,7 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
                         target.imageIds.includes(selectedImageId)}
                     {depth}
                     canDelete={form !== null}
-                    onopen={() => (form ? open(form, target) : grade(target))}
+                    onopen={() => (form ? open(form) : grade(target))}
                     oncopy={() => form && copy(form, target)}
                     ondelete={(control) => form && askDelete(form, control)}
                 />
@@ -242,7 +260,12 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
 {/snippet}
 
 {#snippet addForm()}
-    <AddForm {selectedImage} taskSchemaId={taskSchema?.id} onadd={add} />
+    <AddForm
+        {selectedImage}
+        viewport={workspace.showTarget.place}
+        taskSchemaId={taskSchema?.id}
+        onadd={add}
+    />
 {/snippet}
 
 <div class="flex flex-col pb-4" data-forms-panel>
@@ -272,14 +295,6 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
         {@render addForm()}
     {/if}
     {#if taskContext}
-        {#if comments}
-            <CommentsField
-                saver={comments}
-                initial={taskContext.subTask.comments ?? ""}
-                readonly={subtasks.get(taskContext.subTask.id)
-                    ?.can_edit_status_and_comments !== true}
-            />
-        {/if}
         {#if taskName && !taskSchema}
             <div class="px-4 pb-2">
                 <InlineNotification
@@ -292,15 +307,26 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
             {@const schema = matched.taskSchema}
             {@const rows = matched.taskRows}
             <div data-layer-section="task-form">
-                <LayerSection
-                    title={schemaName(schema)}
-                    count={completeText(rows, schema)}
-                    open={!folded.has("task")}
-                    ontoggle={() => toggle("task")}
-                >
-                    {#if matched.multiPatient}
-                        {#each patients as [patientId, patient] (patientId)}
-                            {#if patient.rows.length > 0}
+                <div class="px-4 pt-2 pb-1">
+                    <h3
+                        class="flex items-center justify-between gap-2 text-heading-compact-01"
+                    >
+                        Task form
+                        <span class="text-text-secondary"
+                            >{completeText(rows, schema)}</span
+                        >
+                    </h3>
+                    <p
+                        class="pt-0.5 text-label-01 break-words text-text-secondary"
+                    >
+                        {schemaName(schema)}
+                    </p>
+                </div>
+                {#if matched.multiPatient}
+                    {#each patients as [patientId, patient] (patientId)}
+                        {#if patient.rows.length > 0}
+                            <!-- Its own section, so focus after a delete stays with this patient. -->
+                            <div data-layer-section="task-patient">
                                 <LayerSection
                                     title={patient.name}
                                     count={completeText(patient.rows, schema)}
@@ -317,20 +343,20 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
                                         2,
                                     )}
                                 </LayerSection>
-                            {/if}
-                        {/each}
-                    {:else}
-                        {@render taskRowList(rows, schema, 1)}
-                    {/if}
-                </LayerSection>
+                            </div>
+                        {/if}
+                    {/each}
+                {:else}
+                    {@render taskRowList(rows, schema, 1)}
+                {/if}
             </div>
         {/if}
         <div data-layer-section="other-forms">
             <LayerSection
                 title="Other forms"
                 count={otherCount}
-                open={!folded.has("other")}
-                ontoggle={() => toggle("other")}
+                open={otherOpen}
+                ontoggle={() => (otherChoice = !otherOpen)}
                 empty="No forms for these images yet."
             >
                 {#if matched.multiPatient}

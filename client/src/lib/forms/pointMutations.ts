@@ -19,24 +19,15 @@ export type PlacePointOptions = {
     enumExtras?: readonly PointEnumExtra[];
 };
 
-/**
- * Keep a valid enum from `existing` when a slot is rewritten.
- * Otherwise fill a required enum that the written point does not already have.
- */
+/** Fills a required enum that the written point does not already have. */
 function withEnumExtras(
     point: ImagePoint,
     options?: PlacePointOptions,
-    existing?: ImagePoint | null,
 ): ImagePoint {
     const extras = options?.enumExtras;
     if (!extras?.length) return point;
     let next = point;
     for (const extra of extras) {
-        const carried = existing?.[extra.key];
-        if (typeof carried === "string" && extra.values.includes(carried)) {
-            next = { ...next, [extra.key]: carried };
-            continue;
-        }
         if (!extra.required || extra.values.length === 0) continue;
         const current = next[extra.key];
         if (typeof current === "string" && extra.values.includes(current)) {
@@ -82,23 +73,6 @@ export function placePoint(
         }
     }
     copy.push(withEnumExtras(next, options));
-    return copy;
-}
-
-export function placePointAt(
-    points: PointList,
-    index: number,
-    position: Position2D,
-    options?: PlacePointOptions,
-): PointList {
-    if (index < 0) return [...points];
-    const next: ImagePoint = { x: position.x, y: position.y };
-    if (options && "index" in options) {
-        next.index = options.index;
-    }
-    const copy = [...points];
-    while (copy.length <= index) copy.push(null);
-    copy[index] = withEnumExtras(next, options, copy[index]);
     return copy;
 }
 

@@ -6,6 +6,8 @@ Layers › Distance lines for the selected viewport: one row per line on this im
     import type { ViewerContext } from "$lib/viewer/viewerContext.svelte";
     import type { MainViewerContext } from "$lib/viewer/overlays/MainViewerContext.svelte";
     import LineRow from "$lib/viewer-window/panelMeasure/Line.svelte";
+    import type { Workspace } from "$lib/workspace/workspace.svelte";
+    import { toggleInSet } from "$lib/utils";
     import { getContext } from "svelte";
     import {
         lengthText,
@@ -14,7 +16,8 @@ Layers › Distance lines for the selected viewport: one row per line on this im
     } from "./distanceLines.svelte";
     import type { Scale } from "./imageScale";
     import LayerSection from "./LayerSection.svelte";
-    import { focusAfterDelete } from "./focusAfterDelete";
+    import { focusAfterDelete, focusAfterLineDelete } from "./focusAfterDelete";
+    import { deleteLine } from "./objectHistory";
 
     let {
         distance,
@@ -31,46 +34,52 @@ Layers › Distance lines for the selected viewport: one row per line on this im
     const viewerContext = getContext<ViewerContext>("viewerContext");
     const mainViewerContext =
         getContext<MainViewerContext>("mainViewerContext");
+    const { selection } = mainViewerContext;
+    const workspace = getContext<Workspace>("workspace");
+    const here = (line: Line) => line.index === viewerContext.index;
+    const rows = $derived(distance.lines.filter(here));
     let section: HTMLElement | undefined = $state();
-    const lines = $derived(
-        distance.lines.filter((line) => line.index === viewerContext.index),
-    );
 
     function remove(line: Line, event: MouseEvent) {
-        const focus = focusAfterDelete(
+        const focusNext = focusAfterDelete(
             (event.currentTarget as Element).closest("[data-layer-row]"),
             section ?? null,
         );
-        distance.remove(line);
-        focus();
+        deleteLine(viewerContext.image.history, line, distance);
+        focusAfterLineDelete(viewerContext, workspace, focusNext);
     }
 </script>
 
 <div bind:this={section} data-layer-section="distance">
     <LayerSection
         title="Distance lines"
-        count={lines.length}
+        count={rows.length}
         {open}
         {ontoggle}
-        empty="Use the Distance tool to draw one."
+        empty={workspace.isArmed("distance") || rows.length > 0
+            ? undefined
+            : "Use Distance (D) to draw one."}
     >
         <ul>
-            {#each lines as line, i (line)}
+            {#each rows as line, i (line)}
                 <li>
                     <LineRow
                         {line}
                         n={i + 1}
                         length={lengthText(line, scale)}
-                        current={mainViewerContext.selection.line() === line}
+                        shown={!mainViewerContext.hidden.has(line)}
+                        ontoggleshown={() =>
+                            toggleInSet(mainViewerContext.hidden, line)}
+                        current={selection.line() === line}
                         onselect={() =>
-                            mainViewerContext.selection.select(
-                                mainViewerContext.selection.line() === line
+                            selection.select(
+                                selection.line() === line
                                     ? null
                                     : { kind: "line", line, lines: distance },
                             )}
                         onhighlight={(on) =>
                             (distance.highlighted = on ? line : undefined)}
-                        ondelete={(e) => remove(line, e)}
+                        ondelete={(event) => remove(line, event)}
                     />
                 </li>
             {/each}

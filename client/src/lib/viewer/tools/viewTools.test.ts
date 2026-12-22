@@ -3,7 +3,7 @@ import { Workspace } from "$lib/workspace/workspace.svelte";
 import { UpdatePosition } from "../controls/updatePosition";
 import { viewerOf } from "../testViewer";
 import type { ViewerEvent } from "../viewer-utils";
-import { CrosshairTool, PanTool, ZoomTool } from "./viewTools";
+import { createViewTool, CrosshairTool, ZoomTool } from "./viewTools";
 
 vi.mock("$lib/webgl/imageRenderer", () => ({ BaseImageRenderer: class {} }));
 
@@ -15,13 +15,13 @@ function fitted(viewer: Viewer): Viewer {
     return viewer;
 }
 
-const at = (viewer: Viewer, x: number, y: number) =>
+const at = (viewer: Viewer, x: number, y: number, shift = false) =>
     ({
         event: { button: 0 },
         viewerContext: viewer,
         cursor: { x, y },
         position: viewer.viewerToImageCoordinates({ x, y }),
-        modifiers: { shift: false, ctrl: false, alt: false, meta: false },
+        modifiers: { shift, ctrl: false, alt: false, meta: false },
     }) as unknown as ViewerEvent<PointerEvent>;
 
 function expectAt(
@@ -47,21 +47,54 @@ describe("view tools", () => {
         expectAt(viewer, pressed, 100, 100);
         zoom.pointermove(at(viewer, 100, 40));
         expect(viewer.transform.scale).toBeLessThan(fit);
-        zoom.pointerup();
+        zoom.pointerup(at(viewer, 100, 40));
     });
 
-    it("Pan: a click centres the clicked point; a drag moves the image with the pointer", () => {
+    it("Zoom: a click centres the clicked point at the same zoom, even when the press wobbles; a drag doesn't centre", () => {
         const viewer = fitted(viewerOf("colour"));
-        const pan = new PanTool();
+        const fit = viewer.transform.scale;
+        const zoom = new ZoomTool();
         const clicked = viewer.viewerToImageCoordinates({ x: 100, y: 120 });
-        pan.pointerdown(at(viewer, 100, 120));
-        pan.pointerup(at(viewer, 100, 120));
+        zoom.pointerdown(at(viewer, 100, 120));
+        zoom.pointermove(at(viewer, 101, 122));
+        zoom.pointerup(at(viewer, 101, 122));
         expectAt(viewer, clicked, 200, 200);
+        expect(viewer.transform.scale).toBeCloseTo(fit);
+
+        const pressed = viewer.viewerToImageCoordinates({ x: 300, y: 300 });
+        zoom.pointerdown(at(viewer, 300, 300));
+        zoom.pointermove(at(viewer, 300, 340));
+        zoom.pointermove(at(viewer, 300, 300));
+        zoom.pointerup(at(viewer, 300, 300));
+        expectAt(viewer, pressed, 300, 300);
+    });
+
+    it("Cursor: a drag moves the image with the pointer, and stops at the release or when the press is cancelled", () => {
+        const viewer = fitted(viewerOf("colour"));
+        const cursor = createViewTool("cursor")!;
         const grabbed = viewer.viewerToImageCoordinates({ x: 200, y: 200 });
-        pan.pointerdown(at(viewer, 200, 200));
-        pan.pointermove(at(viewer, 230, 200));
-        pan.pointerup(at(viewer, 230, 200));
-        expectAt(viewer, grabbed, 230, 200);
+        cursor.pointerdown!(at(viewer, 200, 200));
+        cursor.pointermove!(at(viewer, 230, 210));
+        expectAt(viewer, grabbed, 230, 210);
+        cursor.pointerup!(at(viewer, 230, 210));
+        cursor.pointermove!(at(viewer, 300, 300));
+        expectAt(viewer, grabbed, 230, 210);
+        cursor.pointerdown!(at(viewer, 300, 300));
+        cursor.pointercancel!(at(viewer, 300, 300));
+        cursor.pointermove!(at(viewer, 350, 350));
+        expectAt(viewer, grabbed, 230, 210);
+    });
+
+    it("Cursor: pressing Shift during a drag keeps the image under the pointer", () => {
+        const viewer = fitted(viewerOf("colour"));
+        viewer.addOverlay(createViewTool("cursor")!);
+        const grabbed = viewer.viewerToImageCoordinates({ x: 200, y: 200 });
+        viewer.forwardEvent("pointerdown", at(viewer, 200, 200));
+        viewer.forwardEvent("pointermove", at(viewer, 250, 200));
+        viewer.forwardEvent("pointermove", at(viewer, 260, 200, true));
+        expectAt(viewer, grabbed, 260, 200);
+        viewer.forwardEvent("pointermove", at(viewer, 270, 200));
+        expectAt(viewer, grabbed, 270, 200);
     });
 
     it("Cross-hair: while armed, hover leaves the crosshair and a click sets it", () => {

@@ -8,24 +8,29 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
 import { formAnnotations, formSchemasByName } from "$lib/data/stores.svelte";
+import { saveTracker } from "$lib/saving/saveTracker.svelte";
 import { PointTool } from "$lib/viewer/tools/PointTool.svelte";
 import { expectNoAxeViolations } from "$lib/workspace/testUtils";
 import type { FormAnnotationGET } from "../../types/openapi_types";
-import { AI_GRID } from "./gridLayers.svelte";
 import type { Scale } from "./imageScale";
+import { gridSaver } from "./savedGrid";
 import { layersContexts, ME } from "./testContexts";
 
 vi.mock("$lib/data/api", async (original) => ({
     ...(await original<typeof import("$lib/data/api")>()),
-    createFormAnnotation: vi.fn(),
     deleteFormAnnotation: vi.fn(async (id: number) => {
         formAnnotations.delete(id);
     }),
 }));
 
-const { createFormAnnotation, deleteFormAnnotation } = await import(
-    "$lib/data/api"
-);
+vi.mock("$lib/data/helpers", async (original) => ({
+    ...(await original<typeof import("$lib/data/helpers")>()),
+    putFormAnnotationValue: vi.fn(async () => {}),
+}));
+
+const { deleteFormAnnotation } = await import("$lib/data/api");
+const { putFormAnnotationValue } = await import("$lib/data/helpers");
+const put = vi.mocked(putFormAnnotationValue);
 const { default: EtdrsSection } = await import("./EtdrsSection.svelte");
 
 const SCHEMA_NAME = BUILTIN_VIEWER_FORM_SCHEMA_NAMES.ETDRS_GRID;
@@ -73,11 +78,7 @@ function pointTool(addOverlay: ReturnType<typeof vi.fn>) {
 function renderSection(
     over: Parameters<typeof layersContexts>[1] = {},
     subTaskId?: number,
-    props: {
-        open?: boolean;
-        ontoggle?: () => void;
-        scale?: Scale | null;
-    } = {},
+    props: { scale?: Scale | null } = {},
 ) {
     formSchemasByName.set(SCHEMA_NAME, { id: 3, name: SCHEMA_NAME } as never);
     const ctx = layersContexts("inst-1", over);
@@ -112,7 +113,7 @@ describe("EtdrsSection", () => {
                 .map((group) => group.getAttribute("aria-label")),
         ).toEqual([
             "AI grid",
-            "ETDRS grid, Grader 5 [11]",
+            "ETDRS grid, Yours [11]",
             "ETDRS grid, Grader 9 [12]",
             "ETDRS grid, Grader 8 [13]",
         ]);
@@ -125,7 +126,7 @@ describe("EtdrsSection", () => {
                 .map((tag) =>
                     tag.closest("[role=group]")?.getAttribute("aria-label"),
                 ),
-        ).toEqual(["ETDRS grid, Grader 5 [11]", "ETDRS grid, Grader 8 [13]"]);
+        ).toEqual(["ETDRS grid, Yours [11]", "ETDRS grid, Grader 8 [13]"]);
         await expectNoAxeViolations(container);
     });
 
@@ -150,7 +151,7 @@ describe("EtdrsSection", () => {
         expect(
             within(
                 screen.getByRole("group", {
-                    name: `ETDRS grid, Grader ${ME} [11]`,
+                    name: "ETDRS grid, Yours [11]",
                 }),
             ).queryByText("Scale"),
         ).toBeNull();
@@ -160,7 +161,7 @@ describe("EtdrsSection", () => {
         formAnnotations.set(11, grid(11, ME));
         const { viewerContext, grids } = renderSection();
         const name = () =>
-            screen.getByRole("button", { name: "ETDRS grid, Grader 5" });
+            screen.getByRole("button", { name: "ETDRS grid, Yours" });
         await fireEvent.click(name());
         expect(grids.isShown(11)).toBe(false);
         expect(name()).toHaveAttribute("aria-pressed", "true");
@@ -172,49 +173,45 @@ describe("EtdrsSection", () => {
         expect(name()).toHaveAttribute("aria-pressed", "false");
     });
 
-    it("New opens a closed section, hides every grid, creates one in this task, makes it current and arms Place ETDRS at Fovea", async () => {
+    it("a linked grid's name selects it; the row keeps no Delete, though it's your own", async () => {
+        formAnnotations.set(13, grid(13, ME, "inst-2"));
+        const { grids } = renderSection({ linked: ["inst-2"] });
+        const row = within(
+            screen.getByRole("group", { name: "ETDRS grid, Yours [13]" }),
+        );
+        const name = row.getByRole("button", { name: "ETDRS grid, Yours" });
+        expect(name).toHaveTextContent(/^Yours$/);
+        expect(name).toHaveAttribute("aria-pressed", "false");
+        await fireEvent.click(name);
+        expect(grids.currentId).toBe(13);
+        expect(name).toHaveAttribute("aria-pressed", "true");
+        expect(row.queryByRole("button", { name: "Delete" })).toBeNull();
+    });
+
+    it("names a grid by its owner alone, and by number too when the owner has several", () => {
         formAnnotations.set(11, grid(11, ME));
-        const ontoggle = vi.fn();
-        const view = renderSection({ cfKeypoints: KEYPOINTS }, 7, {
-            open: false,
-            ontoggle,
-        });
-        ontoggle.mockImplementation(() => view.rerender({ open: true }));
-        const { grids, workspace } = view;
-        workspace.etdrsSlot = 1;
-        grids.setCurrent(11);
-        grids.setShown(AI_GRID, true);
-        vi.mocked(createFormAnnotation).mockImplementation(async () => {
-            const created = grid(99, ME, "inst-1", {
-                sub_task_id: 7,
-                form_data: {},
-            });
-            formAnnotations.set(99, created);
-            return created;
-        });
-        await fireEvent.click(
-            screen.getByRole("button", { name: "New ETDRS grid" }),
-        );
-        await vi.waitFor(() => expect(grids.currentId).toBe(99));
-        expect(ontoggle).toHaveBeenCalledOnce();
-        expect(createFormAnnotation).toHaveBeenCalledWith(
-            expect.objectContaining({
-                form_schema_id: 3,
-                image_id: "inst-1",
-                sub_task_id: 7,
-            }),
-        );
-        expect([
-            grids.isShown(11),
-            grids.isShown(AI_GRID),
-            grids.isShown(99),
-        ]).toEqual([false, false, true]);
-        expect(workspace.arm).toHaveBeenCalledWith("etdrs");
-        expect(workspace.etdrsSlot).toBe(0);
-        const name = within(
-            screen.getByRole("group", { name: "ETDRS grid, Grader 5 [99]" }),
-        ).getByRole("button", { name: "ETDRS grid, Grader 5" });
-        await vi.waitFor(() => expect(name).toHaveFocus());
+        formAnnotations.set(12, grid(12, 9));
+        formAnnotations.set(13, grid(13, ME, "inst-2"));
+        renderSection({ linked: ["inst-2"] });
+        const name = (label: string) =>
+            within(screen.getByRole("group", { name: label })).getByRole(
+                "button",
+                { name: /^ETDRS grid/ },
+            ).textContent;
+        expect(name("ETDRS grid, Yours [11]")).toBe("Yours · grid 11");
+        expect(name("ETDRS grid, Yours [13]")).toBe("Yours · grid 13");
+        expect(name("ETDRS grid, Grader 9 [12]")).toBe("Grader 9");
+    });
+
+    it("the AI grid's name selects it, like any grid's", async () => {
+        const { selection } = renderSection({ cfKeypoints: KEYPOINTS });
+        const name = screen.getByRole("button", { name: "AI grid" });
+        expect(name).toHaveAttribute("aria-pressed", "false");
+        await fireEvent.click(name);
+        expect(selection.value).toEqual({ kind: "aiGrid" });
+        expect(name).toHaveAttribute("aria-pressed", "true");
+        await fireEvent.click(name);
+        expect(selection.value).toBeNull();
     });
 
     it("Delete asks first, then deletes your grid and unsets it", async () => {
@@ -233,14 +230,14 @@ describe("EtdrsSection", () => {
         await fireEvent.click(
             within(
                 screen.getByRole("group", {
-                    name: "ETDRS grid, Grader 5 [11]",
+                    name: "ETDRS grid, Yours [11]",
                 }),
             ).getByRole("button", { name: "Delete" }),
         );
         const dialog = await screen.findByRole("dialog");
         expect(within(dialog).getByText("Delete grid")).toBeInTheDocument();
         expect(
-            within(dialog).getByText("ETDRS grid · Grader 5 [11]"),
+            within(dialog).getByText("ETDRS grid · Yours"),
         ).toBeInTheDocument();
         expect(deleteFormAnnotation).not.toHaveBeenCalled();
         await fireEvent.click(
@@ -249,5 +246,41 @@ describe("EtdrsSection", () => {
         await vi.waitFor(() => expect(grids.currentId).toBeUndefined());
         expect(deleteFormAnnotation).toHaveBeenCalledWith(11);
         expect(grids.isShown(11)).toBe(false);
+    });
+
+    it("Delete drops the grid's failed save, as Retry can't reach a deleted grid", async () => {
+        formAnnotations.set(11, grid(11, ME));
+        renderSection();
+        put.mockRejectedValueOnce(new Error("offline"));
+        const saver = gridSaver(11, "inst-1");
+        saver.edit(KEYPOINTS);
+        await vi.waitFor(() => expect(saver.failed).toBe(true));
+        await fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+        const dialog = await screen.findByRole("dialog");
+        await fireEvent.click(
+            within(dialog).getByRole("button", { name: "Delete" }),
+        );
+        await within(dialog).findByText("Deleted");
+        expect(saveTracker.firstUnsaved()).toBeUndefined();
+        expect(put).toHaveBeenCalledOnce();
+    });
+
+    it("the delete dialog numbers one of your several grids, also once it is deleted", async () => {
+        formAnnotations.set(11, grid(11, ME));
+        formAnnotations.set(12, grid(12, ME));
+        renderSection();
+        await fireEvent.click(
+            within(
+                screen.getByRole("group", { name: "ETDRS grid, Yours [12]" }),
+            ).getByRole("button", { name: "Delete" }),
+        );
+        const dialog = await screen.findByRole("dialog");
+        const name = "ETDRS grid · Yours · grid 12";
+        expect(within(dialog).getByText(name)).toBeInTheDocument();
+        await fireEvent.click(
+            within(dialog).getByRole("button", { name: "Delete" }),
+        );
+        await within(dialog).findByText("Deleted");
+        expect(within(dialog).getByText(name)).toBeInTheDocument();
     });
 });

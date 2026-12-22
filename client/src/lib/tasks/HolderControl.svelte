@@ -19,6 +19,7 @@ Who holds the set, as a read-only Tag, and beside it Claim or Give back as a gho
         showStatus: boolean;
     } = $props();
 
+    const md = new MediaQuery("min-width: 42rem");
     // Below xlg (82rem), with status on, the action moves into ▾.
     const xlg = new MediaQuery("min-width: 82rem");
     const claimInMenu = $derived(showStatus && !xlg.current);
@@ -27,9 +28,9 @@ Who holds the set, as a read-only Tag, and beside it Claim or Give back as a gho
 </script>
 
 <!-- The header squeezes the tag first; it cuts the name, which its title shows, down to the Tag's own minimum. -->
-<div class="flex min-w-0 items-center gap-1">
-    <!-- A live region: quiet on load, it reads the new holder after Claim, Give back or a save that claims. -->
-    <span role="status" class="flex min-w-0">
+<div class="flex min-w-8 shrink-999 items-center gap-1">
+    <!-- A live region: quiet on load, it reads the new holder after Claim, Give back or a save that claims. Below md it is in ☰, and the header announces it instead. -->
+    <span role={md.current ? "status" : undefined} class="flex min-w-0">
         <Tag icon={User} title={holder.text} class="max-w-[min(13rem,100%)]"
             >{holder.text}</Tag
         >

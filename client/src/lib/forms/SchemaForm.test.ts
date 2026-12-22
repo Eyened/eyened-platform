@@ -41,6 +41,51 @@ describe("SchemaForm", () => {
         expect(screen.getByText("Answer this question.")).toBeInTheDocument();
     });
 
+    it.each<[string, object]>([
+        ["radio buttons", { enum: ["A", "B"] }],
+        ["yes or no", { type: "boolean" }],
+        ["a dropdown", { enum: ["A", "B", "C", "D", "E", "F"] }],
+        ["checkboxes", { type: "array", items: { enum: ["A", "B"] } }],
+        [
+            "a multi-select",
+            {
+                type: "array",
+                items: { enum: ["A", "B", "C", "D", "E", "F", "G", "H", "I"] },
+            },
+        ],
+        ["a number", { type: "number" }],
+        ["a text", { type: "string" }],
+        ["a section", { type: "object", properties: { a: {} } }],
+        [
+            "a list of groups",
+            { type: "array", items: { type: "object", properties: { a: {} } } },
+        ],
+        ["a list of values", { type: "array", items: { type: "number" } }],
+        [
+            "a point",
+            {
+                type: "object",
+                "x-eyened-widget": "keypoint",
+                properties: { x: { type: "number" }, y: { type: "number" } },
+            },
+        ],
+    ])(
+        "sets (required) apart from the question's words, a space after them: %s",
+        (_, question) => {
+            renderForm({
+                schema: {
+                    type: "object",
+                    required: ["grade"],
+                    properties: { grade: { title: "Grade", ...question } },
+                },
+            });
+            const mark = screen.getByText("(required)");
+            expect(mark.parentElement!.textContent!.trim()).toBe(
+                "Grade (required)",
+            );
+        },
+    );
+
     it("saves no answer while a whole-number question shows 2.7, and none for an emptied one", async () => {
         const { onchange } = renderForm({ value: { grade: "A", count: 3 } });
         const count = screen.getByLabelText("Count");

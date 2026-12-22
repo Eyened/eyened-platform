@@ -15,24 +15,21 @@ export type ImageMeta = Pick<
 /** An OCT shown as two images: its en-face projection (`<id>_proj`) and its B-scans. */
 export type OctPart = "enface" | "bscans";
 
-/** A viewport title. The patient ID with sex and age, and the eye, never shorten; the rest may end in an ellipsis; then the twin number. */
+/** An image's title, in parts, so a title bar can cut or drop each on its own. */
 export interface ViewportTitle {
+    /** "OD", "OS"; empty or missing when the eye is unknown. */
+    eye?: string;
+    /** "CF F2", "OCT en-face". */
+    modality?: string;
+    /** "#2", "#3"… for a later image with the same title; empty or missing for the first. */
+    twin?: string;
     patient: string;
+    date?: string;
     /** "F · 72 y"; empty or missing when sex and age are unknown. */
     demographics?: string;
     /** "female, 72 years": the title's accessible description. */
     demographicsText?: string;
-    /** "OD", "OS"; empty or missing when the eye is unknown. */
-    eye?: string;
-    rest: string;
-    /** "#2", "#3"… for a later image with the same title; empty or missing for the first. */
-    twin?: string;
-}
-
-/** A viewport's addition to its title, e.g. "· blended with CF F2 · 2017-04-18" and the other image's "#3", kept apart so it never shortens. */
-export interface TitleSuffix {
-    rest: string;
-    twin: string;
+    device?: string;
 }
 
 /** How Layers names an image: a name line over a device line. */
@@ -135,22 +132,38 @@ export function viewportTitle(
     { oct }: { oct?: OctPart } = {},
 ): ViewportTitle {
     return {
-        patient: meta.patient.identifier,
-        ...demographics(meta),
         eye: eyeLabel(meta.laterality) ?? "",
-        rest: [modalityField(meta, oct), meta.study.date, deviceText(meta)]
-            .filter(Boolean)
-            .join(" · "),
+        modality: modalityField(meta, oct) ?? "",
+        patient: meta.patient.identifier,
+        date: meta.study.date,
+        ...demographics(meta),
+        device: deviceText(meta),
     };
 }
 
+/** "OD · CF F2 #2 · P-000417 · 2017-04-18 · F · 72 y · Topcon TRC-NW8", without the parts that are unknown. */
 export function titleText(title: ViewportTitle): string {
-    const head = title.demographics
-        ? `${title.patient} · ${title.demographics}`
-        : title.patient;
-    const body = [title.eye, title.rest].filter(Boolean).join(" · ");
-    const text = body ? `${head} ${body}` : head;
-    return title.twin ? `${text} ${title.twin}` : text;
+    return [
+        title.eye,
+        [title.modality, title.twin].filter(Boolean).join(" "),
+        title.patient,
+        title.date,
+        title.demographics,
+        title.device,
+    ]
+        .filter(Boolean)
+        .join(" · ");
+}
+
+/** "OD · CF F2 · …0417": the eye, the modality and the end of the patient ID, for where the whole title doesn't fit. */
+export function shortTitle(title: ViewportTitle): string {
+    return [
+        title.eye,
+        [title.modality, title.twin].filter(Boolean).join(" "),
+        `…${title.patient.slice(-4)}`,
+    ]
+        .filter(Boolean)
+        .join(" · ");
 }
 
 /** "CF F2 · 2017-04-18" and its twin number over "Topcon TRC-NW8"; the public ID when modality and date are unknown. */
@@ -186,8 +199,8 @@ export function twinNumbers(
         const meta = metaOf(imageId);
         if (!meta) continue;
         // Without the OCT part, so an en-face and its volume share a number.
-        const { eye, rest } = viewportTitle(meta);
-        const key = `${meta.patient.id} ${eye} ${rest}`;
+        const { eye, modality, date, device } = viewportTitle(meta);
+        const key = [meta.patient.id, eye, modality, date, device].join(" ");
         const ids = instancesByTitle.get(key) ?? [];
         // An OCT volume and its projection share an instance, so they share a number.
         if (!ids.includes(meta.id)) ids.push(meta.id);

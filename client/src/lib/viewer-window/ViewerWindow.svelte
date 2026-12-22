@@ -31,6 +31,7 @@ loads registrations, renders MainViewer per viewport and StripViewer per strip t
     import { saveTracker } from "$lib/saving/saveTracker.svelte";
     import LeaveSetModal from "$lib/tasks/LeaveSetModal.svelte";
     import HolderControl from "$lib/tasks/HolderControl.svelte";
+    import CommentButton from "$lib/tasks/CommentButton.svelte";
     import SetStatusControl from "$lib/tasks/SetStatusControl.svelte";
     import { SetHolder } from "$lib/tasks/holder.svelte";
     import SetStatusTag from "$lib/tasks/SetStatusTag.svelte";
@@ -63,12 +64,13 @@ loads registrations, renders MainViewer per viewport and StripViewer per strip t
     import { adoptFormWindow } from "$lib/forms/adoptFormWindow";
     import { formWindow } from "$lib/forms/formWindow.svelte";
     import BrowserPicker from "$lib/browser/BrowserPicker.svelte";
+    import { imageCount } from "$lib/browser/images";
     import { Checkbox } from "$lib/components/ui/checkbox/index.js";
     import {
         CLIENT_DEFAULTS,
         mergeClientConfig,
     } from "$lib/config/clientDefaults";
-    import { addImages, patientConditions } from "./addImages";
+    import { addImages, patientConditions, removeImage } from "./addImages";
     import MainViewer from "./MainViewer.svelte";
     import RegistrationItemLoader from "./RegistrationItemLoader.svelte";
     import StripViewer from "./StripViewer.svelte";
@@ -129,8 +131,7 @@ loads registrations, renders MainViewer per viewport and StripViewer per strip t
               kind: "status",
               group: "status",
               target: {
-                  to: "grading",
-                  footer: true,
+                  to: "focus",
                   focus: () => focusSetControl("status"),
               },
               delay: 0,
@@ -189,16 +190,26 @@ loads registrations, renders MainViewer per viewport and StripViewer per strip t
               parseTaskPanelConfig(taskContext.task.task_definition.config),
           )
         : null;
-    // The comments outlive the panel's markup, so their saver lives with the page, like the status saver.
+    // The comment's text and saver live with the page, so closing the box or a failed save loses no words.
+    let commentText = $state(taskContext?.subTask.comments ?? "");
+    let commentsOpen = $state(false);
+    /** Opens the comment box with focus in its text; Esc then goes back to its button. */
+    function showComments() {
+        if (commentsOpen) {
+            document.getElementById(COMMENTS_ID)?.focus();
+            return;
+        }
+        document.querySelector<HTMLElement>("[data-comment-button]")?.focus();
+        commentsOpen = true;
+    }
     const commentsSaver =
         taskContext && shows?.comments
             ? new DebouncedSaver<string>({
                   kind: "comments",
                   group: "comments",
                   target: {
-                      to: "grading",
-                      focus: () =>
-                          document.getElementById(COMMENTS_ID)?.focus(),
+                      to: "focus",
+                      focus: showComments,
                   },
                   delay: 500,
                   send: (text) =>
@@ -222,6 +233,8 @@ loads registrations, renders MainViewer per viewport and StripViewer per strip t
                   }),
                   tag: shows.status ? statusTag : undefined,
                   holder: holderControl,
+                  holderText: holder.text,
+                  comment: commentsSaver ? commentButton : undefined,
                   // A set I may change keeps its menu; otherwise only "Go to next set", when an open set follows.
                   status:
                       (shows.status && (holder.canEdit || nextOpen !== null)) ||
@@ -235,10 +248,8 @@ loads registrations, renders MainViewer per viewport and StripViewer per strip t
     );
 
     // The control that left the last set keeps focus here: ▶ when ◀ can't take it.
-    // Read once per page; the frame reopens Grading from it below md.
-    const handoff = takeHandoff();
     onMount(() => {
-        const control = handoff?.control;
+        const control = takeHandoff()?.control;
         if (!control || !navigation) return;
         focusSetControl(
             control === "prev" && navigation.prevDisabled ? "next" : control,
@@ -306,6 +317,17 @@ loads registrations, renders MainViewer per viewport and StripViewer per strip t
         browserOpen = true;
     }
 
+    /** "set 12's images" when the task saves them and this image is one; null when Remove changes only the window. */
+    function unlinksFrom(imageId: string): string | null {
+        if (!taskContext || !saveLinksDefault) return null;
+        const id = instanceIdFromImageId(imageId);
+        return subtasks
+            .get(taskContext.subTask.id)
+            ?.images.some((image) => String(image.id) === id)
+            ? `set ${setNumber}'s images`
+            : null;
+    }
+
     function titleFor(imageId: string) {
         const instance = instanceFor(imageId);
         return instance
@@ -331,7 +353,7 @@ loads registrations, renders MainViewer per viewport and StripViewer per strip t
     {/if}
 {/snippet}
 
-{#snippet setStatus(layout: "header" | "stacked")}
+{#snippet setStatus()}
     {#if taskContext && setNavigation && statusSaver && shows && holder}
         <SetStatusControl
             subTaskId={taskContext.subTask.id}
@@ -340,7 +362,18 @@ loads registrations, renders MainViewer per viewport and StripViewer per strip t
             navigation={setNavigation}
             status={statusSaver}
             {holder}
-            {layout}
+        />
+    {/if}
+{/snippet}
+
+{#snippet commentButton()}
+    {#if taskContext && commentsSaver}
+        <CommentButton
+            {setNumber}
+            saver={commentsSaver}
+            bind:text={commentText}
+            bind:open={commentsOpen}
+            readonly={!holder?.canEdit}
         />
     {/if}
 {/snippet}
@@ -359,10 +392,19 @@ loads registrations, renders MainViewer per viewport and StripViewer per strip t
     failed={(id) => viewerWindowContext.failed.has(id)}
     {instanceFor}
     {task}
-    startOnGrading={handoff?.reopenPanel === "forms"}
     onaddimages={openAddImages}
+    onremoveimage={(imageId) =>
+        removeImage(instanceIdFromImageId(imageId), {
+            subTaskId:
+                taskContext && unlinksFrom(imageId)
+                    ? taskContext.subTask.id
+                    : null,
+            removeInstance: (id) => viewerWindowContext.removeInstance(id),
+            rewriteUrl: !taskContext,
+        })}
+    {unlinksFrom}
     emptyMessage={viewerWindowContext.instanceIds.length === 0
-        ? "Enter instance IDs in url"
+        ? "No images are open. Use Add images… in the Images panel."
         : null}
 >
     {#snippet viewer(imageId: string)}
@@ -381,8 +423,8 @@ loads registrations, renders MainViewer per viewport and StripViewer per strip t
             <ImagePlaceholder {imageId} tile />
         {/if}
     {/snippet}
-    {#snippet forms()}
-        <FormsPanel comments={commentsSaver} />
+    {#snippet forms(shown)}
+        <FormsPanel onshown={shown} />
     {/snippet}
 </WorkspaceFrame>
 
@@ -408,21 +450,22 @@ loads registrations, renders MainViewer per viewport and StripViewer per strip t
         bind:open={browserOpen}
         modalHeading="Add images"
         modalLabel={taskContext ? `Set ${setNumber}` : undefined}
-        primaryButtonText="Add images"
+        primaryButtonText={(n) =>
+            n === 0 ? "Add images" : `Add ${imageCount(n)}`}
         primaryButtonLoadingDescription="Adding images…"
         successDescription="Images added"
         errorTitle={taskContext
             ? `Images for set ${setNumber} could not be saved`
             : "Images could not be added"}
         initialConditions={patientConditions(opened)}
-        initialSelectedIds={opened}
+        openIds={opened}
         onConfirm={(ids) =>
             addImages(ids, {
                 subTaskId:
                     taskContext && saveLinks ? taskContext.subTask.id : null,
                 opened,
-                setInstanceIDs: (next) =>
-                    viewerWindowContext.setInstanceIDs(next),
+                addInstances: (added) =>
+                    viewerWindowContext.addInstances(added),
                 rewriteUrl: !taskContext,
             })}
     >
