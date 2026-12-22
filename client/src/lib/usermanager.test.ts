@@ -2,9 +2,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { authClient } from "../auth";
 import { UserManager } from "./usermanager.svelte";
 
-const { goto } = vi.hoisted(() => ({ goto: vi.fn() }));
+const { clearDataSourceCache, goto } = vi.hoisted(() => ({
+    clearDataSourceCache: vi.fn(),
+    goto: vi.fn(),
+}));
 vi.mock("$app/navigation", () => ({ goto }));
 vi.mock("$app/paths", () => ({ resolve: (route: string) => route }));
+vi.mock("$lib/browser/dataSources", () => ({ clearDataSourceCache }));
 
 afterEach(() => {
     vi.clearAllMocks();
@@ -31,7 +35,18 @@ describe("UserManager.login", () => {
 
         await new UserManager().login("ada", "secret", false);
 
+        expect(clearDataSourceCache).toHaveBeenCalledOnce();
         expect(goto).toHaveBeenCalledWith(expected);
+    });
+});
+
+describe("UserManager.logout", () => {
+    it("clears data cached for the previous user", async () => {
+        vi.spyOn(authClient, "logout").mockResolvedValue(undefined);
+
+        await new UserManager().logout();
+
+        expect(clearDataSourceCache).toHaveBeenCalledOnce();
     });
 });
 

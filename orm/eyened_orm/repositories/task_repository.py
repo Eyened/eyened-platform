@@ -455,6 +455,10 @@ class SubTaskRepository:
             options=(_SUBTASK_IMAGE_LOADER, _SUBTASK_CREATOR_LOADER),
         )
 
+    def lock(self, subtask: SubTask) -> None:
+        """Re-read the subtask and lock its row, so its holder can't change until the commit."""
+        self._session.refresh(subtask, with_for_update=True)
+
     def claim_if_unassigned(self, subtask_id: int, creator_id: int) -> bool:
         """Assign ``creator_id`` to the subtask iff it has no creator yet.
 

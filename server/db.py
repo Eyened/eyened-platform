@@ -1,3 +1,8 @@
+from collections.abc import Callable
+
+from fastapi import Depends
+from sqlalchemy.orm import Session
+
 from eyened_orm import Database
 
 from server.config import settings
@@ -24,3 +29,13 @@ def get_db():
         except Exception:
             session.rollback()
             raise
+
+
+def get_transaction_end(session: Session = Depends(get_db)) -> Callable[[], None]:
+    """Commit the request's transaction early, returning its connection to the pool.
+
+    For an ``async`` route that awaits something other than the database after
+    its last query. Call the returned function on a worker thread. The commit
+    at the end of ``get_db`` then has nothing left to do.
+    """
+    return session.commit

@@ -83,6 +83,10 @@ database.
 - **Breaking: the `Makefile` is gone.** Its three targets — `gen-openapi`, `gen-types`,
   `gen-client-types` — are now the single command `npm run gen:types` in `client/`. `make` is not a
   prerequisite.
+- **Breaking: browser-side study extensions are gone.** `client/src/lib/extensions.ts`
+  and `StudyBlockForms` are removed. Move extra study data to a server extension module
+  by following [External data sources](/eyened-platform/deployment/external-data-sources).
+  Create study forms from the viewer's Forms panel.
 - **Breaking: Docker Compose 2.26 or newer is now required.** The `init` service's dependency on
   the bundled database uses `depends_on: required: false`, which is what lets the same stack run
   with a bundled or an external database. Older Compose either rejects it or silently drops the
@@ -141,6 +145,15 @@ database.
   makes an unattended first-run bootstrap possible. A populated database is still gated.
 
 ### Changed behaviour
+
+**Study panels**
+
+- **Extra study tables come from a Python module on the server.** The browser no longer
+  calls an outside service itself. Each module exports `applies` and `fetch`. Matching
+  names are on the study. `GET /api/studies/{id}/data-sources/{name}` runs `fetch`,
+  which returns tables or an HTML fragment.
+  No data is **404**. A failure or a timeout is **502**. See
+  [External data sources](/eyened-platform/deployment/external-data-sources).
 
 **Authentication**
 
@@ -528,6 +541,7 @@ database.
 - **A question for one point ends placing once the point is placed.** The point stays drawn, and a later click or drag can't change the answer. **Move** in the form window, then a click or a drag, corrects it. Lists of points go on placing. Letting go of the mouse with Shift held no longer leaves a point on the pointer, and a pen or touch press that is interrupted puts the point back.
 - **A point's grade list shows the whole grade names**, and Esc in it closes only the list, not the point's editor. Stopping placing no longer saves a form that hasn't changed. In the form window, Esc in Edit tags gives the focus back to its button.
 - Viewer: the header shows who holds the set ("Yours", "Unclaimed" or "Held by ‹name›") with Claim or Give back; on someone else's set a notice says so, and when you may not change a set its status menu is gone and its comments are read-only. "Mark ready and next" and "Go to next set" skip sets someone else holds and sets already Ready; ◀ ▶ still step by one. Below 1312 px wide the header shows Task overview, Comment and the save state as icons, and below 1056 px it hides the status tag; "EyeNED" stays down to 672 px.
+- Only a set's holder or a project admin can change its status and comments; anyone else now gets a 403 from `PATCH /subtasks/{id}`. A set nobody holds still goes to the first Grader who changes it.
 - Viewer: forms use Carbon controls. Up to five options are radio buttons, more a Dropdown; yes/no questions have Yes and No; "pick several" questions are checkboxes or a filterable multi-select; sections fold; repeating groups and lists add and delete entries. Required questions say "(required)", in bold. A question's error shows once you leave it, and after "Go back" in "n forms aren't complete" the form lists every missing answer with a link. Answers are checked against the whole schema (ranges, patterns, item counts), so a few forms graded before may now show as not complete. The Collapse checkbox is gone; × clears an answer. Point fields list their points as rows under each image.
 
 ## v2026.09.1
