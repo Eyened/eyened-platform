@@ -92,6 +92,10 @@ patients = session.scalars(
 
 ORM properties support SQL column names (`PatientIdentifier`) and snake_case (`patient_identifier`).
 
+## Pixel arrays
+
+After you load an `ImageInstance`, `pixel_array` is the stored image. `rendered_pixel_array(mode)` applies a viewer render mode such as `"Color balanced"` or `"CLAHE"`. See **[Images & storage](/eyened-platform/orm/data_model/images#pixel-arrays)**.
+
 ## Next steps
 
 1. **[Configuration](/eyened-platform/orm/configuration)** — all env vars and `DatabaseSettings`
