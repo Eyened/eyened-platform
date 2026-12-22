@@ -37,7 +37,7 @@ Provides the selected viewport's viewer and segmentation contexts to the section
     setContext("mainViewerContext", mainViewerContext);
 </script>
 
-<PaneLayout {target} {panel}>
+<PaneLayout {target} {panel} {sections}>
     {#if sections.includes("segmentations")}
         <SegmentationsSection
             open={open.segmentations}

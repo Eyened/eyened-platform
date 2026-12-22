@@ -258,17 +258,34 @@ describe("LayersPanel", () => {
         attach(ws, 0, "inst-a");
         renderPanel(ws);
         expect(
-            screen.getByText("Select an item to see its options."),
-        ).toBeInTheDocument();
+            screen.getByText(
+                "Click a segmentation in the list above, or on the image with the Cursor (V), to see its options.",
+            ),
+        ).toBeVisible();
         await fireEvent.click(
             screen.getByRole("button", { name: "Drusen v2" }),
         );
         expect(
             screen.getByRole("region", { name: "Drusen v2" }),
         ).toBeInTheDocument();
+        expect(screen.queryByText(/to see its options/)).toBeNull();
+    });
+
+    it("Overlays says what can be clicked on the image, and nothing while its list has no rows", async () => {
+        const ws = workspaceWith(1);
+        const { distance } = attach(ws, 0, "inst-a");
+        renderPanel(ws, [], "overlays");
+        expect(screen.queryByText(/to see its options/)).not.toBeVisible();
         expect(
-            screen.queryByText("Select an item to see its options."),
+            screen.queryByRole("separator", { name: "Pane height" }),
         ).toBeNull();
+        distance.add(new Line({ x: 0, y: 0 }, { x: 3, y: 4 }, 0));
+        await tick();
+        expect(
+            screen.getByText(
+                "Click a row in the list above, or a grid, line or point on the image with the Cursor (V), to see its options.",
+            ),
+        ).toBeVisible();
     });
 
     it("a selected grid's pane shows its fovea and disc edge", async () => {
@@ -360,9 +377,7 @@ describe("LayersPanel", () => {
                 ).toHaveFocus(),
             { timeout: 3000 },
         );
-        expect(
-            screen.getByText("Select an item to see its options."),
-        ).toBeInTheDocument();
+        expect(screen.getByText(/to see its options/)).toBeInTheDocument();
     });
 
     it("lists registrations in Overlays, not Segmentations", () => {
