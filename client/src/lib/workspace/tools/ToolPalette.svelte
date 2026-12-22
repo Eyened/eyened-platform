@@ -14,16 +14,13 @@ The tool palette: one toolbar in the rail's bands, then the Magnifier. In a shor
     import ToolSlot from "./ToolSlot.svelte";
 
     let {
-        orientation = "vertical",
+        onarm = () => {},
     }: {
-        /** Horizontal in the narrow menu, which never folds. */
-        orientation?: "vertical" | "horizontal";
+        /** After a press here armed a tool; not for Reset view or a tool that is off. */
+        onarm?: () => void;
     } = $props();
 
     const workspace = getContext<Workspace>("workspace");
-    const vertical = $derived(orientation === "vertical");
-    // In the rail, tooltips open beside the column so they never cover the next button.
-    const tooltipSide = $derived(vertical ? "right" : undefined);
     // 736 px at the default font size: the unfolded rail needs 735 px, so a lower limit hides Help.
     const short = new MediaQuery("height < 46rem");
     const FOLDING: readonly ToolGroup[] = ["View", "Measure"];
@@ -40,7 +37,6 @@ The tool palette: one toolbar in the rail's bands, then the Magnifier. In a shor
                     t.group === group && !workspace.hiddenTools.includes(t.id),
             );
             const folded =
-                vertical &&
                 short.current &&
                 FOLDING.includes(group) &&
                 modal(tools).length > 1;
@@ -86,15 +82,10 @@ The tool palette: one toolbar in the rail's bands, then the Magnifier. In a shor
     function onkeydown(e: KeyboardEvent) {
         if ((e.target as Element).closest('[data-slot="overflow-menu"]'))
             return;
-        const keys = vertical
-            ? { prev: ["ArrowUp"], next: ["ArrowDown"] }
-            : { prev: ["ArrowLeft"], next: ["ArrowRight"] };
-        const next = rovingIndex(
-            e.key,
-            stops.indexOf(active),
-            stops.length,
-            keys,
-        );
+        const next = rovingIndex(e.key, stops.indexOf(active), stops.length, {
+            prev: ["ArrowUp"],
+            next: ["ArrowDown"],
+        });
         if (next === null) return;
         e.preventDefault();
         current = stops[next];
@@ -114,18 +105,22 @@ The tool palette: one toolbar in the rail's bands, then the Magnifier. In a shor
 <!-- A tool that can't be armed stays focusable, so its tooltip can say why. -->
 {#snippet toolButton(tool: ToolDef, stop: string)}
     {@const off = workspace.cantArmReason(tool.id)}
+    <!-- Tooltips open beside the rail, so they never cover the next button. -->
     <IconButton
         label={tool.name}
         shortcut={tool.key ?? undefined}
         description={off ?? tool.does}
-        side={tooltipSide}
+        side="right"
         aria-keyshortcuts={tool.key ?? undefined}
         aria-pressed={tool.kind === "modal" ? pressed(tool) : undefined}
         aria-disabled={off ? true : undefined}
         class="aria-pressed:selected-look aria-pressed:hover:bg-layer-selected-hover-01"
         data-stop={stop}
         tabindex={tab(stop)}
-        onclick={() => workspace.toggleTool(tool.id)}
+        onclick={() => {
+            workspace.toggleTool(tool.id);
+            if (tool.kind === "modal" && !off) onarm();
+        }}
     >
         <tool.icon />
     </IconButton>
@@ -146,6 +141,7 @@ The tool palette: one toolbar in the rail's bands, then the Magnifier. In a shor
             if (off) return;
             workspace.arm(tool.id);
             close();
+            onarm();
         }}
     >
         <span class="flex items-center gap-2"
@@ -164,15 +160,13 @@ The tool palette: one toolbar in the rail's bands, then the Magnifier. In a shor
     bind:this={toolbar}
     role="toolbar"
     aria-label="Tools"
-    aria-orientation={orientation}
-    class={vertical
-        ? "flex flex-col items-center gap-3"
-        : "flex flex-wrap gap-3 px-4 py-2"}
+    aria-orientation="vertical"
+    class="flex flex-col items-center gap-3"
     {onkeydown}
     {onfocusin}
 >
     {#each bands as band (band.group)}
-        <div class={vertical ? "flex flex-col" : "flex"}>
+        <div class="flex flex-col">
             {#if band.folded}
                 {@const tools = modal(band.tools)}
                 <ToolSlot
@@ -203,15 +197,13 @@ The tool palette: one toolbar in the rail's bands, then the Magnifier. In a shor
     {/each}
     <!-- Not a tool: a toggle that shows a panel and leaves the armed tool alone, so it gets a fill and no blue bar. -->
     <div
-        class={vertical
-            ? "flex justify-center self-stretch border-t border-border-subtle-01 pt-3"
-            : "flex"}
+        class="flex justify-center self-stretch border-t border-border-subtle-01 pt-3"
     >
         <IconButton
             label="Magnifier"
             shortcut="M"
             description="Shows the area under the pointer magnified in a floating panel"
-            side={tooltipSide}
+            side="right"
             aria-keyshortcuts="M"
             aria-pressed={workspace.magnifier.on}
             class="aria-pressed:bg-layer-selected-01 aria-pressed:hover:bg-layer-selected-hover-01"

@@ -14,6 +14,7 @@ One line in Carbon's low-contrast notification look that wraps: the options bar'
         kind,
         onclose,
         onretry,
+        class: className,
     }: {
         text: string;
         kind: "warning" | "info";
@@ -21,6 +22,7 @@ One line in Carbon's low-contrast notification look that wraps: the options bar'
         onclose?: () => void;
         /** Shows a Retry button before Close. */
         onretry?: () => void;
+        class?: string;
     } = $props();
     const Icon = $derived(
         kind === "warning" ? WarningFilled : InformationFilled,
@@ -33,6 +35,7 @@ One line in Carbon's low-contrast notification look that wraps: the options bar'
         kind === "warning"
             ? "border-l-support-warning bg-notification-background-warning [&>svg]:text-support-warning"
             : "border-l-support-info bg-notification-background-info [&>svg]:text-support-info",
+        className,
     ]}
 >
     <Icon aria-hidden="true" class="mt-px shrink-0" />

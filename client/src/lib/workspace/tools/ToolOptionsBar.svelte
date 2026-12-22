@@ -1,6 +1,6 @@
 <!--
 @component
-The tool options bar: the armed tool's icon, then two rows. Row 1 holds every control: the tool's name, its target (the viewport number, then what it writes into), its options, More, then Undo and Redo for the selected viewport's image (in the registration view, for the view) and Keys, which lists the keys without a button. Row 2 is one line of text that wraps: why the tool can't act, what it waits for, or a tip. When row 1 is short, the target cuts with … to 120 px, then options move into More one at a time, last first, then the row wraps. Controls of one kind sit together: pick, switch, settings, step, act, open more; a thin line sits between kinds. What acts or opens more is an icon. With Segment Class cuts to 96 px after the target, then only Dilate / Erode, Pressure, Hardness and Size fold. The viewport number, Scale, the ETDRS grid's two steps, Undo, Redo and Keys always show. Row 1 is a toolbar with one Tab stop. A form's armed point field takes the bar instead of the armed tool: its question and form cut, and its stepper and Delete never fold. R's and Blend's lists sit in the target's place.
+The tool options bar: the armed tool's icon, then two rows. Row 1 holds every control: the tool's name (from 42rem), its target (the viewport number, then what it writes into), its options, More, then Undo and Redo for the selected viewport's image (in the registration view, for the view) and Keys, which lists the keys without a button. Row 2 is one line of text that wraps, with room for two lines below 42rem: why the tool can't act, what it waits for, or a tip. When row 1 is short, the target cuts with … to 120 px, then options move into More one at a time, last first, then the row wraps. Controls of one kind sit together: pick, switch, settings, step, act, open more; a thin line sits between kinds. What acts or opens more is an icon. With Segment Class cuts to 96 px after the target, then only Dilate / Erode, Pressure, Hardness and Size fold. The viewport number, Scale, the ETDRS grid's two steps, Undo, Redo and Keys always show. Row 1 is a toolbar with one Tab stop. A form's armed point field takes the bar instead of the armed tool: its question and form cut, and its stepper and Delete never fold. R's and Blend's lists sit in the target's place.
 -->
 <script lang="ts">
     import { getContext, tick, untrack } from "svelte";
@@ -62,7 +62,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     const uid = $props.id();
     const globalContext = getContext<GlobalContext>("globalContext");
     const workspace = getContext<Workspace>("workspace");
-    // Below 42rem there is no rail beside the bar: no tool cell, and row 1 always wraps.
+    // Below 42rem the tool's name leaves row 1: the tool cell shows the tool.
     const md = new MediaQuery("min-width: 42rem");
     const tool = $derived(toolById(workspace.armedTool));
     const viewport = $derived(workspace.selectedViewport);
@@ -458,6 +458,9 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
             targetText !== null,
     );
 
+    /** Below 42rem row 2 has room for two lines (50 px) at all times, so the images don't move when its text changes. */
+    const TWO_LINES = "max-md:min-h-12.5";
+
     let bar: HTMLElement | undefined = $state();
     let row: HTMLElement | undefined = $state();
     let targetEl: HTMLElement | undefined = $state();
@@ -495,8 +498,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
     /** The same for the Class field. */
     let classMin: number | null = $state(null);
     /** Whether row 1 wraps because it is still too wide. */
-    let tooWide = $state(false);
-    const wraps = $derived(!md.current || tooWide);
+    let wraps = $state(false);
     let moreOpen = $state(false);
     const folded = $derived(
         options.filter((id) => steps.slice(0, taken).includes(id)),
@@ -651,7 +653,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
             taken = 0;
             targetMin = null;
             classMin = null;
-            tooWide = false;
+            wraps = false;
             await tick();
         }
         while (run === fitting && el.scrollWidth > el.clientWidth) {
@@ -669,7 +671,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                         Math.ceil(classEl.getBoundingClientRect().width),
                     );
                 taken += 1;
-            } else if (!tooWide) tooWide = true;
+            } else if (!wraps) wraps = true;
             else break;
             await tick();
         }
@@ -747,17 +749,15 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
 
 <DeleteSelected bind:this={deleter} />
 <div bind:this={bar} data-slot="tool-options" class="flex h-full min-w-0">
-    {#if md.current}
-        <!-- The armed tool's icon under the rail, in its armed look; the name follows as text. -->
-        <span
-            aria-hidden="true"
-            class="flex w-12 shrink-0 justify-center border-e border-border-subtle-01"
+    <!-- The armed tool's icon under the rail, in its armed look; from 42rem the name follows as text. -->
+    <span
+        aria-hidden="true"
+        class="flex w-12 shrink-0 justify-center border-e border-border-subtle-01"
+    >
+        <span class="flex w-10 items-center justify-center selected-look"
+            ><ShownIcon /></span
         >
-            <span class="flex w-10 items-center justify-center selected-look"
-                ><ShownIcon /></span
-            >
-        </span>
-    {/if}
+    </span>
     <div class="min-w-0 flex-1">
         <div
             bind:this={row}
@@ -769,11 +769,13 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
             {onkeydowncapture}
         >
             <span class="sr-only">Armed tool: {shownName}</span>
-            <span
-                aria-hidden="true"
-                class="shrink-0 text-heading-compact-01 text-text-primary"
-                >{shownName}</span
-            >
+            {#if md.current}
+                <span
+                    aria-hidden="true"
+                    class="shrink-0 text-heading-compact-01 text-text-primary"
+                    >{shownName}</span
+                >
+            {/if}
             {#if place !== null}
                 <!-- Where the row wraps the target stays together; elsewhere its parts shrink with the row. -->
                 <span
@@ -801,9 +803,7 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                                 minWidth={targetMin}
                                 shrink={classMin === null ? undefined : 9999}
                                 class={targetMin === null
-                                    ? md.current
-                                        ? "shrink-0"
-                                        : "min-w-8"
+                                    ? "shrink-0"
                                     : undefined}
                                 bind:field={targetEl}
                             />
@@ -827,14 +827,12 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                     {:else if gridStep !== null}
                         <GridSteps current={gridStep} />
                     {:else if targetText}
-                        <!-- Below 42rem the row wraps, so the target cuts at once. -->
                         <span
                             bind:this={targetEl}
                             data-slot="target"
                             class={[
                                 "truncate text-body-compact-01 text-text-primary",
-                                targetMin === null &&
-                                    (md.current ? "shrink-0" : "min-w-8"),
+                                targetMin === null && "shrink-0",
                             ]}
                             style:min-width={targetMin === null
                                 ? undefined
@@ -933,16 +931,20 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
         <!-- Always mounted, so screen readers announce a new warning or instruction. A tip stays outside: arming a tool doesn't read it out. -->
         <div role="status" id="{uid}-row2">
             {#if warning}
-                {#if !known}<BarMessage kind="warning" text={warning} />{/if}
+                {#if !known}<BarMessage
+                        kind="warning"
+                        text={warning}
+                        class={TWO_LINES}
+                    />{/if}
             {:else if instruction}
-                <BarMessage kind="info" text={instruction} />
+                <BarMessage kind="info" text={instruction} class={TWO_LINES} />
             {/if}
         </div>
         {#if warning && known}
-            <BarMessage kind="warning" text={warning} />
+            <BarMessage kind="warning" text={warning} class={TWO_LINES} />
         {:else if !warning && !instruction}
             <p
-                class="min-h-8 px-4 py-1.75 text-body-compact-01 whitespace-normal text-text-secondary"
+                class="min-h-8 px-4 py-1.75 text-body-compact-01 whitespace-normal text-text-secondary {TWO_LINES}"
             >
                 {tip ?? ""}
             </p>

@@ -237,9 +237,7 @@ it("a task that hides comments has no button", () => {
 it("below 672 px it is in the footer; a failed save's reveal shows Grading and opens it there, and Esc closes only the box", async () => {
     mockWidth(NARROW);
     openSet({ comments: "Blurry" });
-    await fireEvent.click(
-        screen.getByRole("button", { name: "Show Layers and Grading" }),
-    );
+    await fireEvent.click(screen.getByRole("button", { name: "Grading" }));
     expect(document.querySelector("[data-set-footer]")).toContainElement(
         button(),
     );
@@ -247,9 +245,7 @@ it("below 672 px it is in the footer; a failed save's reveal shows Grading and o
     expect(screen.getByRole("region", { name: "Grading" })).toBeInTheDocument();
     await waitFor(() => expect(button()).toHaveFocus());
 
-    await fireEvent.click(
-        screen.getByRole("button", { name: /^Hide Layers and Grading/ }),
-    );
+    await fireEvent.click(screen.getByRole("button", { name: "Grading" }));
     saveTracker.revealNext();
     const area = await field();
     await waitFor(() => expect(area).toHaveFocus());

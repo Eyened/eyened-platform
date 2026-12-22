@@ -1,7 +1,7 @@
 <!--
 @component
 The header's save state: nothing before the first edit, then Saving…, Saved, or what couldn't save as a button to it.
-In the narrow footer it isn't a live region (the header's hidden one already announces it) and keeps no width.
+In the narrow footer it isn't a live region (the header's already announces it) and keeps no width.
 Below xlg only its icon shows, a failure's with the count of what failed, with the words in a tooltip and in hidden text. The icon is a tab stop then, so the tooltip opens on focus as well as hover. S2 Tooltip: "Tooltips must be placed on focusable elements… Use ContextualHelp to provide context for non-interactive elements such as plain text"; a focusable status is a recorded deviation.
 -->
 <script lang="ts">

@@ -426,8 +426,8 @@ loads registrations, renders MainViewer per viewport and StripViewer per strip t
             <ImagePlaceholder {imageId} tile />
         {/if}
     {/snippet}
-    {#snippet forms()}
-        <FormsPanel />
+    {#snippet forms(shown)}
+        <FormsPanel onshown={shown} />
     {/snippet}
 </WorkspaceFrame>
 

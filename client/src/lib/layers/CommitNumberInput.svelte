@@ -51,9 +51,12 @@ A number field that applies a positive, in-range value on Enter, blur or a step,
             flushSync(); // writing the new number drops a selection made before it
             input.select();
         } else if (e.key === "Escape") {
-            input.value = String(value);
             // In a popover, Esc closes it and focus goes back to its button.
-            if (!input.closest("[role=dialog]")) onleave?.();
+            const inPopover = input.closest("[role=dialog]");
+            // Handled, so an edit put back doesn't also close the panel over the images.
+            if (!inPopover && input.value !== String(value)) e.preventDefault();
+            input.value = String(value);
+            if (!inPopover) onleave?.();
         }
     }
 </script>

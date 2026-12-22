@@ -42,6 +42,13 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
     } from "./formTargets";
     import { copyPayload, taskFormName } from "./taskForm";
 
+    let {
+        onshown = () => {},
+    }: {
+        /** A form opened from here shows in its window. */
+        onshown?: () => void;
+    } = $props();
+
     const workspace = getContext<Workspace>("workspace");
     const viewerWindowContext = getContext<ViewerWindowContext>(
         "viewerWindowContext",
@@ -128,9 +135,13 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
         else folded.add(key);
     }
 
-    /** Opens the folds that would hide a new form's row, in the part it landed in. */
-    function unfold(created: FormAnnotationGET | null, target: FormTarget) {
+    /** Opens the folds that would hide a new form's row, in the part it landed in, and says whether its window shows it. */
+    function afterCreate(
+        created: FormAnnotationGET | null,
+        target: FormTarget,
+    ) {
         if (!created) return;
+        if (formWindow.formId === created.id) onshown();
         const id = target.patientId;
         if (matched.taskRows?.some((row) => row.form?.id === created.id)) {
             folded.delete(`task:patient:${id}`);
@@ -149,6 +160,8 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
             from: "viewer",
             contexts,
         });
+        // Not when the window was blocked.
+        if (formWindow.formId === form.id) onshown();
     }
 
     async function grade(target: FormTarget) {
@@ -165,7 +178,7 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
                 subTaskId,
             }),
         });
-        unfold(created, target);
+        afterCreate(created, target);
     }
 
     // In a task the new form joins the set, as Grade's does.
@@ -182,7 +195,7 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
                 subTaskId,
             }),
         });
-        unfold(created, target);
+        afterCreate(created, target);
     }
 
     async function copy(form: FormAnnotationGET, target: FormTarget) {
@@ -196,7 +209,7 @@ Rows open their form in the window; "Grade" and Copy make one and open it.
             message: `Copied ${name}`,
             payload: copyPayload(form, subTaskId),
         });
-        unfold(created, target);
+        afterCreate(created, target);
     }
 
     let deleting: FormAnnotationGET | null = $state(null);

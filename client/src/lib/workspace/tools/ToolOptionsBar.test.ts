@@ -121,6 +121,7 @@ const CIRCLE_LAYERS = {
         },
         keyboardCursor: { on: false },
         returnFocus: vi.fn(),
+        focus: vi.fn(),
     },
     grids: { list: () => [], scaleGrids: () => [] },
     distance: new DistanceLines(),
@@ -195,6 +196,8 @@ function armWith(tool: ToolId, layers: object, inView = false) {
     context.set("globalContext", { user: { id: ME }, canEdit: () => true });
     return { ws, ...render(ToolOptionsBar, { context }) };
 }
+
+beforeEach(() => mockWidth({ md: true, xlg: true }));
 
 describe("ToolOptionsBar", () => {
     it("names Zoom, shows the selected viewport's zoom and steps it", async () => {
@@ -1252,8 +1255,6 @@ function endFormPoints() {
 }
 
 describe("ToolOptionsBar when short", () => {
-    // Wide, as in the app: below 42rem the bar wraps instead of folding.
-    beforeEach(() => mockWidth({ md: true, xlg: false }));
     afterEach(() => {
         vi.restoreAllMocks();
         endFormPoints();
@@ -1577,6 +1578,30 @@ describe("ToolOptionsBar when short", () => {
         await resize(150);
         expect(row).not.toHaveStyle({ flexWrap: "wrap" });
         expect(inRow(container)).toEqual(["scale"]);
+    });
+
+    it("below 42rem it folds before it wraps too, without the tool's name, which a screen reader still gets", async () => {
+        mockWidth({ md: false, xlg: false });
+        const { container } = renderShortCircle();
+        await openMore();
+        const row = screen.getByRole("toolbar");
+        expect(row).not.toHaveStyle({ flexWrap: "wrap" });
+        expect(inRow(container)).toEqual(["scale"]);
+        expect(screen.queryByText("ETDRS circle")).toBeNull();
+        expect(within(row).getByText("Armed tool: ETDRS circle")).toBeInTheDocument();
+    });
+
+    it("an edited Radius fraction takes Esc, which puts the number back; a second Esc is free for the open panel", async () => {
+        armWith("circle", CIRCLE_LAYERS);
+        const field = screen.getByRole("spinbutton", {
+            name: "Radius fraction",
+        });
+        const before = (field as HTMLInputElement).value;
+        await fireEvent.input(field, { target: { value: "0.9" } });
+        // False when the key was handled.
+        expect(await fireEvent.keyDown(field, { key: "Escape" })).toBe(false);
+        expect(field).toHaveValue(Number(before));
+        expect(await fireEvent.keyDown(field, { key: "Escape" })).toBe(true);
     });
 
     it("doesn't fit again when only its height changes, as it does on wrapping", async () => {

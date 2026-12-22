@@ -278,17 +278,13 @@ describe("Blend's list", () => {
         );
     });
 
-    it("below 42rem it opens from the menu, which closes, with focus in it", async () => {
+    it("below 42rem Blend closes an open panel, with focus in its list", async () => {
         reg(12, ME, points({ img01: 3, img02: 3 }));
         stage({ md: false });
-        await fireEvent.click(
-            screen.getByRole("button", { name: "Show menu" }),
-        );
-        await tick();
+        await fireEvent.click(screen.getByRole("button", { name: "Info" }));
+        await screen.findByRole("region", { name: "Info" });
         await armBlend();
-        expect(
-            screen.getByRole("button", { name: "Show menu" }),
-        ).toBeInTheDocument();
+        expect(screen.queryByRole("region", { name: "Info" })).toBeNull();
         expect(field()).toHaveFocus();
     });
 });

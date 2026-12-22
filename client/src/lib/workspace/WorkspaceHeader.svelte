@@ -42,7 +42,6 @@
     import ChevronRight from "carbon-icons-svelte/lib/ChevronRight.svelte";
     import { InlineLoading } from "$lib/components/ui/inline-loading/index.js";
     import SaveStateSlot from "$lib/saving/SaveStateSlot.svelte";
-    import { saveTracker } from "$lib/saving/saveTracker.svelte";
     import { MediaQuery } from "svelte/reactivity";
     import { getContext } from "svelte";
     import CarouselHorizontal from "carbon-icons-svelte/lib/CarouselHorizontal.svelte";
@@ -51,20 +50,15 @@
     import type { Workspace } from "./workspace.svelte";
     import { writeStripOn } from "./workspacePrefs";
 
-    // Below md the frame supplies the menu button (start) and the right-column button (end).
     let {
         task,
         narrow,
         patients = 1,
-        start,
-        end,
     }: {
         task: TaskHeader | null;
         narrow: boolean;
         /** Distinct patients in the catalogue, in view or not. */
         patients?: number;
-        start?: Snippet;
-        end?: Snippet;
     } = $props();
 
     // Below xlg (82rem) the save state and Task overview are icons.
@@ -108,9 +102,8 @@
     class="flex h-12 min-w-0 items-center gap-1 border-b border-border-subtle-01 bg-background pe-2 md:gap-0 lg:gap-1"
     style="grid-area: header"
 >
-    {#if narrow}
-        {@render start?.()}
-    {:else}
+    <!-- Below md a set's header has no room for the name. -->
+    {#if !narrow || !task}
         <span
             class="ps-4 pe-2 text-heading-compact-01 text-text-primary lg:pe-4"
             >EyeNED</span
@@ -179,7 +172,7 @@
         {/if}
         <!-- Below md the holder waits for the narrow footer. -->
         {#if !narrow}{@render task.holder?.()}{/if}
-        {#if !narrow && task.show.overview}
+        {#if task.show.overview}
             {#if !xlg.current}
                 <IconButton
                     label="Task overview, opens in a new tab"
@@ -221,16 +214,10 @@
         {narrow}
     />
     <div class="contents" data-header-slot="save-state">
-        {#if narrow}
-            <!-- The footer's save state isn't live, so this one announces it below md. -->
-            <span role="status" class="sr-only">{saveTracker.text}</span>
-        {:else}
-            <SaveStateSlot iconOnly={!xlg.current} />
-        {/if}
+        <SaveStateSlot iconOnly={!xlg.current} />
     </div>
-    {#if narrow}
-        {@render end?.()}
-    {:else}
+    <!-- Below md the strip's toggle is in Layout. -->
+    {#if !narrow}
         <IconButton
             label="Thumbnail strip"
             aria-pressed={workspace.strip}
@@ -239,6 +226,6 @@
         >
             <CarouselHorizontal />
         </IconButton>
-        <LayoutPopover />
     {/if}
+    <LayoutPopover stripToggle={narrow} />
 </header>

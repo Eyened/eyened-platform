@@ -1,14 +1,12 @@
 <!--
 @component
 The viewer's region grid: header, left icon column and panel, tool options bar, canvas, pager and right column.
-Below md there are no icon columns: a menu button opens the left column's content and a header button the right column's, both over the canvas.
+Below md the panels open over the images, one at a time, from the same rail buttons; the images and the pager are off meanwhile.
 The right column shows one panel at a time: Segmentations, Overlays or, below a divider, Grading (Forms without a task); the route picks the first.
 -->
 <script lang="ts">
-    import { Button } from "$lib/components/ui/button/index.js";
     import { IconButton } from "$lib/components/ui/icon-button/index.js";
     import { InlineNotification } from "$lib/components/ui/inline-notification/index.js";
-    import * as Tabs from "$lib/components/ui/tabs/index.js";
     import {
         CLIENT_DEFAULTS,
         mergeClientConfig,
@@ -20,16 +18,12 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
         type LayerPanel,
     } from "$lib/layers/layerSections";
     import type { TaskContext } from "$lib/tasks/TaskContext.svelte";
-    import Close from "carbon-icons-svelte/lib/Close.svelte";
     import Document from "carbon-icons-svelte/lib/Document.svelte";
     import Help from "carbon-icons-svelte/lib/Help.svelte";
     import Image from "carbon-icons-svelte/lib/Image.svelte";
     import Information from "carbon-icons-svelte/lib/Information.svelte";
-    import Launch from "carbon-icons-svelte/lib/Launch.svelte";
     import Layers from "carbon-icons-svelte/lib/Layers.svelte";
     import Overlay from "carbon-icons-svelte/lib/Overlay.svelte";
-    import Menu from "carbon-icons-svelte/lib/Menu.svelte";
-    import RightPanelOpen from "carbon-icons-svelte/lib/RightPanelOpen.svelte";
     import { getContext, onMount, tick, untrack, type Snippet } from "svelte";
     import SaveStateSlot from "$lib/saving/SaveStateSlot.svelte";
     import { MediaQuery } from "svelte/reactivity";
@@ -43,12 +37,11 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
     import { TEXT_FIELDS } from "$lib/utils/textFields";
     import { lastInputWasKeyboard } from "$lib/viewer/lastInput";
     import { OPEN_FLOATING, OPEN_TOOLTIP } from "$lib/viewer/viewer-utils";
-    import { titleText, type ViewportTitle } from "./imageMeta";
+    import { shortTitle, titleText, type ViewportTitle } from "./imageMeta";
     import type { ImageGET } from "../../types/openapi_types";
     import HelpPanel from "./HelpPanel.svelte";
     import InfoPanel from "./InfoPanel.svelte";
     import ImagesPanel from "./ImagesPanel.svelte";
-    import LayoutPopover from "./LayoutPopover.svelte";
     import LeaveViewModal from "./LeaveViewModal.svelte";
     import MagnifierPanel from "./MagnifierPanel.svelte";
     import Pager from "./Pager.svelte";
@@ -103,8 +96,8 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
         unlinksFrom: (imageId: string) => string | null;
         task?: TaskHeader | null;
         emptyMessage?: string | null;
-        /** The Grading or Forms panel's content. */
-        forms?: Snippet;
+        /** The Grading or Forms panel's content; it calls `shown` once a form it opened shows in its window. */
+        forms?: Snippet<[shown: () => void]>;
         /** Below md, open on Grading with focus on the footer's button (the last set left from there). */
         startOnGrading?: boolean;
         /** Whether the image couldn't load; its tile's name says so. */
@@ -118,6 +111,7 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
     const narrow = $derived(!md.current);
     const RAIL_PX = 48;
     const LEFT_PX = 288;
+    let frame: HTMLElement | undefined = $state();
 
     // Images starts closed while the strip is on: the strip already shows the catalogue.
     // ASSUMPTION: read once at mount (plan decision 22).
@@ -139,13 +133,12 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
         untrack(() => (task ? "forms" : "segmentations")),
     );
 
-    // Narrow state: one overlay at a time, never stored.
-    let overlay: "menu" | "right" | null = $state(null);
-    let menuTab: LeftPanel = $state("images");
-    let layoutOpen = $state(false);
+    // Narrow state: one panel at a time, over the images, never stored.
+    let overlay: "left" | "right" | null = $state(null);
+    let overlayLeft: LeftPanel = $state("images");
 
     const leftShown = $derived(
-        narrow ? (overlay === "menu" ? menuTab : null) : left,
+        narrow ? (overlay === "left" ? overlayLeft : null) : left,
     );
     const rightShown = $derived(narrow ? overlay === "right" : rightOpen);
     // The open right column's width at md and up: the user's, clamped to what the grid leaves.
@@ -184,10 +177,6 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
         holderNoticeClosed = true;
     }
     let footerHeight = $state(0);
-    // The header's words on the narrow panels button while something couldn't save.
-    const saveFailure = $derived(
-        saveTracker.worst === "error" ? saveTracker.text : "",
-    );
 
     onMount(() => {
         if (startOnGrading && narrow) void reopenGrading();
@@ -196,7 +185,7 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
     async function reopenGrading() {
         panel = "forms";
         overlay = "right";
-        opener = byControls(`${uid}-right-panels`);
+        opener = byControls(`${uid}-forms`);
         await tick();
         (
             document.querySelector<HTMLElement>(
@@ -216,6 +205,8 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
     interface Reach {
         where: string;
         image: string;
+        /** The image in short, the panel's second line below md. */
+        short: string;
     }
     const selectedReach = $derived.by((): Reach => {
         const position = workspace.selected;
@@ -226,7 +217,11 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
             : imageId || !workspace.loaded
               ? "Loading…"
               : "Empty";
-        return { where: `Viewport ${position + 1}`, image };
+        return {
+            where: `Viewport ${position + 1}`,
+            image,
+            short: title ? shortTitle(title) : image,
+        };
     });
     // While the registration view is open, the layers panels show its targeted viewer.
     const viewReach = $derived.by((): Reach | null => {
@@ -237,7 +232,11 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
         const image = title
             ? titleText({ ...title, demographics: "" })
             : "Empty";
-        return { where: view.target === "fixed" ? "Fixed" : "Moving", image };
+        return {
+            where: view.target === "fixed" ? "Fixed" : "Moving",
+            image,
+            short: title ? shortTitle(title) : image,
+        };
     });
     let opener: HTMLElement | null = null;
     /** Where focus was before a docked left panel opened; right-panel icons don't change it. */
@@ -252,10 +251,9 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
         { id: "help", label: "Help", Icon: Help, key: "F1" },
     ] as const;
     // Carbon's UI shell header action: the open one has its panel's fill, so the two read as one shape.
-    const PANEL_BUTTON =
-        "hover:[&_svg]:text-icon-primary aria-expanded:bg-layer-01 aria-expanded:hover:bg-layer-hover-01 [&_svg]:text-icon-secondary aria-expanded:[&_svg]:text-icon-primary";
-    // In a rail it is as wide as the rail, so its fill covers the line between rail and panel.
-    const RAIL_PANEL_BUTTON = `${PANEL_BUTTON} w-full aria-expanded:not-focus-visible:border-y-border-subtle-01`;
+    // It is as wide as the rail, so its fill covers the line between rail and panel.
+    const RAIL_PANEL_BUTTON =
+        "w-full hover:[&_svg]:text-icon-primary aria-expanded:bg-layer-01 aria-expanded:not-focus-visible:border-y-border-subtle-01 aria-expanded:hover:bg-layer-hover-01 [&_svg]:text-icon-secondary aria-expanded:[&_svg]:text-icon-primary";
     const taskContext = getContext<TaskContext | undefined>("taskContext");
     const taskHide = mergeClientConfig(
         CLIENT_DEFAULTS,
@@ -348,8 +346,10 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
         }
         workspace.setLayerSection(target.section, true);
         panel = panelOf(target.section);
-        if (narrow) overlay = "right";
-        else setRight(true);
+        if (narrow) {
+            opener = null;
+            overlay = "right";
+        } else setRight(true);
         await tick();
         // The pane's Retry; while the save still runs there is none, so the selected row's name.
         // With the image not open nothing is selected, so the panel's heading.
@@ -404,6 +404,7 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
         if (target.to === "layers") return revealItem(target);
         if (narrow) {
             panel = "forms";
+            opener = null;
             overlay = "right";
             await tick();
         }
@@ -424,45 +425,66 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
 
     function toggleLeft(panel: LeftPanel, e: MouseEvent) {
         opener = e.currentTarget as HTMLElement;
+        if (narrow) {
+            overlay = leftShown === panel ? null : "left";
+            overlayLeft = panel;
+            if (overlay) void focusPanel(panel);
+            return;
+        }
         leftOpener = opener;
         left = left === panel ? null : panel;
         writeLeftPanel(left);
         if (left) void focusPanel(left);
     }
 
-    /** Another panel's icon swaps it in; the shown panel's icon folds the column. Below md only the swap applies. */
+    /** Another panel's icon swaps it in; the shown panel's icon folds the column, or below md closes the panel. */
     function toggleRight(id: RightPanel, e: MouseEvent) {
-        // Below md the opener stays the header button, so Esc returns focus there and not into the closed overlay.
-        if (!narrow) opener = e.currentTarget as HTMLElement;
-        if (!narrow && rightOpen && panel === id) {
-            setRight(false);
+        opener = e.currentTarget as HTMLElement;
+        const open = !(rightShown && panel === id);
+        panel = id;
+        if (!narrow) {
+            setRight(open);
             return;
         }
-        panel = id;
-        if (!narrow) setRight(true);
+        overlay = open ? "right" : null;
+        if (open) void tick().then(() => rightTitle(id)?.focus());
     }
 
-    /** Below md: the menu or the right column, opened from its header button. */
-    async function toggleOverlay(next: "menu" | "right", e: MouseEvent) {
-        opener = e.currentTarget as HTMLElement;
-        layoutOpen = false;
-        overlay = overlay === next ? null : next;
-        if (overlay === null) return;
-        await tick();
-        if (next === "right") rightTitle(panel)?.focus();
-        else
-            document
-                .getElementById(`${uid}-left`)
-                ?.querySelector<HTMLElement>("a, button")
-                ?.focus();
-    }
-
-    /** Esc or a press on the scrim: close, and return focus to the opener. */
-    async function dismiss() {
+    /** Below md: Esc or a press on the images. After Esc focus goes back to what opened the panel; after a press, or when that has gone, to the selected viewport. */
+    async function closeOverlay(back: "opener" | "viewport") {
         overlay = null;
-        // The opener may sit in the canvas, which stays inert until the DOM updates.
+        // The images stay inert until the DOM updates.
         await tick();
-        opener?.focus();
+        if (
+            back === "opener" &&
+            opener?.isConnected &&
+            opener !== document.body
+        )
+            opener.focus();
+        else focusViewport();
+    }
+
+    /** Below md: arming a tool closes the panel; focus stays on the rail or goes to the tool's list. */
+    function closeForTool() {
+        overlay = null;
+    }
+
+    /** Below md: Grading or Forms closes once the form shows in its window. */
+    function formShown() {
+        if (overlay === "right" && panel === "forms")
+            void closeOverlay("viewport");
+    }
+
+    /** Gives the keys to the selected viewport. */
+    function focusViewport() {
+        // In the registration view an empty or loading cell takes the keys itself.
+        frame
+            ?.querySelector<HTMLElement>(
+                workspace.registrationView
+                    ? '[data-view-cell][aria-current="true"][tabindex], [data-view-cell][aria-current="true"] .viewer'
+                    : '[aria-current="true"] :is(.viewer, [data-image-placeholder], [data-empty-viewport])',
+            )
+            ?.focus();
     }
 
     // A mouse click on a plain button hands the keys back to the selected viewport.
@@ -477,29 +499,22 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
         )
             return;
         if (document.querySelector(OPEN_FLOATING)) return;
-        const frame = e.currentTarget as HTMLElement;
         requestAnimationFrame(() => {
             // Safari and Firefox on macOS don't focus a clicked button, so focus is on <body>.
             const active = document.activeElement;
             if (active !== button && active !== document.body) return;
-            // In the registration view an empty or loading cell takes the keys itself.
-            frame
-                .querySelector<HTMLElement>(
-                    workspace.registrationView
-                        ? '[data-view-cell][aria-current="true"][tabindex], [data-view-cell][aria-current="true"] .viewer'
-                        : '[aria-current="true"] :is(.viewer, [data-image-placeholder], [data-empty-viewport])',
-                )
-                ?.focus();
+            focusViewport();
         });
     }
 
     function onkeydown(e: KeyboardEvent) {
         if (e.key !== "Escape") return;
         if (overlayOpen) {
-            // A popover open in the overlay closes itself on this press.
-            if (document.querySelector(OPEN_FLOATING)) return;
+            // An edited field or an open list takes the press first.
+            if (e.defaultPrevented || document.querySelector(OPEN_FLOATING))
+                return;
             e.preventDefault();
-            void dismiss();
+            void closeOverlay("opener");
             return;
         }
         // Wide: Esc inside a docked left panel closes it. A field with text, or an open menu, takes Esc first.
@@ -527,8 +542,13 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
 
     /** Esc from anywhere else in the viewer: whatever took it before has marked it as handled. A field keeps its own. */
     function onwindowescape(e: KeyboardEvent) {
-        if (e.defaultPrevented || e.repeat || overlayOpen) return;
+        if (e.defaultPrevented || e.repeat) return;
         if (e.ctrlKey || e.metaKey || e.altKey) return;
+        if (overlayOpen) {
+            // A press beside a panel's controls leaves the focus on <body>, outside the frame.
+            if (e.target === document.body) void closeOverlay("opener");
+            return;
+        }
         const target = e.target as Element | null;
         if (
             target?.closest(
@@ -555,16 +575,14 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
     }
 
     async function openHelp() {
-        // A repeat F1 while the menu is open would otherwise record an element inside it.
-        if (!overlayOpen) opener = document.activeElement as HTMLElement | null;
         if (narrow) {
-            layoutOpen = false;
-            overlay = "menu";
-            menuTab = "help";
-            await tick();
-            document.getElementById(`${uid}-help-title`)?.focus();
+            opener = null;
+            overlay = "left";
+            overlayLeft = "help";
+            void focusPanel("help");
             return;
         }
+        opener = document.activeElement as HTMLElement | null;
         // A repeat F1 while Help is open keeps the real opener.
         if (left !== "help") leftOpener = opener;
         left = "help";
@@ -572,22 +590,11 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
         void focusPanel("help");
     }
 
-    function openLayout() {
-        overlay = null;
-        layoutOpen = true;
-    }
-
-    // Blend's list opens in the options bar, which can't take focus under the menu.
-    $effect.pre(() => {
-        if (workspace.armedTool === "blend" && overlay === "menu")
-            overlay = null;
-    });
-
     async function chooseImage() {
         opener = document.activeElement as HTMLElement | null;
         if (narrow) {
-            overlay = "menu";
-            menuTab = "images";
+            overlay = "left";
+            overlayLeft = "images";
         } else {
             leftOpener = opener;
             left = "images";
@@ -600,21 +607,12 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
             ?.focus();
     }
 
-    async function imageLoaded() {
-        if (!narrow) return;
-        overlay = null;
-        await tick();
-        // Loading unmounts the Choose button; fall back to the selected viewport's controls.
-        (opener?.isConnected
-            ? opener
-            : document.querySelector<HTMLElement>(
-                  '[aria-current="true"] [tabindex="0"]',
-              )
-        )?.focus();
+    function imageLoaded() {
+        if (narrow) void closeOverlay("viewport");
     }
 
     // Crossing md closes an open overlay; the wide side reads the stored prefs again,
-    // and focus that was in a panel moves to the button that controls it at the new width.
+    // and focus stays in sight: from a panel it moves to the panel's button, from a control the other width doesn't have to the selected viewport.
     let wasNarrow = untrack(() => narrow);
     $effect.pre(() => {
         const now = narrow;
@@ -625,193 +623,65 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
 
     async function crossed(nowNarrow: boolean) {
         const active = document.activeElement;
-        const within = (id: string) =>
-            !!active && !!document.getElementById(id)?.contains(active);
-        const inLeft = within(`${uid}-left`);
-        const inRight = within(`${uid}-right-panels`);
-        const tab = menuTab;
+        const from = [...LEFT_PANELS, ...rightPanels].find(({ id }) =>
+            document.getElementById(`${uid}-${id}`)?.contains(active),
+        );
         overlay = null;
-        layoutOpen = false;
         if (!nowNarrow) {
             left = initialLeft();
             rightChoice = readRightOpen();
         }
         await tick();
-        if (inLeft)
-            byControls(nowNarrow ? `${uid}-left` : `${uid}-${tab}`)?.focus();
-        else if (inRight)
-            byControls(
-                nowNarrow ? `${uid}-right-panels` : `${uid}-${panel}`,
-            )?.focus();
+        if (from) byControls(`${uid}-${from.id}`)?.focus();
+        else if (
+            active !== document.body &&
+            document.activeElement === document.body
+        )
+            focusViewport();
     }
 </script>
-
-{#snippet tools(orientation: "vertical" | "horizontal")}
-    <ToolPalette {orientation} />
-{/snippet}
-
-{#snippet headerStart()}
-    <IconButton
-        label={overlay === "menu" ? "Hide menu" : "Show menu"}
-        aria-controls="{uid}-left"
-        onclick={(e) => toggleOverlay("menu", e)}
-    >
-        {#if overlay === "menu"}<Close />{:else}<Menu />{/if}
-    </IconButton>
-    <LayoutPopover
-        anchor={`[aria-controls="${uid}-left"]`}
-        bind:open={layoutOpen}
-        stripToggle
-    />
-{/snippet}
-
-{#snippet headerEnd()}
-    <IconButton
-        label="{overlay === 'right'
-            ? 'Hide'
-            : 'Show'} Layers and {formsName}{saveFailure
-            ? `, ${saveFailure}`
-            : ''}"
-        aria-controls="{uid}-right-panels"
-        class={saveFailure
-            ? "relative after:absolute after:end-2 after:top-2 after:size-2 after:rounded-full after:bg-support-error"
-            : undefined}
-        onclick={(e) => toggleOverlay("right", e)}
-    >
-        {#if overlay === "right"}<Close />{:else}<RightPanelOpen />{/if}
-    </IconButton>
-{/snippet}
-
-{#snippet panelSwitch(side: "left" | "top")}
-    {#each rightPanels as item (item.id)}
-        {#if side === "left" && item.id === "forms" && rightPanels.length > 1}
-            <!-- Grading and Forms follow the set or the window, the panels above it the selected viewport. -->
-            <hr class="my-2 border-border-subtle-01" />
-        {/if}
-        <IconButton
-            label={panelName(item.id)}
-            {side}
-            aria-expanded={rightShown && panel === item.id}
-            aria-controls="{uid}-{item.id}"
-            data-panel-button
-            class={side === "left"
-                ? RAIL_PANEL_BUTTON
-                : `${PANEL_BUTTON} -mb-px`}
-            onclick={(e) => toggleRight(item.id, e)}
-        >
-            <item.Icon />
-        </IconButton>
-    {/each}
-{/snippet}
 
 <svelte:window onkeydown={onwindowkeydown} />
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
+    bind:this={frame}
     class="frame"
     class:narrow
-    style="--rail: {narrow ? '0px' : `${RAIL_PX}px`}; --left: {left && !narrow
+    style="--rail: {RAIL_PX}px; --left: {left && !narrow
         ? `${LEFT_PX}px`
-        : '0px'}; --right: {narrow
-        ? '0px'
-        : rightOpen
-          ? `${rightPx}px`
-          : `${RAIL_PX}px`};"
+        : '0px'}; --right: {rightOpen && !narrow ? rightPx : RAIL_PX}px;"
     bind:clientWidth={frameWidth}
     {onkeydown}
     {onclick}
 >
-    <WorkspaceHeader
-        {task}
-        {narrow}
-        {patients}
-        start={headerStart}
-        end={headerEnd}
-    />
-    {#if !narrow}
-        <nav class="rail" aria-label="Tools and panels">
-            {@render tools("vertical")}
-            <div class="rail-bottom">
-                {#each LEFT_PANELS as panel (panel.id)}
-                    <IconButton
-                        label={panel.label}
-                        shortcut={"key" in panel ? panel.key : undefined}
-                        side="right"
-                        aria-keyshortcuts={"key" in panel
-                            ? panel.key
-                            : undefined}
-                        aria-expanded={left === panel.id}
-                        aria-controls="{uid}-{panel.id}"
-                        data-panel-button
-                        class={RAIL_PANEL_BUTTON}
-                        onclick={(e) => toggleLeft(panel.id, e)}
-                    >
-                        <panel.Icon />
-                    </IconButton>
-                {/each}
-            </div>
-        </nav>
-    {/if}
+    <WorkspaceHeader {task} {narrow} {patients} />
+    <nav class="rail" aria-label="Tools and panels">
+        <ToolPalette onarm={closeForTool} />
+        <div class="rail-bottom">
+            {#each LEFT_PANELS as panel (panel.id)}
+                <IconButton
+                    label={panel.label}
+                    shortcut={"key" in panel ? panel.key : undefined}
+                    side="right"
+                    aria-keyshortcuts={"key" in panel ? panel.key : undefined}
+                    aria-expanded={leftShown === panel.id}
+                    aria-controls="{uid}-{panel.id}"
+                    data-panel-button
+                    class={RAIL_PANEL_BUTTON}
+                    onclick={(e) => toggleLeft(panel.id, e)}
+                >
+                    <panel.Icon />
+                </IconButton>
+            {/each}
+        </div>
+    </nav>
     <div
         id="{uid}-left"
         class="left"
         data-slot="workspace-panel"
-        hidden={narrow ? overlay !== "menu" : left === null}
+        hidden={leftShown === null}
     >
-        {#if narrow}
-            <!-- ASSUMPTION: Carbon puts header links above the left panel items; ghost buttons as in the wide header. -->
-            <nav
-                aria-label="Menu"
-                class="flex flex-col border-b border-border-subtle-01 py-2"
-            >
-                {#if task}
-                    <!-- Opens another tab, so the set stays open; the menu closes. -->
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        class="justify-start"
-                        href={task.overviewHref}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label="Task overview, opens in a new tab"
-                        onclick={() => (overlay = null)}
-                    >
-                        Task overview
-                        <Launch aria-hidden="true" />
-                    </Button>
-                {/if}
-                {#if workspace.cantChangeGridReason}
-                    <IconButton
-                        label="Layout…"
-                        description={workspace.cantChangeGridReason}
-                        aria-disabled="true"
-                        class="h-8 w-full max-w-80 justify-start px-3.75"
-                        >Layout…</IconButton
-                    >
-                {:else}
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        class="justify-start"
-                        onclick={openLayout}>Layout…</Button
-                    >
-                {/if}
-            </nav>
-            {@render tools("horizontal")}
-            <!-- ASSUMPTION: tabs switch the sections below without Tabs.Content, so both widths share one markup. -->
-            <Tabs.Root
-                bind:value={() => menuTab, (v) => (menuTab = v as LeftPanel)}
-                class="px-4 pt-2"
-            >
-                <Tabs.List aria-label="Panels">
-                    {#each LEFT_PANELS as panel (panel.id)}
-                        <Tabs.Trigger value={panel.id}
-                            >{panel.label}</Tabs.Trigger
-                        >
-                    {/each}
-                </Tabs.List>
-            </Tabs.Root>
-        {/if}
         {#each LEFT_PANELS as panel (panel.id)}
             <section
                 id="{uid}-{panel.id}"
@@ -846,7 +716,7 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
             </section>
         {/each}
     </div>
-    <div class="tool-options" inert={overlayOpen}>
+    <div class="tool-options">
         <ToolOptionsBar onoptions={openPane} {titleFor} />
     </div>
     <main
@@ -903,9 +773,25 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
     </main>
     <div class="pager" inert={overlayOpen}><Pager /></div>
     <aside class="right" aria-label="Right panel">
-        {#if !narrow}
-            <div class="right-rail">{@render panelSwitch("left")}</div>
-        {/if}
+        <div class="right-rail">
+            {#each rightPanels as item (item.id)}
+                {#if item.id === "forms" && rightPanels.length > 1}
+                    <!-- Grading and Forms follow the set or the window, the panels above it the selected viewport. -->
+                    <hr class="my-2 border-border-subtle-01" />
+                {/if}
+                <IconButton
+                    label={panelName(item.id)}
+                    side="left"
+                    aria-expanded={rightShown && panel === item.id}
+                    aria-controls="{uid}-{item.id}"
+                    data-panel-button
+                    class={RAIL_PANEL_BUTTON}
+                    onclick={(e) => toggleRight(item.id, e)}
+                >
+                    <item.Icon />
+                </IconButton>
+            {/each}
+        </div>
         <div
             id="{uid}-right-panels"
             class="right-panels"
@@ -915,15 +801,6 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
                 ? `${footerHeight}px`
                 : undefined}
         >
-            {#if narrow}
-                <div
-                    role="group"
-                    aria-label="Panels"
-                    class="flex border-b border-border-subtle-01 bg-background px-2"
-                >
-                    {@render panelSwitch("top")}
-                </div>
-            {/if}
             {#each LAYER_PANELS as id (id)}
                 <!-- Named by its short name: the heading also holds the viewport and the image. -->
                 <!-- The panel takes the keys that bubble up from its controls. -->
@@ -940,6 +817,7 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
                             panel={id}
                             name={LAYER_NAMES[id]}
                             reach={viewReach ?? selectedReach}
+                            {narrow}
                             titleId="{uid}-{id}-title"
                         />
                     {/if}
@@ -957,7 +835,7 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
                 >
                     {formsName}{#if task?.show.title}{` · ${task.label}`}{/if}
                 </h2>
-                {@render forms?.()}
+                {@render forms?.(formShown)}
                 {#if footer && task}
                     <!-- Pinned to the bottom of the overlay; the scroll area keeps focused rows above it. -->
                     <div
@@ -983,7 +861,7 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
         </div>
     </aside>
     {#if !narrow && rightOpen}
-        <!-- Below md there is no splitter: the overlay stays 288 px. -->
+        <!-- Below md there is no splitter: the panel stays 240 px. -->
         <Splitter
             axis="col"
             label="Right panel width"
@@ -1008,7 +886,11 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
         />
     {/if}
     {#if overlayOpen}
-        <div class="scrim" aria-hidden="true" onclick={dismiss}></div>
+        <div
+            class="scrim"
+            aria-hidden="true"
+            onclick={() => closeOverlay("viewport")}
+        ></div>
     {/if}
 </div>
 
@@ -1134,34 +1016,36 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
         background: var(--color-layer-01);
         border-top: 1px solid var(--color-border-subtle-01);
     }
+    /* Below md the rail alone takes the column, and the panels lie over the images and the pager, never wider than the room between the rails. */
     .narrow .right {
-        border-inline-start: 0;
+        display: contents;
     }
-    /* Carbon left panel: 256 px over the canvas, flush left. */
-    .narrow .left:not([hidden]) {
-        /* A grid area would be the containing block, and the left one is 0 px wide. */
-        grid-area: auto;
-        position: absolute;
-        top: 48px;
-        bottom: 0;
-        left: 0;
-        z-index: 20;
-        width: min(256px, calc(100% - 48px));
+    .narrow .right-rail {
+        grid-area: right;
     }
-    /* Carbon right panel: floats over the canvas, flush right. */
-    .narrow .right-panels:not([hidden]) {
-        position: absolute;
-        top: 48px;
-        bottom: 0;
-        right: 0;
-        z-index: 20;
-        width: min(288px, calc(100% - 48px));
-        background: var(--color-layer-01);
-    }
+    .narrow :is(.left, .right-panels):not([hidden]),
     .scrim {
+        grid-area: canvas-start / canvas-start / pager-end / canvas-end;
         position: absolute;
-        inset: 48px 0 0 0;
+        inset-block: 0;
+    }
+    /* The shadows reach only toward the images, not over the options bar. */
+    .narrow .left:not([hidden]) {
+        inset-inline-start: 0;
+        z-index: 20;
+        width: min(288px, 100%);
+        box-shadow: 6px 0 6px -6px var(--color-shadow);
+    }
+    .narrow .right-panels:not([hidden]) {
+        inset-inline-end: 0;
+        z-index: 20;
+        width: min(240px, 100%);
+        background: var(--color-layer-01);
+        box-shadow: -6px 0 6px -6px var(--color-shadow);
+    }
+    /* See-through: the images keep their colours and don't take the press that closes the panel. */
+    .scrim {
+        inset-inline: 0;
         z-index: 10;
-        background: var(--color-overlay);
     }
 </style>

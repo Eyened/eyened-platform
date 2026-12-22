@@ -77,6 +77,7 @@ function renderGrading(
     config: unknown = { form_schema_name: QUALITY.name },
     // The patients of img-a and img-b.
     patients: [number, number] = [1, 1],
+    onshown = () => {},
 ) {
     const ws = new Workspace();
     ws.hydrate([entry("img-a"), entry("img-b", { eyeRank: 1 })], {
@@ -88,6 +89,7 @@ function renderGrading(
         ["img-b", image("img-b", "L", patients[1])],
     ]);
     render(FormsPanel, {
+        props: { onshown },
         context: new Map<string, unknown>([
             ["workspace", ws],
             ["viewerWindowContext", { images }],
@@ -348,6 +350,41 @@ describe("Other forms' fold", () => {
         createStores(9202);
         await addForm("Lesion notes");
         await waitFor(() => expect(notes()).toHaveLength(3));
+    });
+});
+
+describe("a form shown in its window", () => {
+    const row = (name: RegExp) => screen.findByRole("button", { name });
+
+    it("is told for a row and for Grade", async () => {
+        vi.mocked(window.open).mockReturnValue({
+            closed: false,
+            document: document.implementation.createHTMLDocument(""),
+            focus: vi.fn(),
+            addEventListener: vi.fn(),
+        } as never);
+        createStores(9201);
+        const shown = vi.fn();
+        renderGrading(undefined, undefined, shown);
+        await fireEvent.click(await row(/^OD .*not graded, grade$/));
+        await waitFor(() => expect(shown).toHaveBeenCalledTimes(1));
+        await fireEvent.click(await row(/^OD .*not complete/));
+        expect(shown).toHaveBeenCalledTimes(2);
+        formWindow.release();
+    });
+
+    it("isn't when the window was blocked or the form couldn't be made", async () => {
+        const shown = vi.fn();
+        renderGrading(undefined, undefined, shown);
+        createStores(9201);
+        await fireEvent.click(await row(/^OD .*not graded, grade$/));
+        await fireEvent.click(await row(/^OD .*not complete$/));
+        expect(screen.getByText("Form window blocked")).toBeInTheDocument();
+
+        vi.mocked(createFormAnnotation).mockRejectedValue(new Error("offline"));
+        await fireEvent.click(await row(/^OS .*not graded, grade$/));
+        expect(await screen.findByText(/^Couldn't add/)).toBeInTheDocument();
+        expect(shown).not.toHaveBeenCalled();
     });
 });
 

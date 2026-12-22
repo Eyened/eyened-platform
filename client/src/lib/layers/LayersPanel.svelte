@@ -23,12 +23,15 @@ One right-rail panel of layers (Segmentations or Overlays): a heading that names
         panel,
         name,
         reach,
+        narrow,
         titleId,
     }: {
         panel: LayerPanel;
         name: string;
         /** The viewport the panel follows ("Viewport n") and the image it shows. */
-        reach: { where: string; image: string };
+        reach: { where: string; image: string; short: string };
+        /** Below md the panel can cover the viewport's title bar, so a second line names the image. */
+        narrow: boolean;
         /** The heading's id; opening the panel focuses it. */
         titleId: string;
     } = $props();
@@ -74,6 +77,12 @@ One right-rail panel of layers (Segmentations or Overlays): a heading that names
                     class="px-4 pt-3 pb-2 text-heading-compact-01 text-text-primary"
                 >
                     {name} · {reach.where}
+                    {#if narrow}
+                        <span
+                            class="block truncate text-label-01 text-text-secondary"
+                            >{reach.short}</span
+                        >
+                    {/if}
                 </h2>
             {/snippet}
         </Tooltip.Trigger>

@@ -32,17 +32,10 @@ function taskHeader(over: Partial<TaskHeader> = {}): TaskHeader {
     };
 }
 
-const start = createRawSnippet(() => ({
-    render: () => `<button type="button">Show menu</button>`,
-}));
-const end = createRawSnippet(() => ({
-    render: () => `<button type="button">Show Layers and Grading</button>`,
-}));
-
-function renderHeader(task: TaskHeader | null, narrow = false) {
-    mockWidth({ md: !narrow, xlg: !narrow });
+function renderHeader(task: TaskHeader | null) {
+    mockWidth({ md: true, xlg: true });
     return render(WorkspaceHeader, {
-        props: { task, narrow, start, end },
+        props: { task, narrow: false },
         context: workspaceContext(workspaceWith(2)),
     });
 }
@@ -67,10 +60,11 @@ function renderAt(
     size: Parameters<typeof mockWidth>[0],
     task: TaskHeader | null,
     patients = 1,
+    narrow = false,
 ) {
     mockWidth(size);
     return render(WorkspaceHeader, {
-        props: { task, narrow: false, patients, start, end },
+        props: { task, narrow, patients },
         context: workspaceContext(workspaceWith(2)),
     });
 }
@@ -123,23 +117,10 @@ afterEach(() => {
 });
 
 describe("WorkspaceHeader", () => {
-    it("below md, a hidden live region says what couldn't save", async () => {
-        const saver = formSaver(() => Promise.reject(new Error("offline")));
-        saver.edit(1);
-        await saver.flush();
-        renderHeader(taskHeader(), true);
-        expect(
-            document.querySelector(
-                '[data-header-slot="save-state"] [role="status"]',
-            ),
-        ).toHaveTextContent("1 form couldn't save");
-    });
-
     it("shows no set navigation outside a task", () => {
         renderHeader(null);
         expect(screen.queryByRole("button", { name: "Next set" })).toBeNull();
         expect(screen.queryByText("Task overview")).toBeNull();
-        expect(screen.queryByText("Show menu")).toBeNull();
     });
 
     it("in a task, labels the set and wires Previous and Next", async () => {
@@ -162,25 +143,32 @@ describe("WorkspaceHeader", () => {
         expect(next).toBeDisabled();
     });
 
-    it("narrow: drops the name, Task overview, Layout, More and the word Set, and puts the frame's controls first and last", async () => {
-        const { container } = renderHeader(taskHeader(), true);
-        expect(screen.queryByText("EyeNED")).toBeNull();
-        expect(
-            screen.queryByRole("link", {
-                name: "Task overview, opens in a new tab",
-                hidden: true,
-            }),
-        ).toBeNull();
-        expect(screen.queryByRole("button", { name: "Layout" })).toBeNull();
-        expect(screen.queryByRole("button", { name: "More" })).toBeNull();
-        const buttons = screen.getAllByRole("button");
-        expect(buttons[0]).toHaveTextContent("Show menu");
-        expect(buttons.at(-1)).toHaveTextContent("Show Layers and Grading");
-        expect(screen.getByText("2 of 5")).toHaveAttribute(
-            "aria-hidden",
-            "true",
+    it("below md, in a task: the set's place, its arrows and Task overview, then patients, the failed save's count and Layout", async () => {
+        const saver = formSaver(() => Promise.reject(new Error("offline")));
+        saver.edit(1);
+        await saver.flush();
+        const { container } = renderAt(
+            { md: false, xlg: false },
+            fullTask(),
+            2,
+            true,
         );
-        expect(screen.getByText("Set 2 of 5")).toHaveClass("sr-only");
+        expect(headerOrder()).toEqual([
+            "Set 2 of 5",
+            "2 of 5",
+            "Previous set",
+            "Next set",
+            "Task overview, opens in a new tab",
+            "2 patients open",
+            "2 patients open",
+            "1 form couldn't save",
+            "Layout",
+        ]);
+        expect(
+            within(
+                screen.getByRole("button", { name: "1 form couldn't save" }),
+            ).getByText("1"),
+        ).toBeInTheDocument();
         await expectNoAxeViolations(container);
     });
 

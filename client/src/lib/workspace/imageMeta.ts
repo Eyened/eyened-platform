@@ -155,6 +155,17 @@ export function titleText(title: ViewportTitle): string {
         .join(" · ");
 }
 
+/** "OD · CF F2 · …0417": the eye, the modality and the end of the patient ID, for where the whole title doesn't fit. */
+export function shortTitle(title: ViewportTitle): string {
+    return [
+        title.eye,
+        [title.modality, title.twin].filter(Boolean).join(" "),
+        `…${title.patient.slice(-4)}`,
+    ]
+        .filter(Boolean)
+        .join(" · ");
+}
+
 /** "CF F2 · 2017-04-18" and its twin number over "Topcon TRC-NW8"; the public ID when modality and date are unknown. */
 export function imageName(
     meta: ImageMeta,
