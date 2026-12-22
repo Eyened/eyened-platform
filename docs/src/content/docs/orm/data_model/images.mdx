@@ -58,6 +58,34 @@ image = ImageInstance.by_id(session, image_id)
 print(image.PublicID, image.path)  # resolves via primary ImageStorage
 ```
 
+### Pixel arrays
+
+`image.pixel_array` loads the stored pixels as a NumPy array.
+
+`image.rendered_pixel_array(mode)` returns the same view the viewer uses for that render mode. `pixel_array` is unchanged. `mode` is one of:
+
+`Original`, `Contrast enhanced`, `Color balanced`, `CLAHE`, `Sharpened`, `Histogram matched`, `Luminance`, `Red`, `Green`, `Blue`.
+
+```python
+original = image.pixel_array
+balanced = image.rendered_pixel_array("Color balanced")
+clahe = image.rendered_pixel_array("CLAHE")
+```
+
+Colour modes use the image CFI ROI when that attribute is present. CLAHE also applies to grayscale images and to OCT volumes (one slice at a time).
+
+`Contrast enhanced` and `Sharpened` follow the client shaders. `CFIBounds` has another native implementation that is often preferable for ORM work. `bounds_with_image` is `None` when the image has no CFI ROI:
+
+```python
+bounds = image.bounds_with_image
+enhanced = bounds.contrast_enhanced_5
+sharpened = bounds.sharpened_5
+# full-resolution alternative:
+enhanced_full = bounds.contrast_enhance()
+```
+
+A runnable example is [`orm/notebooks/rendered_pixel_arrays.ipynb`](https://github.com/Eyened/eyened-platform/blob/main/orm/notebooks/rendered_pixel_arrays.ipynb).
+
 ## ImageStorage
 
 An `ImageStorage` row registers **where the pixel data lives** for an `ImageInstance`. Import and the API do not upload files — they record a `StorageBackend` + `ObjectKey` pair that must already exist on disk (or object storage mounted into the container).

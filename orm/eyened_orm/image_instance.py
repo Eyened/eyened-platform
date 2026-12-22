@@ -707,6 +707,24 @@ class ImageInstance(AttributeValueLookupMixin, Base):
         self._update_image_dimensions(array)
         return array
 
+    def rendered_pixel_array(self, mode: str) -> np.ndarray:
+        """Return pixels after applying a viewer render mode.
+
+        ``pixel_array`` stays the stored image. ``mode`` is one of the viewer
+        names, for example ``\"Color balanced\"`` or ``\"CLAHE\"``.
+
+        ``Contrast enhanced`` and ``Sharpened`` follow the client shaders.
+        ``CFIBounds`` has a separate native contrast-enhancement implementation
+        that is often preferable for ORM work; see ``bounds_with_image``.
+        """
+        from eyened_orm.renderings import render_pixel_array
+
+        roi = self.cfi_roi if isinstance(self.cfi_roi, dict) else None
+        if roi is not None and "hw" not in roi:
+            roi = dict(roi)
+            roi["hw"] = (self.Rows_y, self.Columns_x)
+        return render_pixel_array(self.pixel_array, mode, roi=roi)
+
     def _update_image_dimensions(self, array: np.ndarray):
         shape = array.shape
         h = None
