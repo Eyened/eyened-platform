@@ -41,14 +41,14 @@ Blend's list in row 1, open as long as Blend is armed. A pick draws the image in
         const { blend, selection, viewerContext } = layers;
         workspace.arm("cursor");
         selection.select({ kind: "blend", blend });
-        viewerContext.focus();
+        void workspace.focusImages(viewerContext);
         void workspace.announce(said);
     }
 
     function close() {
         // Before the field goes, or the bar gives the focus to another of its controls.
         if (document.activeElement?.closest('[data-stop="target"]'))
-            layers.viewerContext.focus();
+            void workspace.focusImages(layers.viewerContext);
         workspace.arm("cursor");
     }
 

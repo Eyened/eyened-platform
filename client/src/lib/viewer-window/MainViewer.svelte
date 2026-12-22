@@ -270,10 +270,11 @@
         target: {
             to: "focus",
             focus: () =>
-                (gone()
-                    ? workspace.selectedViewport?.layers?.viewerContext
-                    : viewerContext
-                )?.focus(),
+                void workspace.focusImages(
+                    gone()
+                        ? workspace.selectedViewport?.layers?.viewerContext
+                        : viewerContext,
+                ),
         },
         get state() {
             return gridDraft.saveState;

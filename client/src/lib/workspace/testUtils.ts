@@ -131,3 +131,21 @@ export function instance(id: string, over: Partial<ImageGET> = {}): ImageGET {
         ...over,
     } as ImageGET;
 }
+
+/** jsdom has no `inert`, and Svelte sets it as a property: reflects it, and lets nothing inside it take focus, as in a browser. */
+export function mockInert() {
+    if ("inert" in HTMLElement.prototype) return;
+    Object.defineProperty(HTMLElement.prototype, "inert", {
+        configurable: true,
+        get() {
+            return this.hasAttribute("inert");
+        },
+        set(on: boolean) {
+            this.toggleAttribute("inert", on);
+        },
+    });
+    const { focus } = HTMLElement.prototype;
+    HTMLElement.prototype.focus = function (options) {
+        if (!this.closest("[inert]")) focus.call(this, options);
+    };
+}

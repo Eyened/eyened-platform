@@ -825,6 +825,8 @@ export class Workspace {
         // Arming a tool ends placing, so the question comes last.
         this.arm("cursor");
         pointArming.arm(session);
+        // The next press is the point's, so it mustn't be spent on closing a panel.
+        void this.closePanel?.();
     }
 
     /** A one-point question has its point on this image: placing ends, so a later click can't change the answer. Row 2 says so while the point is there. */
@@ -1292,6 +1294,17 @@ export class Workspace {
     setLayerArea(on: boolean): void {
         this.layerArea = on;
         writeLayerArea(on);
+    }
+
+    /** Set by the frame while a panel is open over the images below md: closes it. The images take no focus until then. */
+    closePanel: (() => Promise<void>) | null = null;
+
+    /** Gives the keys to something among the images that the grader asked for; a panel over the images closes first. */
+    async focusImages(
+        target: { focus(): void } | null | undefined,
+    ): Promise<void> {
+        if (this.closePanel) await this.closePanel();
+        target?.focus();
     }
 
     /** A viewport's viewer registers its handle; the returned function removes it. */

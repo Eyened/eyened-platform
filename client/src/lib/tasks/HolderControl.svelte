@@ -19,8 +19,8 @@ Who holds the set, as a read-only Tag, and beside it Claim or Give back as a gho
         showStatus: boolean;
     } = $props();
 
-    // Below xlg (82rem), with status on, the action moves into ▾.
     const md = new MediaQuery("min-width: 42rem");
+    // Below xlg (82rem), with status on, the action moves into ▾.
     const xlg = new MediaQuery("min-width: 82rem");
     const claimInMenu = $derived(showStatus && !xlg.current);
 

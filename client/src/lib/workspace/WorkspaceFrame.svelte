@@ -283,7 +283,9 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
         ) {
             workspace.showPairFailure();
             await tick();
-            document.querySelector<HTMLElement>("[data-note-retry]")?.focus();
+            await workspace.focusImages(
+                document.querySelector<HTMLElement>("[data-note-retry]"),
+            );
             return;
         }
         if (!(await workspace.leaveRegistrationView())) return;
@@ -429,6 +431,12 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
             opener.focus();
         else focusViewport();
     }
+
+    $effect(() => {
+        if (!overlayOpen) return;
+        workspace.closePanel = () => closeOverlay("viewport");
+        return () => (workspace.closePanel = null);
+    });
 
     /** Below md: arming a tool closes the panel; focus stays on the rail or goes to the tool's list. */
     function closeForTool() {

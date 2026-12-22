@@ -41,7 +41,7 @@ Segment's target in row 1: a field with the colour and name of the segmentation 
         // One create at a time in a viewport: its segmentation becomes the target.
         if (creating) return;
         workspace.paintInto = on ? { typed: "", choosing: false } : null;
-        if (!on) layers.viewerContext.focus();
+        if (!on) void workspace.focusImages(layers.viewerContext);
     }
     function onkeydown(e: KeyboardEvent) {
         if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;

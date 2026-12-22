@@ -34,6 +34,7 @@ import {
 import {
     expectNoAxeViolations,
     instance,
+    mockInert,
     mockWidth,
     workspaceContext,
     workspaceWith,
@@ -116,19 +117,7 @@ function off(container: HTMLElement): Element[] {
 const pressImages = (container: HTMLElement) =>
     fireEvent.click(container.querySelector(".scrim")!, { detail: 1 });
 
-// jsdom has no `inert` property, and Svelte sets it as a property; reflect it so the attribute is observable.
-beforeAll(() => {
-    if ("inert" in HTMLElement.prototype) return;
-    Object.defineProperty(HTMLElement.prototype, "inert", {
-        configurable: true,
-        get() {
-            return this.hasAttribute("inert");
-        },
-        set(on: boolean) {
-            this.toggleAttribute("inert", on);
-        },
-    });
-});
+beforeAll(mockInert);
 
 beforeEach(() => {
     localStorage.clear();
@@ -1376,6 +1365,67 @@ describe("Segment on the rail", () => {
     });
 });
 
+describe("Paint into's list with a panel open below md", () => {
+    it.each([
+        [
+            "a pick",
+            () =>
+                fireEvent.pointerUp(
+                    screen.getByRole("option", { name: /region box/ }),
+                ),
+        ],
+        [
+            "Esc",
+            () => fireEvent.keyDown(document.activeElement!, { key: "Escape" }),
+        ],
+    ])(
+        "%s closes the panel and gives the keys to the image",
+        async (_, end) => {
+            mockWidth({ md: false, xlg: false });
+            const ws = workspaceWith(1);
+            const layers = layersContexts("img01");
+            Object.assign(layers, {
+                localizer: { locators: () => [] },
+                projectionSources: [],
+                drawTarget: {
+                    name: null,
+                    representation: null,
+                    reason: "None",
+                },
+            });
+            Object.assign(layers.viewerContext, {
+                keyboardCursor: { on: false },
+                focus: () => selectedViewer()?.focus(),
+            });
+            const context = workspaceContext(ws);
+            context.set("globalContext", layers.globalContext);
+            ws.attachViewport(0, {
+                zoomPercent: 100,
+                zoomBy: vi.fn(),
+                reset: vi.fn(),
+                layers: layers as never,
+            });
+            renderFrame(ws, null, { viewer: focusable }, context);
+            await fireEvent.click(
+                screen.getByRole("button", { name: "Segment" }),
+            );
+            ws.paintInto = null;
+            await fireEvent.click(screen.getByRole("button", { name: "Info" }));
+            await fireEvent.click(
+                screen.getByRole("button", { name: /^Paint into/ }),
+            );
+            await tick();
+            expect(
+                screen.getByRole("region", { name: "Info" }),
+            ).toBeInTheDocument();
+            await end();
+            await waitFor(() => expect(selectedViewer()).toHaveFocus());
+            expect(screen.queryByRole("region", { name: "Info" })).toBeNull();
+            expect(ws.armedTool).toBe("segment");
+        },
+    );
+});
+
 describe("Fixed and Moving in the registration view", () => {
     const bar = () =>
         document.querySelector<HTMLElement>("[data-slot=tool-options]")!;
@@ -1593,6 +1643,36 @@ describe("R's list", () => {
             screen.getByRole("group", { name: /^Fixed/ }),
         );
         await expectNoAxeViolations(container);
+    });
+
+    it("below md, with a panel open, Esc in the list leaves the panel open and a pick closes it, with the keys on the view's cell", async () => {
+        mockWidth({ md: false, xlg: false });
+        reg(12, ME, { img01: [pt], img03: [pt] });
+        renderWithLayers();
+        await armR();
+        await tick();
+        await fireEvent.keyDown(field(), { key: "Escape" });
+        await fireEvent.click(screen.getByRole("button", { name: "Info" }));
+        const info = () => screen.queryByRole("region", { name: "Info" });
+        const openList = async () => {
+            field().focus();
+            await fireEvent.keyDown(field(), { key: "ArrowDown" });
+            await screen.findByRole("listbox");
+        };
+        await openList();
+        await fireEvent.keyDown(field(), { key: "Escape" });
+        await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+        expect(info()).toBeInTheDocument();
+        expect(field()).toHaveFocus();
+
+        await openList();
+        await fireEvent.pointerUp(
+            screen.getByRole("option", { name: "Registration 12 · OD" }),
+        );
+        await waitFor(() =>
+            expect(screen.getByRole("group", { name: /^Fixed/ })).toHaveFocus(),
+        );
+        expect(info()).toBeNull();
     });
 
     it("with no points on this image the view opens on the registration's best pair among the open images", async () => {

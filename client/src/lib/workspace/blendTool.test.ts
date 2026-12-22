@@ -7,7 +7,15 @@ import {
     within,
 } from "@testing-library/svelte";
 import { createRawSnippet, tick } from "svelte";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+    afterEach,
+    beforeAll,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    vi,
+} from "vitest";
 import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas";
 import { formAnnotations, formSchemasByName } from "$lib/data/stores.svelte";
 import { LocalizerLines } from "$lib/layers/localizerLines.svelte";
@@ -15,6 +23,7 @@ import { fakeImage, layersContexts, ME, reg } from "$lib/layers/testContexts";
 import {
     expectNoAxeViolations,
     instance,
+    mockInert,
     mockWidth,
     workspaceContext,
     workspaceWith,
@@ -52,6 +61,7 @@ const snippet = createRawSnippet((id: () => string) => ({
     render: () => `<div data-testid="${id()}"></div>`,
 }));
 
+beforeAll(mockInert);
 beforeEach(() => {
     localStorage.clear();
     formSchemasByName.set(SCHEMA, { id: 4, name: SCHEMA } as never);
@@ -287,6 +297,31 @@ describe("Blend's list", () => {
         expect(screen.queryByRole("region", { name: "Info" })).toBeNull();
         expect(field()).toHaveFocus();
     });
+
+    it.each([
+        ["a pick", () => pick("IR · 2024-03-12")],
+        ["Esc", () => fireEvent.keyDown(field(), { key: "Escape" })],
+    ])(
+        "below 42rem %s closes a panel opened over the list, before the keys go to the image",
+        async (_, end) => {
+            reg(12, ME, points({ img01: 3, img02: 3 }));
+            const { ws, one } = stage({ md: false });
+            await armBlend();
+            await fireEvent.keyDown(field(), { key: "F1" });
+            await screen.findByRole("region", { name: "Help" });
+            field().focus();
+            const { focus } = one.viewerContext;
+            focus.mockReset();
+            // Whether the images were still off when they got the keys.
+            focus.mockImplementation(() => screen.getByRole("main").inert);
+            await end();
+            await waitFor(() =>
+                expect(focus.mock.results.at(-1)?.value).toBe(false),
+            );
+            expect(screen.queryByRole("region", { name: "Help" })).toBeNull();
+            expect(ws.armedTool).toBe("cursor");
+        },
+    );
 });
 
 describe("closing Blend's list without a pick", () => {

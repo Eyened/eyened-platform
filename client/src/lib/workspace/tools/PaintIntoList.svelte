@@ -111,7 +111,7 @@ The open "Paint into" list under its field: the Feature box, then New and the gr
     /** Every entry is an action, so nothing is kept but the target, which the pick or the create sets. */
     function pick(value: string) {
         close();
-        layers.viewerContext.focus();
+        void workspace.focusImages(layers.viewerContext);
         segmentationContext.createFailed = null;
         // Any other pick takes the place of a waiting box.
         segmentationContext.regionToolActive = value === "region";
@@ -200,7 +200,7 @@ The open "Paint into" list under its field: the Feature box, then New and the gr
         aria-label="Paint into"
         customAnchor={field}
         align="start"
-        onEscapeKeydown={() => layers.viewerContext.focus()}
+        onEscapeKeydown={() => void workspace.focusImages(layers.viewerContext)}
         onInteractOutside={(e) => {
             // The field's own click closes the list, and the Feature box is part of it.
             const at = e.target as Node;

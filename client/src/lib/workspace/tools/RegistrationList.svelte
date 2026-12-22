@@ -129,11 +129,12 @@ R's list in row 1: a Carbon Dropdown of this eye's registrations, then New regis
     function focusCell(role: "fixed" | "moving") {
         const viewer = workspace.handleAt(VIEW_POSITIONS[role])?.layers
             ?.viewerContext;
-        if (viewer) viewer.focus();
-        else
-            document
-                .querySelector<HTMLElement>(`[data-view-cell="${role}"]`)
-                ?.focus();
+        void workspace.focusImages(
+            viewer ??
+                document.querySelector<HTMLElement>(
+                    `[data-view-cell="${role}"]`,
+                ),
+        );
     }
 </script>
 

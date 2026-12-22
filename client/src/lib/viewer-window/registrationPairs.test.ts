@@ -20,8 +20,14 @@ import { BUILTIN_VIEWER_FORM_SCHEMA_NAMES } from "$lib/config/builtinFormSchemas
 import { ApiError } from "$lib/api/client";
 import { createFormAnnotation } from "$lib/data/api";
 import { putFormAnnotationValue } from "$lib/data/helpers";
-import { formAnnotations, formSchemasByName } from "$lib/data/stores.svelte";
+import {
+    formAnnotations,
+    formSchemas,
+    formSchemasByName,
+    instances,
+} from "$lib/data/stores.svelte";
 import { FormPointSession, pointArming } from "$lib/forms/pointArming.svelte";
+import { storeFormOf } from "$lib/forms/testForms";
 import { analyzePointSchema } from "$lib/forms/pointSchema";
 import type { JSONSchema } from "$lib/forms/schemaType";
 import { BlendStyles } from "$lib/layers/blendStyles";
@@ -41,6 +47,7 @@ import {
     entry,
     expectNoAxeViolations,
     instance,
+    mockInert,
     mockWidth,
     NO_URL,
 } from "$lib/workspace/testUtils";
@@ -131,7 +138,7 @@ const fake2d = new Proxy(
 /** This eye's CF (Fixed), IR (Moving) and FAF, with registration 20 of mine (or `owner`'s) holding `formData`, open in the view with R armed; with null, a New registration is open instead. Image and viewer pixels are the same in both cells. */
 async function inView(
     formData: Record<string, unknown> | null,
-    { frame = false, owner = { id: ME, name: "Me" } } = {},
+    { frame = false, md = true, owner = { id: ME, name: "Me" } } = {},
 ) {
     formSchemasByName.set(SCHEMA, {
         id: 4,
@@ -218,7 +225,7 @@ async function inView(
             image: loaded.get(id())!,
         })) as unknown as Snippet<[string]>;
     if (frame) {
-        mockWidth({ md: true, xlg: true });
+        mockWidth({ md, xlg: md });
         render(WorkspaceFrame, {
             props: {
                 viewer,
@@ -317,6 +324,12 @@ function answer(body: object) {
     return registration;
 }
 const field = () => screen.getByRole("combobox", { name: /^Registration/ });
+/** The Info panel; below md it covers the images. */
+const info = () => screen.queryByRole("region", { name: "Info" });
+async function openInfo() {
+    await fireEvent.click(screen.getByRole("button", { name: "Info" }));
+    expect(info()).toBeInTheDocument();
+}
 /** The grid's viewport 1, under the view. */
 const gridLayers = (workspace: Workspace) => workspace.handleAt(0)!.layers!;
 const gridViewer = () =>
@@ -325,6 +338,7 @@ const gridViewer = () =>
         .querySelector<HTMLElement>(".viewer")!;
 
 beforeAll(() => {
+    mockInert();
     // jsdom has no pointer capture.
     Element.prototype.setPointerCapture ??= () => {};
     Element.prototype.releasePointerCapture ??= () => {};
@@ -1411,6 +1425,31 @@ describe("a pair that doesn't save", () => {
         await back();
     });
 
+    it("below md the header's Couldn't save closes an open panel, so the note's Retry can take focus", async () => {
+        await inView(
+            { CF: [at(100)], IR: [at(110)] },
+            { frame: true, md: false },
+        );
+        offline();
+        await click(imageIn("Fixed"), 200, 200);
+        await click(imageIn("Moving"), 210, 210);
+        await waitFor(() => expect(noteIn("Moving")).toHaveTextContent(PAIR_2));
+        await openInfo();
+        await fireEvent.click(
+            screen.getByRole("button", {
+                name: "1 registration couldn't save",
+            }),
+        );
+        await waitFor(() =>
+            expect(
+                within(noteIn("Moving")!).getByRole("button", {
+                    name: "Retry",
+                }),
+            ).toHaveFocus(),
+        );
+        expect(info()).toBeNull();
+    });
+
     it("Show for the open registration whose failed save has no pair to go to leaves the view by the rule, to the pane's Retry", async () => {
         const { workspace } = await inView(
             { CF: [at(100)], IR: [at(110)] },
@@ -1921,5 +1960,63 @@ describe("row 2 in the registration view", () => {
         expect(row2().parentElement).toHaveTextContent(
             "3 pairs · click Fixed, then the same spot in Moving, to add a pair · drag a point to move it",
         );
+    });
+});
+
+describe("below md, with a panel open", () => {
+    it("Stay for a new ETDRS grid that couldn't save closes the panel and gives the keys to its viewport; the grid failing by itself doesn't", async () => {
+        const { workspace } = await inView(null, { frame: true, md: false });
+        workspace.closeRegistrationView();
+        const grid = BUILTIN_VIEWER_FORM_SCHEMA_NAMES.ETDRS_GRID;
+        formSchemasByName.set(grid, { id: 3, name: grid } as never);
+        let fail!: (e: Error) => void;
+        vi.mocked(createFormAnnotation).mockReturnValue(
+            new Promise((_, reject) => (fail = reject)),
+        );
+        await tick();
+        gridLayers(workspace).viewerContext.transform = Matrix.identity;
+        workspace.arm("etdrs");
+        await tick();
+        await click(gridViewer(), 300, 300);
+        await click(gridViewer(), 400, 300);
+        await openInfo();
+        fail(new ApiError(503, "offline"));
+        await waitFor(() =>
+            expect(gridLayers(workspace).gridDraft.failed).not.toBeNull(),
+        );
+        expect(info()).toBeInTheDocument();
+
+        // What Stay does.
+        saveTracker.reveal(saveTracker.firstUnsaved()!);
+        await waitFor(() => expect(gridViewer()).toHaveFocus());
+        expect(info()).toBeNull();
+    });
+
+    it("Place in the form window closes the panel, so the first press on the image places the point", async () => {
+        const { workspace } = await inView(null, { frame: true, md: false });
+        const saved = vi.fn();
+        storeFormOf("cf");
+        await openInfo();
+        workspace.place(
+            new FormPointSession({
+                key: "form:9101:lesions",
+                formId: 9101,
+                canEdit: true,
+                pointStyle: "cross",
+                radius: 12,
+                color: "red",
+                form: "Lesions #9101",
+                analysis: analyzePointSchema(LESIONS)!,
+                initialValue: [],
+                setFieldValue: saved,
+            }),
+        );
+        await waitFor(() => expect(info()).toBeNull());
+        expect(screen.getByRole("main")).not.toHaveAttribute("inert");
+        await click(imageIn("Fixed"), 100, 100);
+        expect(saved).toHaveBeenCalledWith([at(100)]);
+        pointArming.disarm();
+        formSchemas.clear();
+        instances.clear();
     });
 });
