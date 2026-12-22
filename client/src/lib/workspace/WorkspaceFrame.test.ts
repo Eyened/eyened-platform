@@ -565,7 +565,7 @@ describe("below md", () => {
         expect(region("Overlays")).toBeInTheDocument();
     });
 
-    it("the strip's toggle is in Layout, and a failed save shows as its icon with the count", async () => {
+    it("/view keeps EyeNED, and the strip's toggle is in Layout", async () => {
         const ws = workspaceWith(3);
         renderFrame(ws);
         expect(screen.getByText("EyeNED")).toBeInTheDocument();

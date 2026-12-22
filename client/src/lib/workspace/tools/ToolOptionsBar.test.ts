@@ -1588,7 +1588,9 @@ describe("ToolOptionsBar when short", () => {
         expect(row).not.toHaveStyle({ flexWrap: "wrap" });
         expect(inRow(container)).toEqual(["scale"]);
         expect(screen.queryByText("ETDRS circle")).toBeNull();
-        expect(within(row).getByText("Armed tool: ETDRS circle")).toBeInTheDocument();
+        expect(
+            within(row).getByText("Armed tool: ETDRS circle"),
+        ).toBeInTheDocument();
     });
 
     it("an edited Radius fraction takes Esc, which puts the number back; a second Esc is free for the open panel", async () => {

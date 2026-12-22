@@ -783,8 +783,9 @@ The tool options bar: the armed tool's icon, then two rows. Row 1 holds every co
                         ? "flex min-w-0 items-center gap-2"
                         : "contents"}
                 >
-                    <!-- What belongs together is 8 px apart, not the row's 17. -->
+                    <!-- What belongs together is 8 px apart, not the row's 17. Without the name it is the row's first, so no line stands before it. -->
                     <BarGroup
+                        line={md.current}
                         class={[
                             "shrink-0 text-body-compact-01 text-text-primary",
                             hasTarget && !wraps && "-me-2.25",

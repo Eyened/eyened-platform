@@ -238,6 +238,8 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
             short: title ? shortTitle(title) : image,
         };
     });
+    const reach = $derived(viewReach ?? selectedReach);
+    /** What opened the panel, for Esc below md; null when it wasn't a control. */
     let opener: HTMLElement | null = null;
     /** Where focus was before a docked left panel opened; right-panel icons don't change it. */
     let leftOpener: HTMLElement | null = null;
@@ -816,8 +818,8 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
                         <LayersPanel
                             panel={id}
                             name={LAYER_NAMES[id]}
-                            reach={viewReach ?? selectedReach}
-                            {narrow}
+                            {reach}
+                            imageLine={narrow ? reach.short : undefined}
                             titleId="{uid}-{id}-title"
                         />
                     {/if}
