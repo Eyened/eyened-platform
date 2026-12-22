@@ -58,6 +58,8 @@ export class SegmentationState {
     /** Settles when this slice's latest fetch is done; resolved at once when it started with data. */
     public loaded: Promise<void> = Promise.resolve();
     private loadFailed = false;
+    /** Whether a save went out since the last finished change; it may hold part of a stroke that writes live. */
+    private sentSinceCheckpoint = false;
 
     constructor(
         readonly image: AbstractImage,
@@ -162,12 +164,13 @@ export class SegmentationState {
         this.isDrawing = this.checkpoint();
     }
 
-    /** Puts back the mask as it was before a stroke that writes live; no save and no history step. */
+    /** Puts back the mask as it was before a stroke that writes live; no history step, and a save only when one went out that may hold part of the stroke. */
     async dropStroke() {
         await this.isDrawing;
         const data = await this.history.current();
         if (data) this.mask.importData(data);
         this.notifySliceChanged();
+        if (this.sentSinceCheckpoint) this.saver.edit();
     }
 
     async importOther(other: Mask) {
@@ -205,6 +208,7 @@ export class SegmentationState {
 
     async checkpoint() {
         const data = this.mask.exportData();
+        this.sentSinceCheckpoint = false;
         this.saver.edit();
         this.history.checkpoint(data);
     }
@@ -239,6 +243,7 @@ export class SegmentationState {
 
     private async send(): Promise<void> {
         const data = this.finalData ?? this.mask.exportData();
+        this.sentSinceCheckpoint = true;
         const { planeHeight, planeWidth } = this.mask;
         const expectedLen = planeHeight * planeWidth;
         if (data.length !== expectedLen && data.length !== expectedLen * 4) {

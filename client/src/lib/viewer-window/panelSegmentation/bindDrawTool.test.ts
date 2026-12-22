@@ -190,7 +190,7 @@ describe("bindDrawTool", () => {
         },
     );
 
-    it("Esc on an Enhance stroke restores the pre-stroke pixels, saves nothing and leaves no undo or redo step", async () => {
+    it("Esc on an Enhance stroke restores the pre-stroke pixels, leaves no undo or redo step, and saves only when a save went out during it", async () => {
         const realProbability = constructors.Probability;
         vi.useFakeTimers();
         try {
@@ -265,6 +265,21 @@ describe("bindDrawTool", () => {
             await enhance([viewerContext, "keydown", ESC]);
             expect(Array.from(mask.data)).toEqual(kept);
             expect(state.canRedo).toBe(false);
+
+            // A finished stroke's save that goes out during the next one holds part of it, so Esc saves again.
+            await enhance([viewerContext, "pointerup"]);
+            const finished = Array.from(mask.data);
+            send(viewerContext, "pointerdown");
+            await vi.advanceTimersByTimeAsync(2500);
+            const pixelsSent = () => {
+                const [, npy] = vi.mocked(updateSegmentationData).mock
+                    .lastCall!;
+                return Array.from(new Uint8Array(npy as ArrayBuffer).slice(-4));
+            };
+            expect(pixelsSent()).not.toEqual(finished);
+            send(viewerContext, "keydown", ESC);
+            await vi.advanceTimersByTimeAsync(2500);
+            expect(pixelsSent()).toEqual(finished);
         } finally {
             constructors.Probability = realProbability;
             vi.useRealTimers();
