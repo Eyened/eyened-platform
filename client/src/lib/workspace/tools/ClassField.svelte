@@ -9,10 +9,12 @@ Segment's Class field: the class a stroke writes into a MultiClass segmentation,
     import * as Tooltip from "$lib/components/ui/tooltip/index.js";
     import { isDrawableSubfeatureIndex } from "$lib/viewer-window/panelSegmentation/subfeatureBits";
     import { colors } from "$lib/viewer/overlays/colors";
-    import type { LayersTarget } from "../workspace.svelte";
+    import { getContext } from "svelte";
+    import type { LayersTarget, Workspace } from "../workspace.svelte";
 
     let { layers }: { layers: LayersTarget } = $props();
     const uid = $props.id();
+    const workspace = getContext<Workspace>("workspace");
 
     const segmentationContext = $derived(
         layers.mainViewerContext.segmentationContext,
@@ -44,7 +46,7 @@ Segment's Class field: the class a stroke writes into a MultiClass segmentation,
             // A pick by mouse leaves focus in the list, which is going.
             at?.closest('[role="listbox"]')
         )
-            layers.viewerContext.focus();
+            void workspace.focusImages(layers.viewerContext);
     }
 </script>
 
