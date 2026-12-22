@@ -204,7 +204,7 @@ The open "Paint into" list under its field: the Feature box, then New and the gr
         onInteractOutside={(e) => {
             // The field's own click closes the list, and the Feature box is part of it.
             const at = e.target as Node;
-            if (field.contains(at) || panel?.contains(at)) e.preventDefault();
+            if (field?.contains(at) || panel?.contains(at)) e.preventDefault();
         }}
     >
         {#snippet child({ props, wrapperProps })}

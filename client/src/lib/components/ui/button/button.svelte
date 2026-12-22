@@ -66,6 +66,7 @@
         class: className,
         variant = "default",
         size = "default",
+        // eslint-disable-next-line no-useless-assignment -- the parent reads what setRef assigns
         ref = $bindable(null),
         href = undefined,
         type = "button",
@@ -73,12 +74,18 @@
         children,
         ...restProps
     }: ButtonProps = $props();
+
+    // Not bind:this, which reads `ref` back on removal and so re-reads every prop, some already gone.
+    function setRef(el: HTMLElement) {
+        ref = el;
+        return { destroy: () => (ref = null) };
+    }
 </script>
 
 {#if href}
     <!-- eslint-disable svelte/no-navigation-without-resolve -- href is typed ResolvedPathname, so callers can only supply a resolve()d path; the prop crosses a component boundary so static analysis can't trace it -->
     <a
-        bind:this={ref}
+        use:setRef
         data-slot="button"
         class={cn(buttonVariants({ variant, size }), className)}
         href={disabled ? undefined : href}
@@ -92,7 +99,7 @@
     <!-- eslint-enable svelte/no-navigation-without-resolve -->
 {:else}
     <button
-        bind:this={ref}
+        use:setRef
         data-slot="button"
         class={cn(buttonVariants({ variant, size }), className)}
         {type}
