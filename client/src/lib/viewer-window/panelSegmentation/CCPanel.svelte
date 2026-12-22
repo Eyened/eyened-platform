@@ -11,7 +11,7 @@
 </script>
 
 <PaneToggle
-    label="Connected components"
+    label="Color separate areas"
     checked={mainViewerContext.applyConnectedComponents.has(segmentationItem)}
     onchange={() =>
         mainViewerContext.toggleConnectedComponents(segmentationItem)}

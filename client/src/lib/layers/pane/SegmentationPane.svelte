@@ -1,6 +1,6 @@
 <!--
 @component
-The Selected pane for a segmentation: Duplicate and Import in the header; color, Threshold, Mask with reference, Connected components, classes and Area open; Tags and Reference image folded.
+The Selected pane for a segmentation: Duplicate and Import in the header; color, Threshold, Mask with reference, Color separate areas, classes and Area open; Tags and Reference image folded.
 -->
 <script lang="ts">
     import * as Accordion from "$lib/components/ui/accordion/index.js";

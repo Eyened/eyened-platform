@@ -94,7 +94,7 @@ describe("SegmentationPane", () => {
         expect(screen.queryByRole("button", { name: "Tags" })).toBeNull();
     });
 
-    it("an editable Binary segmentation offers Import in the header and Reference image folded; the Connected components switch sits under Appearance and toggles them", async () => {
+    it("an editable Binary segmentation offers Import in the header and Reference image folded; the Color separate areas switch sits under Appearance and toggles them", async () => {
         const { mainViewerContext, item } = renderPane(
             graderSegmentation(1, ME, "Drusen v2", {
                 data_representation: "Binary",
@@ -113,7 +113,7 @@ describe("SegmentationPane", () => {
             screen.getByRole("button", { name: "Set reference…" }),
         ).toBeInTheDocument();
         const cc = screen.getByRole("switch", {
-            name: "Connected components",
+            name: "Color separate areas",
         });
         expect(cc.parentElement).toHaveTextContent("Off");
         await fireEvent.click(cc);
