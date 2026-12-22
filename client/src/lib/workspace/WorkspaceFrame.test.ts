@@ -1082,8 +1082,8 @@ describe("the Cursor's bar, Options", () => {
 
 describe("a deleted line", () => {
     /** Overlays open on viewport 1 of 2, with three distance lines, the second selected. */
-    async function withLines() {
-        mockWidth({ md: true, xlg: true });
+    async function withLines(width = { md: true, xlg: true }) {
+        mockWidth(width);
         const ws = workspaceWith(2, { layout: "2x1" });
         ws.setLayerSection("distance", true);
         const layers = layersContexts("img01");
@@ -1180,6 +1180,22 @@ describe("a deleted line", () => {
             expect(layers.viewerContext.returnFocus).toHaveBeenCalled();
             await tick();
             expect(document.activeElement).toBe(document.body);
+        },
+    );
+
+    it.each([
+        ["its row", () => row("Line 2"), "Delete line 2"],
+        ["the pane", pane, "Delete"],
+    ])(
+        "below md, deleted from %s with the mouse, the panel stays open and focus goes to the next line's row",
+        async (_, where, name) => {
+            await withLines({ md: false, xlg: false });
+            const next = nameOf("Line 3");
+            const button = within(where()).getByRole("button", { name });
+            await fireEvent.pointerDown(button);
+            await fireEvent.click(button);
+            expect(next).toHaveFocus();
+            expect(overlays()).toBeVisible();
         },
     );
 

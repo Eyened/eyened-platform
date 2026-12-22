@@ -46,7 +46,7 @@ Layers › Distance lines for the selected viewport: one row per line on this im
             section ?? null,
         );
         deleteLine(viewerContext.image.history, line, distance);
-        focusAfterLineDelete(viewerContext, focusNext);
+        focusAfterLineDelete(viewerContext, workspace, focusNext);
     }
 </script>
 

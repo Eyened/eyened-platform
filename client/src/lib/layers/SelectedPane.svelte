@@ -3,7 +3,11 @@
 The selected item's options under the Layers list: a fixed header, then a scrolling body. Nothing selected says how to select.
 -->
 <script lang="ts">
-    import type { LayersTarget } from "$lib/workspace/workspace.svelte";
+    import type {
+        LayersTarget,
+        Workspace,
+    } from "$lib/workspace/workspace.svelte";
+    import { getContext } from "svelte";
     import DeleteSelected from "./DeleteSelected.svelte";
     import { focusAfterDelete, focusAfterLineDelete } from "./focusAfterDelete";
     import AiGridPane from "./pane/AiGridPane.svelte";
@@ -21,6 +25,7 @@ The selected item's options under the Layers list: a fixed header, then a scroll
 
     let { target, panel }: { target: LayersTarget; panel: LayerPanel } =
         $props();
+    const workspace = getContext<Workspace>("workspace");
     const uid = $props.id();
     const selected = $derived.by(() => {
         // Each panel's pane shows only what its rows select.
@@ -68,7 +73,12 @@ The selected item's options under the Layers list: a fixed header, then a scroll
             selected,
             target,
             selected.kind === "line"
-                ? () => focusAfterLineDelete(target.viewerContext, focusNext)
+                ? () =>
+                      focusAfterLineDelete(
+                          target.viewerContext,
+                          workspace,
+                          focusNext,
+                      )
                 : selected.kind === "blend"
                   ? () => target.viewerContext.focus()
                   : focusNext,
