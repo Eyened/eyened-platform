@@ -24,8 +24,7 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
     import Information from "carbon-icons-svelte/lib/Information.svelte";
     import Layers from "carbon-icons-svelte/lib/Layers.svelte";
     import Overlay from "carbon-icons-svelte/lib/Overlay.svelte";
-    import { getContext, onMount, tick, untrack, type Snippet } from "svelte";
-    import SaveStateSlot from "$lib/saving/SaveStateSlot.svelte";
+    import { getContext, tick, untrack, type Snippet } from "svelte";
     import { MediaQuery } from "svelte/reactivity";
     import {
         saveTracker,
@@ -81,7 +80,6 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
         task = null,
         emptyMessage = null,
         forms,
-        startOnGrading = false,
         failed = () => false,
     }: {
         viewer: Snippet<[string]>;
@@ -98,8 +96,6 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
         emptyMessage?: string | null;
         /** The Grading or Forms panel's content; it calls `shown` once a form it opened shows in its window. */
         forms?: Snippet<[shown: () => void]>;
-        /** Below md, open on Grading with focus on the footer's button (the last set left from there). */
-        startOnGrading?: boolean;
         /** Whether the image couldn't load; its tile's name says so. */
         failed?: (imageId: string) => boolean;
     } = $props();
@@ -155,11 +151,6 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
     }
     const overlayOpen = $derived(narrow && overlay !== null);
     const formsName = $derived(task ? "Grading" : "Forms");
-    const footer = $derived(
-        narrow &&
-            task !== null &&
-            !!(task.tag || task.holder || task.comment || task.status),
-    );
     // Closing the holder notice lasts for this set; the next set is a page load.
     let holderNoticeClosed = $state(false);
     // Where focus was before it entered the holder notice; closing returns it there.
@@ -175,23 +166,6 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
     function closeHolderNotice() {
         if (holderNoticeReturn?.isConnected) holderNoticeReturn.focus();
         holderNoticeClosed = true;
-    }
-    let footerHeight = $state(0);
-
-    onMount(() => {
-        if (startOnGrading && narrow) void reopenGrading();
-    });
-
-    async function reopenGrading() {
-        panel = "forms";
-        overlay = "right";
-        opener = byControls(`${uid}-forms`);
-        await tick();
-        (
-            document.querySelector<HTMLElement>(
-                '[data-set-footer] [data-set-control="primary"]',
-            ) ?? document.getElementById(`${uid}-forms-title`)
-        )?.focus();
     }
     // Every patient in the catalogue, in view or not.
     const patients = $derived(
@@ -401,21 +375,11 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
         if (!from.isConnected) rightTitle(id)?.focus();
     }
 
-    /** Below md the comments and the status live in Grading's footer: show it first. */
-    async function reveal(target: Exclude<RevealTarget, { to: "focus" }>) {
-        if (target.to === "layers") return revealItem(target);
-        if (narrow) {
-            panel = "forms";
-            opener = null;
-            overlay = "right";
-            await tick();
-        }
-        target.focus();
-    }
     $effect(() => {
-        saveTracker.revealer = reveal;
+        saveTracker.revealer = revealItem;
         return () => {
-            if (saveTracker.revealer === reveal) saveTracker.revealer = null;
+            if (saveTracker.revealer === revealItem)
+                saveTracker.revealer = null;
         };
     });
 
@@ -799,9 +763,6 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
             class="right-panels"
             data-slot="workspace-panel"
             hidden={!rightShown}
-            style:scroll-padding-bottom={footer
-                ? `${footerHeight}px`
-                : undefined}
         >
             {#each LAYER_PANELS as id (id)}
                 <!-- Named by its short name: the heading also holds the viewport and the image. -->
@@ -838,27 +799,6 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
                     {formsName}{#if task?.show.title}{` · ${task.label}`}{/if}
                 </h2>
                 {@render forms?.(formShown)}
-                {#if footer && task}
-                    <!-- Pinned to the bottom of the overlay; the scroll area keeps focused rows above it. -->
-                    <div
-                        class="footer"
-                        data-set-footer
-                        bind:offsetHeight={footerHeight}
-                    >
-                        <!-- At 320 px a tag and "1 form couldn't save" don't fit on one line, so it wraps. -->
-                        <div class="flex min-h-6 flex-wrap items-center gap-2">
-                            {@render task.tag?.()}{@render task.holder?.()}{@render task.comment?.()}
-                            <div class="ms-auto">
-                                <SaveStateSlot
-                                    iconOnly={false}
-                                    live={false}
-                                    reserve={false}
-                                />
-                            </div>
-                        </div>
-                        {@render task.status?.("stacked")}
-                    </div>
-                {/if}
             </section>
         </div>
     </aside>
@@ -911,7 +851,8 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
         grid-template-columns: var(--rail) var(--left) minmax(0, 1fr) var(
                 --right
             );
-        grid-template-rows: 48px minmax(64px, auto) minmax(0, 1fr) auto;
+        /* Below md the header may take more lines. */
+        grid-template-rows: auto minmax(64px, auto) minmax(0, 1fr) auto;
         /* The options bar spans the rail and the left panel, so the armed tool's icon sits under the tool column. */
         grid-template-areas:
             "header header header header"
@@ -1006,17 +947,6 @@ The right column shows one panel at a time: Segmentations, Overlays or, below a 
     }
     .right-panels > section:not([id$="-forms"]):not([hidden]) {
         min-height: 21rem;
-    }
-    .footer {
-        position: sticky;
-        bottom: 0;
-        margin-top: auto;
-        display: flex;
-        flex-direction: column;
-        gap: 0.5rem;
-        padding: 0.5rem 1rem 0.75rem;
-        background: var(--color-layer-01);
-        border-top: 1px solid var(--color-border-subtle-01);
     }
     /* Below md the rail alone takes the column, and the panels lie over the images and the pager, never wider than the room between the rails. */
     .narrow .right {

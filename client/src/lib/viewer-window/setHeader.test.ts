@@ -6,7 +6,15 @@ import {
     within,
 } from "@testing-library/svelte";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
-import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import {
+    afterEach,
+    beforeAll,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    vi,
+} from "vitest";
 import { updateSubTaskComments } from "$lib/data/helpers";
 import { subtasks } from "$lib/data/stores.svelte";
 import { saveTracker } from "$lib/saving/saveTracker.svelte";
@@ -234,20 +242,106 @@ it("a task that hides comments has no button", () => {
     expect(screen.queryByRole("button", { name: /^Comment\b/ })).toBeNull();
 });
 
-it("below 672 px it is in the footer; a failed save's reveal shows Grading and opens it there, and Esc closes only the box", async () => {
-    mockWidth(NARROW);
-    openSet({ comments: "Blurry" });
-    await fireEvent.click(screen.getByRole("button", { name: "Grading" }));
-    expect(document.querySelector("[data-set-footer]")).toContainElement(
-        button(),
-    );
-    await failToSave("Blurry OS");
-    expect(screen.getByRole("region", { name: "Grading" })).toBeInTheDocument();
-    await waitFor(() => expect(button()).toHaveFocus());
+describe("below 672 px", () => {
+    const set = () => screen.getByRole("button", { name: "Set details" });
+    const details = () => screen.queryByRole("dialog", { name: "Set details" });
+    async function openDetails() {
+        set().focus();
+        await fireEvent.click(set());
+        return screen.findByRole("dialog", { name: "Set details" });
+    }
+    const noStatus = { task_panel: { sections: { status: false } } };
 
-    await fireEvent.click(screen.getByRole("button", { name: "Grading" }));
-    saveTracker.revealNext();
-    const area = await field();
-    await waitFor(() => expect(area).toHaveFocus());
-    expect(screen.getByRole("region", { name: "Grading" })).toBeInTheDocument();
+    it("☰ comes first and holds the set's label, status, holder and Task overview; Esc and a crossing close it", async () => {
+        const width = mockWidth(NARROW);
+        const { container } = openSet();
+        expect(
+            within(screen.getByRole("banner")).getAllByRole("button")[0],
+        ).toBe(set());
+        const dialog = await openDetails();
+        for (const words of ["Set 12 of 240", "In progress", "Unclaimed"])
+            expect(within(dialog).getByText(words)).toBeVisible();
+        const link = within(dialog).getByRole("link", {
+            name: "Task overview, opens in a new tab",
+        });
+        expect(link).toHaveTextContent("Task overview");
+        // Claim is in ▾ while the task has a status.
+        expect(within(dialog).queryByRole("button")).toBeNull();
+        await waitFor(() => expect(link).toHaveFocus());
+        await expectNoAxeViolations(container);
+
+        await fireEvent.keyDown(link, { key: "Escape" });
+        await waitFor(() => expect(details()).toBeNull());
+        await waitFor(() => expect(set()).toHaveFocus());
+
+        await openDetails();
+        width.resize(WIDE);
+        await waitFor(() => expect(details()).toBeNull());
+        width.resize(NARROW);
+        await waitFor(() => expect(set()).toBeInTheDocument());
+        expect(details()).toBeNull();
+    });
+
+    it("☰ leaves out what the task hides, but not the holder; without a status it has Claim", async () => {
+        mockWidth(NARROW);
+        openSet({
+            config: {
+                task_panel: {
+                    sections: {
+                        status: false,
+                        title: false,
+                        overview: false,
+                    },
+                },
+            },
+        });
+        const dialog = await openDetails();
+        expect(dialog).toHaveTextContent(/^\s*Unclaimed\s*Claim\s*$/);
+        expect(
+            within(dialog).getByRole("button", { name: "Claim" }),
+        ).toBeInTheDocument();
+    });
+
+    it.each([false, true])(
+        "a new holder is announced once, with ☰ open: %s",
+        async (open) => {
+            mockWidth(NARROW);
+            openSet({ config: noStatus });
+            if (open) await openDetails();
+            subtasks.set(71, {
+                ...subtasks.get(71)!,
+                creator_id: 8,
+                creator: { id: 8, name: "Anna de Vries" },
+            } as never);
+            await waitFor(() =>
+                expect(
+                    screen
+                        .getAllByRole("status")
+                        .filter((el) =>
+                            el.textContent!.includes("Held by Anna de Vries"),
+                        ),
+                ).toHaveLength(1),
+            );
+        },
+    );
+
+    it("Comment comes before Mark ready and next, and Comments couldn't save opens its box without opening Grading", async () => {
+        mockWidth(NARROW);
+        openSet({ comments: "Blurry" });
+        const names = within(screen.getByRole("banner"))
+            .getAllByRole("button")
+            .map(
+                (el) => el.getAttribute("aria-label") ?? el.textContent!.trim(),
+            );
+        expect(names[names.indexOf("Mark ready and next") - 1]).toBe(
+            "Comment, has a comment",
+        );
+        await failToSave("Blurry OS");
+        await fireEvent.click(
+            screen.getByRole("button", { name: "Comments couldn't save" }),
+        );
+        const area = await field();
+        await waitFor(() => expect(area).toHaveFocus());
+        expect(screen.queryByRole("region", { name: "Grading" })).toBeNull();
+    });
 });

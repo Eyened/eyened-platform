@@ -138,7 +138,7 @@ Arrow keys move focus only; Enter, Space or a click applies.
         align="end"
         trapFocus={false}
         portalProps={{ disabled: true }}
-        class="max-h-[calc(100dvh-4rem)] overflow-y-auto"
+        class="max-h-(--bits-popover-content-available-height) overflow-y-auto"
         {onfocusout}
         role="dialog"
         aria-labelledby="{uid}-layout"

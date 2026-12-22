@@ -1,7 +1,6 @@
 <!--
 @component
 The header's save state: nothing before the first edit, then Saving…, Saved, or what couldn't save as a button to it.
-In the narrow footer it isn't a live region (the header's already announces it) and keeps no width.
 Below xlg only its icon shows, a failure's with the count of what failed, with the words in a tooltip and in hidden text. The icon is a tab stop then, so the tooltip opens on focus as well as hover. S2 Tooltip: "Tooltips must be placed on focusable elements… Use ContextualHelp to provide context for non-interactive elements such as plain text"; a focusable status is a recorded deviation.
 -->
 <script lang="ts">
@@ -13,16 +12,7 @@ Below xlg only its icon shows, a failure's with the count of what failed, with t
     import ErrorFilled from "carbon-icons-svelte/lib/ErrorFilled.svelte";
     import { saveTracker } from "./saveTracker.svelte";
 
-    let {
-        iconOnly,
-        live = true,
-        reserve = true,
-    }: {
-        iconOnly: boolean;
-        live?: boolean;
-        /** Keeps 160 px from the start, so the header doesn't shift; the narrow footer has no room for it. */
-        reserve?: boolean;
-    } = $props();
+    let { iconOnly }: { iconOnly: boolean } = $props();
     const text = $derived(saveTracker.text);
     const state = $derived(saveTracker.worst);
 </script>
@@ -30,12 +20,10 @@ Below xlg only its icon shows, a failure's with the count of what failed, with t
 <!-- Always mounted, so a change is announced; the width is kept from the start. -->
 <!-- ASSUMPTION: min-w-40 (160 px) holds "Saving…" and "Saved"; a failure's longer words may widen it. -->
 <div
-    role={live ? "status" : undefined}
+    role="status"
     class="flex shrink-0 items-center {iconOnly
         ? 'w-10 justify-center'
-        : reserve
-          ? 'min-w-40 justify-end'
-          : 'justify-end'}"
+        : 'min-w-40 justify-end'}"
 >
     {#if text && state === "error"}
         {#if iconOnly}

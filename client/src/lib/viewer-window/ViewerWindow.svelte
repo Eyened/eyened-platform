@@ -131,7 +131,7 @@ loads registrations, renders MainViewer per viewport and StripViewer per strip t
               kind: "status",
               group: "status",
               target: {
-                  to: "set control",
+                  to: "focus",
                   focus: () => focusSetControl("status"),
               },
               delay: 0,
@@ -208,7 +208,7 @@ loads registrations, renders MainViewer per viewport and StripViewer per strip t
                   kind: "comments",
                   group: "comments",
                   target: {
-                      to: "set control",
+                      to: "focus",
                       focus: showComments,
                   },
                   delay: 500,
@@ -233,6 +233,7 @@ loads registrations, renders MainViewer per viewport and StripViewer per strip t
                   }),
                   tag: shows.status ? statusTag : undefined,
                   holder: holderControl,
+                  holderText: holder.text,
                   comment: commentsSaver ? commentButton : undefined,
                   // A set I may change keeps its menu; otherwise only "Go to next set", when an open set follows.
                   status:
@@ -247,10 +248,8 @@ loads registrations, renders MainViewer per viewport and StripViewer per strip t
     );
 
     // The control that left the last set keeps focus here: ▶ when ◀ can't take it.
-    // Read once per page; the frame reopens Grading from it below md.
-    const handoff = takeHandoff();
     onMount(() => {
-        const control = handoff?.control;
+        const control = takeHandoff()?.control;
         if (!control || !navigation) return;
         focusSetControl(
             control === "prev" && navigation.prevDisabled ? "next" : control,
@@ -354,7 +353,7 @@ loads registrations, renders MainViewer per viewport and StripViewer per strip t
     {/if}
 {/snippet}
 
-{#snippet setStatus(layout: "header" | "stacked")}
+{#snippet setStatus()}
     {#if taskContext && setNavigation && statusSaver && shows && holder}
         <SetStatusControl
             subTaskId={taskContext.subTask.id}
@@ -363,7 +362,6 @@ loads registrations, renders MainViewer per viewport and StripViewer per strip t
             navigation={setNavigation}
             status={statusSaver}
             {holder}
-            {layout}
         />
     {/if}
 {/snippet}
@@ -394,7 +392,6 @@ loads registrations, renders MainViewer per viewport and StripViewer per strip t
     failed={(id) => viewerWindowContext.failed.has(id)}
     {instanceFor}
     {task}
-    startOnGrading={handoff?.reopenPanel === "forms"}
     onaddimages={openAddImages}
     onremoveimage={(imageId) =>
         removeImage(instanceIdFromImageId(imageId), {

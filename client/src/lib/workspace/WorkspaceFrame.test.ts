@@ -583,7 +583,7 @@ describe("below md", () => {
     it("crossing md closes the panel, moves focus to its button and reads the stored choices again", async () => {
         localStorage.setItem("eyened:viewer:leftPanel", "info");
         const width = mockWidth({ md: false, xlg: false });
-        const { container } = renderFrame(workspaceWith(3), null, {
+        const { container } = renderFrame(workspaceWith(3), taskHeader(), {
             viewer: focusable,
         });
         await openPanel("Help");
@@ -597,6 +597,13 @@ describe("below md", () => {
         width.resize({ md: false, xlg: false });
         await waitFor(() => expect(railButton("Info")).toHaveFocus());
         expect(region("Info")).toBeNull();
+
+        // ☰ is only there below md.
+        railButton("Set details").focus();
+        await fireEvent.click(railButton("Set details"));
+        width.resize({ md: true, xlg: false });
+        await waitFor(() => expect(selectedViewer()).toHaveFocus());
+        width.resize({ md: false, xlg: false });
 
         // A control the other width doesn't have.
         width.resize({ md: true, xlg: false });
@@ -1000,84 +1007,18 @@ describe("Panel titles", () => {
     });
 });
 
-const footerTag = createRawSnippet(() => ({
-    render: () => `<span>In progress</span>`,
-}));
-const footerStatus = createRawSnippet((layout: () => string) => ({
-    render: () =>
-        `<button data-set-control="primary" data-layout="${layout()}">Mark ready and next</button>`,
-}));
-
-describe("below md, the Grading footer", () => {
-    // The tracker is page-wide; a saver left behind by a failing test would leak into the next.
-    let failing: DebouncedSaver<number> | null = null;
-    afterEach(() => {
-        failing?.discard();
-        failing?.dispose();
-        failing = null;
-        saveTracker.edited = false;
+it("the header counts every open patient, in view or not", () => {
+    mockWidth({ md: true, xlg: true });
+    renderFrame(workspaceWith(3, { layout: "1x1" }), null, {
+        instanceFor: (id: string) =>
+            instance(id, {
+                patient:
+                    id === "img03"
+                        ? { id: 2, identifier: "P-000502" }
+                        : { id: 1, identifier: "P-000417" },
+            }),
     });
-
-    it("holds the status tag, the save state and the stacked combo button", async () => {
-        mockWidth({ md: false, xlg: false });
-        renderFrame(workspaceWith(1), {
-            ...taskHeader(),
-            tag: footerTag,
-            status: footerStatus,
-        });
-        await fireEvent.click(screen.getByRole("button", { name: "Grading" }));
-        const footer = document.querySelector("[data-set-footer]")!;
-        expect(
-            within(footer as HTMLElement).getByText("In progress"),
-        ).toBeInTheDocument();
-        expect(footer.querySelector('[data-layout="stacked"]')).not.toBeNull();
-    });
-
-    it("isn't there when the task shows neither status nor move", async () => {
-        mockWidth({ md: false, xlg: false });
-        renderFrame(workspaceWith(1), taskHeader());
-        expect(document.querySelector("[data-set-footer]")).toBeNull();
-    });
-
-    it("arriving from the footer opens Grading and focuses its button", async () => {
-        mockWidth({ md: false, xlg: false });
-        renderFrame(
-            workspaceWith(1),
-            { ...taskHeader(), tag: footerTag, status: footerStatus },
-            { startOnGrading: true },
-        );
-        await waitFor(() =>
-            expect(document.activeElement).toBe(
-                document.querySelector(
-                    '[data-set-footer] [data-set-control="primary"]',
-                ),
-            ),
-        );
-    });
-
-    it("arriving with no footer button focuses the Grading heading", async () => {
-        mockWidth({ md: false, xlg: false });
-        renderFrame(workspaceWith(1), taskHeader(), { startOnGrading: true });
-        await waitFor(() =>
-            expect(document.activeElement).toBe(
-                screen.getByRole("heading", { name: /^Grading/ }),
-            ),
-        );
-    });
-
-    it("the header counts every open patient, in view or not", () => {
-        mockWidth({ md: true, xlg: true });
-        renderFrame(workspaceWith(3, { layout: "1x1" }), null, {
-            instanceFor: (id: string) =>
-                instance(id, {
-                    patient:
-                        id === "img03"
-                            ? { id: 2, identifier: "P-000502" }
-                            : { id: 1, identifier: "P-000417" },
-                }),
-        });
-        expect(screen.getByText("2 patients open")).toBeInTheDocument();
-    });
+    expect(screen.getByText("2 patients open")).toBeInTheDocument();
 });
 
 describe("the Cursor's bar, Options", () => {

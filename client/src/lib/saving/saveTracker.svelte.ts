@@ -29,9 +29,7 @@ export type RevealTarget =
           /** The slice whose mask this saves, from 0. */
           scan?: number;
       }
-    | { to: "focus"; focus: () => void }
-    /** In the header; below md in Grading's footer, so the frame shows Grading first. */
-    | { to: "set control"; focus: () => void };
+    | { to: "focus"; focus: () => void };
 
 export interface Saver {
     readonly kind: SaveKind;

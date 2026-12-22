@@ -1,6 +1,6 @@
 <!--
 @component
-The set's comments behind a button: in the header before the set's move and, below md, in Grading's footer. A dot shows when there is a comment.
+The set's comments behind a button: in the header before the set's move. A dot shows when there is a comment.
 -->
 <script lang="ts">
     import { Button } from "$lib/components/ui/button/index.js";
@@ -31,11 +31,6 @@ The set's comments behind a button: in the header before the set's move and, bel
     const title = $derived(`Comments on set ${setNumber}`);
     const filled = $derived(text.trim() !== "");
     const name = $derived(filled ? "Comment, has a comment" : "Comment");
-
-    // Crossing md swaps the header's button for the footer's, which starts closed.
-    $effect(() => () => {
-        open = false;
-    });
 </script>
 
 {#snippet icon()}

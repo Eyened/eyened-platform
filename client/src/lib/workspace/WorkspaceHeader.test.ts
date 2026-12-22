@@ -143,7 +143,7 @@ describe("WorkspaceHeader", () => {
         expect(next).toBeDisabled();
     });
 
-    it("below md, in a task: the set's place, its arrows and Task overview, then patients, the failed save's count and Layout", async () => {
+    it("below md, in a task: ☰, the set's place and its arrows, the set's move, a divider, then patients, the failed save's count and Layout", async () => {
         const saver = formSaver(() => Promise.reject(new Error("offline")));
         saver.edit(1);
         await saver.flush();
@@ -154,11 +154,13 @@ describe("WorkspaceHeader", () => {
             true,
         );
         expect(headerOrder()).toEqual([
+            "Set details",
             "Set 2 of 5",
             "2 of 5",
             "Previous set",
             "Next set",
-            "Task overview, opens in a new tab",
+            "Mark ready and next",
+            "divider",
             "2 patients open",
             "2 patients open",
             "1 form couldn't save",
@@ -169,7 +171,33 @@ describe("WorkspaceHeader", () => {
                 screen.getByRole("button", { name: "1 form couldn't save" }),
             ).getByText("1"),
         ).toBeInTheDocument();
+        expect(
+            screen.getByRole("button", { name: "2 patients open" }),
+        ).toHaveTextContent(/^2 pts$/);
         await expectNoAxeViolations(container);
+    });
+
+    it("below md, names the registration view after the set, and after EyeNED on /view", () => {
+        mockWidth({ md: false, xlg: false });
+        const ws = workspaceWith(2);
+        ws.openRegistrationView(20, "img01", "img02");
+        const props = { narrow: true, patients: 1 };
+        const context = workspaceContext(ws);
+        const { unmount } = render(WorkspaceHeader, {
+            props: { ...props, task: taskHeader() },
+            context,
+        });
+        expect(screen.getByRole("banner")).toHaveTextContent(
+            /2 of 5\s*\/\s*Registration view/,
+        );
+        unmount();
+        render(WorkspaceHeader, { props: { ...props, task: null }, context });
+        expect(screen.getByRole("banner")).toHaveTextContent(
+            /^EyeNED\s*\/\s*Registration view/,
+        );
+        expect(
+            screen.queryByRole("button", { name: "Set details" }),
+        ).toBeNull();
     });
 
     it("on the grading route: the set on the left; the set's move, a divider and the window's controls on the right", async () => {

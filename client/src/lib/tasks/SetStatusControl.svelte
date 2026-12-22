@@ -1,6 +1,6 @@
 <!--
 @component
-The set's move and its "Set status" menu as one combo button, in the header and, below md, in Grading's footer.
+The set's move and its "Set status" menu as one combo button, in the header.
 Ready is picked only once everything else saved; a pick that can't save shows on the button and nothing stays queued.
 -->
 <script lang="ts">
@@ -26,7 +26,6 @@ Ready is picked only once everything else saved; a pick that can't save shows on
         showStatus,
         navigation,
         holder,
-        layout = "header",
     }: {
         subTaskId: number;
         /** This set's 0-based index. */
@@ -34,8 +33,6 @@ Ready is picked only once everything else saved; a pick that can't save shows on
         showStatus: boolean;
         navigation: SetNavigation;
         holder: SetHolder;
-        /** "stacked" in the narrow footer: full width, the failure in words under it. */
-        layout?: "header" | "stacked";
         status: DebouncedSaver<SubTaskState>;
     } = $props();
 
@@ -52,9 +49,10 @@ Ready is picked only once everything else saved; a pick that can't save shows on
         (subtasks.get(subTaskId)?.next_open_index ?? null) === null,
     );
     const canEdit = $derived(holder.canEdit);
-    // ASSUMPTION: words from xlg (82rem), as the header save state; below it the failure text is for screen readers.
+    // ASSUMPTION: the failure in words from xlg (82rem), as the header save state, and below md on a line of its own; between them it is for screen readers.
     const xlg = new MediaQuery("min-width: 82rem");
-    // Below xlg, Claim / Give back are the menu's last item; the narrow footer is always below xlg.
+    const md = new MediaQuery("min-width: 42rem");
+    // Below xlg, Claim / Give back are the menu's last item.
     const claimInMenu = $derived(showStatus && !xlg.current);
     const invalidId = `${STATUS_ID}-invalid`;
     let picking = $state(false);
@@ -111,68 +109,58 @@ Ready is picked only once everything else saved; a pick that can't save shows on
               : "",
     );
 
-    const stacked = $derived(layout === "stacked");
-
     function go() {
         if (main && !pending)
-            void navigation.move("primary", {
-                markReady: main.markReady,
-                reopenPanel: stacked ? "forms" : undefined,
-            });
+            void navigation.move("primary", { markReady: main.markReady });
     }
 </script>
 
-<div class={stacked ? "flex flex-col" : "contents"}>
-    {#if showStatus && canEdit}
-        <ComboButton
-            label={main?.label}
-            onclick={go}
-            {pending}
-            data-set-control="primary"
-            triggerId={STATUS_ID}
-            triggerLabel="Set status: {SUBTASK_STATUS[saved].label}"
-            heading="Set status"
-            {items}
-            selectedId={saved}
-            onselect={pick}
-            {menuDisabled}
-            invalid={navigation.statusFailed || claimFailed}
-            describedBy={invalidId}
-            fullWidth={stacked}
-            {action}
-        />
-        <!-- Always mounted, so the text is announced when it appears. -->
-        <span
-            id={invalidId}
-            role="alert"
-            class="text-helper-text-01 text-text-error {stacked
-                ? failText
-                    ? 'mt-2'
-                    : ''
-                : xlg.current
-                  ? 'whitespace-nowrap'
-                  : 'sr-only'}">{failText}</span
-        >
-    {:else if main}
-        <!-- Status off, or a set I may not change: only "Go to next set", tertiary, no menu. aria-disabled keeps focus on the button while it is pending. -->
-        <Button
-            variant="outline"
-            size="sm"
-            class={stacked ? "w-full" : "min-w-0 shrink py-0.5 pr-3.75"}
-            data-set-control="primary"
-            aria-disabled={pending || undefined}
-            onclick={go}
-        >
-            {#if pending}
-                <InlineLoading
-                    class="text-inherit"
-                    status="active"
-                    description={main.label}
-                    live={false}
-                />
-            {:else}
-                {main.label}
-            {/if}
-        </Button>
-    {/if}
-</div>
+{#if showStatus && canEdit}
+    <ComboButton
+        label={main?.label}
+        onclick={go}
+        {pending}
+        data-set-control="primary"
+        triggerId={STATUS_ID}
+        triggerLabel="Set status: {SUBTASK_STATUS[saved].label}"
+        heading="Set status"
+        {items}
+        selectedId={saved}
+        onselect={pick}
+        {menuDisabled}
+        invalid={navigation.statusFailed || claimFailed}
+        describedBy={invalidId}
+        {action}
+    />
+    <!-- Always mounted, so the text is announced when it appears. -->
+    <span
+        id={invalidId}
+        role="alert"
+        class="text-helper-text-01 text-text-error {xlg.current
+            ? 'whitespace-nowrap'
+            : md.current
+              ? 'sr-only'
+              : 'col-span-full text-end'}">{failText}</span
+    >
+{:else if main}
+    <!-- Status off, or a set I may not change: only "Go to next set", tertiary, no menu. aria-disabled keeps focus on the button while it is pending. -->
+    <Button
+        variant="outline"
+        size="sm"
+        class="min-w-0 shrink py-0.5 pr-3.75"
+        data-set-control="primary"
+        aria-disabled={pending || undefined}
+        onclick={go}
+    >
+        {#if pending}
+            <InlineLoading
+                class="text-inherit"
+                status="active"
+                description={main.label}
+                live={false}
+            />
+        {:else}
+            {main.label}
+        {/if}
+    </Button>
+{/if}

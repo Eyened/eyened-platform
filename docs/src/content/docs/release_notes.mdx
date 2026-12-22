@@ -407,8 +407,11 @@ database.
 - **In a window narrower than 672 px both rails stay**, so a tool is one press. A panel opens
   from its rail button over the images, one at a time; Esc, the same button, a press on the images
   or arming a tool closes it, and so does showing an image or opening a form. The images keep
-  their colours meanwhile. Segmentations and Overlays name their image under the title, Layout is
-  in the header with the Thumbnail strip switch, and the menu button is gone.
+  their colours meanwhile. Segmentations and Overlays name their image under the title, and Layout
+  is in the header with the Thumbnail strip switch. The set's arrows, Comment and "Mark ready and
+  next" are in the header too, which wraps when they don't fit, and no longer at the bottom of
+  Grading. The menu button at the header's start shows the set's number, status, holder and Task
+  overview.
 - **On the left rail only the armed tool has the blue bar.** The Magnifier is filled while on,
   and an open panel's button joins its panel, on both rails. Tooltips say what each tool does.
   In a window under 736 px tall, View and Measure fold into one button each with a chevron
@@ -516,7 +519,7 @@ database.
   Close are in **⋯**, and the number of B-scans is in the B-scan field's tooltip.
 - **A drawing error shows at the top of its viewport**, not as a toast, until you close it or
   draw again.
-- Viewer: Grading and Forms list the forms of the open images by image, visit or eye; a row opens its form, "Grade" and Add form make one. Grading starts with the task form, which never folds and shows the form's whole name; Other forms is below it, folded unless it holds a form you made in this set; Add form names the viewport it is for. The set's comments open from a Comment button in the header, beside "Mark ready and next", with a dot when there is a comment. "Mark ready" warns about forms that aren't complete, and on a narrow screen the set's status and button sit at the bottom of Grading. `layout.prepend` (quick-form panels) is removed and Grading replaces it; task configs that still set it load, and the key is ignored. `layout.hide` now names Layers sections (`hide: ["Form"]` does nothing), and `task_panel.expanded` has no effect.
+- Viewer: Grading and Forms list the forms of the open images by image, visit or eye; a row opens its form, "Grade" and Add form make one. Grading starts with the task form, which never folds and shows the form's whole name; Other forms is below it, folded unless it holds a form you made in this set; Add form names the viewport it is for. The set's comments open from a Comment button in the header, beside "Mark ready and next", with a dot when there is a comment. "Mark ready" warns about forms that aren't complete. `layout.prepend` (quick-form panels) is removed and Grading replaces it; task configs that still set it load, and the key is ignored. `layout.hide` now names Layers sections (`hide: ["Form"]` does nothing), and `task_panel.expanded` has no effect.
 - Viewer: the form window stays open from set to set: it shows "Loading set 13…", then your form for the selected viewport's image, or Grade. Its header names the image, visit or eye; a blue button on each viewport of that image brings the window to the front, and clicking a point in a form goes to it. A blocked pop-up shows a notice instead of an alert; /browse uses the same window.
 - **A form's points go only on the form's own images.** The options bar says which image to click, and a click on another image places nothing and says where the points go. **Place** is offered on every form you may edit while the viewer is open, also when its image isn't in a viewport yet; it selects a viewport that shows the image and arms the Cursor, so stopping never brings back a brush. Esc in the form window stops placing too. The stepper and Delete stay on the options bar, also when another viewport is selected.
 - **A question for one point ends placing once the point is placed.** The point stays drawn, and a later click or drag can't change the answer. **Move** in the form window, then a click or a drag, corrects it. Lists of points go on placing. Letting go of the mouse with Shift held no longer leaves a point on the pointer, and a pen or touch press that is interrupted puts the point back.
