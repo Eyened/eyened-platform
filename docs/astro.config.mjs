@@ -57,6 +57,7 @@ export default defineConfig({
                         { slug: 'orm/dicom_export' },
                         { slug: 'orm/cli' },
                         { slug: 'orm/inference' },
+                        { slug: 'orm/etdrs_subfields' },
                         { slug: 'orm/form_schemas' },
                         { slug: 'orm/registration' },
                         { slug: 'orm/development' },

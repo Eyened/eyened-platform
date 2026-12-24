@@ -1,0 +1,67 @@
+---
+title: ETDRS subfields
+description: Named regions of the ETDRS grid used by ETDRS area summaries
+sidebar:
+  order: 7
+---
+
+`ETDRS_masks` builds boolean masks on an image from the fovea, a millimetre-per-pixel scale, and laterality. `eorm run-etdrs-model` uses those masks to summarize a segmentation in each named field. The keys below are the field names in that JSON (`CSF_area`, `inner_count`, and so on).
+
+The grid is three circles centred on the fovea, with radii **0.5 mm**, **1.5 mm**, and **3 mm** (diameters 1 mm, 3 mm, and 6 mm). Four rays at 45°, 135°, 225°, and 315° split the ring between 0.5 mm and 3 mm into superior, nasal, inferior, and temporal sectors.
+
+![ETDRS grid subfields, rings, quadrants, and the full grid](../../../assets/etdrs_subfields.png)
+
+The overview maps label the nine subfields. Nasal and temporal swap with laterality: on a right eye (`R`) nasal is image-right; on a left eye (`L`) nasal is image-left. The small multiples highlight one field at a time on a right eye. Grey is the rest of the 3 mm grid; blue is the named field.
+
+Regenerate the figure from the repository root after a change to the mask geometry:
+
+```bash
+python orm/notebooks/plot_etdrs_subfields.py
+```
+
+## Nine subfields
+
+These nine regions partition the 3 mm grid. `CSF` is the same disc as `center`.
+
+| Field | Region |
+|-------|--------|
+| `CSF` | Central subfield: distance to the fovea under 0.5 mm |
+| `SIM` | Superior inner: superior sector, 0.5–1.5 mm |
+| `NIM` | Nasal inner: nasal sector, 0.5–1.5 mm |
+| `TIM` | Temporal inner: temporal sector, 0.5–1.5 mm |
+| `IIM` | Inferior inner: inferior sector, 0.5–1.5 mm |
+| `SOM` | Superior outer: superior sector, 1.5–3 mm |
+| `NOM` | Nasal outer: nasal sector, 1.5–3 mm |
+| `TOM` | Temporal outer: temporal sector, 1.5–3 mm |
+| `IOM` | Inferior outer: inferior sector, 1.5–3 mm |
+
+## Rings
+
+| Field | Region |
+|-------|--------|
+| `center` | Distance under 0.5 mm (same mask as `CSF`) |
+| `inner` | Distance from 0.5 mm up to, but not including, 1.5 mm |
+| `outer` | Distance from 1.5 mm up to, but not including, 3 mm |
+
+Together the three rings fill `grid`.
+
+## Quadrants, grid, and total
+
+A quadrant field is one sector of the 3 mm disc, including the matching wedge of the central 0.5 mm circle.
+
+| Field | Region |
+|-------|--------|
+| `superior_grid` | Superior sector and `grid` |
+| `nasal_grid` | Nasal sector and `grid` |
+| `inferior_grid` | Inferior sector and `grid` |
+| `temporal_grid` | Temporal sector and `grid` |
+| `grid` | Distance under 3 mm |
+| `total` | The whole image |
+
+`ETDRS_masks.all_fields` is the nine subfields, then the three rings, then the four quadrants, then `grid` and `total`.
+
+## Related
+
+- [Inference — ETDRS summary](/eyened-platform/orm/inference#etdrs-summary-run-etdrs-model) — `eorm run-etdrs-model`
+- [Attributes — ETDRS area](/eyened-platform/orm/data_model/attributes#segmentation-etdrs-summaries-modelsegmentation) — stored JSON
+- [ETDRS panel](/eyened-platform/client/panels/etdrs) — placing the grid in the viewer
